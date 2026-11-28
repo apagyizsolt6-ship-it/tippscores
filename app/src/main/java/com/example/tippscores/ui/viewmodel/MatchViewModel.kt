@@ -379,11 +379,8 @@ class MatchViewModel(
 
     /**
      * Háttérben futó, csendes frissítés a meccslistához:
-     *  - ma (offset 0) és van élő meccs: 15 mp-enként az élő feed (a sorok
-     *    helyben íródnak felül, a lista nem törlődik, nincs skeleton),
-     *    és 60 mp-enként a teljes napi lista atomi cseréje (így a lefutott /
-     *    most kezdődő meccsek állapota is helyes marad);
-     *  - ma, de nincs élő meccs: 2 percenként a napi lista;
+     *  - ma (offset 0) és van élő meccs: 20 mp-enként a napi lista atomi cseréje;
+     *  - ma, de nincs élő meccs: 60 mp-enként ugyanez (kezdő meccsek észlelése);
      *  - más napnál nincs automatikus frissítés.
      * Háttérben vagy megnyitott meccsrészletnél nem fut (azt a részlet saját
      * ciklusa frissíti).
@@ -404,35 +401,27 @@ class MatchViewModel(
 
                 val hasLive = matches.value.any { it.isLive }
 
-                if (hasLive) {
-                    if (tick % 4 == 0) {
-                        silentRefreshList(full = true)
-                    } else {
-                        silentRefreshList(full = false)
-                    }
-                } else if (tick % 8 == 0) {
-                    silentRefreshList(full = true)
+                // Élő meccsnél minden ciklusban (20 mp), egyébként 3 ciklusonként (60 mp).
+                if (hasLive || tick % 3 == 0) {
+                    silentRefreshList()
                 }
             }
         }
     }
 
     /**
-     * Csendes frissítés: nem állít isLoading-ot (így nem jelenik meg a
-     * skeleton), és hiba esetén a meglévő lista látható marad.
+     * Csendes frissítés: a megszokott napi listát tölti le (ugyanazt, mint a
+     * kézi frissítés), és atomi cserével írja be – nincs skeleton, nincs
+     * köztes üres állapot, hiba esetén a meglévő lista marad.
      */
-    private suspend fun silentRefreshList(full: Boolean) {
+    private suspend fun silentRefreshList() {
         if (listRefreshing) return
         listRefreshing = true
         try {
-            if (full) {
-                repository.fetchMatchesForOffset(
-                    offset = _selectedOffset.value,
-                    clearOnError = false
-                )
-            } else {
-                repository.refreshLiveScores()
-            }
+            repository.fetchMatchesForOffset(
+                offset = _selectedOffset.value,
+                clearOnError = false
+            )
             updateLastUpdated()
         } catch (e: CancellationException) {
             throw e
@@ -597,4 +586,4 @@ class MatchViewModel(
 }
 
 private const val DETAILS_REFRESH_MS = 15_000L
-private const val LIST_REFRESH_MS = 15_000L
+private const val LIST_REFRESH_MS = 20_000L
