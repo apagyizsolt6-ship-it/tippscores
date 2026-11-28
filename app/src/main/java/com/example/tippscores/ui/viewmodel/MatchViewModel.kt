@@ -252,7 +252,8 @@ class MatchViewModel(
                 homeTeam = match.homeTeam,
                 awayTeam = match.awayTeam,
                 homeTeamId = match.homeTeamId,
-                awayTeamId = match.awayTeamId
+                awayTeamId = match.awayTeamId,
+                leagueId = match.leagueId
             )
 
             if (openedMatchId == id) {
@@ -328,7 +329,8 @@ class MatchViewModel(
                     homeTeam = match.homeTeam,
                     awayTeam = match.awayTeam,
                     homeTeamId = match.homeTeamId,
-                    awayTeamId = match.awayTeamId
+                    awayTeamId = match.awayTeamId,
+                leagueId = match.leagueId
                 )
                 _detailsUpdatedAt.value = System.currentTimeMillis()
             } catch (e: Exception) {
