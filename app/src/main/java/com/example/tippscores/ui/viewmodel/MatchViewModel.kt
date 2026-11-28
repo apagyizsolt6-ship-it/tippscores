@@ -256,7 +256,22 @@ class MatchViewModel(
             )
 
             if (openedMatchId == id) {
-                _matchDetails.value = fresh
+                // Ha egy átmeneti hiba miatt üres adat jött, a korábbi jó adat marad.
+                val old = _matchDetails.value
+                _matchDetails.value = if (old == null) {
+                    fresh
+                } else {
+                    fresh.copy(
+                        statistics = fresh.statistics.ifEmpty { old.statistics },
+                        events = fresh.events.ifEmpty { old.events },
+                        homeLineup = if (fresh.homeLineup.startingPlayers.isEmpty() && fresh.homeLineup.substitutePlayers.isEmpty()) old.homeLineup else fresh.homeLineup,
+                        awayLineup = if (fresh.awayLineup.startingPlayers.isEmpty() && fresh.awayLineup.substitutePlayers.isEmpty()) old.awayLineup else fresh.awayLineup,
+                        headToHead = fresh.headToHead.ifEmpty { old.headToHead },
+                        prediction = fresh.prediction ?: old.prediction,
+                        weather = fresh.weather ?: old.weather,
+                        injuries = fresh.injuries.ifEmpty { old.injuries }
+                    )
+                }
                 _detailsUpdatedAt.value = System.currentTimeMillis()
                 _detailsError.value = null
             }
@@ -352,6 +367,81 @@ class MatchViewModel(
 
     init {
         refreshData()
+        startListAutoRefresh()
+    }
+
+    // ========================================================
+    // SAJÁT, VILLOGÁSMENTES LISTAFRISSÍTÉS
+    // ========================================================
+
+    private var listRefreshJob: Job? = null
+    private var listRefreshing = false
+
+    /**
+     * Háttérben futó, csendes frissítés a meccslistához:
+     *  - ma (offset 0) és van élő meccs: 15 mp-enként az élő feed (a sorok
+     *    helyben íródnak felül, a lista nem törlődik, nincs skeleton),
+     *    és 60 mp-enként a teljes napi lista atomi cseréje (így a lefutott /
+     *    most kezdődő meccsek állapota is helyes marad);
+     *  - ma, de nincs élő meccs: 2 percenként a napi lista;
+     *  - más napnál nincs automatikus frissítés.
+     * Háttérben vagy megnyitott meccsrészletnél nem fut (azt a részlet saját
+     * ciklusa frissíti).
+     */
+    private fun startListAutoRefresh() {
+        listRefreshJob?.cancel()
+        listRefreshJob = viewModelScope.launch {
+            var tick = 0
+            while (isActive) {
+                delay(LIST_REFRESH_MS)
+                tick++
+
+                if (!appInForeground) continue
+                if (openedMatchId != null) continue
+                if (_isLoading.value || listRefreshing) continue
+                if (_selectedOffset.value != 0) continue
+                if (apiPreferences.statpalApiKey.isBlank()) continue
+
+                val hasLive = matches.value.any { it.isLive }
+
+                if (hasLive) {
+                    if (tick % 4 == 0) {
+                        silentRefreshList(full = true)
+                    } else {
+                        silentRefreshList(full = false)
+                    }
+                } else if (tick % 8 == 0) {
+                    silentRefreshList(full = true)
+                }
+            }
+        }
+    }
+
+    /**
+     * Csendes frissítés: nem állít isLoading-ot (így nem jelenik meg a
+     * skeleton), és hiba esetén a meglévő lista látható marad.
+     */
+    private suspend fun silentRefreshList(full: Boolean) {
+        if (listRefreshing) return
+        listRefreshing = true
+        try {
+            if (full) {
+                repository.fetchMatchesForOffset(
+                    offset = _selectedOffset.value,
+                    clearOnError = false
+                )
+            } else {
+                repository.refreshLiveScores()
+            }
+            updateLastUpdated()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Csendes hiba: a korábbi lista marad.
+            e.printStackTrace()
+        } finally {
+            listRefreshing = false
+        }
     }
 
     // ========================================================
@@ -361,7 +451,9 @@ class MatchViewModel(
     fun refreshData() {
 
         loadMatches(
-            offset = _selectedOffset.value
+            offset = _selectedOffset.value,
+            // Ha már van lista, a frissítés csendes (nincs skeleton / villogás).
+            showSkeleton = matches.value.isEmpty()
         )
     }
 
@@ -384,8 +476,10 @@ class MatchViewModel(
         _selectedOffset.value =
             safeOffset
 
+        // Másik nap: más meccsek jönnek, ezért itt marad a betöltésjelző.
         loadMatches(
-            offset = safeOffset
+            offset = safeOffset,
+            showSkeleton = true
         )
     }
 
@@ -393,32 +487,58 @@ class MatchViewModel(
     // MÉRKŐZÉSEK BETÖLTÉSE
     // ========================================================
 
+    private var loadJob: Job? = null
+
     private fun loadMatches(
-        offset: Int
+        offset: Int,
+        showSkeleton: Boolean = true
     ) {
 
-        viewModelScope.launch {
+        // Csendes frissítés nem szakít meg és nem előz meg egy futó betöltést.
+        if (!showSkeleton && loadJob?.isActive == true) return
 
-            _isLoading.value = true
-            _errorMessage.value = null
+        // Új (skeletonos) kérés esetén a korábbi betöltést megszakítjuk.
+        loadJob?.cancel()
+
+        loadJob = viewModelScope.launch {
+
+            if (showSkeleton) {
+                _isLoading.value = true
+            }
+            if (showSkeleton || matches.value.isEmpty()) {
+                _errorMessage.value = null
+            }
 
             try {
 
                 repository.fetchMatchesForOffset(
-                    offset = offset
+                    offset = offset,
+                    clearOnError = showSkeleton
                 )
+
+                _errorMessage.value = null
+
+            } catch (e: CancellationException) {
+
+                throw e
 
             } catch (e: Exception) {
 
                 e.printStackTrace()
 
-                _errorMessage.value =
-                    e.localizedMessage
-                        ?: "Nem sikerült betölteni a mérkőzéseket."
+                // Csendes frissítésnél a meglévő lista marad, nem cseréljük hibaképernyőre.
+                if (showSkeleton || matches.value.isEmpty()) {
+                    _errorMessage.value =
+                        e.localizedMessage
+                            ?: "Nem sikerült betölteni a mérkőzéseket."
+                }
 
             } finally {
 
-                _isLoading.value = false
+                // Megszakításnál a helyébe lépő betöltés kezeli a jelzőt.
+                if (showSkeleton && isActive) {
+                    _isLoading.value = false
+                }
                 updateLastUpdated()
             }
         }
@@ -477,3 +597,4 @@ class MatchViewModel(
 }
 
 private const val DETAILS_REFRESH_MS = 15_000L
+private const val LIST_REFRESH_MS = 15_000L
