@@ -86,6 +86,11 @@ import com.example.tippscores.ui.components.TipSection
 import com.example.tippscores.ui.theme.LocalAppColors
 import java.util.Locale
 
+private fun detailsDiagnosticsText(): String {
+    val t = com.example.tippscores.data.repository.DetailsDiagnostics.text()
+    return if (t.isBlank()) "" else "\n\nDiagnosztika (küldd el képernyőképen):\n$t"
+}
+
 @Composable
 fun MatchDetailScreen(
     match: Match?,
@@ -420,7 +425,7 @@ fun MatchDetailScreen(
 
                     1 -> {
                         if (details?.events.isNullOrEmpty()) {
-                            item { EmptyDetailsCard("Még nincsenek események (gól, lap, csere).") }
+                            item { EmptyDetailsCard("Még nincsenek események (gól, lap, csere)." + detailsDiagnosticsText()) }
                         } else {
                             item {
                                 EventTimeline(
@@ -732,7 +737,7 @@ private fun StatisticsSection(
     val stats = details?.statistics.orEmpty()
 
     if (stats.isEmpty()) {
-        EmptyDetailsCard("A részletes statisztika ehhez a mérkőzéshez jelenleg nem érhető el.")
+        EmptyDetailsCard("A részletes statisztika ehhez a mérkőzéshez jelenleg nem érhető el." + detailsDiagnosticsText())
         return
     }
 
