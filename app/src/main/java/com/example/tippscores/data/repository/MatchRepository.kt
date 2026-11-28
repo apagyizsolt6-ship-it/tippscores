@@ -198,7 +198,7 @@ class MatchRepository(
             val entities = buildEntities(
                 leagues = response.data?.leagues.orEmpty(),
                 offsetDays = 0,
-                forceLive = true,
+                forceLive = false,
                 previousById = previousById,
                 teamLogos = emptyMap()
             ).map { entity ->
@@ -213,7 +213,8 @@ class MatchRepository(
                         awayTeamId = e.awayTeamId ?: prev.awayTeamId
                     )
                 }
-                // A live feedben megjelenő, már lefutott meccs ne legyen "élő".
+                // A live feed a nap NEM élő meccseit is tartalmazhatja: az "élő" jelzést
+                // csak a valódi státusz alapján adjuk (forceLive = false).
                 if (TipStore.isFinishedStatus(e.status)) e.copy(isLive = false) else e
             }
 

@@ -41,14 +41,25 @@ class MatchDetailsRepository(
         homeTeamId: String? = null,
         awayTeamId: String? = null
     ): MatchDetails = coroutineScope {
+        // A StatPal "match-stats" válasza egyszerre tartalmaz statisztikát
+        // (team_stats) és eseményeket (event_summary, substitutions).
         val statpalStats = async {
             fetchFirstUsable("stats", matchId, statsUrls(matchId)) {
-                MatchDetailsParser.parseStatistics(it).isNotEmpty()
+                MatchDetailsParser.parseStatistics(it).isNotEmpty() ||
+                    MatchDetailsParser.parseEvents(it, homeTeam, awayTeam, homeTeamId, awayTeamId).isNotEmpty()
             }
         }
         val statpalEvents = async {
-            fetchFirstUsable("events", matchId, eventUrls(matchId)) {
-                MatchDetailsParser.parseEvents(it, homeTeam, awayTeam, homeTeamId, awayTeamId).isNotEmpty()
+            val fromStats = statpalStats.await()
+            if (fromStats != null &&
+                MatchDetailsParser.parseEvents(fromStats, homeTeam, awayTeam, homeTeamId, awayTeamId).isNotEmpty()
+            ) {
+                fromStats
+            } else {
+                // Tartalék: külön live-plays jellegű végpontok.
+                fetchFirstUsable("events", matchId, eventUrls(matchId)) {
+                    MatchDetailsParser.parseEvents(it, homeTeam, awayTeam, homeTeamId, awayTeamId).isNotEmpty()
+                }
             }
         }
         val statpalLineups = async {
@@ -293,11 +304,11 @@ class MatchDetailsRepository(
     private val lastProbeAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
     private fun statsUrls(id: String) = listOf(
+        "https://statpal.io/api/v2/soccer/match-stats?match_id=$id",
+        "https://statpal.io/api/v2/soccer/matches/$id/match-stats",
+        "https://statpal.io/api/v2/soccer/matches/$id/stats",
         "https://statpal.io/api/v2/soccer/matches/$id/live-match-stats",
         "https://statpal.io/api/v2/soccer/live-match-stats?match_id=$id",
-        "https://statpal.io/api/v2/soccer/matches/$id/stats",
-        "https://statpal.io/api/v2/soccer/matches/$id/match-stats",
-        "https://statpal.io/api/v2/soccer/match-stats?match_id=$id",
         "https://statpal.io/api/v2/soccer/live-stats?match_id=$id",
         "https://statpal.io/api/v2/soccer/matches/$id/live-stats"
     )
@@ -686,6 +697,11 @@ private object MatchDetailsParser {
         "mainid", "matchid", "venue", "referee"
     )
 
+    private val nonStatSubtrees = setOf(
+        "lineups", "lineup", "bench", "playerstats", "teamcolors", "substitutions",
+        "eventsummary", "matchinfo", "ht", "ft", "et", "penalties"
+    )
+
     private fun looksNumeric(value: String?): Boolean =
         value != null && value.any { it.isDigit() }
 
@@ -722,6 +738,7 @@ private object MatchDetailsParser {
             }
             if (!el.isJsonObject) return
             val o = el.asJsonObject
+            if (key != null && normalize(key) in nonStatSubtrees) return
 
             val label = firstString(o, "name", "label", "type", "statistic", "stat", "title")
             val h = firstString(o, "home", "home_value", "homeValue", "local", "localteam", "value_home", "team1")
@@ -751,8 +768,8 @@ private object MatchDetailsParser {
                     awayObj.entrySet().forEach { keys += it.key }
                     var added = 0
                     for (k in keys) {
-                        val hv = firstString(homeObj, k)
-                        val av = firstString(awayObj, k)
+                        val hv = firstString(homeObj, k) ?: nestedValue(homeObj, k)
+                        val av = firstString(awayObj, k) ?: nestedValue(awayObj, k)
                         if (hv == null && av == null) continue
                         if (add(k, hv, av)) added++
                     }
@@ -806,6 +823,10 @@ private object MatchDetailsParser {
     // amelyekben van játékperc és típus/játékos; a csapatot az érték vagy
     // a szülő kulcs ("home"/"away"/"localteam"/"visitorteam") alapján találja ki.
     // ------------------------------------------------------------
+
+    private val nonEventSubtrees = setOf(
+        "lineups", "lineup", "bench", "playerstats", "teamstats", "teamcolors", "matchinfo"
+    )
 
     private val minuteRegex = Regex("""^\d{1,3}(\s*\+\s*\d{1,2})?'?$""")
 
@@ -884,7 +905,7 @@ private object MatchDetailsParser {
         val raw = firstString(o, "minute", "min", "minutes", "elapsed", "clock", "timer", "time")
             ?.trim()?.removeSuffix("'")?.trim() ?: return null
         if (!minuteRegex.matches(raw) && !minuteRegex.matches("$raw'")) return null
-        val extra = firstString(o, "extra_minute", "extra", "added_time", "injury_time")
+        val extra = firstString(o, "extra_min", "extra_minute", "extra", "added_time", "injury_time")
             ?.toIntOrNull()?.takeIf { it > 0 }
         val base = raw.replace(" ", "")
         return if (extra != null && !base.contains("+")) "$base+$extra'" else "$base'"
@@ -915,17 +936,32 @@ private object MatchDetailsParser {
             val o = el.asJsonObject
 
             val minute = minuteOf(o)
-            val rawType = firstString(
-                o, "type", "event_type", "eventType", "kind", "action", "event", "incident", "play_type"
-            ) ?: typeFromPath(path)
-            val subIn = playerName(o, "player_in", "playerin", "in", "sub_in")
-            val subOut = playerName(o, "player_out", "playerout", "out", "sub_out")
+            val pathType = typeFromPath(path)
+            val rawType = if (pathType == "var") {
+                "var"
+            } else {
+                firstString(
+                    o, "type", "event_type", "eventType", "kind", "action", "incident", "play_type"
+                ) ?: pathType
+            }
+            val subIn = playerName(o, "player_on", "player_in", "playerin", "in", "sub_in")
+            val subOut = playerName(o, "player_off", "player_out", "playerout", "out", "sub_out")
             val player = playerName(
                 o, "player", "player_name", "playerName", "athlete", "scorer", "name"
             ) ?: subIn
 
-            if (minute != null && (rawType != null || player != null)) {
-                val typeHu = eventTypeHu(rawType ?: "Esemény")
+            if (minute != null && rawType != null) {
+                fun flag(vararg keys: String): Boolean =
+                    firstString(o, *keys)?.equals("true", ignoreCase = true) == true
+
+                val isVar = normalize(rawType) == "var"
+                val typeHu = when {
+                    isVar -> "VAR – " + (firstString(o, "event_type", "type") ?: "döntés")
+                    flag("own_goal") -> "Öngól"
+                    flag("penalty_missed") -> "Kihagyott tizenegyes"
+                    flag("penalty") -> "Tizenegyes gól"
+                    else -> eventTypeHu(rawType)
+                }
                 val isSub = typeHu == "Csere" || (subIn != null && subOut != null)
 
                 val teamRaw = firstString(o, "team", "team_name", "teamName", "side", "participant", "team_id", "teamid")
@@ -951,10 +987,16 @@ private object MatchDetailsParser {
                 }
 
                 val assist = if (isSub) null else playerName(
-                    o, "assist", "assist_name", "assistName", "secondary_player", "player2", "related_player"
+                    o, "assist_player_name", "assist", "assist_name", "assistName", "secondary_player", "player2", "related_player"
                 )
-                val detail = firstString(o, "detail", "description", "comments", "comment", "result")
+                val varCancelled = flag("var_cancelled")
+                val detail = (
+                    if (isVar) firstString(o, "ref_decision", "comment")
+                    else firstString(o, "detail", "description", "comments", "comment", "result")
+                    )
                     ?.takeUnless { isSub }
+                    ?.let { if (varCancelled) "$it (VAR: törölve)" else it }
+                    ?: if (varCancelled) "VAR: törölve" else null
 
                 val event = MatchEvent(
                     minute = minute,
@@ -968,7 +1010,10 @@ private object MatchDetailsParser {
                 return
             }
 
-            for ((k, v) in o.entrySet()) visit(v, path + k)
+            for ((k, v) in o.entrySet()) {
+                if (normalize(k) in nonEventSubtrees) continue
+                visit(v, path + k)
+            }
         }
 
         visit(root, emptyList())
