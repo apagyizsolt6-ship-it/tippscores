@@ -23,6 +23,25 @@ import kotlinx.coroutines.coroutineScope
 import retrofit2.HttpException
 
 private const val LINEUP_TTL_MS = 2 * 60 * 1000L
+/**
+ * Egyszerű diagnosztika: az utolsó statisztika/esemény lekérések eredménye
+ * (melyik StatPal cím mit válaszolt). Az üres kártyákon jelenik meg.
+ */
+object DetailsDiagnostics {
+    private val lines = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    fun set(kind: String, text: String) {
+        lines[kind] = text
+    }
+
+    fun clear(kind: String) {
+        lines.remove(kind)
+    }
+
+    fun text(): String =
+        lines.entries.sortedBy { it.key }.joinToString("\n\n") { it.value }
+}
+
 private const val SLOW_TTL_MS = 30 * 60 * 1000L
 private const val PROBE_INTERVAL_MS = 60 * 1000L
 private const val LOG_TAG = "TippDetails"
@@ -39,27 +58,22 @@ class MatchDetailsRepository(
         homeTeam: String,
         awayTeam: String,
         homeTeamId: String? = null,
-        awayTeamId: String? = null
+        awayTeamId: String? = null,
+        leagueId: String? = null
     ): MatchDetails = coroutineScope {
-        // A StatPal "match-stats" válasza egyszerre tartalmaz statisztikát
-        // (team_stats) és eseményeket (event_summary, substitutions).
-        val statpalStats = async {
-            fetchFirstUsable("stats", matchId, statsUrls(matchId)) {
-                MatchDetailsParser.parseStatistics(it).isNotEmpty() ||
-                    MatchDetailsParser.parseEvents(it, homeTeam, awayTeam, homeTeamId, awayTeamId).isNotEmpty()
-            }
-        }
+        // Statisztika: leagues/{liga-id}/matches/stats (a liga összes meccse, ebből
+        // választjuk ki a mienket). Események: ugyanebből (event_summary), tartalékként
+        // az élő feed (matches/live) meccsén belüli "events".
+        val statpalStats = async { fetchLeagueMatchStats(leagueId, matchId) }
         val statpalEvents = async {
             val fromStats = statpalStats.await()
             if (fromStats != null &&
                 MatchDetailsParser.parseEvents(fromStats, homeTeam, awayTeam, homeTeamId, awayTeamId).isNotEmpty()
             ) {
+                DetailsDiagnostics.clear("events")
                 fromStats
             } else {
-                // Tartalék: külön live-plays jellegű végpontok.
-                fetchFirstUsable("events", matchId, eventUrls(matchId)) {
-                    MatchDetailsParser.parseEvents(it, homeTeam, awayTeam, homeTeamId, awayTeamId).isNotEmpty()
-                }
+                fetchLiveFeedMatch(matchId, homeTeam, awayTeam, homeTeamId, awayTeamId)
             }
         }
         val statpalLineups = async {
@@ -306,14 +320,21 @@ class MatchDetailsRepository(
     private fun statsUrls(id: String) = listOf(
         "https://statpal.io/api/v2/soccer/match-stats?match_id=$id",
         "https://statpal.io/api/v2/soccer/matches/$id/match-stats",
+        "https://statpal.io/api/v2/soccer/matches/live/$id",
+        "https://statpal.io/api/v2/soccer/matches/live/$id/stats",
+        "https://statpal.io/api/v2/soccer/matches/live/stats?match_id=$id",
         "https://statpal.io/api/v2/soccer/matches/$id/stats",
         "https://statpal.io/api/v2/soccer/matches/$id/live-match-stats",
         "https://statpal.io/api/v2/soccer/live-match-stats?match_id=$id",
         "https://statpal.io/api/v2/soccer/live-stats?match_id=$id",
-        "https://statpal.io/api/v2/soccer/matches/$id/live-stats"
+        "https://statpal.io/api/v2/soccer/matches/$id/live-stats",
+        "https://statpal.io/api/v2/soccer/live-detailed-stats?match_id=$id",
+        "https://statpal.io/api/v2/soccer/matches/$id",
+        "https://statpal.io/api/v2/soccer/match?match_id=$id"
     )
 
     private fun eventUrls(id: String) = listOf(
+        "https://statpal.io/api/v2/soccer/matches/live/$id/plays",
         "https://statpal.io/api/v2/soccer/matches/$id/live-plays",
         "https://statpal.io/api/v2/soccer/live-plays?match_id=$id",
         "https://statpal.io/api/v2/soccer/matches/$id/plays",
@@ -333,6 +354,9 @@ class MatchDetailsRepository(
         if (key.isEmpty() || matchId.isBlank()) return null
 
         val cacheKey = "$kind:$matchId"
+        val trace = mutableListOf<String>()
+
+        fun short(url: String) = url.removePrefix("https://statpal.io/api/v2/soccer/")
 
         suspend fun attempt(url: String): JsonObject? =
             try {
@@ -343,22 +367,29 @@ class MatchDetailsRepository(
                 if (isUsable(json)) {
                     json
                 } else {
+                    val keys = json.keySet().joinToString(",").take(60)
+                    trace += "${short(url)} → 200, de nincs értelmezhető adat [$keys] ${json.toString().take(90)}"
                     Log.w(LOG_TAG, "$kind: nincs feldolgozható adat: $url :: ${json.toString().take(300)}")
                     null
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: HttpException) {
+                trace += "${short(url)} → HTTP ${e.code()}"
                 Log.w(LOG_TAG, "$kind: HTTP ${e.code()} :: $url")
                 null
             } catch (e: Exception) {
+                trace += "${short(url)} → ${e.javaClass.simpleName}: ${e.message?.take(60)}"
                 Log.w(LOG_TAG, "$kind: hiba :: $url :: ${e.message}")
                 null
             }
 
         val known = workingUrls[cacheKey]
         if (known != null) {
-            attempt(known)?.let { return it }
+            attempt(known)?.let {
+                DetailsDiagnostics.clear(kind)
+                return it
+            }
         }
 
         // Ha egyik útvonal sem adott adatot, legfeljebb percenként próbáljuk újra az összeset.
@@ -371,10 +402,141 @@ class MatchDetailsRepository(
             if (url == known) continue
             attempt(url)?.let {
                 workingUrls[cacheKey] = url
+                DetailsDiagnostics.clear(kind)
                 return it
             }
         }
+
+        DetailsDiagnostics.set(kind, "[$kind] id=$matchId\n" + trace.joinToString("\n"))
         return null
+    }
+
+    // ------------------------------------------------------------
+    // StatPal v2: statisztika / események
+    // ------------------------------------------------------------
+
+    private fun idsOf(o: JsonObject): List<String> =
+        listOf("main_id", "fallback_id_1", "fallback_id_2", "fallback_id_3", "id")
+            .mapNotNull { k ->
+                val v = o.get(k)
+                if (v != null && v.isJsonPrimitive) v.asString.trim().takeIf { it.isNotEmpty() } else null
+            }
+
+    private fun findMatchObject(el: JsonElement?, matchId: String): JsonObject? {
+        if (el == null || el.isJsonNull) return null
+        if (el.isJsonArray) {
+            for (child in el.asJsonArray) findMatchObject(child, matchId)?.let { return it }
+            return null
+        }
+        if (!el.isJsonObject) return null
+        val o = el.asJsonObject
+        // Csak azt tekintjük meccsnek, ahol van main_id (így a csapat "id" nem téveszt meg).
+        if (o.has("main_id") && idsOf(o).contains(matchId)) return o
+        for ((_, v) in o.entrySet()) findMatchObject(v, matchId)?.let { return it }
+        return null
+    }
+
+    private fun countMatches(el: JsonElement?): Int {
+        if (el == null || el.isJsonNull) return 0
+        if (el.isJsonArray) return el.asJsonArray.sumOf { countMatches(it) }
+        if (!el.isJsonObject) return 0
+        val o = el.asJsonObject
+        if (o.has("main_id")) return 1
+        return o.entrySet().sumOf { countMatches(it.value) }
+    }
+
+    private suspend fun fetchLeagueMatchStats(leagueId: String?, matchId: String): JsonObject? {
+        val key = statpalKeyProvider().trim()
+        val league = leagueId?.trim().orEmpty()
+        if (key.isEmpty() || matchId.isBlank()) return null
+        if (league.isEmpty()) {
+            DetailsDiagnostics.set("stats", "[stats] nincs liga-azonosító a meccshez")
+            return null
+        }
+        val url = "https://statpal.io/api/v2/soccer/leagues/$league/matches/stats"
+        return try {
+            val root = NetworkModule.statpalMatchDetailsApi.getDetails(url = url, accessKey = key)
+            val match = findMatchObject(root, matchId)
+            if (match == null) {
+                DetailsDiagnostics.set(
+                    "stats",
+                    "[stats] liga=$league: ${countMatches(root)} meccs a válaszban, de a $matchId nincs köztük"
+                )
+                null
+            } else {
+                val wrapped = JsonObject()
+                wrapped.add("match", match)
+                if (MatchDetailsParser.parseStatistics(wrapped).isEmpty()) {
+                    DetailsDiagnostics.set(
+                        "stats",
+                        "[stats] liga=$league: a meccs megvan, de nincs statisztika benne. Kulcsok: " +
+                            match.keySet().joinToString(",").take(160)
+                    )
+                } else {
+                    DetailsDiagnostics.clear("stats")
+                }
+                wrapped
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: HttpException) {
+            DetailsDiagnostics.set("stats", "[stats] liga=$league: HTTP ${e.code()}")
+            null
+        } catch (e: Exception) {
+            DetailsDiagnostics.set("stats", "[stats] liga=$league: ${e.javaClass.simpleName} ${e.message?.take(80)}")
+            null
+        }
+    }
+
+    @Volatile private var liveFeedCache: Pair<Long, JsonObject>? = null
+
+    private suspend fun fetchLiveFeedMatch(
+        matchId: String,
+        homeTeam: String,
+        awayTeam: String,
+        homeTeamId: String?,
+        awayTeamId: String?
+    ): JsonObject? {
+        val key = statpalKeyProvider().trim()
+        if (key.isEmpty() || matchId.isBlank()) return null
+        return try {
+            val now = System.currentTimeMillis()
+            val cached = liveFeedCache
+            val root = if (cached != null && now - cached.first < 10_000L) {
+                cached.second
+            } else {
+                NetworkModule.statpalMatchDetailsApi.getDetails(
+                    url = "https://statpal.io/api/v2/soccer/matches/live",
+                    accessKey = key
+                ).also { liveFeedCache = now to it }
+            }
+            val match = findMatchObject(root, matchId)
+            if (match == null) {
+                DetailsDiagnostics.set("events", "[events] a meccs nincs az élő feedben ($matchId)")
+                return null
+            }
+            val wrapped = JsonObject()
+            wrapped.add("match", match)
+            if (MatchDetailsParser.parseEvents(wrapped, homeTeam, awayTeam, homeTeamId, awayTeamId).isEmpty()) {
+                val ev = match.get("events")
+                DetailsDiagnostics.set(
+                    "events",
+                    "[events] az élő feedben nincs esemény (events=${ev?.toString()?.take(80) ?: "nincs"})"
+                )
+                null
+            } else {
+                DetailsDiagnostics.clear("events")
+                wrapped
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: HttpException) {
+            DetailsDiagnostics.set("events", "[events] élő feed: HTTP ${e.code()}")
+            null
+        } catch (e: Exception) {
+            DetailsDiagnostics.set("events", "[events] élő feed: ${e.javaClass.simpleName} ${e.message?.take(80)}")
+            null
+        }
     }
 
     private val responseCache = TtlCache<Any>(maxEntries = 120)
@@ -987,7 +1149,7 @@ private object MatchDetailsParser {
                 }
 
                 val assist = if (isSub) null else playerName(
-                    o, "assist_player_name", "assist", "assist_name", "assistName", "secondary_player", "player2", "related_player"
+                    o, "assist_player_name", "assist_player", "assist", "assist_name", "assistName", "secondary_player", "player2", "related_player"
                 )
                 val varCancelled = flag("var_cancelled")
                 val detail = (
