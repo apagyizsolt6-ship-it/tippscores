@@ -27,16 +27,29 @@ class MatchRepository(
     private val apiPreferences: ApiPreferences
 ) {
 
+    // Rendezett, stabil sorrend: az élő frissítés (REPLACE) új sorazonosítót
+    // adna a soroknak, ezért a sorrendet itt, determinisztikusan állítjuk elő.
     val allMatches: Flow<List<Match>> =
         matchDao.getAllMatches().map { entities ->
-            entities.map { it.toMatch() }
+            entities
+                .sortedWith(
+                    compareBy<MatchEntity> { timeSortKey(it.status, it.isLive) }
+                        .thenBy { it.leagueCountry }
+                        .thenBy { it.leagueName }
+                        .thenBy { it.homeTeam }
+                        .thenBy { it.id }
+                )
+                .map { it.toMatch() }
         }
 
     // ========================================================
     // NAPI MÉRKŐZÉSEK
     // ========================================================
 
-    suspend fun fetchMatchesForOffset(offset: Int = 0) {
+    suspend fun fetchMatchesForOffset(
+        offset: Int = 0,
+        clearOnError: Boolean = true
+    ) {
 
         val statpalKey =
             apiPreferences.statpalApiKey.trim()
@@ -56,7 +69,8 @@ class MatchRepository(
             val previousById =
                 snapshotPreviousMatches()
 
-            matchDao.clearMatches()
+            // FIGYELEM: itt már NEM töröljük előre a listát – a végén
+            // egyetlen tranzakcióban cseréljük (nincs villogás).
 
             // ------------------------------------------------
             // 1. StatPal mérkőzések
@@ -100,23 +114,22 @@ class MatchRepository(
                         }
                 )
 
-            if (sortedEntities.isNotEmpty()) {
-                matchDao.insertMatches(
-                    sortedEntities
-                )
-            }
-
             if (response.data == null) {
+                if (clearOnError) matchDao.clearMatches()
                 throw IllegalStateException(
                     "A StatPal üres választ adott a kiválasztott napra."
                 )
             }
 
+            matchDao.replaceAll(
+                sortedEntities
+            )
+
         } catch (e: HttpException) {
 
             e.printStackTrace()
 
-            matchDao.clearMatches()
+            if (clearOnError) matchDao.clearMatches()
 
             val detail =
                 try {
@@ -148,7 +161,7 @@ class MatchRepository(
 
             e.printStackTrace()
 
-            matchDao.clearMatches()
+            if (clearOnError) matchDao.clearMatches()
 
             throw Exception(
                 "Nincs internetkapcsolat, vagy a szerver nem elérhető: ${e.message}"
@@ -158,7 +171,7 @@ class MatchRepository(
 
             e.printStackTrace()
 
-            matchDao.clearMatches()
+            if (clearOnError) matchDao.clearMatches()
 
             throw e
         }
@@ -189,8 +202,19 @@ class MatchRepository(
                 previousById = previousById,
                 teamLogos = emptyMap()
             ).map { entity ->
+                val prev = previousById[entity.id]
+                var e = entity
+                // Ha a live feed nem ad logót / azonosítót, a napi listából megőrizzük.
+                if (prev != null) {
+                    e = e.copy(
+                        homeTeamLogo = e.homeTeamLogo.ifBlank { prev.homeTeamLogo },
+                        awayTeamLogo = e.awayTeamLogo.ifBlank { prev.awayTeamLogo },
+                        homeTeamId = e.homeTeamId ?: prev.homeTeamId,
+                        awayTeamId = e.awayTeamId ?: prev.awayTeamId
+                    )
+                }
                 // A live feedben megjelenő, már lefutott meccs ne legyen "élő".
-                if (TipStore.isFinishedStatus(entity.status)) entity.copy(isLive = false) else entity
+                if (TipStore.isFinishedStatus(e.status)) e.copy(isLive = false) else e
             }
 
             if (entities.isNotEmpty()) {
@@ -664,6 +688,11 @@ class MatchRepository(
                                 }
                                 ?: "Hazai",
 
+                        homeTeamId =
+                            match.home?.id
+                                ?.trim()
+                                ?.takeIf { it.isNotEmpty() },
+
                         homeTeamLogo =
                             homeLogo,
 
@@ -675,6 +704,11 @@ class MatchRepository(
                                     it.isEmpty()
                                 }
                                 ?: "Vendég",
+
+                        awayTeamId =
+                            match.away?.id
+                                ?.trim()
+                                ?.takeIf { it.isNotEmpty() },
 
                         awayTeamLogo =
                             awayLogo,
