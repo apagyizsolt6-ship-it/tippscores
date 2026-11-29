@@ -12,8 +12,28 @@ android {
         applicationId = "com.example.tippscores"
         minSdk = 24
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        // A GitHub Actions futásszáma adja a verziót: minden új build nagyobb, így
+        // az Android "frissítésnek" veszi, és nem kell előtte törölni a régi appot.
+        val runNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toIntOrNull() ?: 1
+        versionCode = runNumber
+        versionName = "1.0.$runNumber"
+    }
+
+    // Fix aláíró kulcs: minden build (a GitHub Actions is) ugyanazzal írja alá az APK-t,
+    // ezért az új verzió simán a régi fölé települ (adatok megmaradnak).
+    signingConfigs {
+        create("shared") {
+            storeFile = file("tippscores-debug.keystore")
+            storePassword = "tippscores"
+            keyAlias = "tippscores"
+            keyPassword = "tippscores"
+        }
+    }
+
+    buildTypes {
+        getByName("debug") {
+            signingConfig = signingConfigs.getByName("shared")
+        }
     }
 
     compileOptions {
