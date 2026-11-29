@@ -36,7 +36,12 @@ data class HeadToHeadMatch(
 data class MatchStatistic(
     val label: String,
     val home: String,
-    val away: String
+    val away: String,
+    // Félidőnkénti bontás (ha a StatPal adja): 1. és 2. félidő
+    val homeFirstHalf: String? = null,
+    val homeSecondHalf: String? = null,
+    val awayFirstHalf: String? = null,
+    val awaySecondHalf: String? = null
 )
 
 data class MatchEvent(
