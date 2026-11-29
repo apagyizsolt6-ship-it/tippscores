@@ -48,6 +48,7 @@ import com.example.tippscores.data.repository.MatchRepository
 import com.example.tippscores.data.repository.TeamProfileRepository
 import com.example.tippscores.notifications.AppForeground
 import com.example.tippscores.notifications.GoalCheckWorker
+import com.example.tippscores.notifications.GoalWatchService
 import com.example.tippscores.ui.components.GoalBannerHost
 import com.example.tippscores.ui.screens.CoachProfileScreen
 import com.example.tippscores.ui.screens.MatchDetailScreen
@@ -206,6 +207,11 @@ class MainActivity : ComponentActivity() {
 
         if (apiPreferences.goalNotificationsEnabled) {
             updateGoalNotificationScheduling(true)
+
+            // Valós idejű gólkövetés: az app megnyitásakor (újra)indul, ha be van kapcsolva.
+            if (apiPreferences.realtimeGoalService) {
+                GoalWatchService.start(this)
+            }
         }
 
         setContent {
@@ -257,6 +263,10 @@ class MainActivity : ComponentActivity() {
 
             val goalNotificationsEnabled by
                 viewModel.goalNotificationsEnabled.collectAsState()
+
+            var realtimeGoal by remember {
+                mutableStateOf(apiPreferences.realtimeGoalService)
+            }
 
             var selectedMatchId by
                 remember {
@@ -482,6 +492,7 @@ class MainActivity : ComponentActivity() {
                                 selectedCoachName = coachName
                             },
 
+                            standingsRepository = standingsRepository,
                             previewRepository = previewRepository,
 
                             tipStore = tipStore,
@@ -612,6 +623,25 @@ class MainActivity : ComponentActivity() {
 
                                 if (enabled) {
                                     requestNotificationPermissionIfNeeded()
+                                    if (apiPreferences.realtimeGoalService) {
+                                        GoalWatchService.start(this@MainActivity)
+                                    }
+                                } else {
+                                    GoalWatchService.stop(this@MainActivity)
+                                }
+                            },
+
+                            realtimeGoalEnabled = realtimeGoal,
+
+                            onRealtimeGoalChange = { enabled ->
+                                apiPreferences.realtimeGoalService = enabled
+                                realtimeGoal = enabled
+
+                                if (enabled) {
+                                    requestNotificationPermissionIfNeeded()
+                                    GoalWatchService.start(this@MainActivity)
+                                } else {
+                                    GoalWatchService.stop(this@MainActivity)
                                 }
                             },
 
