@@ -54,7 +54,11 @@ data class StatpalMatchItem(
     val home: StatpalTeamInfo?,
 
     @SerializedName("away")
-    val away: StatpalTeamInfo?
+    val away: StatpalTeamInfo?,
+
+    // A feed eseményei (gól, lap, csere): { "event": [ { type, team, minute, player ... } ] }
+    @SerializedName("events")
+    val events: JsonElement? = null
 )
 
 data class StatpalLeagueItem(
