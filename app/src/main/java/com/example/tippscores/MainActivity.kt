@@ -49,6 +49,9 @@ import com.example.tippscores.data.repository.TeamProfileRepository
 import com.example.tippscores.notifications.AppForeground
 import com.example.tippscores.notifications.GoalCheckWorker
 import com.example.tippscores.notifications.GoalWatchService
+import com.example.tippscores.notifications.ReminderScheduler
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.example.tippscores.ui.components.GoalBannerHost
 import com.example.tippscores.ui.screens.CoachProfileScreen
 import com.example.tippscores.ui.screens.MatchDetailScreen
@@ -266,6 +269,16 @@ class MainActivity : ComponentActivity() {
 
             var realtimeGoal by remember {
                 mutableStateOf(apiPreferences.realtimeGoalService)
+            }
+
+            // Meccs előtti emlékeztetők szinkronizálása a megjelenített nap meccseivel.
+            LaunchedEffect(matches, selectedOffset) {
+                withContext(Dispatchers.IO) {
+                    try {
+                        ReminderScheduler.sync(applicationContext, matches, selectedOffset)
+                    } catch (_: Exception) {
+                    }
+                }
             }
 
             var selectedMatchId by
