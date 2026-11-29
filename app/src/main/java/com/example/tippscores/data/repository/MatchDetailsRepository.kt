@@ -871,7 +871,15 @@ private object MatchDetailsParser {
         if (root == null) return emptyList()
         val out = LinkedHashMap<String, MatchStatistic>()
 
-        fun add(label: String?, home: String?, away: String?): Boolean {
+        fun add(
+            label: String?,
+            home: String?,
+            away: String?,
+            h1: String? = null,
+            h2: String? = null,
+            a1: String? = null,
+            a2: String? = null
+        ): Boolean {
             val clean = label?.trim().orEmpty()
             if (clean.isEmpty()) return false
             if (!looksNumeric(home) && !looksNumeric(away)) return false
@@ -879,9 +887,27 @@ private object MatchDetailsParser {
             if (key in nonStatKeys) return false
             out.putIfAbsent(
                 key,
-                MatchStatistic(statLabel(clean), home ?: "–", away ?: "–")
+                MatchStatistic(
+                    label = statLabel(clean),
+                    home = home ?: "–",
+                    away = away ?: "–",
+                    homeFirstHalf = h1?.takeIf { looksNumeric(it) },
+                    homeSecondHalf = h2?.takeIf { looksNumeric(it) },
+                    awayFirstHalf = a1?.takeIf { looksNumeric(it) },
+                    awaySecondHalf = a2?.takeIf { looksNumeric(it) }
+                )
             )
             return true
+        }
+
+        // team_stats: { corners: { total, total_h1, total_h2 } } -> a félidős érték
+        fun half(team: JsonObject, statKey: String, suffix: String): String? {
+            val child = team.entrySet().firstOrNull { it.key == statKey }?.value
+            return if (child != null && child.isJsonObject) {
+                firstString(child.asJsonObject, "total_$suffix")
+            } else {
+                null
+            }
         }
 
         fun childObj(o: JsonObject, vararg names: String): JsonObject? {
@@ -933,7 +959,12 @@ private object MatchDetailsParser {
                         val hv = firstString(homeObj, k) ?: nestedValue(homeObj, k)
                         val av = firstString(awayObj, k) ?: nestedValue(awayObj, k)
                         if (hv == null && av == null) continue
-                        if (add(k, hv, av)) added++
+                        if (add(
+                                k, hv, av,
+                                half(homeObj, k, "h1"), half(homeObj, k, "h2"),
+                                half(awayObj, k, "h1"), half(awayObj, k, "h2")
+                            )
+                        ) added++
                     }
                     if (added > 0) return
                 }
