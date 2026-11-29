@@ -6,6 +6,7 @@ data class MatchDetails(
     val homeLineup: MatchLineup = MatchLineup(),
     val awayLineup: MatchLineup = MatchLineup(),
     val headToHead: List<HeadToHeadMatch> = emptyList(),
+    val form: MatchForm? = null,
     val highlight: MatchHighlight? = null,
     val prediction: String? = null,
     val weather: String? = null,
@@ -21,6 +22,38 @@ data class MatchDetails(
     val hasPrediction: Boolean get() = !prediction.isNullOrBlank()
     val hasWeather: Boolean get() = !weather.isNullOrBlank()
     val hasInjuries: Boolean get() = injuries.isNotEmpty()
+}
+
+/** Egy lejátszott meccs egy csapat szemszögéből (forma-sorozathoz). */
+data class FormMatch(
+    val date: String,
+    val opponent: String,
+    val atHome: Boolean,
+    val goalsFor: Int,
+    val goalsAgainst: Int
+) {
+    /** 'W' győzelem, 'D' döntetlen, 'L' vereség */
+    val result: Char
+        get() = when {
+            goalsFor > goalsAgainst -> 'W'
+            goalsFor < goalsAgainst -> 'L'
+            else -> 'D'
+        }
+}
+
+/** overall: az utolsó 5 meccs (hazai+idegen), venue: az utolsó 5 meccs az adott pályán. Legfrissebb elöl. */
+data class TeamForm(
+    val overall: List<FormMatch> = emptyList(),
+    val venue: List<FormMatch> = emptyList()
+)
+
+data class MatchForm(
+    val home: TeamForm = TeamForm(),
+    val away: TeamForm = TeamForm()
+) {
+    val isEmpty: Boolean
+        get() = home.overall.isEmpty() && away.overall.isEmpty() &&
+            home.venue.isEmpty() && away.venue.isEmpty()
 }
 
 data class HeadToHeadMatch(
