@@ -74,7 +74,12 @@ import com.example.tippscores.data.local.Tip
 import com.example.tippscores.data.model.LeaguePlayerStat
 import com.example.tippscores.data.repository.TeamProfileRepository
 import com.example.tippscores.data.local.TipStore
+import com.example.tippscores.data.model.StandingRow
+import com.example.tippscores.data.repository.StandingsRepository
 import com.example.tippscores.ui.components.LiveOddsSection
+import com.example.tippscores.ui.components.MatchStandingsSection
+import com.example.tippscores.ui.components.MatchTimelineBar
+import com.example.tippscores.ui.components.PrematchOddsSection
 import com.example.tippscores.ui.components.StoriesSection
 import com.example.tippscores.data.model.MatchPreview
 import com.example.tippscores.data.repository.PreviewRepository
@@ -89,7 +94,7 @@ import com.example.tippscores.ui.theme.LocalAppColors
 import java.util.Locale
 
 // Azok a fülek, amelyek maguk töltik / jelzik az állapotukat (nem a meccs-részletek betöltését várják).
-private val SELF_LOADED_TABS = setOf(3, 4, 6, 7)
+private val SELF_LOADED_TABS = setOf(3, 4, 6, 7, 8)
 
 private fun detailsDiagnosticsText(): String {
     val t = com.example.tippscores.data.repository.DetailsDiagnostics.text()
@@ -111,6 +116,7 @@ fun MatchDetailScreen(
     onTeamClick: (String, String) -> Unit,
     onCoachClick: (String, String) -> Unit = { _, _ -> },
     previewRepository: PreviewRepository? = null,
+    standingsRepository: StandingsRepository? = null,
     tipStore: TipStore? = null,
     onTipsChanged: () -> Unit = {},
     teamRepository: TeamProfileRepository? = null,
@@ -146,8 +152,29 @@ fun MatchDetailScreen(
     var preview by remember(match?.id) { mutableStateOf<MatchPreview?>(null) }
     var previewLoading by remember(match?.id) { mutableStateOf(false) }
 
-    LaunchedEffect(match?.id, selectedTab) {
-        if ((selectedTab == 3 || selectedTab == 7) && match != null && preview == null && previewRepository != null) {
+    // Tabella (a meccs bajnokságáé)
+    var standings by remember(match?.leagueId) { mutableStateOf<List<StandingRow>?>(null) }
+
+    LaunchedEffect(match?.leagueId, selectedTab) {
+        if (selectedTab == 8 && match != null && standings == null) {
+            standings = if (standingsRepository == null) {
+                emptyList()
+            } else {
+                try {
+                    standingsRepository.fetchStandings(match.leagueId)
+                } catch (e: Exception) {
+                    emptyList()
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(match?.id, selectedTab, match?.isLive) {
+        val wantsPreview =
+            selectedTab == 3 || selectedTab == 7 ||
+                (selectedTab == 6 && match?.isLive == false)
+
+        if (wantsPreview && match != null && preview == null && previewRepository != null) {
             previewLoading = true
             preview = try {
                 previewRepository.fetch(match.id, match.leagueId, match.isLive)
@@ -325,7 +352,7 @@ fun MatchDetailScreen(
                     contentColor = Color(0xFF2563EB),
                     edgePadding = 0.dp
                 ) {
-                    listOf("Statisztika", "Események", "Összeállítás", "Előzetes", "Tipp", "H2H", "Szorzók", "Történetek").forEachIndexed { index, title ->
+                    listOf("Statisztika", "Események", "Összeállítás", "Előzetes", "Tipp", "H2H", "Szorzók", "Történetek", "Tabella").forEachIndexed { index, title ->
                         Tab(
                             selected = selectedTab == index,
                             onClick = { selectedTab = index },
@@ -432,6 +459,19 @@ fun MatchDetailScreen(
                         if (details?.events.isNullOrEmpty()) {
                             item { EmptyDetailsCard("Még nincsenek események (gól, lap, csere)." + detailsDiagnosticsText()) }
                         } else {
+                            item {
+                                MatchTimelineBar(
+                                    events = details?.events.orEmpty(),
+                                    homeTeam = match.homeTeam,
+                                    awayTeam = match.awayTeam,
+                                    status = match.status,
+                                    isLive = match.isLive,
+                                    isFinished = TipStore.isFinishedStatus(match.status)
+                                )
+                            }
+
+                            item { Spacer(Modifier.height(10.dp)) }
+
                             item {
                                 EventTimeline(
                                     events = details?.events.orEmpty(),
@@ -560,13 +600,19 @@ fun MatchDetailScreen(
 
                     6 -> {
                         item {
-                            if (previewRepository == null) {
-                                EmptyDetailsCard("Az élő szorzók jelenleg nem érhetők el.")
-                            } else {
+                            if (match.isLive && previewRepository != null) {
+                                // Élő meccs: élő (in-play) szorzók
                                 LiveOddsSection(
                                     matchId = match.id,
                                     active = !TipStore.isFinishedStatus(match.status),
                                     fetch = { id -> previewRepository.fetchLiveOdds(id) }
+                                )
+                            } else {
+                                // Kezdés előtt (és a meccs után): meccs előtti szorzók
+                                PrematchOddsSection(
+                                    odds = preview?.odds,
+                                    loading = previewLoading,
+                                    finished = TipStore.isFinishedStatus(match.status)
                                 )
                             }
                         }
@@ -581,6 +627,19 @@ fun MatchDetailScreen(
                                 awayTeam = match.awayTeam
                             )
                         }
+
+                    8 -> {
+                        item {
+                            MatchStandingsSection(
+                                rows = standings,
+                                homeTeam = match.homeTeam,
+                                awayTeam = match.awayTeam,
+                                homeTeamId = match.homeTeamId,
+                                awayTeamId = match.awayTeamId,
+                                leagueName = match.leagueName
+                            )
+                        }
+                    }
                     }
 
                 }

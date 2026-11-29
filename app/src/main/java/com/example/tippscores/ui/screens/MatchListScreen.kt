@@ -119,6 +119,8 @@ fun MatchListScreen(
     onToggleFeaturedLeague: (String, Boolean, Boolean) -> Unit,
     onDarkModeChange: (Boolean) -> Unit,
     onGoalNotificationsChange: (Boolean) -> Unit,
+    realtimeGoalEnabled: Boolean = false,
+    onRealtimeGoalChange: (Boolean) -> Unit = {},
     onMatchClick: (String) -> Unit,
     lastUpdated: String? = null,
     onLeagueClick: (String, String, String, String) -> Unit = { _, _, _, _ -> },
@@ -179,6 +181,12 @@ fun MatchListScreen(
 
             onGoalNotificationsChange =
                 onGoalNotificationsChange,
+
+            realtimeGoalEnabled =
+                realtimeGoalEnabled,
+
+            onRealtimeGoalChange =
+                onRealtimeGoalChange,
 
             onSave = { sKey ->
 
