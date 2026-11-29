@@ -74,6 +74,8 @@ import com.example.tippscores.data.local.Tip
 import com.example.tippscores.data.model.LeaguePlayerStat
 import com.example.tippscores.data.repository.TeamProfileRepository
 import com.example.tippscores.data.local.TipStore
+import com.example.tippscores.ui.components.LiveOddsSection
+import com.example.tippscores.ui.components.StoriesSection
 import com.example.tippscores.data.model.MatchPreview
 import com.example.tippscores.data.repository.PreviewRepository
 import com.example.tippscores.ui.components.EventTimeline
@@ -85,6 +87,9 @@ import com.example.tippscores.ui.components.rememberHu
 import com.example.tippscores.ui.components.TipSection
 import com.example.tippscores.ui.theme.LocalAppColors
 import java.util.Locale
+
+// Azok a fülek, amelyek maguk töltik / jelzik az állapotukat (nem a meccs-részletek betöltését várják).
+private val SELF_LOADED_TABS = setOf(3, 4, 6, 7)
 
 private fun detailsDiagnosticsText(): String {
     val t = com.example.tippscores.data.repository.DetailsDiagnostics.text()
@@ -142,7 +147,7 @@ fun MatchDetailScreen(
     var previewLoading by remember(match?.id) { mutableStateOf(false) }
 
     LaunchedEffect(match?.id, selectedTab) {
-        if (selectedTab == 3 && match != null && preview == null && previewRepository != null) {
+        if ((selectedTab == 3 || selectedTab == 7) && match != null && preview == null && previewRepository != null) {
             previewLoading = true
             preview = try {
                 previewRepository.fetch(match.id, match.leagueId, match.isLive)
@@ -320,7 +325,7 @@ fun MatchDetailScreen(
                     contentColor = Color(0xFF2563EB),
                     edgePadding = 0.dp
                 ) {
-                    listOf("Statisztika", "Események", "Összeállítás", "Előzetes", "Tipp", "H2H").forEachIndexed { index, title ->
+                    listOf("Statisztika", "Események", "Összeállítás", "Előzetes", "Tipp", "H2H", "Szorzók", "Történetek").forEachIndexed { index, title ->
                         Tab(
                             selected = selectedTab == index,
                             onClick = { selectedTab = index },
@@ -336,7 +341,7 @@ fun MatchDetailScreen(
                 }
             }
 
-            if (detailsLoading && selectedTab != 3 && selectedTab != 4) {
+            if (detailsLoading && selectedTab !in SELF_LOADED_TABS) {
                 item {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
@@ -360,7 +365,7 @@ fun MatchDetailScreen(
                         }
                     }
                 }
-            } else if (detailsError != null && selectedTab != 3 && selectedTab != 4) {
+            } else if (detailsError != null && selectedTab !in SELF_LOADED_TABS) {
                 item {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
@@ -547,6 +552,31 @@ fun MatchDetailScreen(
                         item {
                             HeadToHeadSection(
                                 matches = details?.headToHead.orEmpty(),
+                                homeTeam = match.homeTeam,
+                                awayTeam = match.awayTeam
+                            )
+                        }
+                    }
+
+                    6 -> {
+                        item {
+                            if (previewRepository == null) {
+                                EmptyDetailsCard("Az élő szorzók jelenleg nem érhetők el.")
+                            } else {
+                                LiveOddsSection(
+                                    matchId = match.id,
+                                    active = !TipStore.isFinishedStatus(match.status),
+                                    fetch = { id -> previewRepository.fetchLiveOdds(id) }
+                                )
+                            }
+                        }
+                    }
+
+                    7 -> {
+                        item {
+                            StoriesSection(
+                                preview = preview,
+                                loading = previewLoading,
                                 homeTeam = match.homeTeam,
                                 awayTeam = match.awayTeam
                             )
