@@ -273,6 +273,7 @@ class MatchViewModel(
                         homeLineup = if (fresh.homeLineup.startingPlayers.isEmpty() && fresh.homeLineup.substitutePlayers.isEmpty()) old.homeLineup else fresh.homeLineup,
                         awayLineup = if (fresh.awayLineup.startingPlayers.isEmpty() && fresh.awayLineup.substitutePlayers.isEmpty()) old.awayLineup else fresh.awayLineup,
                         headToHead = fresh.headToHead.ifEmpty { old.headToHead },
+                        form = fresh.form ?: old.form,
                         prediction = fresh.prediction ?: old.prediction,
                         weather = fresh.weather ?: old.weather,
                         injuries = fresh.injuries.ifEmpty { old.injuries }
