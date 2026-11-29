@@ -117,6 +117,40 @@ class ApiPreferences(context: Context) {
         get() = prefs.getBoolean("realtime_goal_service", false)
         set(value) = prefs.edit().putBoolean("realtime_goal_service", value).apply()
 
+    // ---- Értesítési típusok (a "gólértesítés" főkapcsoló alatt) ----
+    var notifyGoal: Boolean
+        get() = prefs.getBoolean("notify_goal", true)
+        set(value) = prefs.edit().putBoolean("notify_goal", value).apply()
+
+    var notifyRedCard: Boolean
+        get() = prefs.getBoolean("notify_red_card", true)
+        set(value) = prefs.edit().putBoolean("notify_red_card", value).apply()
+
+    var notifyKickoff: Boolean
+        get() = prefs.getBoolean("notify_kickoff", true)
+        set(value) = prefs.edit().putBoolean("notify_kickoff", value).apply()
+
+    var notifyHalfTime: Boolean
+        get() = prefs.getBoolean("notify_half_time", true)
+        set(value) = prefs.edit().putBoolean("notify_half_time", value).apply()
+
+    var notifyFullTime: Boolean
+        get() = prefs.getBoolean("notify_full_time", true)
+        set(value) = prefs.edit().putBoolean("notify_full_time", value).apply()
+
+    var notifyLineup: Boolean
+        get() = prefs.getBoolean("notify_lineup", true)
+        set(value) = prefs.edit().putBoolean("notify_lineup", value).apply()
+
+    // ---- Meccs előtti emlékeztető (kedvenc meccsek / követett csapatok) ----
+    var reminderEnabled: Boolean
+        get() = prefs.getBoolean("reminder_enabled", false)
+        set(value) = prefs.edit().putBoolean("reminder_enabled", value).apply()
+
+    var reminderMinutes: Int
+        get() = prefs.getInt("reminder_minutes", 15)
+        set(value) = prefs.edit().putInt("reminder_minutes", value).apply()
+
     // Az utoljára ismert állás meccsenként ("matchId" -> "hazaiGól-vendégGól"),
     // hogy a háttérellenőrzés fel tudja ismerni, mikor NŐTT egy gólszám
     // (vagyis mikor kell értesítést küldeni). Csak a háttérfolyamat
