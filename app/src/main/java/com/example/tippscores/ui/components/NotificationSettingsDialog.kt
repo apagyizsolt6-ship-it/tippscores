@@ -1,0 +1,265 @@
+package com.example.tippscores.ui.components
+
+import android.Manifest
+import android.app.AlarmManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.tippscores.data.local.ApiPreferences
+import com.example.tippscores.notifications.ReminderScheduler
+
+/**
+ * Részletes értesítési beállítások:
+ *  - melyik eseménytípusról kérsz értesítést (gól, piros lap, kezdés, félidő, vége, kezdőcsapat)
+ *  - meccs előtti emlékeztető (be/ki, hány perccel a kezdés előtt)
+ *
+ * A beállításokat közvetlenül az ApiPreferences-be írja.
+ */
+@Composable
+fun NotificationSettingsDialog(
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val prefs = remember { ApiPreferences(context) }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
+
+    fun askNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    var goal by remember { mutableStateOf(prefs.notifyGoal) }
+    var redCard by remember { mutableStateOf(prefs.notifyRedCard) }
+    var kickoff by remember { mutableStateOf(prefs.notifyKickoff) }
+    var halfTime by remember { mutableStateOf(prefs.notifyHalfTime) }
+    var fullTime by remember { mutableStateOf(prefs.notifyFullTime) }
+    var lineup by remember { mutableStateOf(prefs.notifyLineup) }
+
+    var reminder by remember { mutableStateOf(prefs.reminderEnabled) }
+    var minutes by remember { mutableStateOf(prefs.reminderMinutes) }
+
+    val goalMaster = prefs.goalNotificationsEnabled
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Kész") }
+        },
+        title = { Text("Értesítések részletesen") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
+
+                Text(
+                    "Mit jelezzen a kedvenc meccseidnél és követett csapataidnál?",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp
+                )
+
+                if (!goalMaster) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "Ezek csak bekapcsolt „Push értesítés gólnál” főkapcsoló mellett működnek " +
+                            "(Beállítások).",
+                        fontSize = 11.sp,
+                        color = Color(0xFFDC2626)
+                    )
+                }
+
+                Spacer(Modifier.height(6.dp))
+
+                TypeRow("⚽ Gól", "Gólszerzővel és perccel", goal) {
+                    goal = it; prefs.notifyGoal = it
+                    if (it) askNotificationPermission()
+                }
+                TypeRow("🟥 Piros lap", "Kiállítás a játékos nevével", redCard) {
+                    redCard = it; prefs.notifyRedCard = it
+                    if (it) askNotificationPermission()
+                }
+                TypeRow("▶ Meccs kezdete", "Amikor elindul a meccs", kickoff) {
+                    kickoff = it; prefs.notifyKickoff = it
+                }
+                TypeRow("⏸ Félidő", "A félidei állással", halfTime) {
+                    halfTime = it; prefs.notifyHalfTime = it
+                }
+                TypeRow("🏁 Végeredmény", "Amikor véget ér a meccs", fullTime) {
+                    fullTime = it; prefs.notifyFullTime = it
+                }
+                TypeRow("📋 Kezdőcsapat", "Amikor megjelenik az összeállítás", lineup) {
+                    lineup = it; prefs.notifyLineup = it
+                }
+
+                Spacer(Modifier.height(10.dp))
+                HorizontalDivider()
+                Spacer(Modifier.height(10.dp))
+
+                Text(
+                    "Meccs előtti emlékeztető",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp
+                )
+                Spacer(Modifier.height(6.dp))
+
+                TypeRow(
+                    "⏰ Emlékeztető a kezdés előtt",
+                    "A kedvenc meccseidre és a követett csapataid meccseire",
+                    reminder
+                ) {
+                    reminder = it
+                    prefs.reminderEnabled = it
+                    if (it) {
+                        askNotificationPermission()
+                    } else {
+                        ReminderScheduler.cancelAll(context)
+                    }
+                }
+
+                if (reminder) {
+                    Spacer(Modifier.height(8.dp))
+                    Text("Mennyivel a kezdés előtt?", fontSize = 12.sp)
+                    Spacer(Modifier.height(6.dp))
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(5, 15, 30, 60).forEach { option ->
+                            MinuteChip(
+                                label = if (option == 60) "1 óra" else "$option perc",
+                                selected = minutes == option
+                            ) {
+                                minutes = option
+                                prefs.reminderMinutes = option
+                            }
+                        }
+                    }
+
+                    if (!canScheduleExact(context)) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "Pontosabb időzítéshez engedélyezd a „Pontos ébresztők” jogosultságot. " +
+                                "Enélkül az emlékeztető néhány perccel késhet.",
+                            fontSize = 11.sp
+                        )
+                        TextButton(onClick = { openExactAlarmSettings(context) }) {
+                            Text("Jogosultság megnyitása")
+                        }
+                    }
+
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "Az emlékeztetők az app megnyitásakor frissülnek a megjelenített nap meccseire.",
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    )
+}
+
+@Composable
+private fun TypeRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            Text(
+                subtitle,
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+@Composable
+private fun MinuteChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = if (selected) MaterialTheme.colorScheme.primary
+        else MaterialTheme.colorScheme.surfaceVariant,
+        modifier = Modifier.clickable(onClick = onClick)
+    ) {
+        Text(
+            label,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = if (selected) MaterialTheme.colorScheme.onPrimary
+            else MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+private fun canScheduleExact(context: Context): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
+    val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+    return alarmManager?.canScheduleExactAlarms() ?: true
+}
+
+private fun openExactAlarmSettings(context: Context) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        try {
+            context.startActivity(
+                Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                    data = Uri.parse("package:${context.packageName}")
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            )
+        } catch (_: Exception) {
+        }
+    }
+}

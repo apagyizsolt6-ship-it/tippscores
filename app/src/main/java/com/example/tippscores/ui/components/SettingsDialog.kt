@@ -40,6 +40,12 @@ fun SettingsDialog(
     ) -> Unit
 ) {
 
+    var showNotificationSettings by remember { mutableStateOf(false) }
+
+    if (showNotificationSettings) {
+        NotificationSettingsDialog(onDismiss = { showNotificationSettings = false })
+    }
+
     var apiUsage by remember { mutableStateOf<String?>(null) }
     var usageLoading by remember { mutableStateOf(false) }
 
@@ -191,6 +197,12 @@ fun SettingsDialog(
                         enabled = goalNotificationsEnabled,
                         onCheckedChange = onRealtimeGoalChange
                     )
+                }
+
+                Spacer(Modifier.height(8.dp))
+
+                TextButton(onClick = { showNotificationSettings = true }) {
+                    Text("🔔 Értesítések részletesen (típusok, emlékeztető)")
                 }
 
                 Spacer(Modifier.height(12.dp))
