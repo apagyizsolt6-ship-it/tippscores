@@ -11,6 +11,10 @@
     <!-- REZGÉS gólnál -->
     <uses-permission android:name="android.permission.VIBRATE" />
 
+    <!-- Valós idejű gólkövetés (előtér-szolgáltatás) -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+
     <application
         android:allowBackup="true"
         android:label="TippScores"
@@ -26,6 +30,15 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <service
+            android:name=".notifications.GoalWatchService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="live_goal_alerts_for_favorite_matches" />
+        </service>
     </application>
 
 </manifest>
