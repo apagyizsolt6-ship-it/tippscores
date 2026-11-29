@@ -14,6 +14,9 @@ object NotificationHelper {
     // Új csatorna-azonosító: a rezgésminta egy már létező csatornán utólag nem módosítható.
     const val CHANNEL_ID = "goal_alerts_v2"
 
+    // Meccs előtti emlékeztetők: halkabb, nem rezeg gól-ritmusban.
+    const val REMINDER_CHANNEL_ID = "match_reminders"
+
     fun ensureChannel(context: Context) {
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -36,6 +39,20 @@ object NotificationHelper {
 
                 manager.createNotificationChannel(channel)
             }
+
+            if (manager.getNotificationChannel(REMINDER_CHANNEL_ID) == null) {
+
+                val channel = NotificationChannel(
+                    REMINDER_CHANNEL_ID,
+                    "Meccs előtti emlékeztetők",
+                    NotificationManager.IMPORTANCE_DEFAULT
+                ).apply {
+                    description =
+                        "Emlékeztető a kedvenc meccseid és követett csapataid kezdése előtt"
+                }
+
+                manager.createNotificationChannel(channel)
+            }
         }
     }
 
@@ -44,6 +61,26 @@ object NotificationHelper {
         notificationId: Int,
         title: String,
         text: String
+    ) {
+        show(context, CHANNEL_ID, notificationId, title, text, vibrate = true)
+    }
+
+    fun showReminderNotification(
+        context: Context,
+        notificationId: Int,
+        title: String,
+        text: String
+    ) {
+        show(context, REMINDER_CHANNEL_ID, notificationId, title, text, vibrate = false)
+    }
+
+    private fun show(
+        context: Context,
+        channelId: String,
+        notificationId: Int,
+        title: String,
+        text: String,
+        vibrate: Boolean
     ) {
 
         ensureChannel(context)
@@ -64,21 +101,29 @@ object NotificationHelper {
             )
         }
 
-        val notification =
-            NotificationCompat.Builder(context, CHANNEL_ID)
+        val builder =
+            NotificationCompat.Builder(context, channelId)
                 .setContentTitle(title)
                 .setContentText(text)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))
                 .setSmallIcon(android.R.drawable.ic_dialog_info)
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setCategory(NotificationCompat.CATEGORY_EVENT)
-                .setVibrate(GoalFeedback.PATTERN)
+                .setPriority(
+                    if (vibrate) NotificationCompat.PRIORITY_HIGH
+                    else NotificationCompat.PRIORITY_DEFAULT
+                )
+                .setCategory(
+                    if (vibrate) NotificationCompat.CATEGORY_EVENT
+                    else NotificationCompat.CATEGORY_REMINDER
+                )
                 .setContentIntent(pendingIntent)
                 .setAutoCancel(true)
-                .build()
+
+        if (vibrate) {
+            builder.setVibrate(GoalFeedback.PATTERN)
+        }
 
         try {
-            NotificationManagerCompat.from(context).notify(notificationId, notification)
+            NotificationManagerCompat.from(context).notify(notificationId, builder.build())
         } catch (e: SecurityException) {
             // Nincs POST_NOTIFICATIONS engedély megadva - csendben elnyeljük.
             // A háttérellenőrzés legközelebb újra megpróbálja, ha időközben

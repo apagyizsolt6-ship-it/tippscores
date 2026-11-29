@@ -87,7 +87,7 @@ object GoalChecker {
                     val minuteNow = statusNow.filter { it.isDigit() }.toIntOrNull()
                     val justStarted = minuteNow == null || minuteNow <= 15
 
-                    if (statusBefore == null && !finished && !halfTime && justStarted) {
+                    if (prefs.notifyKickoff && statusBefore == null && !finished && !halfTime && justStarted) {
                         notifyIfBackground(
                             context = appContext,
                             notificationId = notificationBase + 1,
@@ -96,7 +96,7 @@ object GoalChecker {
                         )
                     }
 
-                    if (halfTime && statusBefore != null && statusBefore != statusNow) {
+                    if (prefs.notifyHalfTime && halfTime && statusBefore != null && statusBefore != statusNow) {
                         notifyIfBackground(
                             context = appContext,
                             notificationId = notificationBase + 2,
@@ -105,7 +105,7 @@ object GoalChecker {
                         )
                     }
 
-                    if (finished && statusBefore != null && statusBefore !in FINISHED_STATUSES) {
+                    if (prefs.notifyFullTime && finished && statusBefore != null && statusBefore !in FINISHED_STATUSES) {
                         notifyIfBackground(
                             context = appContext,
                             notificationId = notificationBase + 3,
@@ -127,7 +127,7 @@ object GoalChecker {
                     val awayGoal =
                         prevAway != null && awayScore != null && awayScore > prevAway
 
-                    if (homeGoal || awayGoal) {
+                    if ((homeGoal || awayGoal) && prefs.notifyGoal) {
 
                         val scorer = if (homeGoal) homeName else awayName
                         val scorerInfo = lastGoalText(match, homeGoal)
@@ -140,13 +140,28 @@ object GoalChecker {
                                 (scorerInfo?.let { "\n⚽ $it" } ?: "")
                         )
                     }
+
+                    // --- Piros lap ---
+                    val reds = redCards(match, homeName, awayName)
+                    val redsBefore = state.getInt("reds:$localId", -1)
+                    if (prefs.notifyRedCard && redsBefore >= 0 && reds.size > redsBefore) {
+                        val last = reds.last()
+                        notifyIfBackground(
+                            context = appContext,
+                            notificationId = notificationBase + 5,
+                            title = "🟥 Piros lap! ${last.first}",
+                            text = "$scoreText\n🟥 ${last.second}"
+                        )
+                    }
+                    stateEditor.putInt("reds:$localId", reds.size)
+                    seenStatusKeys.add("reds:$localId")
                 }
             }
 
             prefs.lastKnownScores = newScores
 
             // --- Kezdőcsapat-értesítés a kedvenc (még nem kezdődött) meccsekre ---
-            if (withLineups) {
+            if (withLineups && prefs.notifyLineup) {
                 checkLineups(
                     context = appContext,
                     key = statpalKey,
@@ -157,7 +172,7 @@ object GoalChecker {
             }
 
             // A régi, már nem látott meccsállapotokat időnként töröljük.
-            val oldStatusKeys = state.all.keys.filter { it.startsWith("status:") }
+            val oldStatusKeys = state.all.keys.filter { it.startsWith("status:") || it.startsWith("reds:") }
             if (oldStatusKeys.size > 400) {
                 oldStatusKeys
                     .filterNot { it in seenStatusKeys }
@@ -238,6 +253,26 @@ object GoalChecker {
             title = title,
             text = text
         )
+    }
+
+    /** A feed piros lapos eseményei időrendben: (csapat neve, "Játékos 67'"). */
+    private fun redCards(
+        match: StatpalMatchItem,
+        homeName: String,
+        awayName: String
+    ): List<Pair<String, String>> {
+        val result = mutableListOf<Triple<Int, String, String>>()
+
+        JsonX.objects(JsonX.obj(match.events)?.get("event")).forEach { e ->
+            val type = JsonX.text(e, "type")?.lowercase().orEmpty()
+            if (!type.contains("red")) return@forEach
+            val team = if (JsonX.text(e, "team")?.lowercase() == "home") homeName else awayName
+            val minute = JsonX.toInt(JsonX.text(e, "minute")) ?: 0
+            val player = JsonX.text(e, "player") ?: "Játékos"
+            result += Triple(minute, team, "$player $minute'")
+        }
+
+        return result.sortedBy { it.first }.map { it.second to it.third }
     }
 
     /** A pontszerző csapat utolsó gólja a feed eseményeiből, pl. "Tanaka 75'". */
