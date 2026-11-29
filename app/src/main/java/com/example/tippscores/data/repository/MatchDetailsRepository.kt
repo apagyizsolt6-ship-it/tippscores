@@ -1,7 +1,10 @@
 package com.example.tippscores.data.repository
 
 import android.util.Log
+import com.example.tippscores.data.model.FormMatch
 import com.example.tippscores.data.model.HeadToHeadMatch
+import com.example.tippscores.data.model.MatchForm
+import com.example.tippscores.data.model.TeamForm
 import com.example.tippscores.data.model.LineupPlayer
 import com.example.tippscores.data.model.MatchDetails
 import com.example.tippscores.data.model.MatchEvent
@@ -91,10 +94,12 @@ class MatchDetailsRepository(
             awayTeamId = awayTeamId
         )
 
+        // Egymás elleni + forma: ugyanaz a StatPal head-to-head hívás adja (egyszer kérjük le).
         val h2h = async {
-            cached("h2h:$homeTeamId:$awayTeamId", SLOW_TTL_MS) {
-                fetchHeadToHead(homeTeamId, awayTeamId).takeIf { it.isNotEmpty() }
-            }.orEmpty()
+            cached("h2hbundle:$homeTeamId:$awayTeamId", SLOW_TTL_MS) {
+                fetchH2HBundle(homeTeamId, awayTeamId, homeTeam, awayTeam)
+                    .takeIf { it.matches.isNotEmpty() || it.form != null }
+            }
         }
         val prediction = async {
             cached("prediction:$matchId", SLOW_TTL_MS) { fetchPrediction(matchId) }
@@ -108,7 +113,8 @@ class MatchDetailsRepository(
             events = parsed.events,
             homeLineup = parsed.homeLineup,
             awayLineup = parsed.awayLineup,
-            headToHead = h2h.await(),
+            headToHead = h2h.await()?.matches.orEmpty(),
+            form = h2h.await()?.form,
             highlight = null,
             prediction = prediction.await(),
             weather = weather.await(),
@@ -644,39 +650,120 @@ class MatchDetailsRepository(
         } catch (_: Exception) { null }
     }
 
-    private suspend fun fetchHeadToHead(
+    private class H2HBundle(
+        val matches: List<HeadToHeadMatch>,
+        val form: MatchForm?
+    )
+
+    private suspend fun fetchH2HBundle(
         homeTeamId: String?,
-        awayTeamId: String?
-    ): List<HeadToHeadMatch> {
-        if (homeTeamId.isNullOrBlank() || awayTeamId.isNullOrBlank()) return emptyList()
+        awayTeamId: String?,
+        homeTeam: String,
+        awayTeam: String
+    ): H2HBundle {
+        val empty = H2HBundle(emptyList(), null)
+        if (homeTeamId.isNullOrBlank() || awayTeamId.isNullOrBlank()) return empty
         val key = statpalKeyProvider().trim()
-        if (key.isEmpty()) return emptyList()
+        if (key.isEmpty()) return empty
 
         return try {
             val root = NetworkModule.statpalMatchDetailsApi.getDetails(
                 url = "https://statpal.io/api/v2/soccer/head-to-head?team1_id=$homeTeamId&team2_id=$awayTeamId",
                 accessKey = key
             )
-            val meetings = root.getAsJsonObject("head-to-head")
-                ?.getAsJsonObject("recent_meetings")
-                ?.getAsJsonArray("match")
-                ?: return emptyList()
+            val h2h = root.getAsJsonObject("head-to-head") ?: return empty
 
-            meetings.mapNotNull { el ->
-                if (!el.isJsonObject) return@mapNotNull null
-                val obj = el.asJsonObject
+            val meetings = JsonX.objects(JsonX.obj(h2h.get("recent_meetings"))?.get("match")).map { obj ->
                 HeadToHeadMatch(
-                    date = obj.get("date")?.asString.orEmpty(),
-                    homeTeam = obj.get("team1_name")?.asString.orEmpty(),
-                    awayTeam = obj.get("team2_name")?.asString.orEmpty(),
-                    homeScore = obj.get("team1_score")?.asString ?: "-",
-                    awayScore = obj.get("team2_score")?.asString ?: "-"
+                    date = JsonX.text(obj, "date").orEmpty(),
+                    homeTeam = JsonX.text(obj, "team1_name").orEmpty(),
+                    awayTeam = JsonX.text(obj, "team2_name").orEmpty(),
+                    homeScore = JsonX.text(obj, "team1_score") ?: "-",
+                    awayScore = JsonX.text(obj, "team2_score") ?: "-"
                 )
             }.take(10)
+
+            H2HBundle(meetings, parseForm(h2h, homeTeamId, awayTeamId, homeTeam, awayTeam))
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             e.printStackTrace()
-            emptyList()
+            empty
         }
+    }
+
+    /**
+     * last5_home: team1 és team2 utolsó 5 HAZAI meccse; last5_away: az utolsó 5 IDEGENBELI.
+     * Ebből áll össze az "utolsó 5 meccs" (összes) és az "utolsó 5 az adott pályán".
+     */
+    private fun parseForm(
+        h2h: JsonObject,
+        homeTeamId: String,
+        awayTeamId: String,
+        homeTeam: String,
+        awayTeam: String
+    ): MatchForm? {
+        val last5Home = JsonX.obj(h2h.get("last5_home"))
+        val last5Away = JsonX.obj(h2h.get("last5_away"))
+
+        fun list(group: JsonObject?, teamKey: String, teamId: String, teamName: String): List<FormMatch> =
+            JsonX.objects(JsonX.obj(group?.get(teamKey))?.get("match"))
+                .mapNotNull { toFormMatch(it, teamId, teamName) }
+
+        fun build(teamKey: String, teamId: String, teamName: String, venueIsHome: Boolean): TeamForm {
+            val atHome = list(last5Home, teamKey, teamId, teamName)
+            val away = list(last5Away, teamKey, teamId, teamName)
+
+            val overall = (atHome + away)
+                .distinctBy { "${it.date}|${it.opponent}|${it.atHome}" }
+                .sortedByDescending { dateKey(it.date) }
+                .take(5)
+
+            val venue = (if (venueIsHome) atHome else away)
+                .sortedByDescending { dateKey(it.date) }
+                .take(5)
+
+            return TeamForm(overall = overall, venue = venue)
+        }
+
+        val form = MatchForm(
+            home = build("team1", homeTeamId, homeTeam, venueIsHome = true),
+            away = build("team2", awayTeamId, awayTeam, venueIsHome = false)
+        )
+        return form.takeUnless { it.isEmpty }
+    }
+
+    private fun toFormMatch(o: JsonObject, teamId: String, teamName: String): FormMatch? {
+        val id1 = JsonX.text(o, "team1_id")
+        val id2 = JsonX.text(o, "team2_id")
+        val name1 = JsonX.text(o, "team1_name").orEmpty()
+        val name2 = JsonX.text(o, "team2_name").orEmpty()
+        val score1 = JsonX.toInt(JsonX.text(o, "team1_score")) ?: return null
+        val score2 = JsonX.toInt(JsonX.text(o, "team2_score")) ?: return null
+
+        val isTeam1 = when {
+            id1 == teamId -> true
+            id2 == teamId -> false
+            else -> sameTeam(name1, teamName)
+        }
+
+        return FormMatch(
+            date = JsonX.text(o, "date").orEmpty(),
+            opponent = if (isTeam1) name2 else name1,
+            atHome = isTeam1,
+            goalsFor = if (isTeam1) score1 else score2,
+            goalsAgainst = if (isTeam1) score2 else score1
+        )
+    }
+
+    /** "03.12.2025" -> 20251203 (rendezéshez). */
+    private fun dateKey(date: String): Int {
+        val parts = date.trim().split(".")
+        if (parts.size < 3) return 0
+        val d = parts[0].toIntOrNull() ?: return 0
+        val m = parts[1].toIntOrNull() ?: return 0
+        val y = parts[2].take(4).toIntOrNull() ?: return 0
+        return y * 10000 + m * 100 + d
     }
 
     private fun MatchLineup.hasPlayers(): Boolean =
