@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.tippscores.data.model.LiveOdds
 import com.example.tippscores.data.model.LiveOddsMarket
 import com.example.tippscores.data.model.LiveOddsResult
 import com.example.tippscores.notifications.AppForeground
@@ -116,6 +117,7 @@ fun LiveOddsSection(
     val data = result
     val odds = data?.odds
 
+    // FIGYELEM: itt nincs korai return - a Compose (1.5.x) összeomlik tőle.
     Column {
         if (data == null) {
             OddsCard(colors) {
@@ -128,10 +130,7 @@ fun LiveOddsSection(
                     Text("Élő szorzók betöltése…", color = colors.secondaryText, fontSize = 12.sp)
                 }
             }
-            return@Column
-        }
-
-        if (odds == null || odds.markets.isEmpty()) {
+        } else if (odds == null || odds.markets.isEmpty()) {
             OddsCard(colors) {
                 Text(
                     data.error
@@ -141,9 +140,31 @@ fun LiveOddsSection(
                     fontSize = 11.sp
                 )
             }
-            return@Column
+        } else {
+            OddsBody(
+                odds = odds,
+                active = active,
+                updatedAt = updatedAt,
+                directions = directions,
+                showAll = showAll,
+                onToggleShowAll = { showAll = !showAll },
+                colors = colors
+            )
         }
+    }
+}
 
+@Composable
+private fun OddsBody(
+    odds: LiveOdds,
+    active: Boolean,
+    updatedAt: Long?,
+    directions: Map<String, Int>,
+    showAll: Boolean,
+    onToggleShowAll: () -> Unit,
+    colors: AppColorScheme
+) {
+    Column {
         // Fejléc: állapot
         OddsCard(colors) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -205,7 +226,7 @@ fun LiveOddsSection(
                     fontSize = 13.sp,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { showAll = !showAll }
+                        .clickable { onToggleShowAll() }
                 )
             }
             if (showAll) {

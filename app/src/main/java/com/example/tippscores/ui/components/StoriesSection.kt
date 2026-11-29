@@ -48,6 +48,10 @@ fun StoriesSection(
 ) {
     val colors = LocalAppColors.current
 
+    val stories = preview?.storylines.orEmpty()
+    val rivalry = preview?.rivalry
+
+    // FIGYELEM: itt nincs korai return - a Compose (1.5.x) összeomlik tőle.
     Column {
         if (loading) {
             StoryCard(colors) {
@@ -60,13 +64,7 @@ fun StoriesSection(
                     Text("Történetek betöltése…", color = colors.secondaryText, fontSize = 12.sp)
                 }
             }
-            return@Column
-        }
-
-        val stories = preview?.storylines.orEmpty()
-        val rivalry = preview?.rivalry
-
-        if (stories.isEmpty() && rivalry == null) {
+        } else if (stories.isEmpty() && rivalry == null) {
             StoryCard(colors) {
                 Text(
                     "Ehhez a mérkőzéshez jelenleg nincsenek történetek. " +
@@ -75,63 +73,62 @@ fun StoriesSection(
                     fontSize = 11.sp
                 )
             }
-            return@Column
-        }
-
-        if (rivalry != null) {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                color = DerbyColor.copy(alpha = 0.14f)
-            ) {
-                Text(
-                    "🔥 $rivalry",
-                    color = DerbyColor,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 14.sp,
-                    modifier = Modifier.padding(14.dp)
-                )
+        } else {
+            if (rivalry != null) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = DerbyColor.copy(alpha = 0.14f)
+                ) {
+                    Text(
+                        "🔥 $rivalry",
+                        color = DerbyColor,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 14.sp,
+                        modifier = Modifier.padding(14.dp)
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
             }
-            Spacer(Modifier.height(10.dp))
-        }
 
-        // Szakaszok sorrendje: Mérkőzés, hazai, vendég
-        val sections = stories.groupBy { it.section }
-        val ordered = sections.keys.sortedBy {
-            when (it) {
-                "Mérkőzés" -> 0
-                homeTeam -> 1
-                awayTeam -> 2
-                else -> 3
-            }
-        }
-
-        ordered.forEachIndexed { sectionIndex, section ->
-            val items = sections[section].orEmpty()
-            if (sectionIndex > 0) Spacer(Modifier.height(10.dp))
-
-            StoryCard(colors) {
-                Text(
-                    sectionTitle(section, homeTeam, awayTeam),
-                    color = Accent,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 14.sp
-                )
-                Spacer(Modifier.height(8.dp))
-
-                items.forEachIndexed { index, story ->
-                    if (index > 0) Spacer(Modifier.height(12.dp))
-                    StoryItem(story, colors)
+            // Szakaszok sorrendje: Mérkőzés, hazai, vendég
+            val sections = stories.groupBy { it.section }
+            val ordered = sections.keys.sortedBy {
+                when (it) {
+                    "Mérkőzés" -> 0
+                    homeTeam -> 1
+                    awayTeam -> 2
+                    else -> 3
                 }
             }
-        }
 
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "Forrás: StatPal • a szövegek gépi fordítással készülnek.",
-            color = colors.tertiaryText,
-            fontSize = 9.sp
-        )
+            ordered.forEachIndexed { sectionIndex, section ->
+                val items = sections[section].orEmpty()
+                if (sectionIndex > 0) Spacer(Modifier.height(10.dp))
+
+                StoryCard(colors) {
+                    Text(
+                        sectionTitle(section, homeTeam, awayTeam),
+                        color = Accent,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 14.sp
+                    )
+                    Spacer(Modifier.height(8.dp))
+
+                    items.forEachIndexed { index, story ->
+                        if (index > 0) Spacer(Modifier.height(12.dp))
+                        StoryItem(story, colors)
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Forrás: StatPal • a szövegek gépi fordítással készülnek.",
+                color = colors.tertiaryText,
+                fontSize = 9.sp
+            )
+        }
     }
 }
 
