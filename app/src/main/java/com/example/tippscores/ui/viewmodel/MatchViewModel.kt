@@ -4,10 +4,15 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.tippscores.data.local.TipStore
 import com.example.tippscores.data.local.ApiPreferences
+import com.example.tippscores.data.model.GoalEvent
 import com.example.tippscores.data.model.Match
 import com.example.tippscores.data.model.MatchDetails
 import com.example.tippscores.data.repository.MatchRepository
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -370,6 +375,78 @@ class MatchViewModel(
     init {
         refreshData()
         startListAutoRefresh()
+        startGoalDetection()
+    }
+
+    // ========================================================
+    // GÓLFELISMERÉS (gólsáv + rezgés az appban)
+    // ========================================================
+
+    private val _goalEvents = MutableSharedFlow<GoalEvent>(
+        extraBufferCapacity = 8,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST
+    )
+
+    /** Frissen észlelt gólok (csak kedvenc / követett csapat, kedvenc vagy megnyitott meccs). */
+    val goalEvents: SharedFlow<GoalEvent> = _goalEvents.asSharedFlow()
+
+    private var lastLiveScores: Map<String, Pair<Int, Int>> = emptyMap()
+    private var liveScoresPrimed = false
+
+    private fun startGoalDetection() {
+        viewModelScope.launch {
+            repository.allMatches.collect { list ->
+                detectGoals(list)
+            }
+        }
+    }
+
+    private fun detectGoals(list: List<Match>) {
+        val current = HashMap<String, Pair<Int, Int>>()
+        list.forEach { m ->
+            val h = m.homeScore
+            val a = m.awayScore
+            if (m.isLive && h != null && a != null) {
+                current[m.id] = h to a
+            }
+        }
+
+        if (liveScoresPrimed && _goalNotificationsEnabled.value && appInForeground) {
+            val favIds = _favoriteIds.value
+            val favTeams = _favoriteTeamNames.value
+
+            list.forEach { m ->
+                val prev = lastLiveScores[m.id] ?: return@forEach
+                val cur = current[m.id] ?: return@forEach
+
+                val homeGoal = cur.first > prev.first
+                val awayGoal = cur.second > prev.second
+                if (!homeGoal && !awayGoal) return@forEach
+
+                val relevant =
+                    favIds.contains(m.id) ||
+                        favTeams.contains(m.homeTeam) ||
+                        favTeams.contains(m.awayTeam) ||
+                        openedMatchId == m.id
+
+                if (relevant) {
+                    _goalEvents.tryEmit(
+                        GoalEvent(
+                            matchId = m.id,
+                            scorerTeam = if (homeGoal) m.homeTeam else m.awayTeam,
+                            homeTeam = m.homeTeam,
+                            awayTeam = m.awayTeam,
+                            homeScore = cur.first,
+                            awayScore = cur.second,
+                            status = m.status
+                        )
+                    )
+                }
+            }
+        }
+
+        lastLiveScores = current
+        liveScoresPrimed = true
     }
 
     // ========================================================
