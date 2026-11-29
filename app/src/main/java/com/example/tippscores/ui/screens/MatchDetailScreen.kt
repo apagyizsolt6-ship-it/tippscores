@@ -76,6 +76,7 @@ import com.example.tippscores.data.repository.TeamProfileRepository
 import com.example.tippscores.data.local.TipStore
 import com.example.tippscores.data.model.StandingRow
 import com.example.tippscores.data.repository.StandingsRepository
+import com.example.tippscores.ui.components.FormSection
 import com.example.tippscores.ui.components.LiveOddsSection
 import com.example.tippscores.ui.components.MatchStandingsSection
 import com.example.tippscores.ui.components.MatchTimelineBar
@@ -352,7 +353,7 @@ fun MatchDetailScreen(
                     contentColor = Color(0xFF2563EB),
                     edgePadding = 0.dp
                 ) {
-                    listOf("Statisztika", "Események", "Összeállítás", "Előzetes", "Tipp", "H2H", "Szorzók", "Történetek", "Tabella").forEachIndexed { index, title ->
+                    listOf("Statisztika", "Események", "Összeállítás", "Előzetes", "Tipp", "Forma / H2H", "Szorzók", "Történetek", "Tabella").forEachIndexed { index, title ->
                         Tab(
                             selected = selectedTab == index,
                             onClick = { selectedTab = index },
@@ -589,6 +590,16 @@ fun MatchDetailScreen(
                     }
 
                     5 -> {
+                        item {
+                            FormSection(
+                                form = details?.form,
+                                homeTeam = match.homeTeam,
+                                awayTeam = match.awayTeam
+                            )
+                        }
+
+                        item { Spacer(Modifier.height(10.dp)) }
+
                         item {
                             HeadToHeadSection(
                                 matches = details?.headToHead.orEmpty(),
