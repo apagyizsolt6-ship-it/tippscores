@@ -112,6 +112,11 @@ class ApiPreferences(context: Context) {
         get() = prefs.getBoolean("goal_notifications", false)
         set(value) = prefs.edit().putBoolean("goal_notifications", value).apply()
 
+    // Valós idejű gólkövetés (folyamatosan futó előtér-szolgáltatás, állandó értesítéssel).
+    var realtimeGoalService: Boolean
+        get() = prefs.getBoolean("realtime_goal_service", false)
+        set(value) = prefs.edit().putBoolean("realtime_goal_service", value).apply()
+
     // Az utoljára ismert állás meccsenként ("matchId" -> "hazaiGól-vendégGól"),
     // hogy a háttérellenőrzés fel tudja ismerni, mikor NŐTT egy gólszám
     // (vagyis mikor kell értesítést küldeni). Csak a háttérfolyamat
