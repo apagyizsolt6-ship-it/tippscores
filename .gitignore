@@ -26,6 +26,8 @@ render.experimental.xml
 # Keystore files
 *.jks
 *.keystore
+# A fix debug kulcs kell a verziófrissítéshez (ne ignoráld):
+!app/tippscores-debug.keystore
 
 # Google Services (e.g. APIs or Firebase)
 google-services.json
