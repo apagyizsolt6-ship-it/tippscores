@@ -627,6 +627,7 @@ fun MatchDetailScreen(
                                 awayTeam = match.awayTeam
                             )
                         }
+                    }
 
                     8 -> {
                         item {
@@ -639,7 +640,6 @@ fun MatchDetailScreen(
                                 leagueName = match.leagueName
                             )
                         }
-                    }
                     }
 
                 }
