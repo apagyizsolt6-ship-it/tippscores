@@ -13,7 +13,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.Modifier
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.LaunchedEffect
@@ -43,7 +46,9 @@ import com.example.tippscores.ui.screens.TipsScreen
 import com.example.tippscores.data.repository.CoachProfileRepository
 import com.example.tippscores.data.repository.MatchRepository
 import com.example.tippscores.data.repository.TeamProfileRepository
+import com.example.tippscores.notifications.AppForeground
 import com.example.tippscores.notifications.GoalCheckWorker
+import com.example.tippscores.ui.components.GoalBannerHost
 import com.example.tippscores.ui.screens.CoachProfileScreen
 import com.example.tippscores.ui.screens.MatchDetailScreen
 import com.example.tippscores.ui.screens.MatchListScreen
@@ -182,10 +187,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        AppForeground.inForeground = true
         viewModel.setAppInForeground(true)
     }
 
     override fun onStop() {
+        AppForeground.inForeground = false
         viewModel.setAppInForeground(false)
         super.onStop()
     }
@@ -349,6 +356,8 @@ class MainActivity : ComponentActivity() {
                         showTips -> "tips"
                         else -> "list"
                     }
+
+                    Box(modifier = Modifier.fillMaxSize()) {
 
                     AnimatedContent(
                         targetState = screenKey,
@@ -627,6 +636,18 @@ class MainActivity : ComponentActivity() {
                             }
                         )
                     }
+                    }
+
+                    // Gól esetén lecsúszó, animált sáv + rezgés (kedvenc / követett csapat, kedvenc meccs).
+                    GoalBannerHost(
+                        events = viewModel.goalEvents,
+                        onOpenMatch = { event ->
+                            selectedMatchId = event.matchId
+                            matches.find { it.id == event.matchId }?.let {
+                                viewModel.openMatchDetails(it)
+                            }
+                        }
+                    )
                     }
                 }
             }
