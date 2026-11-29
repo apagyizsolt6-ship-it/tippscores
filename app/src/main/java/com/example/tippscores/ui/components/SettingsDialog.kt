@@ -33,6 +33,8 @@ fun SettingsDialog(
     onDismiss: () -> Unit,
     onDarkModeChange: (Boolean) -> Unit,
     onGoalNotificationsChange: (Boolean) -> Unit,
+    realtimeGoalEnabled: Boolean = false,
+    onRealtimeGoalChange: (Boolean) -> Unit = {},
     onSave: (
         statpalKey: String,
     ) -> Unit
@@ -157,6 +159,37 @@ fun SettingsDialog(
                     Switch(
                         checked = goalNotificationsEnabled,
                         onCheckedChange = onGoalNotificationsChange
+                    )
+                }
+
+                Spacer(Modifier.height(12.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+
+                    Column(
+                        modifier = Modifier.weight(1f)
+                    ) {
+
+                        Text(
+                            text = "Valós idejű gólértesítés",
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 14.sp
+                        )
+
+                        Text(
+                            text = "Folyamatosan fut a háttérben (~20 mp), állandó értesítéssel. " +
+                                "Több akkumulátort használ. Csak bekapcsolt gólértesítésnél működik.",
+                            fontSize = 11.sp
+                        )
+                    }
+
+                    Switch(
+                        checked = realtimeGoalEnabled && goalNotificationsEnabled,
+                        enabled = goalNotificationsEnabled,
+                        onCheckedChange = onRealtimeGoalChange
                     )
                 }
 

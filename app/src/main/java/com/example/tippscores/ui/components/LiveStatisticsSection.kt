@@ -404,7 +404,30 @@ private fun LiveStatRow(
                 )
             }
         }
+
+        halfSplitText(stat)?.let { halves ->
+            Spacer(Modifier.height(4.dp))
+            Text(
+                halves,
+                color = colors.tertiaryText,
+                fontSize = 10.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
+}
+
+/** "1. félidő 6 – 3  •  2. félidő 3 – 1", ha a StatPal félidős bontást is adott. */
+private fun halfSplitText(stat: MatchStatistic): String? {
+    val hasFirst = stat.homeFirstHalf != null || stat.awayFirstHalf != null
+    val hasSecond = stat.homeSecondHalf != null || stat.awaySecondHalf != null
+    if (!hasFirst && !hasSecond) return null
+
+    val parts = mutableListOf<String>()
+    if (hasFirst) parts += "1. félidő ${stat.homeFirstHalf ?: "–"} – ${stat.awayFirstHalf ?: "–"}"
+    if (hasSecond) parts += "2. félidő ${stat.homeSecondHalf ?: "–"} – ${stat.awaySecondHalf ?: "–"}"
+    return parts.joinToString("   •   ")
 }
 
 @Composable
