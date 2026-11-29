@@ -2,14 +2,17 @@ package com.example.tippscores.notifications
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 
 object NotificationHelper {
 
-    const val CHANNEL_ID = "goal_alerts"
+    // Új csatorna-azonosító: a rezgésminta egy már létező csatornán utólag nem módosítható.
+    const val CHANNEL_ID = "goal_alerts_v2"
 
     fun ensureChannel(context: Context) {
 
@@ -27,6 +30,8 @@ object NotificationHelper {
                 ).apply {
                     description =
                         "Értesítés, ha egy kedvenc meccsen vagy kedvenc csapatnál gól születik"
+                    enableVibration(true)
+                    vibrationPattern = GoalFeedback.PATTERN
                 }
 
                 manager.createNotificationChannel(channel)
@@ -43,12 +48,32 @@ object NotificationHelper {
 
         ensureChannel(context)
 
+        // Koppintásra megnyitja az appot.
+        val launchIntent = context.packageManager
+            .getLaunchIntentForPackage(context.packageName)
+            ?.apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+
+        val pendingIntent = launchIntent?.let {
+            PendingIntent.getActivity(
+                context,
+                notificationId,
+                it,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
+
         val notification =
             NotificationCompat.Builder(context, CHANNEL_ID)
                 .setContentTitle(title)
                 .setContentText(text)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(text))
                 .setSmallIcon(android.R.drawable.ic_dialog_info)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setCategory(NotificationCompat.CATEGORY_EVENT)
+                .setVibrate(GoalFeedback.PATTERN)
+                .setContentIntent(pendingIntent)
                 .setAutoCancel(true)
                 .build()
 

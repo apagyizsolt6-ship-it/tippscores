@@ -7,6 +7,7 @@ import androidx.work.WorkerParameters
 import com.example.tippscores.data.local.ApiPreferences
 import com.example.tippscores.data.remote.NetworkModule
 import com.example.tippscores.data.remote.StatpalMatchItem
+import com.example.tippscores.data.util.JsonX
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -93,7 +94,7 @@ class GoalCheckWorker(
                     val justStarted = minuteNow == null || minuteNow <= 15
 
                     if (statusBefore == null && !finished && !halfTime && justStarted) {
-                        NotificationHelper.showGoalNotification(
+                        notifyIfBackground(
                             context = applicationContext,
                             notificationId = notificationBase + 1,
                             title = "▶ Elkezdődött a meccs",
@@ -102,7 +103,7 @@ class GoalCheckWorker(
                     }
 
                     if (halfTime && statusBefore != null && statusBefore != statusNow) {
-                        NotificationHelper.showGoalNotification(
+                        notifyIfBackground(
                             context = applicationContext,
                             notificationId = notificationBase + 2,
                             title = "⏸ Félidő",
@@ -111,7 +112,7 @@ class GoalCheckWorker(
                     }
 
                     if (finished && statusBefore != null && statusBefore !in FINISHED_STATUSES) {
-                        NotificationHelper.showGoalNotification(
+                        notifyIfBackground(
                             context = applicationContext,
                             notificationId = notificationBase + 3,
                             title = "🏁 Vége a meccsnek",
@@ -135,12 +136,14 @@ class GoalCheckWorker(
                     if (homeGoal || awayGoal) {
 
                         val scorer = if (homeGoal) homeName else awayName
+                        val scorerInfo = lastGoalText(match, homeGoal)
 
-                        NotificationHelper.showGoalNotification(
+                        notifyIfBackground(
                             context = applicationContext,
                             notificationId = (localId.hashCode() and 0x7FFFFFFF),
                             title = "⚽ Gól! $scorer",
-                            text = "$homeName ${homeScore ?: 0} - ${awayScore ?: 0} $awayName"
+                            text = "$homeName ${homeScore ?: 0} - ${awayScore ?: 0} $awayName" +
+                                (scorerInfo?.let { "\n⚽ $it" } ?: "")
                         )
                     }
                 }
@@ -210,7 +213,7 @@ class GoalCheckWorker(
                     val home = json.getAsJsonObject("home")?.get("team_name")?.asString.orEmpty()
                     val away = json.getAsJsonObject("away")?.get("team_name")?.asString.orEmpty()
 
-                    NotificationHelper.showGoalNotification(
+                    notifyIfBackground(
                         context = applicationContext,
                         notificationId = (matchId.hashCode() and 0x3FFFFFFF) + 4,
                         title = "📋 Megvan a kezdőcsapat",
@@ -223,6 +226,46 @@ class GoalCheckWorker(
             } catch (_: Exception) {
             }
         }
+    }
+
+    /**
+     * Ha az app nyitva van, nem küldünk rendszerértesítést (a gólsáv és a rezgés
+     * jelzi a gólt), de az állapotot ettől még frissítjük, így később nincs dupla.
+     */
+    private fun notifyIfBackground(
+        context: Context,
+        notificationId: Int,
+        title: String,
+        text: String
+    ) {
+        if (AppForeground.inForeground) return
+        NotificationHelper.showGoalNotification(
+            context = context,
+            notificationId = notificationId,
+            title = title,
+            text = text
+        )
+    }
+
+    /** A pontszerző csapat utolsó gólja a feed eseményeiből, pl. "Tanaka 75'". */
+    private fun lastGoalText(match: StatpalMatchItem, home: Boolean): String? {
+        val side = if (home) "home" else "away"
+        var bestMinute = -1
+        var bestText: String? = null
+
+        JsonX.objects(JsonX.obj(match.events)?.get("event")).forEach { e ->
+            val type = JsonX.text(e, "type")?.lowercase().orEmpty()
+            if (!type.contains("goal") && !type.contains("pen")) return@forEach
+            if (type.contains("miss")) return@forEach
+            if (JsonX.text(e, "team")?.lowercase() != side) return@forEach
+            val player = JsonX.text(e, "player") ?: return@forEach
+            val minute = JsonX.toInt(JsonX.text(e, "minute")) ?: 0
+            if (minute >= bestMinute) {
+                bestMinute = minute
+                bestText = "$player $minute'"
+            }
+        }
+        return bestText
     }
 
     private companion object {
