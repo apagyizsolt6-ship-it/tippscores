@@ -1,5 +1,9 @@
 package com.example.tippscores.data.repository
 
+import com.example.tippscores.data.model.LiveOdds
+import com.example.tippscores.data.model.LiveOddsLine
+import com.example.tippscores.data.model.LiveOddsMarket
+import com.example.tippscores.data.model.LiveOddsResult
 import com.example.tippscores.data.model.MatchPreview
 import com.example.tippscores.data.model.OddsInfo
 import com.example.tippscores.data.model.OddsMarket
@@ -15,6 +19,7 @@ import com.google.gson.JsonObject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import retrofit2.HttpException
 
 /**
  * A mérkőzés "Előzetes" füle: StatPal storylines, modell-tipp, időjárás
@@ -60,6 +65,77 @@ class PreviewRepository(
 
         if (!preview.isEmpty) cache.put(cacheKey, preview)
         return preview
+    }
+
+    // ------------------------------------------------------------
+    // ÉLŐ SZORZÓK  (odds/live?match_id=…, 5 mp-enként frissül a StatPalnál)
+    // ------------------------------------------------------------
+
+    suspend fun fetchLiveOdds(matchId: String): LiveOddsResult {
+        val key = statpalKeyProvider().trim()
+        if (key.isEmpty() || matchId.isBlank()) {
+            return LiveOddsResult(null, "Hiányzik a StatPal API-kulcs.")
+        }
+
+        return try {
+            val root = NetworkModule.statpalMatchDetailsApi.getDetails(
+                url = "$BASE/odds/live?match_id=$matchId",
+                accessKey = key
+            )
+
+            val match = JsonX.obj(root.get("live_match"))
+                ?: JsonX.objects(root.get("live_matches")).firstOrNull()
+                ?: return LiveOddsResult(null, null)
+
+            val info = JsonX.obj(match.get("match_info"))
+            val status = JsonX.obj(match.get("status"))
+
+            val markets = JsonX.objects(match.get("odds")).mapNotNull { m ->
+                val name = JsonX.text(m, "market_name", "name") ?: return@mapNotNull null
+                val lines = JsonX.objects(m.get("lines")).mapNotNull { l ->
+                    val label = JsonX.text(l, "name") ?: return@mapNotNull null
+                    LiveOddsLine(
+                        id = JsonX.text(l, "id") ?: label,
+                        name = label,
+                        odd = JsonX.toDouble(JsonX.text(l, "odd")),
+                        suspended = JsonX.text(l, "suspended") == "1",
+                        handicap = JsonX.text(l, "handicap"),
+                        isMain = JsonX.text(l, "is_main") == "1"
+                    )
+                }
+                if (lines.isEmpty()) {
+                    null
+                } else {
+                    LiveOddsMarket(
+                        id = JsonX.text(m, "market_id") ?: name,
+                        name = name,
+                        suspended = JsonX.text(m, "suspended") == "1",
+                        lines = lines
+                    )
+                }
+            }
+
+            LiveOddsResult(
+                odds = LiveOdds(
+                    minute = JsonX.text(info, "minute"),
+                    score = JsonX.text(info, "score"),
+                    period = JsonX.text(info, "period"),
+                    stateName = JsonX.text(info, "state_name"),
+                    stopped = JsonX.text(status, "stopped") == "1" || JsonX.text(status, "blocked") == "1",
+                    finished = JsonX.text(status, "finished") == "1",
+                    markets = markets
+                ),
+                error = null
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: HttpException) {
+            // 404 / üres: ehhez a meccshez nincs élő szorzó.
+            if (e.code() == 404 || e.code() == 400) LiveOddsResult(null, null)
+            else LiveOddsResult(null, "A szorzók most nem érhetők el (HTTP ${e.code()}).")
+        } catch (e: Exception) {
+            LiveOddsResult(null, "A szorzók most nem érhetők el.")
+        }
     }
 
     private suspend fun firstJson(key: String, urls: List<String>): JsonObject? {
