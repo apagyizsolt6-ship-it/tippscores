@@ -41,6 +41,11 @@ fun SettingsDialog(
 ) {
 
     var showNotificationSettings by remember { mutableStateOf(false) }
+    var showUpdateDialog by remember { mutableStateOf(false) }
+
+    if (showUpdateDialog) {
+        UpdateDialog(onDismiss = { showUpdateDialog = false })
+    }
 
     if (showNotificationSettings) {
         NotificationSettingsDialog(onDismiss = { showNotificationSettings = false })
@@ -203,6 +208,10 @@ fun SettingsDialog(
 
                 TextButton(onClick = { showNotificationSettings = true }) {
                     Text("🔔 Értesítések részletesen (típusok, emlékeztető)")
+                }
+
+                TextButton(onClick = { showUpdateDialog = true }) {
+                    Text("🔄 Frissítés keresése")
                 }
 
                 Spacer(Modifier.height(12.dp))
