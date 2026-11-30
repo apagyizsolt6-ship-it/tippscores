@@ -142,6 +142,19 @@ class ApiPreferences(context: Context) {
         get() = prefs.getBoolean("notify_lineup", true)
         set(value) = prefs.edit().putBoolean("notify_lineup", value).apply()
 
+    // ---- Kedvenc játékosok értesítései ----
+    var notifyPlayerGoals: Boolean
+        get() = prefs.getBoolean("notify_player_goals", true)
+        set(value) = prefs.edit().putBoolean("notify_player_goals", value).apply()
+
+    var notifyPlayerCards: Boolean
+        get() = prefs.getBoolean("notify_player_cards", true)
+        set(value) = prefs.edit().putBoolean("notify_player_cards", value).apply()
+
+    var notifyPlayerSubs: Boolean
+        get() = prefs.getBoolean("notify_player_subs", false)
+        set(value) = prefs.edit().putBoolean("notify_player_subs", value).apply()
+
     // ---- Meccs előtti emlékeztető (kedvenc meccsek / követett csapatok) ----
     var reminderEnabled: Boolean
         get() = prefs.getBoolean("reminder_enabled", false)
