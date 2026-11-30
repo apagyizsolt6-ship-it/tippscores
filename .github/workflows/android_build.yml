@@ -6,6 +6,10 @@ on:
   pull_request:
     branches: [ "main", "master" ]
 
+# A kiadás (Release) létrehozásához írási jog kell
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -37,3 +41,18 @@ jobs:
       with:
         name: TippScores-App-Debug.apk
         path: app/build/outputs/apk/debug/app-debug.apk
+
+    # --- Az appon belüli frissítéshez: minden push egy GitHub Release-t (APK-val) hoz létre ---
+    - name: Name the APK with its version
+      if: github.event_name == 'push'
+      run: cp app/build/outputs/apk/debug/app-debug.apk "TippScores-1.0.${{ github.run_number }}.apk"
+
+    - name: Publish GitHub Release (for in-app update)
+      if: github.event_name == 'push'
+      uses: softprops/action-gh-release@v2
+      with:
+        tag_name: build-${{ github.run_number }}
+        name: TippScores 1.0.${{ github.run_number }}
+        body: ${{ github.event.head_commit.message }}
+        files: TippScores-1.0.${{ github.run_number }}.apk
+        make_latest: true
