@@ -42,6 +42,7 @@ import com.example.tippscores.data.repository.StandingsRepository
 import com.example.tippscores.data.util.JsonX
 import com.example.tippscores.ui.screens.LeagueScreen
 import com.example.tippscores.ui.screens.PlayerProfileScreen
+import com.example.tippscores.ui.screens.CalendarScreen
 import com.example.tippscores.ui.screens.TipsScreen
 import com.example.tippscores.data.repository.CoachProfileRepository
 import com.example.tippscores.data.repository.MatchRepository
@@ -351,6 +352,17 @@ class MainActivity : ComponentActivity() {
                     mutableStateOf(false)
                 }
 
+            var showCalendar by
+                remember {
+                    mutableStateOf(false)
+                }
+
+            // A naptárból megnyitott meccs (a jövőbeli napok meccsei nincsenek a napi listában).
+            var calendarMatch by
+                remember {
+                    mutableStateOf<com.example.tippscores.data.model.Match?>(null)
+                }
+
             LaunchedEffect(matches) {
                 tipStore.settleFrom(matches)
             }
@@ -377,6 +389,7 @@ class MainActivity : ComponentActivity() {
                         currentMatchId != null -> "match"
                         currentLeagueId != null -> "league"
                         showTips -> "tips"
+                        showCalendar -> "calendar"
                         else -> "list"
                     }
 
@@ -458,7 +471,8 @@ class MainActivity : ComponentActivity() {
                         MatchDetailScreen(
 
                             match =
-                                matches.find { it.id == currentMatchId },
+                                matches.find { it.id == currentMatchId }
+                                    ?: calendarMatch?.takeIf { it.id == currentMatchId },
 
                             details =
                                 matchDetails,
@@ -490,6 +504,7 @@ class MainActivity : ComponentActivity() {
                             onBack = {
                                 viewModel.clearMatchDetails()
                                 selectedMatchId = null
+                                calendarMatch = null
                             },
 
                             onToggleFavorite = { matchId ->
@@ -566,6 +581,25 @@ class MainActivity : ComponentActivity() {
                             },
                             onBack = {
                                 selectedLeagueId = null
+                            }
+                        )
+
+                    } else if (key == "calendar") {
+
+                        CalendarScreen(
+                            loadSchedule = { force -> viewModel.loadSchedule(force) },
+                            followStore = followStore,
+                            onMatchClick = { entry ->
+                                calendarMatch = entry.match
+                                selectedMatchId = entry.match.id
+                                viewModel.openMatchDetails(entry.match)
+                            },
+                            onPlayerClick = { playerId, playerName ->
+                                selectedPlayerId = playerId
+                                selectedPlayerName = playerName
+                            },
+                            onBack = {
+                                showCalendar = false
                             }
                         )
 
@@ -669,6 +703,10 @@ class MainActivity : ComponentActivity() {
 
                             onOpenTips = {
                                 showTips = true
+                            },
+
+                            onOpenCalendar = {
+                                showCalendar = true
                             },
 
                             onMatchClick = { matchId ->
