@@ -9,6 +9,10 @@ import com.example.tippscores.data.localization.CountryLocalizer
 import com.example.tippscores.data.localization.FeaturedLeagues
 import com.example.tippscores.data.localization.LeagueLocalizer
 import com.example.tippscores.data.model.Match
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import com.example.tippscores.data.model.ScheduleEntry
 import com.example.tippscores.data.remote.NetworkModule
 import com.example.tippscores.data.remote.StatpalLeagueItem
 import com.example.tippscores.data.remote.StatpalMatchItem
@@ -546,6 +550,144 @@ class MatchRepository(
 
             emptyMap()
         }
+    }
+
+    // ========================================================
+    // MECCSNAPTÁR (a következő napok kedvenc / követett meccsei)
+    // ========================================================
+
+    private class ScheduleDayItem(
+        val entity: MatchEntity,
+        val kickoffMillis: Long?
+    )
+
+    private val scheduleCache =
+        java.util.concurrent.ConcurrentHashMap<Int, Pair<Long, List<ScheduleDayItem>>>()
+
+    /**
+     * A mai naptól [days] napra előre lekéri a napi listákat (az adatbázist NEM írja át),
+     * és kiszűri a kedvenc meccseket / követett csapatok meccseit. A napi listák
+     * 30 percig gyorsítótárban maradnak (a StatPal 12 óránként frissíti őket).
+     */
+    suspend fun fetchSchedule(
+        days: Int = 7,
+        followedTeams: Set<String>,
+        favoriteIds: Set<String>,
+        forceRefresh: Boolean = false
+    ): List<ScheduleEntry> = coroutineScope {
+
+        val key = apiPreferences.statpalApiKey.trim()
+        if (key.isEmpty()) {
+            throw IllegalStateException("A StatPal API-kulcs nincs megadva.")
+        }
+
+        val now = System.currentTimeMillis()
+
+        val perDay = (0..days.coerceIn(1, 7)).map { offset ->
+            async {
+                val cached = scheduleCache[offset]
+                if (!forceRefresh && cached != null && now - cached.first < 30 * 60_000L) {
+                    cached.second
+                } else {
+                    try {
+                        val response = NetworkModule.statpalApi.getDailyMatches(
+                            offset = offset,
+                            accessKey = key
+                        )
+                        val leagues = response.data?.leagues.orEmpty()
+
+                        val entities = buildEntities(
+                            leagues = leagues,
+                            offsetDays = offset,
+                            forceLive = false,
+                            previousById = emptyMap(),
+                            teamLogos = emptyMap()
+                        )
+
+                        // A pontos kezdési idő (UTC dátum + idő) azonosító szerint.
+                        val kickoffById = HashMap<String, Long>()
+                        leagues.forEach { league ->
+                            val info = resolveLeagueInfo(league)
+                            league.matches.orEmpty().forEach { match ->
+                                val id = match.mainId?.takeIf { it.isNotBlank() }
+                                    ?: buildFallbackId(match, info.leagueName)
+                                utcKickoffMillis(match.date, match.time, offset)?.let {
+                                    kickoffById[id] = it
+                                }
+                            }
+                        }
+
+                        val items = entities.map { ScheduleDayItem(it, kickoffById[it.id]) }
+                        scheduleCache[offset] = now to items
+                        items
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        e.printStackTrace()
+                        // Hiba esetén a régebbi (lejárt) gyorsítótár még jobb a semminél.
+                        cached?.second
+                    }
+                }
+            }
+        }.awaitAll()
+
+        if (perDay.all { it == null }) {
+            throw IllegalStateException("A meccsnaptár most nem tölthető be. Próbáld újra később.")
+        }
+
+        perDay
+            .filterNotNull()
+            .flatten()
+            .distinctBy { it.entity.id }
+            .mapNotNull { item ->
+                val match = item.entity.toMatch()
+
+                val homeFollowed = followedTeams.contains(match.homeTeam)
+                val awayFollowed = followedTeams.contains(match.awayTeam)
+                val favorite = favoriteIds.contains(match.id)
+
+                if (!homeFollowed && !awayFollowed && !favorite) return@mapNotNull null
+                if (TipStore.isFinishedStatus(match.status)) return@mapNotNull null
+
+                ScheduleEntry(
+                    match = match.copy(
+                        isFavorite = favorite,
+                        isHomeTeamFollowed = homeFollowed,
+                        isAwayTeamFollowed = awayFollowed
+                    ),
+                    kickoffMillis = item.kickoffMillis
+                )
+            }
+            .sortedWith(
+                compareBy<ScheduleEntry> { it.kickoffMillis ?: Long.MAX_VALUE }
+                    .thenBy { it.match.homeTeam }
+            )
+    }
+
+    /** A StatPal dátuma ("DD.MM.YYYY") és UTC-ben megadott ideje alapján a kezdés epoch ms-ben. */
+    private fun utcKickoffMillis(rawDate: String?, rawTime: String?, offsetDays: Int): Long? {
+        val t = Regex("^(\\d{1,2}):(\\d{2})").find(rawTime?.trim().orEmpty()) ?: return null
+        val hh = t.groupValues[1].toIntOrNull() ?: return null
+        val mm = t.groupValues[2].toIntOrNull() ?: return null
+
+        val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC"))
+        val d = Regex("(\\d{1,2})[.\\-/](\\d{1,2})[.\\-/](\\d{4})").find(rawDate.orEmpty())
+
+        if (d != null) {
+            val day = d.groupValues[1].toIntOrNull()
+            val month = d.groupValues[2].toIntOrNull()
+            val year = d.groupValues[3].toIntOrNull()
+            if (day == null || month == null || year == null) return null
+            cal.clear()
+            cal.set(year, month - 1, day, hh, mm, 0)
+        } else {
+            cal.add(Calendar.DAY_OF_YEAR, offsetDays)
+            cal.set(Calendar.HOUR_OF_DAY, hh)
+            cal.set(Calendar.MINUTE, mm)
+            cal.set(Calendar.SECOND, 0)
+            cal.set(Calendar.MILLISECOND, 0)
+        }
+        return cal.timeInMillis
     }
 
     // ========================================================
