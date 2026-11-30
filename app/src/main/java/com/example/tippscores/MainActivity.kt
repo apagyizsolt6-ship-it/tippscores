@@ -53,7 +53,10 @@ import com.example.tippscores.notifications.GoalWatchService
 import com.example.tippscores.notifications.ReminderScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.example.tippscores.data.update.UpdateChecker
+import com.example.tippscores.data.update.UpdateInfo
 import com.example.tippscores.ui.components.GoalBannerHost
+import com.example.tippscores.ui.components.UpdateDialog
 import com.example.tippscores.ui.screens.CoachProfileScreen
 import com.example.tippscores.ui.screens.MatchDetailScreen
 import com.example.tippscores.ui.screens.MatchListScreen
@@ -356,6 +359,20 @@ class MainActivity : ComponentActivity() {
                 remember {
                     mutableStateOf(false)
                 }
+
+            // Appon belüli frissítés: induláskor csendben megnézi, van-e újabb verzió (6 óránként).
+            var pendingUpdate by
+                remember {
+                    mutableStateOf<UpdateInfo?>(null)
+                }
+
+            LaunchedEffect(Unit) {
+                pendingUpdate = try {
+                    UpdateChecker.checkInBackground(applicationContext)
+                } catch (_: Exception) {
+                    null
+                }
+            }
 
             // A naptárból megnyitott meccs (a jövőbeli napok meccsei nincsenek a napi listában).
             var calendarMatch by
@@ -729,6 +746,16 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     )
+
+                    pendingUpdate?.let { update ->
+                        UpdateDialog(
+                            preloaded = update,
+                            onDismiss = { pendingUpdate = null },
+                            onLater = { info ->
+                                UpdateChecker.markDismissed(applicationContext, info.versionCode)
+                            }
+                        )
+                    }
                     }
                 }
             }
