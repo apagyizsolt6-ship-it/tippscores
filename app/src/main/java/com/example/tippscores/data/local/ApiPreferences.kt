@@ -142,6 +142,20 @@ class ApiPreferences(context: Context) {
         get() = prefs.getBoolean("notify_lineup", true)
         set(value) = prefs.edit().putBoolean("notify_lineup", value).apply()
 
+    // ---- Appon belüli frissítés ----
+    // Opcionális GitHub token (csak privát tárolónál kell; csak olvasási jog elég).
+    var githubToken: String
+        get() = prefs.getString("github_token", "").orEmpty()
+        set(value) = prefs.edit().putString("github_token", value.trim()).apply()
+
+    var lastUpdateCheck: Long
+        get() = prefs.getLong("last_update_check", 0L)
+        set(value) = prefs.edit().putLong("last_update_check", value).apply()
+
+    var dismissedUpdateCode: Long
+        get() = prefs.getLong("dismissed_update_code", 0L)
+        set(value) = prefs.edit().putLong("dismissed_update_code", value).apply()
+
     // ---- Kedvenc játékosok értesítései ----
     var notifyPlayerGoals: Boolean
         get() = prefs.getBoolean("notify_player_goals", true)
