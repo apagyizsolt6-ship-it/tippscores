@@ -74,6 +74,10 @@ fun NotificationSettingsDialog(
     var fullTime by remember { mutableStateOf(prefs.notifyFullTime) }
     var lineup by remember { mutableStateOf(prefs.notifyLineup) }
 
+    var playerGoals by remember { mutableStateOf(prefs.notifyPlayerGoals) }
+    var playerCards by remember { mutableStateOf(prefs.notifyPlayerCards) }
+    var playerSubs by remember { mutableStateOf(prefs.notifyPlayerSubs) }
+
     var reminder by remember { mutableStateOf(prefs.reminderEnabled) }
     var minutes by remember { mutableStateOf(prefs.reminderMinutes) }
 
@@ -127,6 +131,33 @@ fun NotificationSettingsDialog(
                 }
                 TypeRow("📋 Kezdőcsapat", "Amikor megjelenik az összeállítás", lineup) {
                     lineup = it; prefs.notifyLineup = it
+                }
+
+                Spacer(Modifier.height(10.dp))
+                HorizontalDivider()
+                Spacer(Modifier.height(10.dp))
+
+                Text(
+                    "⭐ Kedvenc játékosok eseményei",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp
+                )
+                Text(
+                    "A követett (★) játékosokról, függetlenül attól, hogy a meccs kedvenc-e. " +
+                        "A játékosok listáját a 📅 Naptár képernyő „Játékosok” fülén látod.",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(6.dp))
+
+                TypeRow("⚽ Gól és gólpassz", "Ha a játékos gólt lő vagy gólpasszt ad", playerGoals) {
+                    playerGoals = it; prefs.notifyPlayerGoals = it
+                }
+                TypeRow("🟨🟥 Lapok", "Sárga és piros lap", playerCards) {
+                    playerCards = it; prefs.notifyPlayerCards = it
+                }
+                TypeRow("🔄 Csere", "Beáll vagy lecserélik", playerSubs) {
+                    playerSubs = it; prefs.notifyPlayerSubs = it
                 }
 
                 Spacer(Modifier.height(10.dp))
