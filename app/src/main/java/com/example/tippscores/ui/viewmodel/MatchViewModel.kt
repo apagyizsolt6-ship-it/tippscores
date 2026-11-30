@@ -380,6 +380,19 @@ class MatchViewModel(
     }
 
     // ========================================================
+    // MECCSNAPTÁR
+    // ========================================================
+
+    /** A kedvenc csapatok / kedvenc meccsek közelgő meccsei a következő 7 napra. */
+    suspend fun loadSchedule(forceRefresh: Boolean): List<com.example.tippscores.data.model.ScheduleEntry> =
+        repository.fetchSchedule(
+            days = 7,
+            followedTeams = _favoriteTeamNames.value,
+            favoriteIds = _favoriteIds.value,
+            forceRefresh = forceRefresh
+        )
+
+    // ========================================================
     // GÓLFELISMERÉS (gólsáv + rezgés az appban)
     // ========================================================
 
