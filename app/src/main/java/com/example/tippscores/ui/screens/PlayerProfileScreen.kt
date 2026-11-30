@@ -92,6 +92,14 @@ fun PlayerProfileScreen(
         loading = false
     }
 
+    // A követett játékos neve / csapata a profil betöltése után frissül (listához, értesítésekhez).
+    LaunchedEffect(player) {
+        val loaded = player
+        if (loaded != null && followStore.isFollowing(playerId)) {
+            followStore.updateInfo(playerId, loaded.name, loaded.team)
+        }
+    }
+
     val leagueId = player?.currentSeason?.leagueId
 
     LaunchedEffect(leagueId) {
@@ -154,7 +162,11 @@ fun PlayerProfileScreen(
                     color = if (following) Color(0xFFFBBF24) else Color.White,
                     fontSize = 24.sp,
                     modifier = Modifier.clickable {
-                        following = followStore.toggle(playerId)
+                        following = followStore.toggle(
+                            playerId,
+                            player?.name ?: playerName,
+                            player?.team
+                        )
                     }
                 )
             }

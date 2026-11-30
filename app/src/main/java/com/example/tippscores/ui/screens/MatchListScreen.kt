@@ -124,7 +124,8 @@ fun MatchListScreen(
     onMatchClick: (String) -> Unit,
     lastUpdated: String? = null,
     onLeagueClick: (String, String, String, String) -> Unit = { _, _, _, _ -> },
-    onOpenTips: () -> Unit = {}
+    onOpenTips: () -> Unit = {},
+    onOpenCalendar: () -> Unit = {}
 ) {
 
     val colors = LocalAppColors.current
@@ -421,6 +422,10 @@ fun MatchListScreen(
                                 fontWeight =
                                     FontWeight.Bold
                             )
+                        }
+
+                        IconButton(onClick = onOpenCalendar) {
+                            Text("📅", fontSize = 18.sp)
                         }
 
                         IconButton(onClick = onOpenTips) {
