@@ -2,6 +2,8 @@ package com.example.tippscores.notifications
 
 import android.content.Context
 import com.example.tippscores.data.local.ApiPreferences
+import com.example.tippscores.data.local.FollowStore
+import com.example.tippscores.data.local.FollowedPlayer
 import com.example.tippscores.data.remote.NetworkModule
 import com.example.tippscores.data.remote.StatpalMatchItem
 import com.example.tippscores.data.util.JsonX
@@ -50,6 +52,13 @@ object GoalChecker {
             val liveMatchIds = mutableSetOf<String>()
             val seenStatusKeys = mutableSetOf<String>()
 
+            // Kedvenc (követett) játékosok eseményei - függetlenül attól, hogy a meccs kedvenc-e.
+            val followedPlayers = FollowStore(appContext).all().associateBy { it.id }
+            val seenPlayerEvents = HashSet(
+                state.getStringSet("player_events_seen", emptySet()).orEmpty()
+            )
+            var playerEventsChanged = false
+
             leagues.forEach { league ->
 
                 league.matches.orEmpty().forEach { match ->
@@ -64,6 +73,24 @@ object GoalChecker {
                     val mainId = match.mainId
                     val homeName = match.home?.name.orEmpty()
                     val awayName = match.away?.name.orEmpty()
+
+                    if (followedPlayers.isNotEmpty()) {
+                        if (handlePlayerEvents(
+                                context = appContext,
+                                prefs = prefs,
+                                match = match,
+                                localId = localId,
+                                homeName = homeName,
+                                awayName = awayName,
+                                homeScore = homeScore,
+                                awayScore = awayScore,
+                                followed = followedPlayers,
+                                seen = seenPlayerEvents
+                            )
+                        ) {
+                            playerEventsChanged = true
+                        }
+                    }
 
                     val isRelevant =
                         (mainId != null && mainId.isNotBlank() && favoriteMatchIds.contains(mainId)) ||
@@ -171,6 +198,18 @@ object GoalChecker {
                 )
             }
 
+            if (followedPlayers.isNotEmpty() && playerEventsChanged) {
+                // A már nem látott meccsek bejegyzéseit időnként töröljük.
+                if (seenPlayerEvents.size > 1500) {
+                    val liveLocalIds = newScores.keys
+                    seenPlayerEvents.removeAll { entry ->
+                        val parts = entry.split(":")
+                        parts.size >= 2 && parts[1] !in liveLocalIds
+                    }
+                }
+                stateEditor.putStringSet("player_events_seen", seenPlayerEvents)
+            }
+
             // A régi, már nem látott meccsállapotokat időnként töröljük.
             val oldStatusKeys = state.all.keys.filter { it.startsWith("status:") || it.startsWith("reds:") }
             if (oldStatusKeys.size > 400) {
@@ -253,6 +292,119 @@ object GoalChecker {
             title = title,
             text = text
         )
+    }
+
+    /**
+     * Kedvenc játékosok eseményei: gól, gólpassz, lap, csere.
+     * Egy meccset először látva csak "megjegyezzük" az eseményeket (nem értesítünk a régiekről).
+     *
+     * @return true, ha a már látott események halmaza változott
+     */
+    private fun handlePlayerEvents(
+        context: Context,
+        prefs: com.example.tippscores.data.local.ApiPreferences,
+        match: StatpalMatchItem,
+        localId: String,
+        homeName: String,
+        awayName: String,
+        homeScore: Int?,
+        awayScore: Int?,
+        followed: Map<String, FollowedPlayer>,
+        seen: MutableSet<String>
+    ): Boolean {
+        var changed = false
+
+        val marker = "m:$localId"
+        val firstSight = !seen.contains(marker)
+        if (firstSight) {
+            seen.add(marker)
+            changed = true
+        }
+
+        val scoreLine = "$homeName ${homeScore ?: 0} - ${awayScore ?: 0} $awayName"
+
+        JsonX.objects(JsonX.obj(match.events)?.get("event")).forEach { e ->
+            val eventId = JsonX.text(e, "id") ?: return@forEach
+
+            val playerId = JsonX.text(e, "player_id")
+            val assistId = JsonX.text(e, "assist_id")
+            val onId = JsonX.text(e, "player_on_id")
+            val offId = JsonX.text(e, "player_off_id")
+
+            val involved = listOfNotNull(playerId, assistId, onId, offId).any { followed.containsKey(it) }
+            if (!involved) return@forEach
+
+            val key = "e:$localId:$eventId"
+            if (!seen.add(key)) return@forEach
+            changed = true
+            if (firstSight) return@forEach
+
+            val type = JsonX.text(e, "type")?.lowercase().orEmpty()
+            val minute = JsonX.text(e, "minute")?.let { "$it'" }.orEmpty()
+            val base = (key.hashCode() and 0x3FFFFFFF) + 8
+
+            fun nameOf(id: String?, eventName: String?): String =
+                eventName?.takeIf { it.isNotBlank() }
+                    ?: followed[id]?.name
+                    ?: "Kedvenc játékos"
+
+            when {
+                type.contains("red") && playerId != null && followed.containsKey(playerId) ->
+                    if (prefs.notifyPlayerCards) {
+                        notifyIfBackground(
+                            context, base,
+                            "🟥 ${nameOf(playerId, JsonX.text(e, "player"))}: piros lap",
+                            "$scoreLine\n$minute"
+                        )
+                    }
+
+                type.contains("yellow") && playerId != null && followed.containsKey(playerId) ->
+                    if (prefs.notifyPlayerCards) {
+                        notifyIfBackground(
+                            context, base,
+                            "🟨 ${nameOf(playerId, JsonX.text(e, "player"))}: sárga lap",
+                            "$scoreLine\n$minute"
+                        )
+                    }
+
+                type.contains("goal") && !type.contains("miss") -> {
+                    if (prefs.notifyPlayerGoals) {
+                        if (playerId != null && followed.containsKey(playerId)) {
+                            notifyIfBackground(
+                                context, base,
+                                "⭐ ${nameOf(playerId, JsonX.text(e, "player"))} gólt lőtt!",
+                                "$scoreLine\n⚽ $minute"
+                            )
+                        } else if (assistId != null && followed.containsKey(assistId)) {
+                            notifyIfBackground(
+                                context, base,
+                                "⭐ ${nameOf(assistId, JsonX.text(e, "assist_player"))}: gólpassz!",
+                                "$scoreLine\n🅰️ $minute"
+                            )
+                        }
+                    }
+                }
+
+                type.contains("sub") ->
+                    if (prefs.notifyPlayerSubs) {
+                        if (onId != null && followed.containsKey(onId)) {
+                            notifyIfBackground(
+                                context, base,
+                                "🔄 ${nameOf(onId, JsonX.text(e, "player_on"))} beállt",
+                                "$scoreLine\n$minute"
+                            )
+                        } else if (offId != null && followed.containsKey(offId)) {
+                            notifyIfBackground(
+                                context, base,
+                                "🔄 ${nameOf(offId, JsonX.text(e, "player_off"))} lecserélve",
+                                "$scoreLine\n$minute"
+                            )
+                        }
+                    }
+            }
+        }
+
+        return changed
     }
 
     /** A feed piros lapos eseményei időrendben: (csapat neve, "Játékos 67'"). */
