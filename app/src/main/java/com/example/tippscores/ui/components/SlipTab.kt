@@ -1,0 +1,422 @@
+package com.example.tippscores.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.tippscores.data.local.Slip
+import com.example.tippscores.data.local.SlipLeg
+import com.example.tippscores.data.local.SlipStatus
+import com.example.tippscores.data.local.SlipStore
+import com.example.tippscores.data.model.Match
+import com.example.tippscores.ui.theme.AppColorScheme
+import com.example.tippscores.ui.theme.LocalAppColors
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.roundToInt
+
+private val Accent = Color(0xFF2563EB)
+private val Good = Color(0xFF16A34A)
+private val Bad = Color(0xFFDC2626)
+private val Pending = Color(0xFF6B7280)
+
+/**
+ * Szelvény-építő: a kiválasztott tippekből kombinált szelvény (kombinált szorzó, esély,
+ * várható hozam). A leadott szelvények a meccsek végén automatikusan kiértékelődnek.
+ */
+@Composable
+fun SlipTab(
+    matches: List<Match>,
+    slipVersion: Int,
+    onSlipChanged: () -> Unit
+) {
+    val colors = LocalAppColors.current
+    val context = LocalContext.current
+    val store = remember { SlipStore(context) }
+
+    var localVersion by remember { mutableStateOf(0) }
+    var stakeText by remember { mutableStateOf("1000") }
+
+    // Megnyitáskor a már lezárult meccsek kiértékelése
+    LaunchedEffect(matches) {
+        if (store.settleFrom(matches)) localVersion++
+    }
+
+    val draft = remember(slipVersion, localVersion) { store.draft() }
+    val slips = remember(slipVersion, localVersion) { store.slips() }
+    val stats = remember(slipVersion, localVersion) { store.stats() }
+
+    fun changed() {
+        localVersion++
+        onSlipChanged()
+    }
+
+    val stake = stakeText.filter { it.isDigit() }.toIntOrNull() ?: 0
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        // ---- Készülő szelvény ----
+        item {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                color = colors.cardBackground
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Text(
+                        "🧾 Készülő szelvény",
+                        color = colors.primaryText,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp
+                    )
+
+                    if (draft.isEmpty()) {
+                        Text(
+                            "Még üres. Az „Értékes tippek” fülön a „+ Szelvényhez” gombbal adhatsz hozzá tippeket.",
+                            modifier = Modifier.padding(top = 4.dp),
+                            color = colors.secondaryText,
+                            fontSize = 11.sp
+                        )
+                    } else {
+                        Spacer(Modifier.height(8.dp))
+
+                        draft.forEach { leg ->
+                            LegRow(leg = leg, colors = colors, onRemove = {
+                                store.removeFromDraft(leg.matchId)
+                                changed()
+                            })
+                        }
+
+                        Spacer(Modifier.height(8.dp))
+                        HorizontalDivider(color = colors.divider)
+                        Spacer(Modifier.height(8.dp))
+
+                        val combinedOdd = draft.fold(1.0) { acc, leg -> acc * leg.odd }
+                        val modelJoint = draft.fold(1.0) { acc, leg -> acc * leg.modelProb }
+                        val marketJoint = draft.fold(1.0) { acc, leg -> acc * leg.marketProb }
+                        val blendedJoint = draft.fold(1.0) { acc, leg -> acc * leg.blendedProb }
+                        val expected = blendedJoint * combinedOdd - 1.0
+
+                        SummaryLine("Kombinált szorzó", fmt(combinedOdd), colors)
+                        SummaryLine("Modell szerinti esély", pct(modelJoint), colors)
+                        SummaryLine("Piac szerinti esély", pct(marketJoint), colors)
+                        SummaryLine(
+                            "Várható hozam 1 egységre",
+                            (if (expected >= 0) "+" else "") + "${(expected * 100).roundToInt()}%",
+                            colors,
+                            valueColor = if (expected >= 0) Good else Bad
+                        )
+
+                        if (draft.size > 4) {
+                            Text(
+                                "Sok tipp van a szelvényen: minden meccs hibája szorzódik, az esély gyorsan csökken.",
+                                modifier = Modifier.padding(top = 6.dp),
+                                color = colors.tertiaryText,
+                                fontSize = 10.sp
+                            )
+                        }
+
+                        Spacer(Modifier.height(10.dp))
+
+                        OutlinedTextField(
+                            value = stakeText,
+                            onValueChange = { stakeText = it.filter { c -> c.isDigit() }.take(7) },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            label = { Text("Tét (Ft)", fontSize = 11.sp) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                        )
+
+                        if (stake > 0) {
+                            Text(
+                                "Lehetséges nyeremény: ${money(stake * combinedOdd)}",
+                                modifier = Modifier.padding(top = 4.dp),
+                                color = colors.secondaryText,
+                                fontSize = 11.sp
+                            )
+                        }
+
+                        Spacer(Modifier.height(8.dp))
+
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 6.dp)
+                                    .clickable {
+                                        store.clearDraft()
+                                        changed()
+                                    },
+                                shape = RoundedCornerShape(10.dp),
+                                color = colors.chipBackground
+                            ) {
+                                Text(
+                                    "Törlés",
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 10.dp),
+                                    color = colors.secondaryText,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                            Surface(
+                                modifier = Modifier
+                                    .weight(2f)
+                                    .clickable(enabled = stake > 0) {
+                                        store.place(stake)
+                                        changed()
+                                    },
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (stake > 0) Accent else colors.chipBackground
+                            ) {
+                                Text(
+                                    "Szelvény rögzítése",
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 10.dp),
+                                    color = if (stake > 0) Color.White else colors.tertiaryText,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
+
+                        Text(
+                            "Ez csak követés: az app nem fogad, a szelvényt a meccsek végén kiértékeli.",
+                            modifier = Modifier.padding(top = 6.dp),
+                            color = colors.tertiaryText,
+                            fontSize = 10.sp
+                        )
+                    }
+                }
+            }
+        }
+
+        // ---- Összesítés ----
+        if (stats.placed > 0) {
+            item {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = colors.cardBackground
+                ) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Text(
+                            (if (stats.profit >= 0) "+" else "") + money(stats.profit),
+                            color = if (stats.profit >= 0) Good else Bad,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 24.sp
+                        )
+                        Text(
+                            "${stats.settled} lezárt szelvény (${stats.wins} nyert) • " +
+                                "${stats.placed - stats.settled} nyitott",
+                            color = colors.secondaryText,
+                            fontSize = 11.sp
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        SummaryLine("Összes tét (lezárt)", money(stats.staked), colors)
+                        SummaryLine("Visszakapott", money(stats.returned), colors)
+                        SummaryLine(
+                            "Megtérülés (ROI)",
+                            (if (stats.roiPercent >= 0) "+" else "") + "${stats.roiPercent.roundToInt()}%",
+                            colors,
+                            valueColor = if (stats.roiPercent >= 0) Good else Bad
+                        )
+                    }
+                }
+            }
+        }
+
+        // ---- Leadott szelvények ----
+        items(slips, key = { it.id }) { slip ->
+            PlacedSlipCard(slip = slip, colors = colors, onDelete = {
+                store.delete(slip.id)
+                changed()
+            })
+        }
+    }
+}
+
+@Composable
+private fun LegRow(leg: SlipLeg, colors: AppColorScheme, onRemove: (() -> Unit)?) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp)
+            .background(colors.statusChipBackground, RoundedCornerShape(10.dp))
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        val mark = when (leg.won) {
+            true -> "✓"
+            false -> "✗"
+            null -> "•"
+        }
+        Text(
+            mark,
+            modifier = Modifier.width(18.dp),
+            color = when (leg.won) {
+                true -> Good
+                false -> Bad
+                null -> Pending
+            },
+            fontWeight = FontWeight.Bold,
+            fontSize = 13.sp
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                leg.label,
+                color = colors.primaryText,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 12.sp
+            )
+            Text(
+                "${leg.homeTeam} – ${leg.awayTeam}" + (leg.score?.let { "  ($it)" } ?: ""),
+                color = colors.tertiaryText,
+                fontSize = 10.sp
+            )
+        }
+        Text(
+            fmt(leg.odd),
+            color = colors.primaryText,
+            fontWeight = FontWeight.Bold,
+            fontSize = 12.sp
+        )
+        if (onRemove != null) {
+            Text(
+                "✕",
+                modifier = Modifier
+                    .clickable(onClick = onRemove)
+                    .padding(start = 12.dp, top = 2.dp, bottom = 2.dp),
+                color = colors.secondaryText,
+                fontSize = 14.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun PlacedSlipCard(slip: Slip, colors: AppColorScheme, onDelete: () -> Unit) {
+    val status = slip.status
+    val accent = when (status) {
+        SlipStatus.OPEN -> Pending
+        SlipStatus.WON -> Good
+        SlipStatus.LOST -> Bad
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = colors.cardBackground
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        "${slip.legs.size} tipp • szorzó ${fmt(slip.combinedOdd)}",
+                        color = colors.primaryText,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp
+                    )
+                    Text(
+                        SimpleDateFormat("MM.dd. HH:mm", Locale.getDefault()).format(Date(slip.createdAt)) +
+                            " • tét ${money(slip.stake.toDouble())}",
+                        color = colors.tertiaryText,
+                        fontSize = 10.sp
+                    )
+                }
+                Surface(shape = RoundedCornerShape(10.dp), color = accent) {
+                    Text(
+                        when (status) {
+                            SlipStatus.OPEN -> "nyitott"
+                            SlipStatus.WON -> "+" + money(slip.profit ?: 0.0)
+                            SlipStatus.LOST -> "−" + money(slip.stake.toDouble())
+                        },
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+
+            slip.legs.forEach { leg -> LegRow(leg = leg, colors = colors, onRemove = null) }
+
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Törlés",
+                color = Bad,
+                fontSize = 10.sp,
+                modifier = Modifier.clickable(onClick = onDelete)
+            )
+        }
+    }
+}
+
+@Composable
+private fun SummaryLine(
+    label: String,
+    value: String,
+    colors: AppColorScheme,
+    valueColor: Color? = null
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 3.dp)
+    ) {
+        Text(label, modifier = Modifier.weight(1f), color = colors.secondaryText, fontSize = 12.sp)
+        Text(
+            value,
+            color = valueColor ?: colors.primaryText,
+            fontWeight = FontWeight.Bold,
+            fontSize = 12.sp
+        )
+    }
+}
+
+private fun fmt(value: Double): String = String.format(Locale.US, "%.2f", value)
+
+private fun pct(value: Double): String =
+    if (value < 0.01) "<1%" else "${(value * 100).roundToInt()}%"
+
+private fun money(value: Double): String =
+    String.format(Locale.US, "%,d", value.roundToInt()).replace(',', ' ') + " Ft"
