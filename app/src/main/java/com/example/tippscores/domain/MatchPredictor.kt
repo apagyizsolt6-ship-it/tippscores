@@ -1,1 +1,224 @@
+package com.example.tippscores.domain
 
+import com.example.tippscores.data.model.FormMatch
+import com.example.tippscores.data.model.HeadToHeadMatch
+import com.example.tippscores.data.model.MatchForm
+import com.example.tippscores.data.model.StandingRow
+import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.pow
+
+/** A modell bemenete: ami a meccshez az appban elérhető (bármelyik rész hiányozhat). */
+data class PredictionInput(
+    val homeTeam: String,
+    val awayTeam: String,
+    val homeTeamId: String? = null,
+    val awayTeamId: String? = null,
+    val standings: List<StandingRow> = emptyList(),
+    val form: MatchForm? = null,
+    val headToHead: List<HeadToHeadMatch> = emptyList()
+)
+
+data class ScoreChance(
+    val homeGoals: Int,
+    val awayGoals: Int,
+    val probability: Double
+)
+
+data class ModelPrediction(
+    val homeWin: Double,
+    val draw: Double,
+    val awayWin: Double,
+    val expectedHomeGoals: Double,
+    val expectedAwayGoals: Double,
+    val over25: Double,
+    val bothTeamsScore: Double,
+    val topScores: List<ScoreChance>,
+    // Milyen adatokra épül a becslés
+    val usedStandings: Boolean,
+    val usedForm: Boolean,
+    val usedVenueForm: Boolean,
+    val usedHeadToHead: Boolean
+) {
+    /** 0..4: hány adatforrás állt rendelkezésre. */
+    val dataScore: Int
+        get() = listOf(usedStandings, usedForm, usedVenueForm, usedHeadToHead).count { it }
+
+    val confidenceLabel: String
+        get() = when {
+            dataScore >= 4 -> "magas"
+            dataScore == 3 -> "közepes"
+            else -> "alacsony"
+        }
+}
+
+/**
+ * Egyszerű, átlátható előrejelző modell (Poisson-eloszlás):
+ *
+ *  1. A bajnokság átlagos gólszámából kiindulva minden csapatnak van egy támadó és egy védő
+ *     erőssége (a tabellán lőtt/kapott gólokból, az utolsó 5 meccs és az adott pályán játszott
+ *     utolsó 5 meccs gólátlagából, súlyozva; kevés adatnál az 1.0 átlag felé húzva).
+ *  2. Hazai pálya előny, kis módosítás az egymás elleni gólkülönbségből.
+ *  3. A két várható gólszámból Poisson-eloszlással kiszámoljuk az összes eredmény esélyét,
+ *     ebből 1X2, 2,5 gól feletti és mindkét csapat gólt szerez valószínűség.
+ *
+ * Ez statisztikai becslés, nem biztos kimenet.
+ */
+object MatchPredictor {
+
+    private const val DEFAULT_LEAGUE_AVG = 1.35   // gól / csapat / meccs
+    private const val HOME_ADVANTAGE = 1.10
+    private const val AWAY_FACTOR = 0.90
+    private const val SHRINK = 0.85               // a szélsőséges értékek visszafogása
+    private const val MAX_GOALS = 9
+
+    private const val W_STANDINGS = 0.45
+    private const val W_FORM = 0.25
+    private const val W_VENUE = 0.30
+
+    fun predict(input: PredictionInput): ModelPrediction {
+
+        val rows = input.standings.filter { it.played > 0 }
+
+        val leagueAvg =
+            if (rows.size >= 4) {
+                (rows.sumOf { it.goalsFor }.toDouble() / rows.sumOf { it.played })
+                    .coerceIn(0.8, 2.2)
+            } else {
+                DEFAULT_LEAGUE_AVG
+            }
+
+        val homeRow = rows.firstOrNull { sameTeam(it, input.homeTeam, input.homeTeamId) }
+        val awayRow = rows.firstOrNull { sameTeam(it, input.awayTeam, input.awayTeamId) }
+
+        val form = input.form
+
+        val homeStand = standingsStrength(homeRow, leagueAvg)
+        val awayStand = standingsStrength(awayRow, leagueAvg)
+
+        val homeOverall = formStrength(form?.home?.overall.orEmpty(), leagueAvg)
+        val awayOverall = formStrength(form?.away?.overall.orEmpty(), leagueAvg)
+
+        val homeVenue = formStrength(form?.home?.venue.orEmpty(), leagueAvg)
+        val awayVenue = formStrength(form?.away?.venue.orEmpty(), leagueAvg)
+
+        val homeAttack = blend(homeStand?.first to W_STANDINGS, homeOverall?.first to W_FORM, homeVenue?.first to W_VENUE)
+        val homeDefense = blend(homeStand?.second to W_STANDINGS, homeOverall?.second to W_FORM, homeVenue?.second to W_VENUE)
+        val awayAttack = blend(awayStand?.first to W_STANDINGS, awayOverall?.first to W_FORM, awayVenue?.first to W_VENUE)
+        val awayDefense = blend(awayStand?.second to W_STANDINGS, awayOverall?.second to W_FORM, awayVenue?.second to W_VENUE)
+
+        var homeLambda = leagueAvg * HOME_ADVANTAGE * homeAttack * awayDefense
+        var awayLambda = leagueAvg * AWAY_FACTOR * awayAttack * homeDefense
+
+        // Egymás elleni gólkülönbség: legfeljebb ±6% módosítás
+        val meetings = input.headToHead.mapNotNull { goalDifferenceForHome(it, input.homeTeam) }.take(8)
+        val usedH2h = meetings.size >= 3
+        if (usedH2h) {
+            val tilt = (meetings.average() * 0.04).coerceIn(-0.06, 0.06)
+            homeLambda *= (1 + tilt)
+            awayLambda *= (1 - tilt)
+        }
+
+        homeLambda = homeLambda.coerceIn(0.2, 3.6)
+        awayLambda = awayLambda.coerceIn(0.2, 3.6)
+
+        // Eredmény-mátrix
+        val homeDist = poisson(homeLambda)
+        val awayDist = poisson(awayLambda)
+
+        var home = 0.0
+        var draw = 0.0
+        var away = 0.0
+        var over25 = 0.0
+        var btts = 0.0
+        var total = 0.0
+        val scores = mutableListOf<ScoreChance>()
+
+        for (h in 0..MAX_GOALS) {
+            for (a in 0..MAX_GOALS) {
+                val p = homeDist[h] * awayDist[a]
+                total += p
+                when {
+                    h > a -> home += p
+                    h == a -> draw += p
+                    else -> away += p
+                }
+                if (h + a >= 3) over25 += p
+                if (h > 0 && a > 0) btts += p
+                scores += ScoreChance(h, a, p)
+            }
+        }
+
+        val norm = if (total > 0) total else 1.0
+
+        return ModelPrediction(
+            homeWin = home / norm,
+            draw = draw / norm,
+            awayWin = away / norm,
+            expectedHomeGoals = homeLambda,
+            expectedAwayGoals = awayLambda,
+            over25 = over25 / norm,
+            bothTeamsScore = btts / norm,
+            topScores = scores
+                .sortedByDescending { it.probability }
+                .take(3)
+                .map { it.copy(probability = it.probability / norm) },
+            usedStandings = homeRow != null && awayRow != null && homeRow.played >= 3 && awayRow.played >= 3,
+            usedForm = homeOverall != null && awayOverall != null,
+            usedVenueForm = homeVenue != null && awayVenue != null,
+            usedHeadToHead = usedH2h
+        )
+    }
+
+    // ------------------------------------------------------------
+
+    /** (támadó, védő) erősség a tabella alapján; null, ha kevés a meccs. */
+    private fun standingsStrength(row: StandingRow?, leagueAvg: Double): Pair<Double, Double>? {
+        if (row == null || row.played < 3) return null
+        return (row.goalsFor.toDouble() / row.played / leagueAvg) to
+            (row.goalsAgainst.toDouble() / row.played / leagueAvg)
+    }
+
+    /** (támadó, védő) erősség egy meccslistából; null, ha kevesebb mint 3 meccs van. */
+    private fun formStrength(matches: List<FormMatch>, leagueAvg: Double): Pair<Double, Double>? {
+        if (matches.size < 3) return null
+        return (matches.map { it.goalsFor }.average() / leagueAvg) to
+            (matches.map { it.goalsAgainst }.average() / leagueAvg)
+    }
+
+    /** Súlyozott átlag a meglévő komponensekből, az 1.0 felé húzva. */
+    private fun blend(vararg parts: Pair<Double?, Double>): Double {
+        val available = parts.filter { it.first != null }
+        if (available.isEmpty()) return 1.0
+        val weight = available.sumOf { it.second }
+        val value = available.sumOf { (it.first ?: 1.0) * it.second } / weight
+        return 1.0 + (value - 1.0) * SHRINK
+    }
+
+    private fun poisson(lambda: Double): DoubleArray {
+        val result = DoubleArray(MAX_GOALS + 1)
+        var factorial = 1.0
+        for (k in 0..MAX_GOALS) {
+            if (k > 0) factorial *= k
+            result[k] = exp(-lambda) * lambda.pow(k) / factorial
+        }
+        return result
+    }
+
+    private fun goalDifferenceForHome(match: HeadToHeadMatch, homeTeam: String): Int? {
+        val hs = match.homeScore.trim().toIntOrNull() ?: return null
+        val aws = match.awayScore.trim().toIntOrNull() ?: return null
+        return if (sameName(match.homeTeam, homeTeam)) hs - aws else aws - hs
+    }
+
+    private fun sameTeam(row: StandingRow, name: String, id: String?): Boolean {
+        if (!id.isNullOrBlank() && row.teamId == id) return true
+        return sameName(row.team, name)
+    }
+
+    private fun sameName(a: String, b: String): Boolean {
+        val x = a.trim().lowercase()
+        val y = b.trim().lowercase()
+        return x.isNotEmpty() && y.isNotEmpty() && (x == y || x.contains(y) || y.contains(x))
+    }
+}
