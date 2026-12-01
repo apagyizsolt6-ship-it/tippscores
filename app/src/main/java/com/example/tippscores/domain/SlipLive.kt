@@ -1,0 +1,35 @@
+package com.example.tippscores.domain
+
+import com.example.tippscores.data.local.SlipStore
+
+/** Egy szelvény-láb élő állapota. */
+enum class LegLive(val label: String, val definitive: Boolean) {
+    WON("✅ bejött", true),
+    LOST("❌ elbukott", true),
+    WINNING("🟢 jelenleg nyerésre áll", false),
+    LOSING("🔴 jelenleg vesztésre áll", false)
+}
+
+object SlipLive {
+
+    /**
+     * A láb állapota a jelenlegi (vagy végső) állásból.
+     * Végleges akkor, ha a meccs véget ért, vagy ha a további gólok sem változtathatnak rajta
+     * (pl. mindkét csapat szerzett gólt, vagy már 3 gól esett).
+     */
+    fun state(market: String, outcome: String, home: Int, away: Int, finished: Boolean): LegLive? {
+        val current = SlipStore.evaluate(market, outcome, home, away) ?: return null
+        if (finished) return if (current) LegLive.WON else LegLive.LOST
+
+        val bothScored = home > 0 && away > 0
+        val total = home + away
+
+        when {
+            market.contains("Mindkét") && bothScored ->
+                return if (outcome == "Igen") LegLive.WON else LegLive.LOST
+            market.contains("Gólok") && total >= 3 ->
+                return if (outcome == "Több mint 2,5") LegLive.WON else LegLive.LOST
+        }
+        return if (current) LegLive.WINNING else LegLive.LOSING
+    }
+}
