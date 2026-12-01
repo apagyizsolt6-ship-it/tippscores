@@ -192,7 +192,10 @@ class MainActivity : ComponentActivity() {
 
             // A szorzóriasztások ugyanezt a háttérfeladatot használják: addig marad, amíg van riasztás.
             if (com.example.tippscores.data.local.OddsAlertStore(applicationContext).all().isEmpty() &&
-                !apiPreferences.autoPredictionLog && !apiPreferences.valueTipNotify
+                !apiPreferences.autoPredictionLog && !apiPreferences.valueTipNotify &&
+                com.example.tippscores.data.local.SlipStore(applicationContext).slips().none {
+                    it.status == com.example.tippscores.data.local.SlipStatus.OPEN
+                }
             ) {
                 workManager.cancelUniqueWork("goal_check")
             }
@@ -216,6 +219,7 @@ class MainActivity : ComponentActivity() {
     ) {
         super.onCreate(savedInstanceState)
 
+        com.example.tippscores.data.remote.NetworkModule.init(this)
         com.example.tippscores.ui.theme.ThemeSettings.init(this)
         com.example.tippscores.data.local.ModelCalibrationStore.apply(this)
 
@@ -230,7 +234,10 @@ class MainActivity : ComponentActivity() {
         // A háttérellenőrzésnek futnia kell, ha van aktív szorzóriasztás, vagy be van kapcsolva
         // az automatikus jóslat-naplózás / napi értékes tipp értesítés.
         if (com.example.tippscores.data.local.OddsAlertStore(this).all().isNotEmpty() ||
-            apiPreferences.autoPredictionLog || apiPreferences.valueTipNotify
+            apiPreferences.autoPredictionLog || apiPreferences.valueTipNotify ||
+            com.example.tippscores.data.local.SlipStore(this).slips().any {
+                it.status == com.example.tippscores.data.local.SlipStatus.OPEN
+            }
         ) {
             com.example.tippscores.notifications.OddsAlertChecker.ensureScheduled(this)
         }
@@ -849,6 +856,10 @@ class MainActivity : ComponentActivity() {
                             }
                         )
                     }
+                    
+                    com.example.tippscores.ui.components.OfflineBanner(
+                        modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter)
+                    )
                     }
                 }
             }
