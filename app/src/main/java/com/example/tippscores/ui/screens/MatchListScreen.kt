@@ -38,6 +38,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -125,7 +126,9 @@ fun MatchListScreen(
     lastUpdated: String? = null,
     onLeagueClick: (String, String, String, String) -> Unit = { _, _, _, _ -> },
     onOpenTips: () -> Unit = {},
-    onOpenCalendar: () -> Unit = {}
+    onOpenCalendar: () -> Unit = {},
+    // Igaz, ha egy másik képernyő takarja a listát (ilyenkor nem kezeli a Vissza gombot, nem frissít).
+    isCovered: Boolean = false
 ) {
 
     val colors = LocalAppColors.current
@@ -154,6 +157,29 @@ fun MatchListScreen(
         remember {
             mutableStateOf("")
         }
+
+    // A rendszer Vissza gombja lépésenként visszavisz az alapnézethez:
+    // keresés törlése -> bajnokság-szűrő törlése -> "Összes" fül -> mai nap.
+    // Az alapnézetben a Vissza gomb kilép az appból.
+    BackHandler(
+        enabled = !isCovered && (
+            searchQuery.isNotEmpty() ||
+                leagueFilter != null ||
+                selectedTab != BottomTab.ALL ||
+                selectedOffset != 0
+            )
+    ) {
+        when {
+            searchQuery.isNotEmpty() -> searchQuery = ""
+            leagueFilter != null -> leagueFilter = null
+            selectedTab != BottomTab.ALL -> selectedTab = BottomTab.ALL
+            else -> onDateSelected(0)
+        }
+    }
+
+    // A frissítő ciklus mindig a legfrissebb listát és takart-állapotot lássa.
+    val matchesNow by androidx.compose.runtime.rememberUpdatedState(matches)
+    val coveredNow by androidx.compose.runtime.rememberUpdatedState(isCovered)
 
     // ========================================================
     // BEÁLLÍTÁSOK
@@ -228,7 +254,8 @@ fun MatchListScreen(
             while (true) {
                 delay(30_000)
                 // Csak akkor frissítsünk, ha valóban vannak élő meccsek
-                if (matches.any { it.isLive }) {
+                // (és ha egy másik képernyő nem takarja a listát)
+                if (!coveredNow && matchesNow.any { it.isLive }) {
                     onRefresh()
                 }
             }
