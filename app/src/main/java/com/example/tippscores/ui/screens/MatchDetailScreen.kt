@@ -77,7 +77,11 @@ import com.example.tippscores.data.local.TipStore
 import com.example.tippscores.data.model.StandingRow
 import com.example.tippscores.data.repository.StandingsRepository
 import com.example.tippscores.ui.components.FormSection
+import com.example.tippscores.domain.MatchPredictor
+import com.example.tippscores.domain.PredictionInput
 import com.example.tippscores.ui.components.LiveOddsSection
+import com.example.tippscores.ui.components.MatchReplayCard
+import com.example.tippscores.ui.components.PredictionSection
 import com.example.tippscores.ui.components.MatchStandingsSection
 import com.example.tippscores.ui.components.MatchTimelineBar
 import com.example.tippscores.ui.components.PrematchOddsSection
@@ -94,8 +98,68 @@ import com.example.tippscores.ui.components.TipSection
 import com.example.tippscores.ui.theme.LocalAppColors
 import java.util.Locale
 
+/** "Rögzítés az értesítési sávba": a meccs állása folyamatosan frissül egy értesítésben. */
+@Composable
+private fun PinMatchButton(
+    match: com.example.tippscores.data.model.Match,
+    colors: com.example.tippscores.ui.theme.AppColorScheme
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val store = remember { com.example.tippscores.data.local.PinnedMatchStore(context) }
+    var pinned by remember(match.id) { mutableStateOf(store.isPinned(match.id)) }
+
+    val permissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { }
+
+    if (!TipStore.isFinishedStatus(match.status)) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable {
+                    pinned = store.toggle(match.id, match.homeTeam, match.awayTeam)
+
+                    if (pinned) {
+                        if (android.os.Build.VERSION.SDK_INT >= 33) {
+                            permissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                        com.example.tippscores.notifications.LiveScoreService.start(context)
+                    } else if (store.all().isEmpty()) {
+                        com.example.tippscores.notifications.LiveScoreService.stop(context)
+                    }
+                },
+            shape = RoundedCornerShape(14.dp),
+            color = colors.cardBackground
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("📌", fontSize = 18.sp)
+                Spacer(Modifier.width(10.dp))
+                Column {
+                    Text(
+                        if (pinned) "Levétel az értesítési sávról"
+                        else "Rögzítés az értesítési sávba",
+                        color = colors.primaryText,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.sp
+                    )
+                    Text(
+                        "Az állás és az utolsó esemény folyamatosan frissül, az app megnyitása nélkül",
+                        color = colors.tertiaryText,
+                        fontSize = 10.sp
+                    )
+                }
+            }
+        }
+    }
+}
+
 // Azok a fülek, amelyek maguk töltik / jelzik az állapotukat (nem a meccs-részletek betöltését várják).
-private val SELF_LOADED_TABS = setOf(3, 4, 6, 7, 8)
+private val SELF_LOADED_TABS = setOf(3, 4, 6, 7, 8, 9)
 
 private fun detailsDiagnosticsText(): String {
     val t = com.example.tippscores.data.repository.DetailsDiagnostics.text()
@@ -153,11 +217,14 @@ fun MatchDetailScreen(
     var preview by remember(match?.id) { mutableStateOf<MatchPreview?>(null) }
     var previewLoading by remember(match?.id) { mutableStateOf(false) }
 
+    // Gól-visszajátszás kurzora (az idővonalon is látszik)
+    var replayCursor by remember(match?.id) { mutableStateOf<Float?>(null) }
+
     // Tabella (a meccs bajnokságáé)
     var standings by remember(match?.leagueId) { mutableStateOf<List<StandingRow>?>(null) }
 
     LaunchedEffect(match?.leagueId, selectedTab) {
-        if (selectedTab == 8 && match != null && standings == null) {
+        if ((selectedTab == 8 || selectedTab == 9) && match != null && standings == null) {
             standings = if (standingsRepository == null) {
                 emptyList()
             } else {
@@ -172,7 +239,7 @@ fun MatchDetailScreen(
 
     LaunchedEffect(match?.id, selectedTab, match?.isLive) {
         val wantsPreview =
-            selectedTab == 3 || selectedTab == 7 ||
+            selectedTab == 3 || selectedTab == 7 || selectedTab == 9 ||
                 (selectedTab == 6 && match?.isLive == false)
 
         if (wantsPreview && match != null && preview == null && previewRepository != null) {
@@ -341,6 +408,10 @@ fun MatchDetailScreen(
             }
 
             item {
+                PinMatchButton(match = match, colors = colors)
+            }
+
+            item {
                 if (details?.hasPrediction == true || details?.hasWeather == true || details?.hasInjuries == true) {
                     ExtraInfoCard(details)
                 }
@@ -353,7 +424,7 @@ fun MatchDetailScreen(
                     contentColor = Color(0xFF2563EB),
                     edgePadding = 0.dp
                 ) {
-                    listOf("Statisztika", "Események", "Összeállítás", "Előzetes", "Tipp", "Forma / H2H", "Szorzók", "Történetek", "Tabella").forEachIndexed { index, title ->
+                    listOf("Statisztika", "Események", "Összeállítás", "Előzetes", "Tipp", "Forma / H2H", "Szorzók", "Történetek", "Tabella", "Előrejelzés").forEachIndexed { index, title ->
                         Tab(
                             selected = selectedTab == index,
                             onClick = { selectedTab = index },
@@ -467,7 +538,23 @@ fun MatchDetailScreen(
                                     awayTeam = match.awayTeam,
                                     status = match.status,
                                     isLive = match.isLive,
-                                    isFinished = TipStore.isFinishedStatus(match.status)
+                                    isFinished = TipStore.isFinishedStatus(match.status),
+                                    cursorMinute = replayCursor
+                                )
+                            }
+
+                            item { Spacer(Modifier.height(10.dp)) }
+
+                            item {
+                                MatchReplayCard(
+                                    events = details?.events.orEmpty(),
+                                    homeTeam = match.homeTeam,
+                                    awayTeam = match.awayTeam,
+                                    status = match.status,
+                                    isLive = match.isLive,
+                                    finalHome = match.homeScore,
+                                    finalAway = match.awayScore,
+                                    onCursorChange = { replayCursor = it }
                                 )
                             }
 
@@ -649,6 +736,34 @@ fun MatchDetailScreen(
                                 homeTeamId = match.homeTeamId,
                                 awayTeamId = match.awayTeamId,
                                 leagueName = match.leagueName
+                            )
+                        }
+                    }
+
+                    9 -> {
+                        item {
+                            val prediction = remember(standings, details?.form, details?.headToHead, match.id) {
+                                standings?.let { rows ->
+                                    MatchPredictor.predict(
+                                        PredictionInput(
+                                            homeTeam = match.homeTeam,
+                                            awayTeam = match.awayTeam,
+                                            homeTeamId = match.homeTeamId,
+                                            awayTeamId = match.awayTeamId,
+                                            standings = rows,
+                                            form = details?.form,
+                                            headToHead = details?.headToHead.orEmpty()
+                                        )
+                                    )
+                                }
+                            }
+
+                            PredictionSection(
+                                prediction = prediction,
+                                odds = preview?.odds,
+                                homeTeam = match.homeTeam,
+                                awayTeam = match.awayTeam,
+                                finished = TipStore.isFinishedStatus(match.status)
                             )
                         }
                     }
