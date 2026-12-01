@@ -80,8 +80,11 @@ import com.example.tippscores.ui.components.FormSection
 import com.example.tippscores.domain.MatchPredictor
 import com.example.tippscores.domain.PredictionInput
 import com.example.tippscores.ui.components.LiveOddsSection
+import com.example.tippscores.ui.components.OddsAlertCard
 import com.example.tippscores.ui.components.MatchReplayCard
+import com.example.tippscores.ui.components.ModelReportCard
 import com.example.tippscores.ui.components.PredictionSection
+import com.example.tippscores.ui.components.PressureCard
 import com.example.tippscores.ui.components.MatchStandingsSection
 import com.example.tippscores.ui.components.MatchTimelineBar
 import com.example.tippscores.ui.components.PrematchOddsSection
@@ -523,6 +526,17 @@ fun MatchDetailScreen(
                                     homeTeam = match.homeTeam,
                                     awayTeam = match.awayTeam
                                 )
+
+                                Spacer(Modifier.height(10.dp))
+
+                                PressureCard(
+                                    matchId = match.id,
+                                    status = match.status,
+                                    stats = details?.statistics.orEmpty(),
+                                    homeTeam = match.homeTeam,
+                                    awayTeam = match.awayTeam,
+                                    isLive = match.isLive
+                                )
                             }
                         }
                     }
@@ -712,6 +726,17 @@ fun MatchDetailScreen(
                                     loading = previewLoading,
                                     finished = TipStore.isFinishedStatus(match.status)
                                 )
+
+                                if (!TipStore.isFinishedStatus(match.status)) {
+                                    Spacer(Modifier.height(10.dp))
+                                    OddsAlertCard(
+                                        matchId = match.id,
+                                        leagueId = match.leagueId,
+                                        homeTeam = match.homeTeam,
+                                        awayTeam = match.awayTeam,
+                                        odds = preview?.odds
+                                    )
+                                }
                             }
                         }
                     }
@@ -765,6 +790,25 @@ fun MatchDetailScreen(
                                 awayTeam = match.awayTeam,
                                 finished = TipStore.isFinishedStatus(match.status)
                             )
+
+                            Spacer(Modifier.height(10.dp))
+
+                            // A jóslat naplózása (csak kezdés előtt) + a lezárt meccs kiértékelése
+                            val logContext = androidx.compose.ui.platform.LocalContext.current
+                            var logVersion by remember(match.id) { mutableStateOf(0) }
+
+                            LaunchedEffect(prediction, match.status) {
+                                val log = com.example.tippscores.data.local.PredictionLogStore(logContext)
+                                if (prediction != null && prediction.dataScore >= 2 &&
+                                    !match.isLive && !TipStore.isFinishedStatus(match.status)
+                                ) {
+                                    log.log(match, prediction)
+                                    logVersion++
+                                }
+                                if (log.settleFrom(listOf(match))) logVersion++
+                            }
+
+                            ModelReportCard(refreshKey = logVersion)
                         }
                     }
 

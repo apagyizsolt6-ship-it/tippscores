@@ -46,6 +46,7 @@ import com.example.tippscores.data.model.Match
 import com.example.tippscores.data.model.StandingRow
 import com.example.tippscores.data.repository.StandingsRepository
 import com.example.tippscores.data.repository.TeamProfileRepository
+import com.example.tippscores.ui.components.SimulationSection
 import com.example.tippscores.ui.components.rememberHu
 import com.example.tippscores.ui.theme.AppColorScheme
 import com.example.tippscores.ui.theme.LocalAppColors
@@ -146,7 +147,7 @@ fun LeagueScreen(
                 contentColor = Accent,
                 edgePadding = 8.dp
             ) {
-                listOf("Tabella", "Gólkirályok", "Gólpasszok", "Mai meccsek").forEachIndexed { index, title ->
+                listOf("Tabella", "Gólkirályok", "Gólpasszok", "Mai meccsek", "Szimuláció").forEachIndexed { index, title ->
                     Tab(
                         selected = tab == index,
                         onClick = { tab = index },
@@ -225,6 +226,15 @@ fun LeagueScreen(
                                     }
                                 }
                             }
+                        }
+                    }
+
+                    4 -> {
+                        item {
+                            SimulationSection(
+                                leagueId = leagueId,
+                                standings = standings
+                            )
                         }
                     }
 
