@@ -2,6 +2,9 @@ package com.example.tippscores.domain
 
 import com.example.tippscores.data.local.TipStore
 import com.example.tippscores.data.model.Match
+import com.example.tippscores.data.model.OddsInfo
+import com.example.tippscores.data.model.StandingRow
+import com.example.tippscores.data.repository.MatchDetailsRepository
 import com.example.tippscores.data.repository.PreviewRepository
 import com.example.tippscores.data.repository.StandingsRepository
 import kotlinx.coroutines.CancellationException
@@ -18,7 +21,9 @@ data class ValueTip(
     val modelProb: Double,
     val marketProb: Double,
     val odd: Double,
-    val bookmaker: String?
+    val bookmaker: String?,
+    /** Igaz, ha a becslés a formát és az egymás elleni meccseket is felhasználta. */
+    val enriched: Boolean = false
 ) {
     /** A modell és a piac súlyozott átlaga: ezzel számolunk, mert a gyorsbecslés zajos. */
     val blendedProb: Double get() = 0.7 * modelProb + 0.3 * marketProb
@@ -31,29 +36,43 @@ data class ValueScan(
     val tips: List<ValueTip>,
     val matchesChecked: Int,
     val leaguesChecked: Int,
-    val leaguesTotal: Int
+    val leaguesTotal: Int,
+    val enrichedMatches: Int = 0
 )
 
 /**
  * A mai, még el nem kezdődött meccseket végignézi: tabella-alapú gyorsbecslést készít,
- * összeveti a legjobb elérhető szorzókkal, és kiszűri, ahol a modell szerint "értékes" a szorzó.
- *
- * A becslés csak a tabellára épül (forma és egymás elleni nélkül), mert meccsenként további
- * lekérdezések az API-keretet felemésztenék.
+ * összeveti a legjobb elérhető szorzókkal, majd a legjobb jelölteknél a formát és az
+ * egymás elleni meccseket is bevonja (így kevés extra lekérdezéssel pontosabb a becslés).
  */
 object ValueTipFinder {
 
     private const val MAX_LEAGUES = 10
+    private const val ENRICH_TOP = 6
     private const val MIN_EDGE = 0.04
     private const val MIN_PROB_GAP = 0.03
     private const val MAX_ODD = 6.0
     private const val MAX_TIPS_PER_MATCH = 2
     private const val MAX_TIPS = 40
 
+    private class Candidate(
+        val match: Match,
+        val odds: OddsInfo,
+        val standings: List<StandingRow>,
+        var prediction: ModelPrediction,
+        var tips: List<ValueTip>,
+        var enriched: Boolean = false
+    )
+
     suspend fun find(
         matches: List<Match>,
         standingsRepository: StandingsRepository,
-        previewRepository: PreviewRepository
+        previewRepository: PreviewRepository,
+        detailsRepository: MatchDetailsRepository? = null,
+        /** Minden vizsgált meccs (végleges) jóslata: a naplózáshoz. */
+        onPrediction: (Match, ModelPrediction) -> Unit = { _, _ -> },
+        /** Minden meccs szorzói: a szorzómozgás-naplóhoz. */
+        onOdds: (Match, OddsInfo) -> Unit = { _, _ -> }
     ): ValueScan {
         val upcoming = matches.filter {
             !it.isLive &&
@@ -72,8 +91,7 @@ object ValueTipFinder {
             )
 
         val chosen = byLeague.take(MAX_LEAGUES)
-        val tips = mutableListOf<ValueTip>()
-        var checked = 0
+        val candidates = mutableListOf<Candidate>()
 
         // Bajnokságonként egymás után: a szorzók bajnokságonként töltődnek le egyszer.
         for ((leagueId, leagueMatches) in chosen) {
@@ -84,6 +102,8 @@ object ValueTipFinder {
                 for (match in leagueMatches) {
                     val odds = previewRepository.fetchPrematchOdds(match.id, leagueId) ?: continue
                     if (odds.isLive) continue
+
+                    onOdds(match, odds)
 
                     val prediction = MatchPredictor.predict(
                         PredictionInput(
@@ -96,38 +116,13 @@ object ValueTipFinder {
                     )
                     if (!prediction.usedStandings) continue
 
-                    checked++
-
-                    val found = mutableListOf<ValueTip>()
-                    odds.markets.forEach { market ->
-                        market.outcomes.forEach { outcome ->
-                            val model = modelProbability(market.title, outcome.label, prediction)
-                                ?: return@forEach
-
-                            val tip = ValueTip(
-                                matchId = match.id,
-                                leagueName = match.leagueName,
-                                homeTeam = match.homeTeam,
-                                awayTeam = match.awayTeam,
-                                kickoff = match.status,
-                                market = market.title,
-                                outcome = outcome.label,
-                                modelProb = model,
-                                marketProb = outcome.probability,
-                                odd = outcome.best,
-                                bookmaker = outcome.bestBookmaker
-                            )
-
-                            if (tip.edge >= MIN_EDGE &&
-                                model - outcome.probability >= MIN_PROB_GAP &&
-                                outcome.best <= MAX_ODD
-                            ) {
-                                found += tip
-                            }
-                        }
-                    }
-
-                    tips += found.sortedByDescending { it.edge }.take(MAX_TIPS_PER_MATCH)
+                    candidates += Candidate(
+                        match = match,
+                        odds = odds,
+                        standings = standings,
+                        prediction = prediction,
+                        tips = evaluate(match, odds, prediction, enriched = false)
+                    )
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -136,12 +131,95 @@ object ValueTipFinder {
             }
         }
 
+        // --- Pontosítás: a legjobb jelölteknél forma + egymás elleni ---
+        var enrichedCount = 0
+        if (detailsRepository != null) {
+            val top = candidates
+                .filter { it.tips.isNotEmpty() }
+                .sortedByDescending { c -> c.tips.maxOf { it.edge } }
+                .take(ENRICH_TOP)
+
+            for (candidate in top) {
+                try {
+                    val match = candidate.match
+                    val (form, h2h) = detailsRepository.fetchFormAndH2H(
+                        match.homeTeamId, match.awayTeamId, match.homeTeam, match.awayTeam
+                    )
+                    if (form == null && h2h.size < 3) continue
+
+                    val full = MatchPredictor.predict(
+                        PredictionInput(
+                            homeTeam = match.homeTeam,
+                            awayTeam = match.awayTeam,
+                            homeTeamId = match.homeTeamId,
+                            awayTeamId = match.awayTeamId,
+                            standings = candidate.standings,
+                            form = form,
+                            headToHead = h2h
+                        )
+                    )
+
+                    candidate.prediction = full
+                    candidate.tips = evaluate(match, candidate.odds, full, enriched = true)
+                    candidate.enriched = true
+                    enrichedCount++
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // marad a gyorsbecslés
+                }
+            }
+        }
+
+        candidates.forEach { onPrediction(it.match, it.prediction) }
+
         return ValueScan(
-            tips = tips.sortedByDescending { it.edge }.take(MAX_TIPS),
-            matchesChecked = checked,
+            tips = candidates.flatMap { it.tips }.sortedByDescending { it.edge }.take(MAX_TIPS),
+            matchesChecked = candidates.size,
             leaguesChecked = chosen.size,
-            leaguesTotal = byLeague.size
+            leaguesTotal = byLeague.size,
+            enrichedMatches = enrichedCount
         )
+    }
+
+    private fun evaluate(
+        match: Match,
+        odds: OddsInfo,
+        prediction: ModelPrediction,
+        enriched: Boolean
+    ): List<ValueTip> {
+        val found = mutableListOf<ValueTip>()
+
+        odds.markets.forEach { market ->
+            market.outcomes.forEach { outcome ->
+                val model = modelProbability(market.title, outcome.label, prediction)
+                    ?: return@forEach
+
+                val tip = ValueTip(
+                    matchId = match.id,
+                    leagueName = match.leagueName,
+                    homeTeam = match.homeTeam,
+                    awayTeam = match.awayTeam,
+                    kickoff = match.status,
+                    market = market.title,
+                    outcome = outcome.label,
+                    modelProb = model,
+                    marketProb = outcome.probability,
+                    odd = outcome.best,
+                    bookmaker = outcome.bestBookmaker,
+                    enriched = enriched
+                )
+
+                if (tip.edge >= MIN_EDGE &&
+                    model - outcome.probability >= MIN_PROB_GAP &&
+                    outcome.best <= MAX_ODD
+                ) {
+                    found += tip
+                }
+            }
+        }
+
+        return found.sortedByDescending { it.edge }.take(MAX_TIPS_PER_MATCH)
     }
 
     private fun modelProbability(market: String, outcome: String, p: ModelPrediction): Double? =
