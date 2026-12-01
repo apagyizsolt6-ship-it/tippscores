@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.tippscores.data.local.ApiPreferences
 import com.example.tippscores.notifications.ReminderScheduler
+import com.example.tippscores.notifications.SpeechCommentator
 
 /**
  * Részletes értesítési beállítások:
@@ -77,6 +78,9 @@ fun NotificationSettingsDialog(
     var playerGoals by remember { mutableStateOf(prefs.notifyPlayerGoals) }
     var playerCards by remember { mutableStateOf(prefs.notifyPlayerCards) }
     var playerSubs by remember { mutableStateOf(prefs.notifyPlayerSubs) }
+
+    var voice by remember { mutableStateOf(prefs.voiceCommentary) }
+    var voiceBackground by remember { mutableStateOf(prefs.voiceInBackground) }
 
     var reminder by remember { mutableStateOf(prefs.reminderEnabled) }
     var minutes by remember { mutableStateOf(prefs.reminderMinutes) }
@@ -158,6 +162,51 @@ fun NotificationSettingsDialog(
                 }
                 TypeRow("🔄 Csere", "Beáll vagy lecserélik", playerSubs) {
                     playerSubs = it; prefs.notifyPlayerSubs = it
+                }
+
+                Spacer(Modifier.height(10.dp))
+                HorizontalDivider()
+                Spacer(Modifier.height(10.dp))
+
+                Text(
+                    "🔊 Hangos kommentár",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp
+                )
+                Spacer(Modifier.height(6.dp))
+
+                TypeRow(
+                    "Gólok és lapok felolvasása",
+                    "A telefon hangosan bemondja a gólokat és a piros lapokat",
+                    voice
+                ) {
+                    voice = it; prefs.voiceCommentary = it
+                }
+
+                if (voice) {
+                    TypeRow(
+                        "Háttérben is",
+                        "Akkor is, ha az app nincs megnyitva (a gólértesítéssel együtt)",
+                        voiceBackground
+                    ) {
+                        voiceBackground = it; prefs.voiceInBackground = it
+                    }
+
+                    TextButton(onClick = {
+                        SpeechCommentator.speak(
+                            context,
+                            "Gól! Kyoto. Kyoto 3-1 Cerezo Osaka. Tanaka 75'"
+                        )
+                    }) {
+                        Text("▶ Próba felolvasás")
+                    }
+
+                    Text(
+                        "Ha nem magyarul szól, telepítsd a magyar hangot: Beállítások → Rendszer → " +
+                            "Nyelv → Szövegfelolvasó.",
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
 
                 Spacer(Modifier.height(10.dp))

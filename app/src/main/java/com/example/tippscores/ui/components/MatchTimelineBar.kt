@@ -32,13 +32,14 @@ private val ProgressColor = Color(0xFF2563EB)
 private val MarkerSlot = 17.dp
 private const val MAX_STACK = 3
 
-private enum class Mark { GOAL, OWN_GOAL, YELLOW, RED, SUBSTITUTION }
+internal enum class Mark { GOAL, OWN_GOAL, YELLOW, RED, SUBSTITUTION }
 
-private class TimelineMark(
+internal class TimelineMark(
     val minute: Float,
     val mark: Mark,
     val home: Boolean,
-    val label: String
+    val label: String,
+    val player: String = ""
 )
 
 /**
@@ -53,7 +54,9 @@ fun MatchTimelineBar(
     awayTeam: String,
     status: String,
     isLive: Boolean,
-    isFinished: Boolean
+    isFinished: Boolean,
+    // Visszajátszás kurzora (perc); null = nincs
+    cursorMinute: Float? = null
 ) {
     val colors = LocalAppColors.current
 
@@ -180,6 +183,18 @@ fun MatchTimelineBar(
                         )
                     }
 
+                    // Visszajátszás kurzora
+                    if (cursorMinute != null) {
+                        Box(
+                            modifier = Modifier
+                                .offset(x = xOf(cursorMinute) - 1.dp, y = axisTop - 10.dp)
+                                .width(3.dp)
+                                .height(axisHeight + 20.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(Color(0xFF7C3AED))
+                        )
+                    }
+
                     // Események: a közeli jelölők egymás fölé / alá kerülnek
                     listOf(true, false).forEach { homeSide ->
                         val side = marks.filter { it.home == homeSide }.sortedBy { it.minute }
@@ -228,19 +243,22 @@ private fun minuteValue(raw: String): Float? {
     return base + min(extra, 8) / 4f
 }
 
-private fun currentMinuteOf(status: String): Int? {
+internal fun currentMinuteOf(status: String): Int? {
     val s = status.trim().uppercase()
     if (s == "HT" || s.contains("SZÜNET") || s.contains("HALF")) return 45
     return minuteRegex.find(s)?.groupValues?.get(1)?.toIntOrNull()
 }
 
-private fun toMark(event: MatchEvent, homeTeam: String, awayTeam: String): TimelineMark? {
+internal fun toMark(event: MatchEvent, homeTeam: String, awayTeam: String): TimelineMark? {
     val text = "${event.type} ${event.detail.orEmpty()}".lowercase()
     val minute = minuteValue(event.minute) ?: return null
 
     val isPenalty = text.contains("pen") || text.contains("tizenegyes")
     val isMissed = text.contains("miss") || text.contains("kihagy") ||
         text.contains("saved") || text.contains("véd")
+
+    // A VAR által törölt gólt nem számoljuk
+    if (text.contains("törölve") && !text.contains("sárga") && !text.contains("piros")) return null
 
     val (mark, label) = when {
         Regex("""\bvar\b""").containsMatchIn(text) -> return null
@@ -255,7 +273,7 @@ private fun toMark(event: MatchEvent, homeTeam: String, awayTeam: String): Timel
         else -> return null
     }
 
-    return TimelineMark(minute, mark, isHomeTeam(event.team, homeTeam, awayTeam), label)
+    return TimelineMark(minute, mark, isHomeTeam(event.team, homeTeam, awayTeam), label, event.player)
 }
 
 private fun isHomeTeam(team: String, homeTeam: String, awayTeam: String): Boolean {

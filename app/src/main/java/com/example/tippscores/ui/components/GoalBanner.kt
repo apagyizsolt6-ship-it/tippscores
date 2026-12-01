@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.tippscores.data.model.GoalEvent
 import com.example.tippscores.notifications.GoalFeedback
+import com.example.tippscores.notifications.SpeechCommentator
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
@@ -62,6 +63,11 @@ fun GoalBannerHost(
             current = event
             visible = true
             GoalFeedback.vibrate(context)
+            SpeechCommentator.speakIfEnabled(
+                context,
+                "Gól! ${event.scorerTeam}. ${event.homeTeam} ${event.homeScore}, ${event.awayScore} ${event.awayTeam}",
+                background = false
+            )
             delay(6000)
             visible = false
         }
