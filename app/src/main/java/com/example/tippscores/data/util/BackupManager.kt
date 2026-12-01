@@ -89,16 +89,16 @@ object BackupManager {
         val text = app.contentResolver.openInputStream(uri)?.use { String(it.readBytes(), Charsets.UTF_8) }
             ?: throw IllegalStateException("A fájl nem olvasható")
 
-        val root = JsonParser.parseString(text).asJsonObject
+        val root: JsonObject = JsonParser().parse(text).asJsonObject
         if (root.get("app")?.asString != "tippscores") {
             throw IllegalArgumentException("Ez nem Tippscores mentés")
         }
-        val prefsObj = root.getAsJsonObject("prefs")
+        val prefsObj: JsonObject = root.get("prefs")?.takeIf { it.isJsonObject }?.asJsonObject
             ?: throw IllegalArgumentException("Hiányzó adatok a fájlban")
 
         var count = 0
-        PREF_FILES.forEach { name ->
-            val fileObj = prefsObj.getAsJsonObject(name) ?: return@forEach
+        for (name in PREF_FILES) {
+            val fileObj: JsonObject = prefsObj.get(name)?.takeIf { it.isJsonObject }?.asJsonObject ?: continue
             val prefs = app.getSharedPreferences(name, Context.MODE_PRIVATE)
             val editor = prefs.edit()
 
@@ -107,9 +107,10 @@ object BackupManager {
                 .filter { !(name == "api_settings" && it in EXCLUDED_KEYS) }
                 .forEach { editor.remove(it) }
 
-            fileObj.entrySet().forEach { (key, el) ->
-                if (name == "api_settings" && key in EXCLUDED_KEYS) return@forEach
-                val entry = el.asJsonObject
+            for (mapEntry in fileObj.entrySet()) {
+                val key: String = mapEntry.key
+                if (name == "api_settings" && key in EXCLUDED_KEYS) continue
+                val entry: JsonObject = mapEntry.value.asJsonObject
                 val v = entry.get("v")
                 when (entry.get("t")?.asString) {
                     "s" -> editor.putString(key, v.asString)
@@ -117,8 +118,8 @@ object BackupManager {
                     "l" -> editor.putLong(key, v.asLong)
                     "f" -> editor.putFloat(key, v.asFloat)
                     "b" -> editor.putBoolean(key, v.asBoolean)
-                    "ss" -> editor.putStringSet(key, v.asJsonArray.map { it.asString }.toSet())
-                    else -> return@forEach
+                    "ss" -> editor.putStringSet(key, v.asJsonArray.map { e -> e.asString }.toSet())
+                    else -> continue
                 }
                 count++
             }
