@@ -17,6 +17,7 @@ class GoalCheckWorker(
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
+        com.example.tippscores.data.remote.NetworkModule.init(applicationContext)
         return try {
             GoalChecker.run(applicationContext)
             // Automatikus jóslat-naplózás + napi értékes tipp értesítés (saját hibakezeléssel)
@@ -31,6 +32,14 @@ class GoalCheckWorker(
             // Szorzóriasztások (saját hibakezeléssel: nem akaszthatja meg a gólellenőrzést)
             try {
                 OddsAlertChecker.run(applicationContext)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+            // Élő szelvénykövető
+            try {
+                SlipLiveTracker.run(applicationContext)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

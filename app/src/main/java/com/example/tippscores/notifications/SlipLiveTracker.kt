@@ -1,0 +1,152 @@
+package com.example.tippscores.notifications
+
+import android.content.Context
+import com.example.tippscores.data.local.ApiPreferences
+import com.example.tippscores.data.local.ApiUsageStats
+import com.example.tippscores.data.local.SlipStatus
+import com.example.tippscores.data.local.SlipStore
+import com.example.tippscores.data.model.Match
+import com.example.tippscores.data.remote.NetworkModule
+import com.example.tippscores.data.remote.StatpalMatchItem
+import com.example.tippscores.domain.LegLive
+import com.example.tippscores.domain.SlipLive
+import java.util.Locale
+
+/**
+ * Élő szelvénykövető (a 15 percenkénti GoalCheckWorkerből): a nyitott szelvények meccseit
+ * követi, és egyszer értesít, ha egy láb véglegesen bejött / elbukott, illetve ha a szelvény lezárult.
+ */
+object SlipLiveTracker {
+
+    private const val STATE_PREFS = "tippscores_slip_live"
+    private const val DAILY_GAP_MS = 60 * 60 * 1000L
+    private val FINISHED = setOf("FT", "AET", "PEN", "AP", "FINISHED")
+
+    private data class Score(val home: Int, val away: Int, val finished: Boolean)
+
+    suspend fun run(context: Context) {
+        val appContext = context.applicationContext
+        val prefs = ApiPreferences(appContext)
+        val store = SlipStore(appContext)
+
+        val open = store.slips().filter { it.status == SlipStatus.OPEN }
+        if (open.isEmpty()) return
+
+        val key = prefs.statpalApiKey.trim()
+        if (key.isEmpty()) return
+        if (ApiUsageStats.overBudget(appContext)) return
+
+        val state = appContext.getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE)
+        val notified = HashSet(state.getStringSet("notified", emptySet()).orEmpty())
+
+        val wanted = open.flatMap { slip -> slip.legs.filter { it.won == null }.map { it.matchId } }.toSet()
+        if (wanted.isEmpty()) return
+
+        val scores = HashMap<String, Score>()
+        val names = HashMap<String, Pair<String, String>>()
+
+        fun absorb(items: List<StatpalMatchItem>) {
+            items.forEach { m ->
+                val id = m.mainId?.takeIf { it.isNotBlank() } ?: return@forEach
+                if (id !in wanted) return@forEach
+                val h = m.home?.goals?.toIntOrNull() ?: return@forEach
+                val a = m.away?.goals?.toIntOrNull() ?: return@forEach
+                val status = m.status?.trim()?.uppercase().orEmpty()
+                scores[id] = Score(h, a, status in FINISHED)
+                names[id] = (m.home?.name.orEmpty()) to (m.away?.name.orEmpty())
+            }
+        }
+
+        val live = NetworkModule.statpalApi.getLiveMatches(key)
+        absorb(live.data?.leagues.orEmpty().flatMap { it.matches.orEmpty() })
+
+        // A lezárult meccsek a napi listából derülnek ki (óránként legfeljebb egyszer kérjük le)
+        val missing = wanted.filter { it !in scores || scores[it]?.finished == false }
+        val lastDaily = state.getLong("last_daily", 0L)
+        if (missing.any { it !in scores } && System.currentTimeMillis() - lastDaily >= DAILY_GAP_MS) {
+            state.edit().putLong("last_daily", System.currentTimeMillis()).apply()
+            for (offset in intArrayOf(0, -1)) {
+                try {
+                    val daily = NetworkModule.statpalApi.getDailyMatches(offset, key)
+                    absorb(daily.data?.leagues.orEmpty().flatMap { it.matches.orEmpty() })
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                }
+                if (wanted.all { it in scores }) break
+            }
+        }
+
+        val notifyOn = prefs.slipNotify
+
+        // Végleges láb-állapotok értesítése
+        if (notifyOn) {
+            open.forEach { slip ->
+                slip.legs.filter { it.won == null }.forEach { leg ->
+                    val sc = scores[leg.matchId] ?: return@forEach
+                    val st = SlipLive.state(leg.market, leg.outcome, sc.home, sc.away, sc.finished) ?: return@forEach
+                    if (!st.definitive) return@forEach
+                    val k = "leg:${slip.id}:${leg.matchId}:${st.name}"
+                    if (k in notified) return@forEach
+                    notified.add(k)
+
+                    val n = names[leg.matchId]
+                    val title = if (st == LegLive.WON) "✅ Bejött egy tipp a szelvényeden" else "❌ Elbukott egy tipp a szelvényeden"
+                    val text = "${n?.first ?: leg.homeTeam} ${sc.home}–${sc.away} ${n?.second ?: leg.awayTeam}\n" +
+                        "${leg.label} @ ${String.format(Locale.US, "%.2f", leg.odd)}" +
+                        if (st == LegLive.LOST) "\nA szelvény így már nem nyerhet." else ""
+                    NotificationHelper.showReminderNotification(
+                        appContext, 9600 + (k.hashCode() and 0xFFFF), title, text
+                    )
+                }
+            }
+        }
+
+        // Lezárt meccsek beírása a szelvényekbe
+        val finishedMatches = scores.filter { it.value.finished }.map { (id, sc) ->
+            val n = names[id]
+            Match(
+                id = id,
+                leagueName = "",
+                leagueCountry = "",
+                homeTeam = n?.first.orEmpty(),
+                homeTeamLogo = "",
+                awayTeam = n?.second.orEmpty(),
+                awayTeamLogo = "",
+                homeScore = sc.home,
+                awayScore = sc.away,
+                status = "Vége",
+                isLive = false,
+                tipPrediction = null,
+                tipConfidence = null
+            )
+        }
+        val before = open.map { it.id }.toSet()
+        if (finishedMatches.isNotEmpty() && store.settleFrom(finishedMatches) && notifyOn) {
+            store.slips().filter { it.id in before && it.status != SlipStatus.OPEN }.forEach { slip ->
+                val k = "slip:${slip.id}:${slip.status.name}"
+                if (k in notified) return@forEach
+                notified.add(k)
+                val money = String.format(Locale.US, "%,d", (slip.profit ?: -slip.stake.toDouble()).toInt())
+                    .replace(',', ' ')
+                if (slip.status == SlipStatus.WON) {
+                    NotificationHelper.showReminderNotification(
+                        appContext, 9600 + (k.hashCode() and 0xFFFF),
+                        "🎉 Nyertes szelvény!",
+                        "${slip.legs.size} tipp, szorzó ${String.format(Locale.US, "%.2f", slip.combinedOdd)}: +$money Ft"
+                    )
+                } else {
+                    NotificationHelper.showReminderNotification(
+                        appContext, 9600 + (k.hashCode() and 0xFFFF),
+                        "Lezárult a szelvényed",
+                        "${slip.legs.size} tipp: a szelvény nem jött be ($money Ft)"
+                    )
+                }
+            }
+        }
+
+        // Az értesítés-memória ne nőjön a végtelenségig
+        val trimmed = if (notified.size > 300) notified.toList().takeLast(200).toSet() else notified
+        state.edit().putStringSet("notified", trimmed).apply()
+    }
+}

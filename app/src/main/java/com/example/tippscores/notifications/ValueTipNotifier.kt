@@ -30,6 +30,8 @@ object ValueTipNotifier {
         if (!notify && !auto) return
         if (prefs.statpalApiKey.trim().isEmpty()) return
 
+        if (com.example.tippscores.data.local.ApiUsageStats.overBudget(appContext)) return
+
         val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
         if (hour < 7 || hour >= 22) return
 
@@ -45,8 +47,9 @@ object ValueTipNotifier {
         val scan = ValueScanService.run(appContext, matches)
 
         if (notifyDue) {
-            if (scan.tips.isNotEmpty()) {
-                val top = scan.tips.take(3)
+            val tipsAll = com.example.tippscores.data.local.ValueFilterStore(appContext).load().apply(scan.tips)
+            if (tipsAll.isNotEmpty()) {
+                val top = tipsAll.take(3)
                 val lines = top.joinToString("\n") { tip ->
                     val pick = when {
                         tip.market.contains("1X2") -> when (tip.outcome) {
@@ -63,7 +66,7 @@ object ValueTipNotifier {
                 NotificationHelper.showReminderNotification(
                     context = appContext,
                     notificationId = NOTIFICATION_ID,
-                    title = "💎 Ma ${scan.tips.size} értékes tipp",
+                    title = "💎 Ma ${tipsAll.size} értékes tipp",
                     text = lines
                 )
                 prefs.lastValueNotifyDay = today
