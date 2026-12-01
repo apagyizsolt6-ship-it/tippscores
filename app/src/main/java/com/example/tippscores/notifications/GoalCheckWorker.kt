@@ -19,6 +19,15 @@ class GoalCheckWorker(
     override suspend fun doWork(): Result {
         return try {
             GoalChecker.run(applicationContext)
+            // Automatikus jóslat-naplózás + napi értékes tipp értesítés (saját hibakezeléssel)
+            try {
+                ValueTipNotifier.run(applicationContext)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+
             // Szorzóriasztások (saját hibakezeléssel: nem akaszthatja meg a gólellenőrzést)
             try {
                 OddsAlertChecker.run(applicationContext)

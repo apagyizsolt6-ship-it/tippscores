@@ -1,0 +1,121 @@
+package com.example.tippscores.notifications
+
+import android.content.Context
+import com.example.tippscores.data.local.ApiPreferences
+import com.example.tippscores.data.localization.FeaturedLeagues
+import com.example.tippscores.data.model.Match
+import com.example.tippscores.data.remote.NetworkModule
+import com.example.tippscores.data.repository.ValueScanService
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+/**
+ * Háttérfeladat (a 15 percenkénti GoalCheckWorkerből): a napi meccseket végignézi,
+ * naplózza a modell jóslatait (automatikus jóslat-naplózás), és reggel értesítést küld,
+ * ha értékes tippet talált.
+ */
+object ValueTipNotifier {
+
+    private const val NOTIFICATION_ID = 9500
+    private const val SCAN_GAP_MS = 3 * 60 * 60 * 1000L
+
+    suspend fun run(context: Context) {
+        val appContext = context.applicationContext
+        val prefs = ApiPreferences(appContext)
+
+        val notify = prefs.valueTipNotify
+        val auto = prefs.autoPredictionLog
+        if (!notify && !auto) return
+        if (prefs.statpalApiKey.trim().isEmpty()) return
+
+        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        if (hour < 7 || hour >= 22) return
+
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        val notifyDue = notify && prefs.lastValueNotifyDay != today && hour >= 8
+        val scanDue = System.currentTimeMillis() - prefs.lastAutoScanAt >= SCAN_GAP_MS
+
+        if (!notifyDue && !scanDue) return
+
+        val matches = loadTodayUpcoming(prefs.statpalApiKey.trim())
+        if (matches.isEmpty()) return
+
+        val scan = ValueScanService.run(appContext, matches)
+
+        if (notifyDue) {
+            if (scan.tips.isNotEmpty()) {
+                val top = scan.tips.take(3)
+                val lines = top.joinToString("\n") { tip ->
+                    val pick = when {
+                        tip.market.contains("1X2") -> when (tip.outcome) {
+                            "Hazai" -> "${tip.homeTeam} nyer"
+                            "Vendég" -> "${tip.awayTeam} nyer"
+                            else -> "Döntetlen"
+                        }
+                        else -> tip.outcome
+                    }
+                    "• ${tip.homeTeam} – ${tip.awayTeam}: $pick @ " +
+                        String.format(Locale.US, "%.2f", tip.odd)
+                }
+
+                NotificationHelper.showReminderNotification(
+                    context = appContext,
+                    notificationId = NOTIFICATION_ID,
+                    title = "💎 Ma ${scan.tips.size} értékes tipp",
+                    text = lines
+                )
+                prefs.lastValueNotifyDay = today
+            } else if (hour >= 18) {
+                // Aznapra már nem keresünk tovább
+                prefs.lastValueNotifyDay = today
+            }
+        }
+    }
+
+    /** A mai, még el nem kezdődött meccsek (a daily végpontból, a Match modell minimális kitöltésével). */
+    private suspend fun loadTodayUpcoming(key: String): List<Match> {
+        val response = NetworkModule.statpalApi.getDailyMatches(offset = 0, accessKey = key)
+        val leagues = response.data?.leagues.orEmpty()
+        val timeRegex = Regex("""^\d{1,2}:\d{2}$""")
+
+        return leagues.flatMap { league ->
+            val full = league.name?.trim().orEmpty()
+            val parts = full.split(":", limit = 2)
+            val rawCountry = parts.getOrNull(0)?.trim().orEmpty().ifEmpty { league.country.orEmpty() }
+            val rawLeague = parts.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() } ?: full
+            val preset = FeaturedLeagues.presetOrder(rawCountry, rawLeague)
+
+            league.matches.orEmpty().mapNotNull { m ->
+                val id = m.mainId?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                val home = m.home?.name?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                val away = m.away?.name?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+
+                val status = m.status.orEmpty().trim().uppercase()
+                val notStarted = status == "NS" || status.isEmpty() || timeRegex.matches(status)
+                if (!notStarted) return@mapNotNull null
+
+                Match(
+                    id = id,
+                    leagueName = rawLeague,
+                    leagueCountry = rawCountry,
+                    leagueId = league.id,
+                    presetOrder = preset,
+                    homeTeam = home,
+                    homeTeamId = m.home?.id,
+                    homeTeamLogo = "",
+                    awayTeam = away,
+                    awayTeamId = m.away?.id,
+                    awayTeamLogo = "",
+                    homeScore = null,
+                    awayScore = null,
+                    status = m.time.orEmpty(),
+                    isLive = false,
+                    tipPrediction = null,
+                    tipConfidence = null
+                )
+            }
+        }
+    }
+}
