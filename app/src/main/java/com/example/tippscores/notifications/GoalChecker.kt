@@ -279,6 +279,10 @@ object GoalChecker {
      * Ha az app nyitva van, nem küldünk rendszerértesítést (a gólsáv és a rezgés
      * jelzi a gólt), de az állapotot ettől még frissítjük, így később nincs dupla.
      */
+    /** Csak a gólok és a lapok (és a kedvenc játékosok eseményei) kerülnek felolvasásra. */
+    private fun shouldSpeak(title: String): Boolean =
+        listOf("⚽", "🟥", "🟨", "⭐", "🅰").any { title.startsWith(it) }
+
     private fun notifyIfBackground(
         context: Context,
         notificationId: Int,
@@ -286,6 +290,12 @@ object GoalChecker {
         text: String
     ) {
         if (AppForeground.inForeground) return
+
+        // Hangos kommentár (gól, lap, kedvenc játékos eseménye) - a beállítások szerint
+        if (shouldSpeak(title)) {
+            SpeechCommentator.speakIfEnabled(context, "$title. $text", background = true)
+        }
+
         NotificationHelper.showGoalNotification(
             context = context,
             notificationId = notificationId,
