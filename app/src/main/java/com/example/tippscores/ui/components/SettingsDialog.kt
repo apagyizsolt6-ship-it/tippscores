@@ -1,6 +1,15 @@
 package com.example.tippscores.ui.components
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import androidx.compose.ui.graphics.Color
+import com.example.tippscores.ui.theme.ThemeSettings
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -103,42 +112,15 @@ fun SettingsDialog(
 
         text = {
 
-            Column {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
 
                 // ==================================================
                 // MEGJELENÉS
                 // ==================================================
 
-                Row(
-                    modifier =
-                        Modifier.fillMaxWidth(),
-
-                    verticalAlignment =
-                        Alignment.CenterVertically
-                ) {
-
-                    Column(
-                        modifier =
-                            Modifier.weight(1f)
-                    ) {
-
-                        Text(
-                            text = "Sötét mód",
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 14.sp
-                        )
-
-                        Text(
-                            text = "Kényelmesebb esti meccsnézéshez",
-                            fontSize = 11.sp
-                        )
-                    }
-
-                    Switch(
-                        checked = darkModeEnabled,
-                        onCheckedChange = onDarkModeChange
-                    )
-                }
+                ThemeSection()
 
                 Spacer(Modifier.height(10.dp))
 
@@ -307,4 +289,85 @@ fun SettingsDialog(
             }
         }
     )
+}
+
+// ====================================================================
+// MEGJELENÉS: téma + betűméret
+// ====================================================================
+
+@Composable
+private fun ThemeSection() {
+    Column {
+        Text(
+            text = "Téma",
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 14.sp
+        )
+        Text(
+            text = "A rendszer szerinti követi a telefon sötét/világos beállítását",
+            fontSize = 11.sp
+        )
+        Spacer(Modifier.height(6.dp))
+
+        ChoiceRow(
+            options = listOf("Rendszer", "Világos", "Sötét"),
+            selectedIndex = ThemeSettings.mode,
+            onSelect = { ThemeSettings.updateMode(it) }
+        )
+
+        Spacer(Modifier.height(12.dp))
+
+        Text(
+            text = "Betűméret",
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 14.sp
+        )
+        Text(
+            text = "A rendszer betűméretéhez képest",
+            fontSize = 11.sp
+        )
+        Spacer(Modifier.height(6.dp))
+
+        val scales = ThemeSettings.FONT_SCALES
+        val selected = scales.indexOfFirst { kotlin.math.abs(it.second - ThemeSettings.fontScale) < 0.01f }
+            .let { if (it < 0) 1 else it }
+
+        ChoiceRow(
+            options = scales.map { it.first },
+            selectedIndex = selected,
+            onSelect = { ThemeSettings.updateFontScale(scales[it].second) }
+        )
+    }
+}
+
+/** Egymás melletti választógombok (szegmentált kapcsoló). */
+@Composable
+private fun ChoiceRow(
+    options: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit
+) {
+    Row(modifier = Modifier.fillMaxWidth()) {
+        options.forEachIndexed { index, label ->
+            val selected = index == selectedIndex
+            Surface(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = if (index < options.lastIndex) 6.dp else 0.dp)
+                    .clickable { onSelect(index) },
+                shape = RoundedCornerShape(10.dp),
+                color = if (selected) Color(0xFF2563EB) else Color(0x1A94A3B8)
+            ) {
+                Text(
+                    text = label,
+                    modifier = Modifier.padding(vertical = 9.dp),
+                    color = if (selected) Color.White else Color(0xFF64748B),
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    fontSize = 11.sp,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    maxLines = 1
+                )
+            }
+        }
+    }
 }
