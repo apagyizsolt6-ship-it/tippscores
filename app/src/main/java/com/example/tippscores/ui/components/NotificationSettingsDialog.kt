@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.tippscores.data.local.ApiPreferences
 import com.example.tippscores.notifications.ReminderScheduler
+import com.example.tippscores.notifications.OddsAlertChecker
 import com.example.tippscores.notifications.SpeechCommentator
 
 /**
@@ -81,6 +82,9 @@ fun NotificationSettingsDialog(
 
     var voice by remember { mutableStateOf(prefs.voiceCommentary) }
     var voiceBackground by remember { mutableStateOf(prefs.voiceInBackground) }
+
+    var autoLog by remember { mutableStateOf(prefs.autoPredictionLog) }
+    var valueNotify by remember { mutableStateOf(prefs.valueTipNotify) }
 
     var reminder by remember { mutableStateOf(prefs.reminderEnabled) }
     var minutes by remember { mutableStateOf(prefs.reminderMinutes) }
@@ -207,6 +211,41 @@ fun NotificationSettingsDialog(
                         fontSize = 10.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+
+                Spacer(Modifier.height(10.dp))
+                HorizontalDivider()
+                Spacer(Modifier.height(10.dp))
+
+                Text(
+                    "💎 Értékes tippek",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp
+                )
+                Spacer(Modifier.height(6.dp))
+
+                TypeRow(
+                    "Automatikus jóslat-naplózás",
+                    "Az app magától (kb. 1-3 óránként) végignézi a napi meccseket, naplózza a modell " +
+                        "jóslatait és a szorzókat. Ez API-lekérdezéseket használ.",
+                    autoLog
+                ) {
+                    autoLog = it
+                    prefs.autoPredictionLog = it
+                    if (it) OddsAlertChecker.ensureScheduled(context)
+                }
+
+                TypeRow(
+                    "Napi értesítés az értékes tippekről",
+                    "Reggel egy értesítés, ha a modell értékes tippet talált a napi meccsekre",
+                    valueNotify
+                ) {
+                    valueNotify = it
+                    prefs.valueTipNotify = it
+                    if (it) {
+                        askNotificationPermission()
+                        OddsAlertChecker.ensureScheduled(context)
+                    }
                 }
 
                 Spacer(Modifier.height(10.dp))

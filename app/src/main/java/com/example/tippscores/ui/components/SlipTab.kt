@@ -40,6 +40,9 @@ import com.example.tippscores.data.local.SlipLeg
 import com.example.tippscores.data.local.SlipStatus
 import com.example.tippscores.data.local.SlipStore
 import com.example.tippscores.data.model.Match
+import com.example.tippscores.data.util.CardRow
+import com.example.tippscores.data.util.ShareCard
+import com.example.tippscores.domain.SlipAnalyzer
 import com.example.tippscores.ui.theme.AppColorScheme
 import com.example.tippscores.ui.theme.LocalAppColors
 import java.text.SimpleDateFormat
@@ -151,6 +154,60 @@ fun SlipTab(
                             )
                         }
 
+                        val analysis = SlipAnalyzer.analyze(draft)
+                        if (analysis != null) {
+                            Spacer(Modifier.height(10.dp))
+                            HorizontalDivider(color = colors.divider)
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                "🔍 Mi történne, ha kihagynád?",
+                                color = colors.primaryText,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp
+                            )
+                            analysis.impacts.forEach { impact ->
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 6.dp)
+                                ) {
+                                    Text(
+                                        (if (impact.isWeakest) "⚠ " else "") + impact.leg.label +
+                                            if (impact.isWeakest) "  (leggyengébb láb)" else "",
+                                        color = if (impact.isWeakest) Bad else colors.primaryText,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 11.sp
+                                    )
+                                    Text(
+                                        "Nélküle: szorzó ${fmt(impact.oddWithout)}, esély ${pct(impact.chanceWithout)} " +
+                                            "(${if (impact.chanceGainPoints >= 0) "+" else ""}" +
+                                            "${impact.chanceGainPoints.roundToInt()} pont), várható hozam " +
+                                            "${if (impact.edgeWithout >= 0) "+" else ""}${(impact.edgeWithout * 100).roundToInt()}%",
+                                        color = colors.secondaryText,
+                                        fontSize = 10.sp
+                                    )
+                                }
+                            }
+
+                            val best = analysis.impacts.maxByOrNull { it.edgeWithout }
+                            if (best != null && best.edgeWithout > analysis.edge + 0.02) {
+                                Text(
+                                    "Tipp: a(z) „${best.leg.label}” kihagyásával javulna a várható hozam " +
+                                        "(${(analysis.edge * 100).roundToInt()}% → ${(best.edgeWithout * 100).roundToInt()}%).",
+                                    modifier = Modifier.padding(top = 8.dp),
+                                    color = Good,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                            Text(
+                                "Az esély a modell és a piac átlagával számolt, nem garantált érték.",
+                                modifier = Modifier.padding(top = 4.dp),
+                                color = colors.tertiaryText,
+                                fontSize = 9.sp
+                            )
+                        }
+
                         Spacer(Modifier.height(10.dp))
 
                         OutlinedTextField(
@@ -217,6 +274,26 @@ fun SlipTab(
                                     textAlign = TextAlign.Center
                                 )
                             }
+                        }
+
+                        Spacer(Modifier.height(6.dp))
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { shareSlip(context, draft, stake, null) },
+                            shape = RoundedCornerShape(10.dp),
+                            color = colors.chipBackground
+                        ) {
+                            Text(
+                                "📤 Megosztás képként",
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 9.dp),
+                                color = Accent,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp,
+                                textAlign = TextAlign.Center
+                            )
                         }
 
                         Text(
@@ -381,12 +458,34 @@ private fun PlacedSlipCard(slip: Slip, colors: AppColorScheme, onDelete: () -> U
             slip.legs.forEach { leg -> LegRow(leg = leg, colors = colors, onRemove = null) }
 
             Spacer(Modifier.height(8.dp))
-            Text(
-                "Törlés",
-                color = Bad,
-                fontSize = 10.sp,
-                modifier = Modifier.clickable(onClick = onDelete)
-            )
+            val context = LocalContext.current
+            Row {
+                Text(
+                    "📤 Megosztás",
+                    color = Accent,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clickable {
+                        shareSlip(
+                            context,
+                            slip.legs,
+                            slip.stake,
+                            when (status) {
+                                SlipStatus.OPEN -> "Nyitott szelvény"
+                                SlipStatus.WON -> "Nyertes szelvény: +" + money(slip.profit ?: 0.0)
+                                SlipStatus.LOST -> "Vesztes szelvény"
+                            }
+                        )
+                    }
+                )
+                Spacer(Modifier.width(16.dp))
+                Text(
+                    "Törlés",
+                    color = Bad,
+                    fontSize = 10.sp,
+                    modifier = Modifier.clickable(onClick = onDelete)
+                )
+            }
         }
     }
 }
@@ -420,3 +519,34 @@ private fun pct(value: Double): String =
 
 private fun money(value: Double): String =
     String.format(Locale.US, "%,d", value.roundToInt()).replace(',', ' ') + " Ft"
+
+/** A szelvényt képként megosztja (készülő és leadott szelvény is). */
+private fun shareSlip(context: android.content.Context, legs: List<SlipLeg>, stake: Int, status: String?) {
+    val odd = legs.fold(1.0) { acc, leg -> acc * leg.odd }
+
+    val rows = mutableListOf<CardRow>()
+    legs.forEach { leg ->
+        rows += CardRow(
+            label = leg.label,
+            value = fmt(leg.odd),
+            accent = when (leg.won) {
+                true -> android.graphics.Color.parseColor("#4ADE80")
+                false -> android.graphics.Color.parseColor("#F87171")
+                null -> null
+            },
+            sub = "${leg.homeTeam} – ${leg.awayTeam}" + (leg.score?.let { "  ($it)" } ?: "")
+        )
+    }
+    rows += CardRow("Kombinált szorzó", fmt(odd), strong = true)
+    if (stake > 0) {
+        rows += CardRow("Tét", money(stake.toDouble()))
+        rows += CardRow("Lehetséges nyeremény", money(stake * odd), strong = true)
+    }
+
+    ShareCard.share(
+        context = context,
+        title = "🧾 Szelvényem",
+        subtitle = status ?: "${legs.size} tipp",
+        rows = rows
+    )
+}

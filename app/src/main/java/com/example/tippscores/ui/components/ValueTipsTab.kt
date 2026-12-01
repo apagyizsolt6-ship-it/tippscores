@@ -35,26 +35,14 @@ import androidx.compose.ui.unit.sp
 import com.example.tippscores.data.local.SlipLeg
 import com.example.tippscores.data.local.SlipStore
 import com.example.tippscores.data.model.Match
-import com.example.tippscores.data.repository.PreviewRepository
-import com.example.tippscores.data.repository.StandingsRepository
-import com.example.tippscores.domain.ValueScan
+import com.example.tippscores.data.repository.ValueScanService
 import com.example.tippscores.domain.ValueTip
-import com.example.tippscores.domain.ValueTipFinder
 import com.example.tippscores.ui.theme.LocalAppColors
 import java.util.Locale
 import kotlin.math.roundToInt
 
 private val Accent = Color(0xFF2563EB)
 private val Good = Color(0xFF16A34A)
-
-/** Az utolsó keresés eredménye: így a fülök közti váltás nem indít új lekérdezést. */
-private object ValueScanCache {
-    var key: String = ""
-    var at: Long = 0L
-    var scan: ValueScan? = null
-}
-
-private const val CACHE_MS = 10 * 60 * 1000L
 
 /**
  * Értékes tippek: a mai meccsek közül azok, ahol a modell szerinti esély
@@ -63,8 +51,6 @@ private const val CACHE_MS = 10 * 60 * 1000L
 @Composable
 fun ValueTipsTab(
     matches: List<Match>,
-    standingsRepository: StandingsRepository?,
-    previewRepository: PreviewRepository?,
     slipVersion: Int,
     onSlipChanged: () -> Unit
 ) {
@@ -74,29 +60,20 @@ fun ValueTipsTab(
 
     val cacheKey = remember(matches) { matches.map { it.id }.sorted().joinToString(",") }
 
-    var scan by remember(cacheKey) {
-        mutableStateOf(
-            if (ValueScanCache.key == cacheKey &&
-                System.currentTimeMillis() - ValueScanCache.at < CACHE_MS
-            ) ValueScanCache.scan else null
-        )
-    }
+    var scan by remember(cacheKey) { mutableStateOf(ValueScanService.cached(matches)) }
     var loading by remember(cacheKey) { mutableStateOf(false) }
     var reload by remember(cacheKey) { mutableIntStateOf(0) }
 
     LaunchedEffect(cacheKey, reload) {
-        val canRun = standingsRepository != null && previewRepository != null && matches.isNotEmpty()
-        if (canRun && (scan == null || reload > 0)) {
+        if (matches.isNotEmpty() && (scan == null || reload > 0)) {
             loading = true
-            val result = ValueTipFinder.find(
-                matches = matches,
-                standingsRepository = standingsRepository!!,
-                previewRepository = previewRepository!!
-            )
-            scan = result
-            ValueScanCache.key = cacheKey
-            ValueScanCache.at = System.currentTimeMillis()
-            ValueScanCache.scan = result
+            scan = try {
+                ValueScanService.run(context, matches)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
             loading = false
         }
     }
@@ -121,9 +98,11 @@ fun ValueTipsTab(
                     )
                     Text(
                         "A kiválasztott nap még el nem kezdődött meccsei közül azok, ahol a modell " +
-                            "esélye jóval nagyobb, mint amit a legjobb szorzó sugall. A modell itt " +
-                            "gyorsbecslés (csak a tabellára épül), ezért a modell és a piac " +
-                            "súlyozott átlagával számolunk. Ez nem biztos nyeremény.",
+                            "esélye jóval nagyobb, mint amit a legjobb szorzó sugall. Alapból csak a " +
+                            "tabellára épül a becslés, a legjobb jelölteknél a forma és az egymás " +
+                            "elleni meccsek is bekerülnek (🔬). A modell és a piac súlyozott " +
+                            "átlagával számolunk. Ez nem biztos nyeremény. A keresés a jóslatokat " +
+                            "automatikusan naplózza a Modell-ellenőrzéshez.",
                         color = colors.secondaryText,
                         fontSize = 11.sp
                     )
@@ -166,15 +145,14 @@ fun ValueTipsTab(
 
         val current = scan
 
-        if (standingsRepository == null || previewRepository == null) {
-            item { InfoText("Az adatforrás nem érhető el.") }
-        } else if (matches.isEmpty()) {
+        if (matches.isEmpty()) {
             item { InfoText("Nincs betöltött meccs. Válassz egy napot a meccslistán.") }
         } else if (current != null) {
             item {
                 Text(
                     "${current.matchesChecked} meccs vizsgálva ${current.leaguesChecked}/" +
-                        "${current.leaguesTotal} bajnokságból" +
+                        "${current.leaguesTotal} bajnokságból, ${current.enrichedMatches} meccsnél " +
+                        "forma és egymás elleni adattal is" +
                         if (current.leaguesChecked < current.leaguesTotal) {
                             " (az API-keret védelmére a legfontosabb bajnokságok)"
                         } else {
@@ -260,7 +238,7 @@ private fun ValueTipCard(
                 fontSize = 13.sp
             )
             Text(
-                "${tip.leagueName}  •  ${tip.kickoff}",
+                "${tip.leagueName}  •  ${tip.kickoff}" + if (tip.enriched) "  •  🔬 forma + egymás elleni" else "",
                 color = colors.tertiaryText,
                 fontSize = 10.sp
             )
