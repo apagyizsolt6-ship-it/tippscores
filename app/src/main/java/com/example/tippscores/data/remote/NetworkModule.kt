@@ -335,8 +335,21 @@ object NetworkModule {
             level = HttpLoggingInterceptor.Level.BASIC
         }
 
+    /**
+     * Az alkalmazás-kontextus (az offline gyorsítótárhoz és a hívásszámlálóhoz).
+     * Az Activity és a háttérfeladatok indulásukkor beállítják: init(context).
+     */
+    @Volatile
+    var appContext: android.content.Context? = null
+        private set
+
+    fun init(context: android.content.Context) {
+        appContext = context.applicationContext
+    }
+
     private val okHttpClient =
         OkHttpClient.Builder()
+            .addInterceptor(OfflineCacheInterceptor())
             .addInterceptor(loggingInterceptor)
             .build()
 
