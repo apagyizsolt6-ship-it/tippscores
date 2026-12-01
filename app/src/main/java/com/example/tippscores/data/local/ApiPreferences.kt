@@ -142,6 +142,15 @@ class ApiPreferences(context: Context) {
         get() = prefs.getBoolean("notify_lineup", true)
         set(value) = prefs.edit().putBoolean("notify_lineup", value).apply()
 
+    // ---- Hangos kommentár ----
+    var voiceCommentary: Boolean
+        get() = prefs.getBoolean("voice_commentary", false)
+        set(value) = prefs.edit().putBoolean("voice_commentary", value).apply()
+
+    var voiceInBackground: Boolean
+        get() = prefs.getBoolean("voice_in_background", true)
+        set(value) = prefs.edit().putBoolean("voice_in_background", value).apply()
+
     // ---- Appon belüli frissítés ----
     // Opcionális GitHub token (csak privát tárolónál kell; csak olvasási jog elég).
     var githubToken: String
