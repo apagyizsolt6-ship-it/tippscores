@@ -15,6 +15,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.activity.compose.BackHandler
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.material3.darkColorScheme
@@ -412,226 +413,39 @@ class MainActivity : ComponentActivity() {
 
                     Box(modifier = Modifier.fillMaxSize()) {
 
-                    AnimatedContent(
-                        targetState = screenKey,
-                        transitionSpec = {
-                            fadeIn(tween(220)) togetherWith fadeOut(tween(160))
-                        },
-                        label = "screenTransition"
-                    ) { key ->
-
-                    if (key == "player" && currentPlayerId != null) {
-
-                        PlayerProfileScreen(
-                            playerId = currentPlayerId,
-                            playerName = selectedPlayerName,
-                            playerRepository = playerRepository,
-                            teamRepository = teamProfileRepository,
-                            followStore = followStore,
-                            onBack = {
+                    // A képernyők egymásra rétegezve élnek: ami alatta van, megőrzi az állapotát
+                    // (görgetés, fül, keresés, betöltött adatok), amíg vissza nem lépsz hozzá.
+                    // A rendszer Vissza gombja mindig a legfelső réteget zárja be.
+                    BackHandler(enabled = screenKey != "list") {
+                        when (screenKey) {
+                            "player" -> {
                                 selectedPlayerId = null
                                 selectedPlayerName = ""
-                            },
-                            onPlayerClick = { otherId, otherName ->
-                                selectedPlayerId = otherId
-                                selectedPlayerName = otherName
-                            },
-                            onTeamClick = { teamId, teamName ->
-                                selectedPlayerId = null
-                                selectedPlayerName = ""
-                                selectedTeamId = teamId
-                                selectedTeamName = teamName
-                                selectedTeamLogo = ""
-                                selectedTeamLeagueId = null
                             }
-                        )
-
-                    } else if (key == "coach" && currentCoachId != null) {
-
-                        CoachProfileScreen(
-                            coachId = currentCoachId,
-                            coachName = selectedCoachName,
-                            repository = coachProfileRepository,
-                            onBack = {
+                            "coach" -> {
                                 selectedCoachId = null
                                 selectedCoachName = ""
                             }
-                        )
-
-                    } else if (key == "team" && currentTeamName != null) {
-
-                        TeamProfileScreen(
-                            teamId = selectedTeamId,
-                            teamName = currentTeamName,
-                            fallbackLogoUrl = selectedTeamLogo,
-                            repository = teamProfileRepository,
-                            standingsRepository = standingsRepository,
-                            leagueIdHint = selectedTeamLeagueId,
-                            onPlayerClick = { playerId, playerName ->
-                                selectedPlayerId = playerId
-                                selectedPlayerName = playerName
-                            },
-                            onCoachClick = { coachId, coachName ->
-                                selectedCoachId = coachId
-                                selectedCoachName = coachName
-                            },
-                            onBack = {
+                            "team" -> {
                                 selectedTeamName = null
                                 selectedTeamLogo = ""
                                 selectedTeamId = null
                                 selectedTeamLeagueId = null
                             }
-                        )
-
-                    } else if (key == "match" && currentMatchId != null) {
-
-                        MatchDetailScreen(
-
-                            match =
-                                matches.find { it.id == currentMatchId }
-                                    ?: calendarMatch?.takeIf { it.id == currentMatchId },
-
-                            details =
-                                matchDetails,
-
-                            detailsLoading =
-                                detailsLoading,
-
-                            detailsError =
-                                detailsError,
-
-                            detailsRepository =
-                                detailsRepository,
-
-                            onRetryDetails = {
-                                viewModel.retryMatchDetails()
-                            },
-
-                            detailsUpdatedAt = detailsUpdatedAt,
-
-                            detailsRefreshing = detailsRefreshing,
-
-                            onRefreshNow = {
-                                viewModel.refreshMatchDetailsNow()
-                            },
-
-                            favoriteTeamNames =
-                                favoriteTeamNames,
-
-                            onBack = {
+                            "match" -> {
                                 viewModel.clearMatchDetails()
                                 selectedMatchId = null
                                 calendarMatch = null
-                            },
-
-                            onToggleFavorite = { matchId ->
-                                viewModel.toggleFavorite(matchId)
-                            },
-
-                            onToggleFollowTeam = { teamName ->
-                                viewModel.toggleFavoriteTeam(teamName)
-                            },
-
-                            onCoachClick = { coachId, coachName ->
-                                selectedCoachId = coachId
-                                selectedCoachName = coachName
-                            },
-
-                            standingsRepository = standingsRepository,
-                            previewRepository = previewRepository,
-
-                            tipStore = tipStore,
-
-                            teamRepository = teamProfileRepository,
-
-                            onOpenPlayerProfile = { playerId, playerName ->
-                                selectedPlayerId = playerId
-                                selectedPlayerName = playerName
-                            },
-
-                            onTeamClick = { teamName, logoUrl ->
-                                val openMatch = matches.find { it.id == currentMatchId }
-                                val normTarget = JsonX.norm(teamName)
-
-                                val foundId = when {
-                                    openMatch?.homeTeam == teamName && !openMatch.homeTeamId.isNullOrBlank() ->
-                                        openMatch.homeTeamId
-                                    openMatch?.awayTeam == teamName && !openMatch.awayTeamId.isNullOrBlank() ->
-                                        openMatch.awayTeamId
-                                    else -> matches.firstNotNullOfOrNull { m ->
-                                        when {
-                                            JsonX.norm(m.homeTeam) == normTarget && !m.homeTeamId.isNullOrBlank() ->
-                                                m.homeTeamId
-                                            JsonX.norm(m.awayTeam) == normTarget && !m.awayTeamId.isNullOrBlank() ->
-                                                m.awayTeamId
-                                            else -> null
-                                        }
-                                    }
-                                }
-
-                                selectedTeamId = foundId
-                                selectedTeamLeagueId = openMatch?.leagueId
-                                selectedTeamName = teamName
-                                selectedTeamLogo = logoUrl
                             }
-                        )
-
-                    } else if (key == "league" && currentLeagueId != null) {
-
-                        LeagueScreen(
-                            leagueId = currentLeagueId,
-                            leagueName = selectedLeagueName,
-                            country = selectedLeagueCountry,
-                            flag = selectedLeagueFlag,
-                            standingsRepository = standingsRepository,
-                            teamRepository = teamProfileRepository,
-                            leagueMatches = matches.filter { it.leagueId == currentLeagueId },
-                            onMatchClick = { matchId ->
-                                selectedMatchId = matchId
-                                matches.find { it.id == matchId }?.let {
-                                    viewModel.openMatchDetails(it)
-                                }
-                            },
-                            onPlayerClick = { playerId, playerName ->
-                                selectedPlayerId = playerId
-                                selectedPlayerName = playerName
-                            },
-                            onBack = {
-                                selectedLeagueId = null
-                            }
-                        )
-
-                    } else if (key == "calendar") {
-
-                        CalendarScreen(
-                            loadSchedule = { force -> viewModel.loadSchedule(force) },
-                            followStore = followStore,
-                            onMatchClick = { entry ->
-                                calendarMatch = entry.match
-                                selectedMatchId = entry.match.id
-                                viewModel.openMatchDetails(entry.match)
-                            },
-                            onPlayerClick = { playerId, playerName ->
-                                selectedPlayerId = playerId
-                                selectedPlayerName = playerName
-                            },
-                            onBack = {
-                                showCalendar = false
-                            }
-                        )
-
-                    } else if (key == "tips") {
-
-                        TipsScreen(
-                            tipStore = tipStore,
-                            onBack = {
-                                showTips = false
-                            }
-                        )
-
-                    } else {
+                            "league" -> selectedLeagueId = null
+                            "calendar" -> showCalendar = false
+                            "tips" -> showTips = false
+                        }
+                    }
 
                         MatchListScreen(
+
+                            isCovered = screenKey != "list",
 
                             matches = matches,
 
@@ -733,8 +547,230 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         )
+
+                    if (showCalendar) {
+
+                        CalendarScreen(
+                            loadSchedule = { force -> viewModel.loadSchedule(force) },
+                            followStore = followStore,
+                            onMatchClick = { entry ->
+                                calendarMatch = entry.match
+                                selectedMatchId = entry.match.id
+                                viewModel.openMatchDetails(entry.match)
+                            },
+                            onPlayerClick = { playerId, playerName ->
+                                selectedPlayerId = playerId
+                                selectedPlayerName = playerName
+                            },
+                            onBack = {
+                                showCalendar = false
+                            }
+                        )
+
                     }
+
+                    if (showTips) {
+
+                        TipsScreen(
+                            tipStore = tipStore,
+                            onBack = {
+                                showTips = false
+                            }
+                        )
+
                     }
+
+                    if (currentLeagueId != null) {
+
+                        LeagueScreen(
+                            leagueId = currentLeagueId,
+                            leagueName = selectedLeagueName,
+                            country = selectedLeagueCountry,
+                            flag = selectedLeagueFlag,
+                            standingsRepository = standingsRepository,
+                            teamRepository = teamProfileRepository,
+                            leagueMatches = matches.filter { it.leagueId == currentLeagueId },
+                            onMatchClick = { matchId ->
+                                selectedMatchId = matchId
+                                matches.find { it.id == matchId }?.let {
+                                    viewModel.openMatchDetails(it)
+                                }
+                            },
+                            onPlayerClick = { playerId, playerName ->
+                                selectedPlayerId = playerId
+                                selectedPlayerName = playerName
+                            },
+                            onBack = {
+                                selectedLeagueId = null
+                            }
+                        )
+
+                    }
+
+                    if (currentMatchId != null) {
+
+                        MatchDetailScreen(
+
+                            match =
+                                matches.find { it.id == currentMatchId }
+                                    ?: calendarMatch?.takeIf { it.id == currentMatchId },
+
+                            details =
+                                matchDetails,
+
+                            detailsLoading =
+                                detailsLoading,
+
+                            detailsError =
+                                detailsError,
+
+                            detailsRepository =
+                                detailsRepository,
+
+                            onRetryDetails = {
+                                viewModel.retryMatchDetails()
+                            },
+
+                            detailsUpdatedAt = detailsUpdatedAt,
+
+                            detailsRefreshing = detailsRefreshing,
+
+                            onRefreshNow = {
+                                viewModel.refreshMatchDetailsNow()
+                            },
+
+                            favoriteTeamNames =
+                                favoriteTeamNames,
+
+                            onBack = {
+                                viewModel.clearMatchDetails()
+                                selectedMatchId = null
+                                calendarMatch = null
+                            },
+
+                            onToggleFavorite = { matchId ->
+                                viewModel.toggleFavorite(matchId)
+                            },
+
+                            onToggleFollowTeam = { teamName ->
+                                viewModel.toggleFavoriteTeam(teamName)
+                            },
+
+                            onCoachClick = { coachId, coachName ->
+                                selectedCoachId = coachId
+                                selectedCoachName = coachName
+                            },
+
+                            standingsRepository = standingsRepository,
+                            previewRepository = previewRepository,
+
+                            tipStore = tipStore,
+
+                            teamRepository = teamProfileRepository,
+
+                            onOpenPlayerProfile = { playerId, playerName ->
+                                selectedPlayerId = playerId
+                                selectedPlayerName = playerName
+                            },
+
+                            onTeamClick = { teamName, logoUrl ->
+                                val openMatch = matches.find { it.id == currentMatchId }
+                                val normTarget = JsonX.norm(teamName)
+
+                                val foundId = when {
+                                    openMatch?.homeTeam == teamName && !openMatch.homeTeamId.isNullOrBlank() ->
+                                        openMatch.homeTeamId
+                                    openMatch?.awayTeam == teamName && !openMatch.awayTeamId.isNullOrBlank() ->
+                                        openMatch.awayTeamId
+                                    else -> matches.firstNotNullOfOrNull { m ->
+                                        when {
+                                            JsonX.norm(m.homeTeam) == normTarget && !m.homeTeamId.isNullOrBlank() ->
+                                                m.homeTeamId
+                                            JsonX.norm(m.awayTeam) == normTarget && !m.awayTeamId.isNullOrBlank() ->
+                                                m.awayTeamId
+                                            else -> null
+                                        }
+                                    }
+                                }
+
+                                selectedTeamId = foundId
+                                selectedTeamLeagueId = openMatch?.leagueId
+                                selectedTeamName = teamName
+                                selectedTeamLogo = logoUrl
+                            }
+                        )
+
+                    }
+
+                    if (currentTeamName != null) {
+
+                        TeamProfileScreen(
+                            teamId = selectedTeamId,
+                            teamName = currentTeamName,
+                            fallbackLogoUrl = selectedTeamLogo,
+                            repository = teamProfileRepository,
+                            standingsRepository = standingsRepository,
+                            leagueIdHint = selectedTeamLeagueId,
+                            onPlayerClick = { playerId, playerName ->
+                                selectedPlayerId = playerId
+                                selectedPlayerName = playerName
+                            },
+                            onCoachClick = { coachId, coachName ->
+                                selectedCoachId = coachId
+                                selectedCoachName = coachName
+                            },
+                            onBack = {
+                                selectedTeamName = null
+                                selectedTeamLogo = ""
+                                selectedTeamId = null
+                                selectedTeamLeagueId = null
+                            }
+                        )
+
+                    }
+
+                    if (currentCoachId != null) {
+
+                        CoachProfileScreen(
+                            coachId = currentCoachId,
+                            coachName = selectedCoachName,
+                            repository = coachProfileRepository,
+                            onBack = {
+                                selectedCoachId = null
+                                selectedCoachName = ""
+                            }
+                        )
+
+                    }
+
+                    if (currentPlayerId != null) {
+
+                        PlayerProfileScreen(
+                            playerId = currentPlayerId,
+                            playerName = selectedPlayerName,
+                            playerRepository = playerRepository,
+                            teamRepository = teamProfileRepository,
+                            followStore = followStore,
+                            onBack = {
+                                selectedPlayerId = null
+                                selectedPlayerName = ""
+                            },
+                            onPlayerClick = { otherId, otherName ->
+                                selectedPlayerId = otherId
+                                selectedPlayerName = otherName
+                            },
+                            onTeamClick = { teamId, teamName ->
+                                selectedPlayerId = null
+                                selectedPlayerName = ""
+                                selectedTeamId = teamId
+                                selectedTeamName = teamName
+                                selectedTeamLogo = ""
+                                selectedTeamLeagueId = null
+                            }
+                        )
+
+                    }
+
 
                     // Gól esetén lecsúszó, animált sáv + rezgés (kedvenc / követett csapat, kedvenc meccs).
                     GoalBannerHost(
