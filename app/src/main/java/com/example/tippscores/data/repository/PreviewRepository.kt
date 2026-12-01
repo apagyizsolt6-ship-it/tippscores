@@ -285,6 +285,16 @@ class PreviewRepository(
         )
     }
 
+    /**
+     * Csak a meccs előtti szorzók (a szorzóriasztásokhoz): egyetlen kérés
+     * bajnokságonként, a többi előzetes-adat lekérése nélkül.
+     */
+    suspend fun fetchPrematchOdds(matchId: String, leagueId: String?): OddsInfo? {
+        val key = statpalKeyProvider().trim()
+        if (key.isEmpty() || matchId.isBlank()) return null
+        return parseLeagueOdds(fetchLeagueOdds(key, leagueId), matchId, false)
+    }
+
     // ------------------------------------------------------------
     // SZORZÓK  (leagues/{league_id}/odds/prematch)
     // ------------------------------------------------------------
