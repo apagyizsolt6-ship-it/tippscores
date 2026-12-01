@@ -104,6 +104,26 @@ class ApiPreferences(context: Context) {
         get() = prefs.getBoolean("dark_mode", false)
         set(value) = prefs.edit().putBoolean("dark_mode", value).apply()
 
+    /**
+     * Téma: 0 = rendszer szerinti, 1 = világos, 2 = sötét.
+     * Ha még nincs elmentve, a régi "Sötét mód" kapcsolóból származik
+     * (sötét volt -> sötét, különben a rendszer szerinti).
+     */
+    var themeMode: Int
+        get() = if (prefs.contains("theme_mode")) {
+            prefs.getInt("theme_mode", 0)
+        } else if (prefs.getBoolean("dark_mode", false)) {
+            2
+        } else {
+            0
+        }
+        set(value) = prefs.edit().putInt("theme_mode", value).apply()
+
+    /** Betűméret-szorzó (1.0 = normál). */
+    var fontScale: Float
+        get() = prefs.getFloat("font_scale", 1.0f)
+        set(value) = prefs.edit().putFloat("font_scale", value).apply()
+
     // ========================================================
     // PUSH ÉRTESÍTÉS GÓLNÁL
     // ========================================================
