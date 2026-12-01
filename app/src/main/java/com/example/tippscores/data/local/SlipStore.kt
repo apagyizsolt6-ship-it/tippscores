@@ -1,0 +1,218 @@
+package com.example.tippscores.data.local
+
+import android.content.Context
+import com.example.tippscores.data.model.Match
+import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
+
+/** A szelvény egy tippje (egy meccs egy kimenetele a megadott szorzóval). */
+data class SlipLeg(
+    val matchId: String,
+    val homeTeam: String,
+    val awayTeam: String,
+    val leagueName: String = "",
+    /** A piac neve, ahogy a szorzóknál szerepel, pl. "Mérkőzés kimenetele (1X2)". */
+    val market: String,
+    /** A kimenetel neve, pl. "Hazai", "Több mint 2,5", "Igen". */
+    val outcome: String,
+    val odd: Double,
+    val modelProb: Double,
+    val marketProb: Double,
+    /** null = még nincs eldöntve */
+    val won: Boolean? = null,
+    val score: String? = null
+) {
+    /** A modell és a piac súlyozott átlaga (a modell önmagában túl magabiztos lehet). */
+    val blendedProb: Double get() = 0.7 * modelProb + 0.3 * marketProb
+
+    val label: String
+        get() = when {
+            market.contains("1X2") -> when (outcome) {
+                "Hazai" -> "$homeTeam nyer"
+                "Vendég" -> "$awayTeam nyer"
+                else -> "Döntetlen"
+            }
+            else -> outcome
+        }
+}
+
+enum class SlipStatus { OPEN, WON, LOST }
+
+data class Slip(
+    val id: String,
+    val createdAt: Long,
+    val stake: Int,
+    val legs: List<SlipLeg>
+) {
+    val combinedOdd: Double get() = legs.fold(1.0) { acc, leg -> acc * leg.odd }
+
+    val status: SlipStatus
+        get() = when {
+            legs.any { it.won == false } -> SlipStatus.LOST
+            legs.isNotEmpty() && legs.all { it.won == true } -> SlipStatus.WON
+            else -> SlipStatus.OPEN
+        }
+
+    /** Nyereményösszeg (csak nyertes szelvénynél). */
+    val payout: Double get() = if (status == SlipStatus.WON) stake * combinedOdd else 0.0
+
+    /** Nyereség / veszteség; null, amíg nyitott. */
+    val profit: Double?
+        get() = when (status) {
+            SlipStatus.WON -> payout - stake
+            SlipStatus.LOST -> -stake.toDouble()
+            SlipStatus.OPEN -> null
+        }
+}
+
+data class SlipStats(
+    val placed: Int = 0,
+    val settled: Int = 0,
+    val wins: Int = 0,
+    val staked: Double = 0.0,
+    val returned: Double = 0.0
+) {
+    val profit: Double get() = returned - staked
+    val roiPercent: Double get() = if (staked > 0) profit / staked * 100.0 else 0.0
+}
+
+/** A készülő szelvény (piszkozat) és a leadott szelvények előzménye. */
+class SlipStore(context: Context) {
+
+    private val prefs =
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    private val gson = Gson()
+
+    // ---- Piszkozat ----
+
+    fun draft(): List<SlipLeg> = read(KEY_DRAFT, object : TypeToken<List<SlipLeg>>() {}.type)
+
+    fun isInDraft(matchId: String, market: String, outcome: String): Boolean =
+        draft().any { it.matchId == matchId && it.market == market && it.outcome == outcome }
+
+    /** Egy meccsről csak egy tipp lehet a szelvényen (az azonos meccs tippjei összefüggenek). */
+    fun addToDraft(leg: SlipLeg) {
+        val list = draft().filterNot { it.matchId == leg.matchId } + leg
+        prefs.edit().putString(KEY_DRAFT, gson.toJson(list)).apply()
+    }
+
+    fun removeFromDraft(matchId: String) {
+        val list = draft().filterNot { it.matchId == matchId }
+        prefs.edit().putString(KEY_DRAFT, gson.toJson(list)).apply()
+    }
+
+    fun clearDraft() {
+        prefs.edit().remove(KEY_DRAFT).apply()
+    }
+
+    /** A piszkozatot leadott szelvénnyé alakítja. */
+    fun place(stake: Int): Slip? {
+        val legs = draft()
+        if (legs.isEmpty() || stake <= 0) return null
+
+        val slip = Slip(
+            id = "slip-${System.currentTimeMillis()}",
+            createdAt = System.currentTimeMillis(),
+            stake = stake,
+            legs = legs
+        )
+        writeSlips(listOf(slip) + slips())
+        clearDraft()
+        return slip
+    }
+
+    // ---- Leadott szelvények ----
+
+    fun slips(): List<Slip> = read(KEY_SLIPS, object : TypeToken<List<Slip>>() {}.type)
+
+    fun delete(id: String) {
+        writeSlips(slips().filterNot { it.id == id })
+    }
+
+    /** A lezárult meccsek eredményét beírja a szelvényekbe. Igaz, ha változott valami. */
+    fun settleFrom(matches: List<Match>): Boolean {
+        val current = slips()
+        if (current.none { it.status == SlipStatus.OPEN }) return false
+
+        var changed = false
+        val updated = current.map { slip ->
+            if (slip.status != SlipStatus.OPEN) return@map slip
+
+            val legs = slip.legs.map { leg ->
+                if (leg.won != null) return@map leg
+
+                val match = matches.firstOrNull { it.id == leg.matchId } ?: return@map leg
+                val home = match.homeScore
+                val away = match.awayScore
+                if (!TipStore.isFinishedStatus(match.status) || home == null || away == null) {
+                    return@map leg
+                }
+
+                val won = evaluate(leg.market, leg.outcome, home, away) ?: return@map leg
+                changed = true
+                leg.copy(won = won, score = "$home–$away")
+            }
+            slip.copy(legs = legs)
+        }
+
+        if (changed) writeSlips(updated)
+        return changed
+    }
+
+    fun stats(): SlipStats {
+        val all = slips()
+        val settled = all.filter { it.status != SlipStatus.OPEN }
+        return SlipStats(
+            placed = all.size,
+            settled = settled.size,
+            wins = settled.count { it.status == SlipStatus.WON },
+            staked = settled.sumOf { it.stake.toDouble() },
+            returned = settled.sumOf { it.payout }
+        )
+    }
+
+    private fun <T> read(key: String, type: java.lang.reflect.Type): List<T> {
+        val raw = prefs.getString(key, null) ?: return emptyList()
+        return try {
+            val list: List<T>? = gson.fromJson(raw, type)
+            list.orEmpty()
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun writeSlips(list: List<Slip>) {
+        prefs.edit().putString(KEY_SLIPS, gson.toJson(list)).apply()
+    }
+
+    companion object {
+        private const val PREFS = "tippscores_slips"
+        private const val KEY_DRAFT = "draft"
+        private const val KEY_SLIPS = "slips"
+
+        /**
+         * Igaz, ha a tipp nyert a végeredménnyel; null, ha a piacot nem ismerjük fel.
+         */
+        fun evaluate(market: String, outcome: String, home: Int, away: Int): Boolean? =
+            when {
+                market.contains("1X2") -> when (outcome) {
+                    "Hazai" -> home > away
+                    "Döntetlen" -> home == away
+                    "Vendég" -> home < away
+                    else -> null
+                }
+                market.contains("Gólok") -> when (outcome) {
+                    "Több mint 2,5" -> home + away >= 3
+                    "Kevesebb mint 2,5" -> home + away <= 2
+                    else -> null
+                }
+                market.contains("Mindkét") -> when (outcome) {
+                    "Igen" -> home > 0 && away > 0
+                    "Nem" -> !(home > 0 && away > 0)
+                    else -> null
+                }
+                else -> null
+            }
+    }
+}

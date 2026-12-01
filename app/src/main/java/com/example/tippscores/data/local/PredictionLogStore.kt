@@ -26,7 +26,10 @@ data class LoggedPrediction(
     val topAway: Int,
     val createdAt: Long,
     val finalHome: Int? = null,
-    val finalAway: Int? = null
+    val finalAway: Int? = null,
+    // A hangolás előtti várható gólok (régi bejegyzéseknél null: ilyenkor expectedHome/Away)
+    val rawHome: Double? = null,
+    val rawAway: Double? = null
 ) {
     val isSettled: Boolean get() = finalHome != null && finalAway != null
 
@@ -140,7 +143,9 @@ class PredictionLogStore(context: Context) {
             btts = prediction.bothTeamsScore,
             topHome = top?.homeGoals ?: 1,
             topAway = top?.awayGoals ?: 1,
-            createdAt = System.currentTimeMillis()
+            createdAt = System.currentTimeMillis(),
+            rawHome = prediction.rawExpectedHome,
+            rawAway = prediction.rawExpectedAway
         )
 
         val current = all()
