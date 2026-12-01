@@ -35,6 +35,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.tippscores.data.local.BankrollStore
 import com.example.tippscores.data.local.Slip
 import com.example.tippscores.data.local.SlipLeg
 import com.example.tippscores.data.local.SlipStatus
@@ -42,7 +43,9 @@ import com.example.tippscores.data.local.SlipStore
 import com.example.tippscores.data.model.Match
 import com.example.tippscores.data.util.CardRow
 import com.example.tippscores.data.util.ShareCard
+import com.example.tippscores.domain.LegLive
 import com.example.tippscores.domain.SlipAnalyzer
+import com.example.tippscores.domain.SlipLive
 import com.example.tippscores.ui.theme.AppColorScheme
 import com.example.tippscores.ui.theme.LocalAppColors
 import java.text.SimpleDateFormat
@@ -68,6 +71,8 @@ fun SlipTab(
     val colors = LocalAppColors.current
     val context = LocalContext.current
     val store = remember { SlipStore(context) }
+    val bankrollStore = remember { BankrollStore(context) }
+    var bankrollVersion by remember { mutableStateOf(0) }
 
     var localVersion by remember { mutableStateOf(0) }
     var stakeText by remember { mutableStateOf("1000") }
@@ -93,6 +98,15 @@ fun SlipTab(
         contentPadding = PaddingValues(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        item {
+            BankrollCard(
+                store = bankrollStore,
+                slips = slips,
+                version = bankrollVersion,
+                onChanged = { bankrollVersion++ }
+            )
+        }
+
         // ---- Készülő szelvény ----
         item {
             Surface(
@@ -210,6 +224,37 @@ fun SlipTab(
 
                         Spacer(Modifier.height(10.dp))
 
+                        val bankroll = remember(bankrollVersion, slipVersion, localVersion) {
+                            BankrollStore.current(bankrollStore.initialBankroll, store.slips())
+                        }
+                        if (bankrollStore.configured) {
+                            val suggested = BankrollStore.suggestedStake(
+                                bankroll, combinedOdd, blendedJoint, bankrollStore.kellyFraction
+                            )
+                            Text(
+                                if (suggested > 0) {
+                                    "💡 Javasolt tét (${if (bankrollStore.kellyFraction >= 0.5f) "fél" else "negyed"} Kelly, " +
+                                        "keret ${money(bankroll)}): ${money(suggested.toDouble())}"
+                                } else {
+                                    "💡 A modell szerint nincs pozitív várható érték: a javasolt tét 0 Ft."
+                                },
+                                color = if (suggested > 0) Good else Bad,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            if (suggested > 0) {
+                                Text(
+                                    "Használd a javasoltat",
+                                    modifier = Modifier
+                                        .padding(top = 2.dp, bottom = 6.dp)
+                                        .clickable { stakeText = suggested.toString() },
+                                    color = Accent,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+
                         OutlinedTextField(
                             value = stakeText,
                             onValueChange = { stakeText = it.filter { c -> c.isDigit() }.take(7) },
@@ -225,6 +270,26 @@ fun SlipTab(
                                 modifier = Modifier.padding(top = 4.dp),
                                 color = colors.secondaryText,
                                 fontSize = 11.sp
+                            )
+                        }
+
+                        val allSlips = remember(slipVersion, localVersion) { store.slips() }
+                        val dayStaked = BankrollStore.staked(allSlips, 1)
+                        val weekStaked = BankrollStore.staked(allSlips, 7)
+                        val dayOver = bankrollStore.dailyLimit > 0 && dayStaked + stake > bankrollStore.dailyLimit
+                        val weekOver = bankrollStore.weeklyLimit > 0 && weekStaked + stake > bankrollStore.weeklyLimit
+                        val overLimit = stake > 0 && (dayOver || weekOver)
+                        var overrideLimit by remember(stake) { mutableStateOf(false) }
+
+                        if (overLimit) {
+                            Text(
+                                "⚠ Átlépnéd a keretet: " +
+                                    (if (dayOver) "napi ${money((dayStaked + stake).toDouble())} / ${money(bankrollStore.dailyLimit.toDouble())}. " else "") +
+                                    (if (weekOver) "heti ${money((weekStaked + stake).toDouble())} / ${money(bankrollStore.weeklyLimit.toDouble())}." else ""),
+                                modifier = Modifier.padding(top = 6.dp),
+                                color = Bad,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold
                             )
                         }
 
@@ -257,14 +322,23 @@ fun SlipTab(
                                 modifier = Modifier
                                     .weight(2f)
                                     .clickable(enabled = stake > 0) {
-                                        store.place(stake)
-                                        changed()
+                                        if (overLimit && !overrideLimit) {
+                                            overrideLimit = true
+                                        } else {
+                                            store.place(stake)
+                                            com.example.tippscores.notifications.OddsAlertChecker.ensureScheduled(context)
+                                            changed()
+                                        }
                                     },
                                 shape = RoundedCornerShape(10.dp),
                                 color = if (stake > 0) Accent else colors.chipBackground
                             ) {
                                 Text(
-                                    "Szelvény rögzítése",
+                                    if (overLimit) {
+                                        if (overrideLimit) "Átlépi a keretet – rögzítés mégis" else "Szelvény rögzítése (keretet átlépi)"
+                                    } else {
+                                        "Szelvény rögzítése"
+                                    },
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(vertical = 10.dp),
@@ -344,7 +418,7 @@ fun SlipTab(
 
         // ---- Leadott szelvények ----
         items(slips, key = { it.id }) { slip ->
-            PlacedSlipCard(slip = slip, colors = colors, onDelete = {
+            PlacedSlipCard(slip = slip, matches = matches, colors = colors, onDelete = {
                 store.delete(slip.id)
                 changed()
             })
@@ -411,7 +485,7 @@ private fun LegRow(leg: SlipLeg, colors: AppColorScheme, onRemove: (() -> Unit)?
 }
 
 @Composable
-private fun PlacedSlipCard(slip: Slip, colors: AppColorScheme, onDelete: () -> Unit) {
+private fun PlacedSlipCard(slip: Slip, matches: List<Match>, colors: AppColorScheme, onDelete: () -> Unit) {
     val status = slip.status
     val accent = when (status) {
         SlipStatus.OPEN -> Pending
@@ -455,7 +529,31 @@ private fun PlacedSlipCard(slip: Slip, colors: AppColorScheme, onDelete: () -> U
                 }
             }
 
-            slip.legs.forEach { leg -> LegRow(leg = leg, colors = colors, onRemove = null) }
+            slip.legs.forEach { leg ->
+                LegRow(leg = leg, colors = colors, onRemove = null)
+                if (leg.won == null) {
+                    val m = matches.firstOrNull { it.id == leg.matchId }
+                    val h = m?.homeScore
+                    val a = m?.awayScore
+                    if (m != null && h != null && a != null && (m.isLive || com.example.tippscores.data.local.TipStore.isFinishedStatus(m.status))) {
+                        val st = SlipLive.state(
+                            leg.market, leg.outcome, h, a,
+                            com.example.tippscores.data.local.TipStore.isFinishedStatus(m.status)
+                        )
+                        Text(
+                            "⚡ $h–$a (${m.status})" + (st?.let { " • ${it.label}" } ?: ""),
+                            modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
+                            color = when (st) {
+                                LegLive.WON, LegLive.WINNING -> Good
+                                LegLive.LOST, LegLive.LOSING -> Bad
+                                else -> colors.secondaryText
+                            },
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
 
             Spacer(Modifier.height(8.dp))
             val context = LocalContext.current
@@ -488,6 +586,120 @@ private fun PlacedSlipCard(slip: Slip, colors: AppColorScheme, onDelete: () -> U
             }
         }
     }
+}
+
+@Composable
+private fun BankrollCard(
+    store: BankrollStore,
+    slips: List<Slip>,
+    version: Int,
+    onChanged: () -> Unit
+) {
+    val colors = LocalAppColors.current
+    var expanded by remember { mutableStateOf(false) }
+
+    val bankroll = remember(version, slips) { BankrollStore.current(store.initialBankroll, slips) }
+    val dayStaked = BankrollStore.staked(slips, 1)
+    val weekStaked = BankrollStore.staked(slips, 7)
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = colors.cardBackground
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { expanded = !expanded },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("💰 Bankroll", color = colors.primaryText, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text(
+                        if (store.configured) {
+                            "Keret: ${money(bankroll)} • 24 órában feltéve: ${money(dayStaked.toDouble())}" +
+                                (if (store.dailyLimit > 0) " / ${money(store.dailyLimit.toDouble())}" else "") +
+                                " • 7 napban: ${money(weekStaked.toDouble())}" +
+                                (if (store.weeklyLimit > 0) " / ${money(store.weeklyLimit.toDouble())}" else "")
+                        } else {
+                            "Állíts be keretet és limiteket a tétjavaslathoz."
+                        },
+                        color = colors.secondaryText,
+                        fontSize = 10.sp
+                    )
+                }
+                Text(if (expanded) "▲" else "▼", color = colors.tertiaryText, fontSize = 11.sp)
+            }
+
+            if (expanded) {
+                var initial by remember(version) { mutableStateOf(store.initialBankroll.takeIf { it > 0 }?.toString().orEmpty()) }
+                var daily by remember(version) { mutableStateOf(store.dailyLimit.takeIf { it > 0 }?.toString().orEmpty()) }
+                var weekly by remember(version) { mutableStateOf(store.weeklyLimit.takeIf { it > 0 }?.toString().orEmpty()) }
+
+                Spacer(Modifier.height(8.dp))
+                LimitField("Induló keret (Ft)", initial) {
+                    initial = it
+                    store.initialBankroll = it.toIntOrNull() ?: 0
+                    onChanged()
+                }
+                Spacer(Modifier.height(6.dp))
+                LimitField("Napi tétlimit (Ft, üres = nincs)", daily) {
+                    daily = it
+                    store.dailyLimit = it.toIntOrNull() ?: 0
+                    onChanged()
+                }
+                Spacer(Modifier.height(6.dp))
+                LimitField("Heti tétlimit (Ft, üres = nincs)", weekly) {
+                    weekly = it
+                    store.weeklyLimit = it.toIntOrNull() ?: 0
+                    onChanged()
+                }
+
+                Spacer(Modifier.height(8.dp))
+                Text("Tétjavaslat szorzója", color = colors.secondaryText, fontSize = 11.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(0.25f to "Negyed Kelly (óvatos)", 0.5f to "Fél Kelly").forEach { (v, label) ->
+                        Surface(
+                            modifier = Modifier.clickable {
+                                store.kellyFraction = v
+                                onChanged()
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (store.kellyFraction == v) Accent else colors.chipBackground
+                        ) {
+                            Text(
+                                label,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                color = if (store.kellyFraction == v) Color.White else colors.secondaryText,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
+                }
+                Text(
+                    "A javasolt tét a modell és a piac átlagos esélyéből számolt, törtrésszel vett Kelly-tét, " +
+                        "legfeljebb a keret 5%-a. Ez nem garancia, és nem pénzügyi tanács.",
+                    modifier = Modifier.padding(top = 6.dp),
+                    color = colors.tertiaryText,
+                    fontSize = 9.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LimitField(label: String, value: String, onValue: (String) -> Unit) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = { onValue(it.filter { c -> c.isDigit() }.take(8)) },
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true,
+        label = { Text(label, fontSize = 11.sp) },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+    )
 }
 
 @Composable

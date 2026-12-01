@@ -33,6 +33,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.tippscores.data.local.SlipLeg
+import com.example.tippscores.data.local.ValueFilter
+import com.example.tippscores.data.local.ValueFilterStore
 import com.example.tippscores.data.local.SlipStore
 import com.example.tippscores.data.model.Match
 import com.example.tippscores.data.repository.ValueScanService
@@ -57,6 +59,8 @@ fun ValueTipsTab(
     val colors = LocalAppColors.current
     val context = LocalContext.current
     val slipStore = remember { SlipStore(context) }
+    val filterStore = remember { ValueFilterStore(context) }
+    var filter by remember { mutableStateOf(filterStore.load()) }
 
     val cacheKey = remember(matches) { matches.map { it.id }.sorted().joinToString(",") }
 
@@ -163,6 +167,19 @@ fun ValueTipsTab(
                 )
             }
 
+            item {
+                FilterCard(
+                    filter = filter,
+                    allLeagues = current.tips.map { it.leagueName }.distinct().sorted(),
+                    onChange = {
+                        filter = it
+                        filterStore.save(it)
+                    }
+                )
+            }
+
+            val shown = filter.apply(current.tips)
+
             if (current.tips.isEmpty()) {
                 item {
                     InfoText(
@@ -170,14 +187,120 @@ fun ValueTipsTab(
                             "Ez teljesen normális: a szorzók többnyire pontosak."
                     )
                 }
+            } else if (shown.isEmpty()) {
+                item {
+                    InfoText(
+                        "A mentett szűrőnek egy tipp sem felel meg (${current.tips.size} tipp rejtve). " +
+                            "Lazíts a szűrőn a fenti kártyán."
+                    )
+                }
             } else {
-                items(current.tips, key = { "${it.matchId}-${it.market}-${it.outcome}" }) { tip ->
+                items(shown, key = { "${it.matchId}-${it.market}-${it.outcome}" }) { tip ->
                     ValueTipCard(
                         tip = tip,
                         slipVersion = slipVersion,
                         slipStore = slipStore,
                         onSlipChanged = onSlipChanged
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    val colors = LocalAppColors.current
+    Surface(
+        modifier = Modifier.clickable { onClick() },
+        shape = RoundedCornerShape(10.dp),
+        color = if (selected) Accent else colors.chipBackground
+    ) {
+        Text(
+            label,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            color = if (selected) Color.White else colors.secondaryText,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 11.sp
+        )
+    }
+}
+
+/** Mentett szűrők: a reggeli értesítésre is érvényesek. */
+@Composable
+private fun FilterCard(
+    filter: ValueFilter,
+    allLeagues: List<String>,
+    onChange: (ValueFilter) -> Unit
+) {
+    val colors = LocalAppColors.current
+    var expanded by remember { mutableStateOf(false) }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = colors.cardBackground
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { expanded = !expanded },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "🎛 Szűrők" + if (filter.isActive) " (aktív)" else "",
+                    modifier = Modifier.weight(1f),
+                    color = colors.primaryText,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp
+                )
+                Text(if (expanded) "▲" else "▼", color = colors.tertiaryText, fontSize = 11.sp)
+            }
+
+            if (expanded) {
+                Spacer(Modifier.height(8.dp))
+                Text("Piac", color = colors.secondaryText, fontSize = 11.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("1X2" to "1X2", "Gólok" to "Gólok", "BTTS" to "Mindkét csapat").forEach { (key, label) ->
+                        FilterChip(label, key in filter.markets) {
+                            val next = if (key in filter.markets) filter.markets - key else filter.markets + key
+                            onChange(filter.copy(markets = next))
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(8.dp))
+                Text("Legnagyobb szorzó", color = colors.secondaryText, fontSize = 11.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(0.0 to "Bármi", 2.0 to "≤ 2,00", 3.0 to "≤ 3,00", 5.0 to "≤ 5,00").forEach { (v, label) ->
+                        FilterChip(label, filter.maxOdd == v) { onChange(filter.copy(maxOdd = v)) }
+                    }
+                }
+
+                Spacer(Modifier.height(8.dp))
+                Text("Legalább ennyi várható érték", color = colors.secondaryText, fontSize = 11.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(0 to "Alap", 6 to "6%+", 10 to "10%+", 15 to "15%+").forEach { (v, label) ->
+                        FilterChip(label, filter.minEdgePct == v) { onChange(filter.copy(minEdgePct = v)) }
+                    }
+                }
+
+                if (allLeagues.isNotEmpty() || filter.leagues.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text("Bajnokság (a mostani találatokból)", color = colors.secondaryText, fontSize = 11.sp)
+                    (allLeagues + filter.leagues).distinct().sorted().forEach { league ->
+                        Spacer(Modifier.height(4.dp))
+                        FilterChip(league, league in filter.leagues) {
+                            val next = if (league in filter.leagues) filter.leagues - league else filter.leagues + league
+                            onChange(filter.copy(leagues = next))
+                        }
+                    }
+                }
+
+                if (filter.isActive) {
+                    Spacer(Modifier.height(10.dp))
+                    FilterChip("Szűrők törlése", false) { onChange(ValueFilter()) }
                 }
             }
         }

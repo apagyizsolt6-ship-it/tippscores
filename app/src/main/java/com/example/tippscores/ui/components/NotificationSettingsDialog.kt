@@ -85,6 +85,7 @@ fun NotificationSettingsDialog(
 
     var autoLog by remember { mutableStateOf(prefs.autoPredictionLog) }
     var valueNotify by remember { mutableStateOf(prefs.valueTipNotify) }
+    var slipNotify by remember { mutableStateOf(prefs.slipNotify) }
 
     var reminder by remember { mutableStateOf(prefs.reminderEnabled) }
     var minutes by remember { mutableStateOf(prefs.reminderMinutes) }
@@ -242,6 +243,20 @@ fun NotificationSettingsDialog(
                 ) {
                     valueNotify = it
                     prefs.valueTipNotify = it
+                    if (it) {
+                        askNotificationPermission()
+                        OddsAlertChecker.ensureScheduled(context)
+                    }
+                }
+
+                TypeRow(
+                    "🧾 Élő szelvénykövető",
+                    "Értesítés, ha a leadott szelvényed egyik tippje véglegesen bejött vagy elbukott, " +
+                        "illetve ha a szelvény lezárult",
+                    slipNotify
+                ) {
+                    slipNotify = it
+                    prefs.slipNotify = it
                     if (it) {
                         askNotificationPermission()
                         OddsAlertChecker.ensureScheduled(context)

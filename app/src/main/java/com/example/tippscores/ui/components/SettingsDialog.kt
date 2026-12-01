@@ -33,6 +33,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.tippscores.data.remote.NetworkModule
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import com.example.tippscores.data.local.ApiPreferences
+import com.example.tippscores.data.local.ApiUsageStats
+import com.example.tippscores.data.util.BackupManager
 
 @Composable
 fun SettingsDialog(
@@ -195,6 +201,16 @@ fun SettingsDialog(
                 TextButton(onClick = { showUpdateDialog = true }) {
                     Text("🔄 Frissítés keresése")
                 }
+
+                Spacer(Modifier.height(8.dp))
+                HorizontalDivider()
+                Spacer(Modifier.height(10.dp))
+                ApiUsageSection()
+
+                Spacer(Modifier.height(10.dp))
+                HorizontalDivider()
+                Spacer(Modifier.height(10.dp))
+                BackupSection()
 
                 Spacer(Modifier.height(12.dp))
 
@@ -370,4 +386,131 @@ private fun ChoiceRow(
             }
         }
     }
+}
+
+// ====================================================================
+// API-HASZNÁLAT + NAPI KERET
+// ====================================================================
+
+@Composable
+private fun ApiUsageSection() {
+    val context = LocalContext.current
+    val prefs = remember { ApiPreferences(context) }
+    var budget by remember { mutableStateOf(prefs.dailyApiBudget) }
+
+    val days = remember { ApiUsageStats.lastDays(context, 7) }
+    val today = days.lastOrNull()?.second ?: 0
+    val week = days.sumOf { it.second }
+    val max = (days.maxOfOrNull { it.second } ?: 0).coerceAtLeast(1)
+
+    Text("📊 API-használat (ebből az appból)", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+    Text(
+        "Ma: $today lekérdezés • elmúlt 7 nap: $week" +
+            (if (budget > 0) " • napi keret: $budget" else ""),
+        fontSize = 11.sp
+    )
+    Spacer(Modifier.height(6.dp))
+
+    Row(
+        modifier = Modifier.fillMaxWidth().height(46.dp),
+        verticalAlignment = Alignment.Bottom
+    ) {
+        days.forEach { (_, count) ->
+            val frac = count.toFloat() / max
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 2.dp)
+                    .height((6 + 40 * frac).dp),
+                verticalAlignment = Alignment.Bottom
+            ) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth().height((6 + 40 * frac).dp),
+                    shape = RoundedCornerShape(3.dp),
+                    color = Color(0xFF2563EB)
+                ) {}
+            }
+        }
+    }
+    Row(modifier = Modifier.fillMaxWidth()) {
+        days.forEach { (label, _) ->
+            Text(
+                label,
+                modifier = Modifier.weight(1f),
+                fontSize = 8.sp,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                maxLines = 1
+            )
+        }
+    }
+
+    Spacer(Modifier.height(8.dp))
+    Text("Napi keret az automatikus szkenneléshez", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+    Text(
+        "Ha a mai lekérdezések elérik, a háttérben futó automatikus keresés és az értesítések " +
+            "aznapra szünetelnek (a kézi keresés továbbra is működik).",
+        fontSize = 10.sp
+    )
+    Spacer(Modifier.height(6.dp))
+    val choices = listOf(0, 300, 1000, 2000)
+    ChoiceRow(
+        options = choices.map { if (it == 0) "Nincs" else it.toString() },
+        selectedIndex = choices.indexOf(budget).let { if (it < 0) 0 else it },
+        onSelect = {
+            budget = choices[it]
+            prefs.dailyApiBudget = choices[it]
+        }
+    )
+}
+
+// ====================================================================
+// ADATMENTÉS / VISSZAÁLLÍTÁS
+// ====================================================================
+
+@Composable
+private fun BackupSection() {
+    val context = LocalContext.current
+    var message by remember { mutableStateOf<String?>(null) }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            message = try {
+                val n = BackupManager.export(context, uri)
+                "Mentve ($n beállítás/adat). Az API-kulcs nem kerül a fájlba."
+            } catch (e: Exception) {
+                "A mentés nem sikerült: ${e.message}"
+            }
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            message = try {
+                val n = BackupManager.import(context, uri)
+                "Visszaállítva ($n adat). Indítsd újra az appot, hogy minden frissüljön."
+            } catch (e: Exception) {
+                "A visszaállítás nem sikerült: ${e.message}"
+            }
+        }
+    }
+
+    Text("💾 Adatmentés", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+    Text(
+        "Tippek, szelvények, jóslat-napló, kalibráció, szűrők és beállítások egy fájlba, " +
+            "új telefonra átvitelhez. A visszaállítás felülírja a mostani adatokat.",
+        fontSize = 11.sp
+    )
+    Row(modifier = Modifier.fillMaxWidth()) {
+        TextButton(onClick = { exportLauncher.launch(BackupManager.suggestedFileName()) }) {
+            Text("Mentés fájlba")
+        }
+        TextButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) }) {
+            Text("Visszaállítás")
+        }
+    }
+    message?.let { Text(it, fontSize = 11.sp, color = Color(0xFF2563EB)) }
 }
