@@ -190,7 +190,10 @@ class MainActivity : ComponentActivity() {
 
         } else {
 
-            workManager.cancelUniqueWork("goal_check")
+            // A szorzóriasztások ugyanezt a háttérfeladatot használják: addig marad, amíg van riasztás.
+            if (com.example.tippscores.data.local.OddsAlertStore(applicationContext).all().isEmpty()) {
+                workManager.cancelUniqueWork("goal_check")
+            }
         }
     }
 
@@ -211,7 +214,14 @@ class MainActivity : ComponentActivity() {
     ) {
         super.onCreate(savedInstanceState)
 
+        com.example.tippscores.ui.theme.ThemeSettings.init(this)
+
         StatpalImages.keyProvider = { apiPreferences.statpalApiKey }
+
+        // Van aktív szorzóriasztás: a háttérellenőrzésnek futnia kell.
+        if (com.example.tippscores.data.local.OddsAlertStore(this).all().isNotEmpty()) {
+            com.example.tippscores.notifications.OddsAlertChecker.ensureScheduled(this)
+        }
 
         if (apiPreferences.goalNotificationsEnabled) {
             updateGoalNotificationScheduling(true)
@@ -266,8 +276,21 @@ class MainActivity : ComponentActivity() {
             val favoriteTeamNames by
                 viewModel.favoriteTeamNames.collectAsState()
 
-            val darkMode by
-                viewModel.darkMode.collectAsState()
+            // Téma: rendszer / világos / sötét (Beállítások)
+            val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+            val darkMode = when (com.example.tippscores.ui.theme.ThemeSettings.mode) {
+                com.example.tippscores.ui.theme.ThemeSettings.MODE_LIGHT -> false
+                com.example.tippscores.ui.theme.ThemeSettings.MODE_DARK -> true
+                else -> systemDark
+            }
+
+            // Betűméret: a rendszer betűméretét szorozza
+            val baseDensity = androidx.compose.ui.platform.LocalDensity.current
+            val scaledDensity = androidx.compose.ui.unit.Density(
+                density = baseDensity.density,
+                fontScale = baseDensity.fontScale *
+                    com.example.tippscores.ui.theme.ThemeSettings.fontScale
+            )
 
             val goalNotificationsEnabled by
                 viewModel.goalNotificationsEnabled.collectAsState()
@@ -383,8 +406,13 @@ class MainActivity : ComponentActivity() {
 
             LaunchedEffect(matches) {
                 tipStore.settleFrom(matches)
+                com.example.tippscores.data.local.PredictionLogStore(applicationContext)
+                    .settleFrom(matches)
             }
 
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalDensity provides scaledDensity
+            ) {
             MaterialTheme(
                 colorScheme =
                     if (darkMode) darkColorScheme() else lightColorScheme()
@@ -794,6 +822,7 @@ class MainActivity : ComponentActivity() {
                     }
                     }
                 }
+            }
             }
         }
     }
