@@ -215,6 +215,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         com.example.tippscores.ui.theme.ThemeSettings.init(this)
+        com.example.tippscores.data.local.ModelCalibrationStore.apply(this)
 
         StatpalImages.keyProvider = { apiPreferences.statpalApiKey }
 
@@ -407,6 +408,8 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(matches) {
                 tipStore.settleFrom(matches)
                 com.example.tippscores.data.local.PredictionLogStore(applicationContext)
+                    .settleFrom(matches)
+                com.example.tippscores.data.local.SlipStore(applicationContext)
                     .settleFrom(matches)
             }
 
@@ -603,7 +606,10 @@ class MainActivity : ComponentActivity() {
                             tipStore = tipStore,
                             onBack = {
                                 showTips = false
-                            }
+                            },
+                            matches = matches,
+                            standingsRepository = standingsRepository,
+                            previewRepository = previewRepository
                         )
 
                     }
