@@ -63,6 +63,15 @@
         </receiver>
 
         <service
+            android:name=".notifications.LiveScoreService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="pinned_live_score_notification" />
+        </service>
+
+        <service
             android:name=".notifications.GoalWatchService"
             android:exported="false"
             android:foregroundServiceType="specialUse">
