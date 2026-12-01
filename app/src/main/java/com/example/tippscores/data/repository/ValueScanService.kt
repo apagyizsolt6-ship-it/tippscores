@@ -92,6 +92,9 @@ object ValueScanService {
         if (!prefs.autoPredictionLog && !force) return null
         if (prefs.statpalApiKey.trim().isEmpty() || matches.isEmpty()) return null
 
+        // Napi API-keret: az automatikus szkennelés megáll, ha elérte (a kézi keresés nem)
+        if (!force && com.example.tippscores.data.local.ApiUsageStats.overBudget(context)) return null
+
         val gap = System.currentTimeMillis() - prefs.lastAutoScanAt
         if (!force && gap < AUTO_MIN_GAP_MS) return null
 
