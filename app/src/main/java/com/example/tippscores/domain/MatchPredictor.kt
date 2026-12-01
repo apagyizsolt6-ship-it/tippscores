@@ -19,6 +19,22 @@ data class PredictionInput(
     val headToHead: List<HeadToHeadMatch> = emptyList()
 )
 
+/**
+ * A modell hangolható korrekciói (a lezárt meccsek alapján).
+ *
+ * @param homeAdj hazai pálya szorzó (a hazai gólok szorzódnak vele, a vendégek osztódnak)
+ * @param goalScale az összes gólszám skálázása
+ * @param drawBoost a döntetlen valószínűségének szorzója
+ */
+data class Calibration(
+    val homeAdj: Double = 1.0,
+    val goalScale: Double = 1.0,
+    val drawBoost: Double = 1.0
+) {
+    val isNeutral: Boolean
+        get() = homeAdj == 1.0 && goalScale == 1.0 && drawBoost == 1.0
+}
+
 data class ScoreChance(
     val homeGoals: Int,
     val awayGoals: Int,
@@ -38,7 +54,10 @@ data class ModelPrediction(
     val usedStandings: Boolean,
     val usedForm: Boolean,
     val usedVenueForm: Boolean,
-    val usedHeadToHead: Boolean
+    val usedHeadToHead: Boolean,
+    // A hangolás (kalibráció) ELŐTTI várható gólok: a modell-hangoláshoz ezeket naplózzuk.
+    val rawExpectedHome: Double = expectedHomeGoals,
+    val rawExpectedAway: Double = expectedAwayGoals
 ) {
     /** 0..4: hány adatforrás állt rendelkezésre. */
     val dataScore: Int
@@ -65,6 +84,10 @@ data class ModelPrediction(
  * Ez statisztikai becslés, nem biztos kimenet.
  */
 object MatchPredictor {
+
+    /** A felhasználó adataiból hangolt korrekció (alapértelmezés: semleges). */
+    @Volatile
+    var calibration: Calibration = Calibration()
 
     private const val DEFAULT_LEAGUE_AVG = 1.35   // gól / csapat / meccs
     private const val HOME_ADVANTAGE = 1.10
@@ -122,7 +145,50 @@ object MatchPredictor {
         homeLambda = homeLambda.coerceIn(0.2, 3.6)
         awayLambda = awayLambda.coerceIn(0.2, 3.6)
 
-        // Eredmény-mátrix
+        val rawHome = homeLambda
+        val rawAway = awayLambda
+
+        val cal = calibration
+        val probs = probabilities(rawHome, rawAway, cal)
+
+        return ModelPrediction(
+            homeWin = probs.home,
+            draw = probs.draw,
+            awayWin = probs.away,
+            expectedHomeGoals = probs.lambdaHome,
+            expectedAwayGoals = probs.lambdaAway,
+            over25 = probs.over25,
+            bothTeamsScore = probs.btts,
+            topScores = probs.topScores,
+            usedStandings = homeRow != null && awayRow != null && homeRow.played >= 3 && awayRow.played >= 3,
+            usedForm = homeOverall != null && awayOverall != null,
+            usedVenueForm = homeVenue != null && awayVenue != null,
+            usedHeadToHead = usedH2h,
+            rawExpectedHome = rawHome,
+            rawExpectedAway = rawAway
+        )
+    }
+
+    /** Egy meccs számolt valószínűségei (a hangolás után). */
+    class Probs(
+        val home: Double,
+        val draw: Double,
+        val away: Double,
+        val over25: Double,
+        val btts: Double,
+        val lambdaHome: Double,
+        val lambdaAway: Double,
+        val topScores: List<ScoreChance>
+    )
+
+    /**
+     * A nyers várható gólokból (és a hangolásból) kiszámolja az eredmény-mátrixot
+     * és az összes származtatott valószínűséget. A hangoló is ezt használja.
+     */
+    fun probabilities(rawHome: Double, rawAway: Double, cal: Calibration, withScores: Boolean = true): Probs {
+        val homeLambda = (rawHome * cal.goalScale * cal.homeAdj).coerceIn(0.15, 4.2)
+        val awayLambda = (rawAway * cal.goalScale / cal.homeAdj).coerceIn(0.15, 4.2)
+
         val homeDist = poisson(homeLambda)
         val awayDist = poisson(awayLambda)
 
@@ -145,28 +211,32 @@ object MatchPredictor {
                 }
                 if (h + a >= 3) over25 += p
                 if (h > 0 && a > 0) btts += p
-                scores += ScoreChance(h, a, p)
+                if (withScores) scores += ScoreChance(h, a, p)
             }
         }
 
         val norm = if (total > 0) total else 1.0
 
-        return ModelPrediction(
-            homeWin = home / norm,
-            draw = draw / norm,
-            awayWin = away / norm,
-            expectedHomeGoals = homeLambda,
-            expectedAwayGoals = awayLambda,
+        // Döntetlen-korrekció (a Poisson-modell általában alulbecsüli a döntetlent)
+        val drawAdjusted = draw / norm * cal.drawBoost
+        val rest = (home + away) / norm
+        val scale = if (rest > 0) (1.0 - drawAdjusted) / rest else 1.0
+
+        return Probs(
+            home = home / norm * scale,
+            draw = drawAdjusted,
+            away = away / norm * scale,
             over25 = over25 / norm,
-            bothTeamsScore = btts / norm,
-            topScores = scores
-                .sortedByDescending { it.probability }
-                .take(3)
-                .map { it.copy(probability = it.probability / norm) },
-            usedStandings = homeRow != null && awayRow != null && homeRow.played >= 3 && awayRow.played >= 3,
-            usedForm = homeOverall != null && awayOverall != null,
-            usedVenueForm = homeVenue != null && awayVenue != null,
-            usedHeadToHead = usedH2h
+            btts = btts / norm,
+            lambdaHome = homeLambda,
+            lambdaAway = awayLambda,
+            topScores = if (withScores) {
+                scores.sortedByDescending { it.probability }
+                    .take(3)
+                    .map { it.copy(probability = it.probability / norm) }
+            } else {
+                emptyList()
+            }
         )
     }
 
