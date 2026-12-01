@@ -143,6 +143,16 @@ class ApiPreferences(context: Context) {
         get() = prefs.getString("last_value_notify_day", "") ?: ""
         set(value) = prefs.edit().putString("last_value_notify_day", value).apply()
 
+    /** Napi API-keret az automatikus szkenneléshez (0 = nincs korlát): elérésekor az auto-szkennelés megáll. */
+    var dailyApiBudget: Int
+        get() = prefs.getInt("daily_api_budget", 0)
+        set(value) = prefs.edit().putInt("daily_api_budget", value).apply()
+
+    /** Értesítés a szelvény meccseinek fontos fordulatairól (elbukott láb, nyertes szelvény). */
+    var slipNotify: Boolean
+        get() = prefs.getBoolean("slip_notify", true)
+        set(value) = prefs.edit().putBoolean("slip_notify", value).apply()
+
     /** Az utolsó automatikus szkennelés ideje (ms): az API-keret védelmére korlátozva. */
     var lastAutoScanAt: Long
         get() = prefs.getLong("last_auto_scan_at", 0L)
