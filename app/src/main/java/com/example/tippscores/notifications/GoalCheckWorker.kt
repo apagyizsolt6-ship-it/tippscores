@@ -19,6 +19,14 @@ class GoalCheckWorker(
     override suspend fun doWork(): Result {
         return try {
             GoalChecker.run(applicationContext)
+            // Szorzóriasztások (saját hibakezeléssel: nem akaszthatja meg a gólellenőrzést)
+            try {
+                OddsAlertChecker.run(applicationContext)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
             Result.success()
         } catch (e: CancellationException) {
             throw e
