@@ -125,6 +125,30 @@ class ApiPreferences(context: Context) {
         set(value) = prefs.edit().putFloat("font_scale", value).apply()
 
     // ========================================================
+    // ÉRTÉKES TIPPEK: automatikus jóslat-naplózás és napi értesítés
+    // ========================================================
+
+    /** Az app a háttérben / megnyitáskor magától naplózza a modell jóslatait (API-lekérdezésekkel). */
+    var autoPredictionLog: Boolean
+        get() = prefs.getBoolean("auto_prediction_log", true)
+        set(value) = prefs.edit().putBoolean("auto_prediction_log", value).apply()
+
+    /** Napi értesítés az értékes tippekről. */
+    var valueTipNotify: Boolean
+        get() = prefs.getBoolean("value_tip_notify", false)
+        set(value) = prefs.edit().putBoolean("value_tip_notify", value).apply()
+
+    /** Az utolsó értesítés napja (éééé-hh-nn): naponta legfeljebb egyszer. */
+    var lastValueNotifyDay: String
+        get() = prefs.getString("last_value_notify_day", "") ?: ""
+        set(value) = prefs.edit().putString("last_value_notify_day", value).apply()
+
+    /** Az utolsó automatikus szkennelés ideje (ms): az API-keret védelmére korlátozva. */
+    var lastAutoScanAt: Long
+        get() = prefs.getLong("last_auto_scan_at", 0L)
+        set(value) = prefs.edit().putLong("last_auto_scan_at", value).apply()
+
+    // ========================================================
     // PUSH ÉRTESÍTÉS GÓLNÁL
     // ========================================================
 
