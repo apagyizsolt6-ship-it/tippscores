@@ -191,7 +191,9 @@ class MainActivity : ComponentActivity() {
         } else {
 
             // A szorzóriasztások ugyanezt a háttérfeladatot használják: addig marad, amíg van riasztás.
-            if (com.example.tippscores.data.local.OddsAlertStore(applicationContext).all().isEmpty()) {
+            if (com.example.tippscores.data.local.OddsAlertStore(applicationContext).all().isEmpty() &&
+                !apiPreferences.autoPredictionLog && !apiPreferences.valueTipNotify
+            ) {
                 workManager.cancelUniqueWork("goal_check")
             }
         }
@@ -219,8 +221,17 @@ class MainActivity : ComponentActivity() {
 
         StatpalImages.keyProvider = { apiPreferences.statpalApiKey }
 
-        // Van aktív szorzóriasztás: a háttérellenőrzésnek futnia kell.
-        if (com.example.tippscores.data.local.OddsAlertStore(this).all().isNotEmpty()) {
+        com.example.tippscores.data.repository.ValueScanService.configure(
+            standingsRepository = standingsRepository,
+            previewRepository = previewRepository,
+            detailsRepository = detailsRepository
+        )
+
+        // A háttérellenőrzésnek futnia kell, ha van aktív szorzóriasztás, vagy be van kapcsolva
+        // az automatikus jóslat-naplózás / napi értékes tipp értesítés.
+        if (com.example.tippscores.data.local.OddsAlertStore(this).all().isNotEmpty() ||
+            apiPreferences.autoPredictionLog || apiPreferences.valueTipNotify
+        ) {
             com.example.tippscores.notifications.OddsAlertChecker.ensureScheduled(this)
         }
 
@@ -411,6 +422,20 @@ class MainActivity : ComponentActivity() {
                     .settleFrom(matches)
                 com.example.tippscores.data.local.SlipStore(applicationContext)
                     .settleFrom(matches)
+            }
+
+            // Automatikus jóslat-naplózás megnyitáskor (legfeljebb óránként, ha be van kapcsolva)
+            LaunchedEffect(matches) {
+                if (matches.isNotEmpty()) {
+                    try {
+                        com.example.tippscores.data.repository.ValueScanService
+                            .runIfDue(applicationContext, matches)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        e.printStackTrace()
+                    }
+                }
             }
 
             androidx.compose.runtime.CompositionLocalProvider(
@@ -607,9 +632,7 @@ class MainActivity : ComponentActivity() {
                             onBack = {
                                 showTips = false
                             },
-                            matches = matches,
-                            standingsRepository = standingsRepository,
-                            previewRepository = previewRepository
+                            matches = matches
                         )
 
                     }
