@@ -81,6 +81,7 @@ import com.example.tippscores.domain.MatchPredictor
 import com.example.tippscores.domain.PredictionInput
 import com.example.tippscores.ui.components.LiveOddsSection
 import com.example.tippscores.ui.components.OddsAlertCard
+import com.example.tippscores.ui.components.OddsMovementCard
 import com.example.tippscores.ui.components.MatchReplayCard
 import com.example.tippscores.ui.components.ModelReportCard
 import com.example.tippscores.ui.components.PredictionSection
@@ -736,6 +737,12 @@ fun MatchDetailScreen(
                                         awayTeam = match.awayTeam,
                                         odds = preview?.odds
                                     )
+
+                                    Spacer(Modifier.height(10.dp))
+                                    OddsMovementCard(
+                                        matchId = match.id,
+                                        odds = preview?.odds
+                                    )
                                 }
                             }
                         }
@@ -806,6 +813,78 @@ fun MatchDetailScreen(
                                     logVersion++
                                 }
                                 if (log.settleFrom(listOf(match))) logVersion++
+                            }
+
+                            if (prediction != null) {
+                                Surface(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            val top = prediction.topScores.firstOrNull()
+                                            val rows = mutableListOf(
+                                                com.example.tippscores.data.util.CardRow(
+                                                    "${match.homeTeam} győzelem",
+                                                    "${(prediction.homeWin * 100).toInt()}%",
+                                                    strong = true
+                                                ),
+                                                com.example.tippscores.data.util.CardRow(
+                                                    "Döntetlen",
+                                                    "${(prediction.draw * 100).toInt()}%",
+                                                    strong = true
+                                                ),
+                                                com.example.tippscores.data.util.CardRow(
+                                                    "${match.awayTeam} győzelem",
+                                                    "${(prediction.awayWin * 100).toInt()}%",
+                                                    strong = true
+                                                ),
+                                                com.example.tippscores.data.util.CardRow(
+                                                    "Várható gólok",
+                                                    String.format(
+                                                        java.util.Locale.US, "%.1f – %.1f",
+                                                        prediction.expectedHomeGoals,
+                                                        prediction.expectedAwayGoals
+                                                    )
+                                                ),
+                                                com.example.tippscores.data.util.CardRow(
+                                                    "Több mint 2,5 gól",
+                                                    "${(prediction.over25 * 100).toInt()}%"
+                                                ),
+                                                com.example.tippscores.data.util.CardRow(
+                                                    "Mindkét csapat szerez gólt",
+                                                    "${(prediction.bothTeamsScore * 100).toInt()}%"
+                                                )
+                                            )
+                                            if (top != null) {
+                                                rows += com.example.tippscores.data.util.CardRow(
+                                                    "Legvalószínűbb eredmény",
+                                                    "${top.homeGoals} – ${top.awayGoals}",
+                                                    sub = "${(top.probability * 100).toInt()}% esély"
+                                                )
+                                            }
+                                            com.example.tippscores.data.util.ShareCard.share(
+                                                context = logContext,
+                                                title = "🔮 ${match.homeTeam} – ${match.awayTeam}",
+                                                subtitle = "Előrejelzés (megbízhatóság: ${prediction.confidenceLabel})",
+                                                rows = rows,
+                                                footer = "Tippscores modell • statisztikai becslés"
+                                            )
+                                        },
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = colors.cardBackground
+                                ) {
+                                    Text(
+                                        "📤 Előrejelzés megosztása képként",
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(14.dp),
+                                        color = Color(0xFF2563EB),
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                    )
+                                }
+
+                                Spacer(Modifier.height(10.dp))
                             }
 
                             ModelReportCard(refreshKey = logVersion)

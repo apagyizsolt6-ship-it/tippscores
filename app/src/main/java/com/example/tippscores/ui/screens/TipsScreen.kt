@@ -35,8 +35,7 @@ import androidx.compose.ui.unit.sp
 import com.example.tippscores.data.local.Tip
 import com.example.tippscores.data.local.TipStore
 import com.example.tippscores.data.model.Match
-import com.example.tippscores.data.repository.PreviewRepository
-import com.example.tippscores.data.repository.StandingsRepository
+import com.example.tippscores.ui.components.ReportTab
 import com.example.tippscores.ui.components.SlipTab
 import com.example.tippscores.ui.components.ValueTipsTab
 import com.example.tippscores.ui.theme.AppColorScheme
@@ -53,9 +52,7 @@ private val Pending = Color(0xFF6B7280)
 fun TipsScreen(
     tipStore: TipStore,
     onBack: () -> Unit,
-    matches: List<Match> = emptyList(),
-    standingsRepository: StandingsRepository? = null,
-    previewRepository: PreviewRepository? = null
+    matches: List<Match> = emptyList()
 ) {
     val colors = LocalAppColors.current
 
@@ -103,7 +100,7 @@ fun TipsScreen(
                 containerColor = colors.cardBackground,
                 contentColor = Color(0xFF2563EB)
             ) {
-                listOf("Tippjáték", "Értékes tippek", "Szelvény").forEachIndexed { index, title ->
+                listOf("Tippjáték", "Értékes tippek", "Szelvény", "Riport").forEachIndexed { index, title ->
                     Tab(
                         selected = tab == index,
                         onClick = { tab = index },
@@ -158,11 +155,13 @@ fun TipsScreen(
                 1 -> {
                     ValueTipsTab(
                         matches = matches,
-                        standingsRepository = standingsRepository,
-                        previewRepository = previewRepository,
                         slipVersion = slipVersion,
                         onSlipChanged = { slipVersion++ }
                     )
+                }
+
+                3 -> {
+                    ReportTab(slipVersion = slipVersion)
                 }
 
                 else -> {
