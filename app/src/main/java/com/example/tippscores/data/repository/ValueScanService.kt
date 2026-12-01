@@ -1,0 +1,103 @@
+package com.example.tippscores.data.repository
+
+import android.content.Context
+import com.example.tippscores.data.local.ApiPreferences
+import com.example.tippscores.data.local.OddsHistoryStore
+import com.example.tippscores.data.local.PredictionLogStore
+import com.example.tippscores.data.model.Match
+import com.example.tippscores.domain.ValueScan
+import com.example.tippscores.domain.ValueTipFinder
+
+/**
+ * Az értékes tippek szkennere. Egyetlen futás:
+ *  - megkeresi az értékes tippeket,
+ *  - naplózza a modell jóslatait (a Modell-ellenőrzéshez és a hangoláshoz),
+ *  - elmenti a szorzók pillanatfelvételét (a szorzómozgás-grafikonhoz).
+ *
+ * Az eredményt a memóriában tartja, hogy a fülváltás ne indítson új lekérdezést.
+ */
+object ValueScanService {
+
+    private const val CACHE_MS = 10 * 60 * 1000L
+    private const val AUTO_MIN_GAP_MS = 60 * 60 * 1000L
+
+    private var cachedKey: String = ""
+    private var cachedAt: Long = 0L
+    private var cachedScan: ValueScan? = null
+
+    private var standings: StandingsRepository? = null
+    private var preview: PreviewRepository? = null
+    private var details: MatchDetailsRepository? = null
+
+    /** Az app indulásakor az Activity átadja a meglévő repositorykat. */
+    fun configure(
+        standingsRepository: StandingsRepository,
+        previewRepository: PreviewRepository,
+        detailsRepository: MatchDetailsRepository
+    ) {
+        standings = standingsRepository
+        preview = previewRepository
+        details = detailsRepository
+    }
+
+    /** Háttér (worker) használathoz: ha az app nem futott, saját repositorykat épít. */
+    private fun ensureConfigured(context: Context) {
+        if (standings != null && preview != null && details != null) return
+        val prefs = ApiPreferences(context.applicationContext)
+        val keyProvider: () -> String = { prefs.statpalApiKey }
+        standings = StandingsRepository(keyProvider)
+        preview = PreviewRepository(keyProvider)
+        details = MatchDetailsRepository(keyProvider)
+    }
+
+    /** A legutóbbi (még friss) eredmény ugyanarra a meccslistára, vagy null. */
+    fun cached(matches: List<Match>): ValueScan? {
+        val key = keyOf(matches)
+        return if (key == cachedKey && System.currentTimeMillis() - cachedAt < CACHE_MS) cachedScan else null
+    }
+
+    suspend fun run(context: Context, matches: List<Match>): ValueScan {
+        ensureConfigured(context)
+        val appContext = context.applicationContext
+        val logStore = PredictionLogStore(appContext)
+
+        val scan = ValueTipFinder.find(
+            matches = matches,
+            standingsRepository = standings!!,
+            previewRepository = preview!!,
+            detailsRepository = details,
+            onPrediction = { match, prediction ->
+                // Csak a jóslat előtti (kezdés előtti) meccseket naplózzuk, a lista már így szűrt.
+                logStore.log(match, prediction)
+            },
+            onOdds = { match, odds ->
+                OddsHistoryStore.record(appContext, match.id, odds)
+            }
+        )
+
+        cachedKey = keyOf(matches)
+        cachedAt = System.currentTimeMillis()
+        cachedScan = scan
+
+        ApiPreferences(appContext).lastAutoScanAt = System.currentTimeMillis()
+        return scan
+    }
+
+    /**
+     * Automatikus futás (megnyitáskor / háttérben): csak ha be van kapcsolva, és az utolsó
+     * futás óta eltelt legalább egy óra, hogy ne fogyjon az API-keret.
+     */
+    suspend fun runIfDue(context: Context, matches: List<Match>, force: Boolean = false): ValueScan? {
+        val prefs = ApiPreferences(context.applicationContext)
+        if (!prefs.autoPredictionLog && !force) return null
+        if (prefs.statpalApiKey.trim().isEmpty() || matches.isEmpty()) return null
+
+        val gap = System.currentTimeMillis() - prefs.lastAutoScanAt
+        if (!force && gap < AUTO_MIN_GAP_MS) return null
+
+        return run(context, matches)
+    }
+
+    private fun keyOf(matches: List<Match>): String =
+        matches.map { it.id }.sorted().joinToString(",")
+}

@@ -123,6 +123,23 @@ class MatchDetailsRepository(
     }
 
     /**
+     * Csak a forma és az egymás elleni meccsek (az előrejelzéshez), a teljes részletek
+     * lekérése nélkül. Ugyanazt a gyorsítótárat használja, mint a fetch().
+     */
+    suspend fun fetchFormAndH2H(
+        homeTeamId: String?,
+        awayTeamId: String?,
+        homeTeam: String,
+        awayTeam: String
+    ): Pair<MatchForm?, List<HeadToHeadMatch>> {
+        val bundle = cached("h2hbundle:$homeTeamId:$awayTeamId", SLOW_TTL_MS) {
+            fetchH2HBundle(homeTeamId, awayTeamId, homeTeam, awayTeam)
+                .takeIf { it.matches.isNotEmpty() || it.form != null }
+        }
+        return bundle?.form to bundle?.matches.orEmpty()
+    }
+
+    /**
      * A StatPal "Get Player" végpontja (v2/soccer/players/{player_id}).
      *
      * A szezon-statisztika a "club_league_statistics" listából jön (a
