@@ -431,6 +431,8 @@ class MainActivity : ComponentActivity() {
                     .settleFrom(matches)
                 com.example.tippscores.data.local.SlipStore(applicationContext)
                     .settleFrom(matches)
+                com.example.tippscores.data.local.ValueTipLogStore(applicationContext)
+                    .settleFrom(matches)
             }
 
             // Automatikus jóslat-naplózás megnyitáskor (legfeljebb óránként, ha be van kapcsolva)
@@ -603,6 +605,23 @@ class MainActivity : ComponentActivity() {
 
                             onOpenCalendar = {
                                 showCalendar = true
+                            },
+
+                            standingsRepository = standingsRepository,
+
+                            onTeamClick = { teamName, logoUrl ->
+                                val normTarget = JsonX.norm(teamName)
+                                val found = matches.firstOrNull {
+                                    JsonX.norm(it.homeTeam) == normTarget || JsonX.norm(it.awayTeam) == normTarget
+                                }
+                                selectedTeamId = when {
+                                    found == null -> null
+                                    JsonX.norm(found.homeTeam) == normTarget -> found.homeTeamId
+                                    else -> found.awayTeamId
+                                }
+                                selectedTeamLeagueId = found?.leagueId
+                                selectedTeamName = teamName
+                                selectedTeamLogo = logoUrl
                             },
 
                             onMatchClick = { matchId ->
