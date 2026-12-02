@@ -243,6 +243,13 @@ object CountryLocalizer {
         return countries[key]?.hu ?: toTitleCase(raw)
     }
 
+    /** Magyar országnév -> angol (nagybetűs kulcs, pl. "ANGLIA" → "ENGLAND"); ismeretlennél null. */
+    fun englishName(hu: String): String? {
+        val wanted = hu.trim()
+        if (wanted.isEmpty()) return null
+        return countries.entries.firstOrNull { it.value.hu.equals(wanted, ignoreCase = true) }?.key
+    }
+
     /** Angol országnév -> zászló emoji. Ismeretlen országnál 🏆 (tartalék). */
     fun flagEmoji(raw: String): String {
         val key = raw.trim().uppercase(Locale.ROOT)
