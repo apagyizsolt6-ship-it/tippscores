@@ -15,6 +15,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.activity.compose.BackHandler
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
@@ -857,6 +858,13 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     
+                    if (screenKey == "list") {
+                        com.example.tippscores.ui.components.FeedStaleBanner(
+                            modifier = Modifier
+                                .align(androidx.compose.ui.Alignment.BottomCenter)
+                                .padding(bottom = 84.dp)
+                        )
+                    }
                     com.example.tippscores.ui.components.OfflineBanner(
                         modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter)
                     )
