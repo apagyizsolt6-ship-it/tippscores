@@ -56,6 +56,12 @@ object OddsFeedStatus {
         lastError = if (code != null) "HTTP $code" else (e.message ?: e.javaClass.simpleName)
     }
 
+    /** Egy korábban hibás bajnokság (a gyorsítótárazott hiba miatt nem kérdeztük újra). */
+    @Synchronized
+    fun leagueFailedCached(leagueId: String) {
+        errorLeagues.add(leagueId)
+    }
+
     @Synchronized
     fun matchNotInFeed(matchId: String) {
         notInFeed.add(matchId)
