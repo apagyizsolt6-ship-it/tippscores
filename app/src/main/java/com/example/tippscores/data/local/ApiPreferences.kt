@@ -153,6 +153,11 @@ class ApiPreferences(context: Context) {
         get() = prefs.getInt("daily_api_budget", 0)
         set(value) = prefs.edit().putInt("daily_api_budget", value).apply()
 
+    /** Értesítés új ERŐS értékes tippről és az elszállt lehetőségekről (háttérben, 2 óránként keres). */
+    var strongTipNotify: Boolean
+        get() = prefs.getBoolean("strong_tip_notify", true)
+        set(value) = prefs.edit().putBoolean("strong_tip_notify", value).apply()
+
     /** Értesítés, ha a nyitott szelvény tippjére jelentősen változik a szorzó. */
     var slipOddsNotify: Boolean
         get() = prefs.getBoolean("slip_odds_notify", true)

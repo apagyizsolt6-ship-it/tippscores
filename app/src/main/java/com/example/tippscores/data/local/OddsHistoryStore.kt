@@ -20,8 +20,8 @@ object OddsHistoryStore {
 
     private const val PREFS = "tippscores_odds_history"
     private const val KEY = "history"
-    private const val MAX_MATCHES = 40
-    private const val MAX_POINTS = 60
+    private const val MAX_MATCHES = 160
+    private const val MAX_POINTS = 40
     private const val MIN_GAP_MS = 20 * 60 * 1000L
 
     private val gson = Gson()
@@ -41,6 +41,51 @@ object OddsHistoryStore {
     fun points(context: Context, matchId: String): List<OddsPoint> =
         load(context)[matchId].orEmpty()
 
+    /** Az összes meccs szorzótörténete egyben (a keresés előtti állapot lekérdezéséhez). */
+    fun all(context: Context): Map<String, List<OddsPoint>> = load(context)
+
+    /**
+     * Több meccs pillanatfelvétele egyetlen betöltéssel és mentéssel (a keresés ezt használja:
+     * meccsenkénti mentéssel a nagy napló minden meccsnél újraíródna).
+     */
+    fun recordAll(context: Context, items: List<Pair<String, OddsInfo>>) {
+        if (items.isEmpty()) return
+        val map = load(context)
+        val now = System.currentTimeMillis()
+        items.forEach { (matchId, odds) -> append(map, matchId, odds, now) }
+        save(context, map)
+    }
+
+    private fun save(context: Context, map: LinkedHashMap<String, MutableList<OddsPoint>>) {
+        context.applicationContext
+            .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putString(KEY, gson.toJson(map)).apply()
+    }
+
+    private fun append(
+        map: LinkedHashMap<String, MutableList<OddsPoint>>,
+        matchId: String,
+        odds: OddsInfo,
+        now: Long
+    ): List<OddsPoint> {
+        val list = map.remove(matchId) ?: mutableListOf()
+        if (!odds.isLive) {
+            val snapshot = snapshotOf(odds)
+            if (snapshot.isNotEmpty()) {
+                val last = list.lastOrNull()
+                val changed = last == null || last.odds != snapshot
+                val oldEnough = last == null || now - last.at >= MIN_GAP_MS
+                if (changed && oldEnough) {
+                    list.add(OddsPoint(now, snapshot))
+                    while (list.size > MAX_POINTS) list.removeAt(0)
+                }
+            }
+        }
+        map[matchId] = list
+        while (map.size > MAX_MATCHES) map.remove(map.keys.first())
+        return list
+    }
+
     /** A kimenetelek (piac + név) legjobb szorzói egy térképben. */
     fun snapshotOf(odds: OddsInfo): Map<String, Double> {
         val out = LinkedHashMap<String, Double>()
@@ -59,31 +104,11 @@ object OddsHistoryStore {
      * legalább 20 perc telt el. Visszaadja a teljes sorozatot.
      */
     fun record(context: Context, matchId: String, odds: OddsInfo): List<OddsPoint> {
-        if (odds.isLive) return points(context, matchId)
-
-        val snapshot = snapshotOf(odds)
-        if (snapshot.isEmpty()) return points(context, matchId)
+        if (odds.isLive || snapshotOf(odds).isEmpty()) return points(context, matchId)
 
         val map = load(context)
-        val list = map.remove(matchId) ?: mutableListOf()
-        val now = System.currentTimeMillis()
-
-        val last = list.lastOrNull()
-        val changed = last == null || last.odds != snapshot
-        val oldEnough = last == null || now - last.at >= MIN_GAP_MS
-
-        if (changed && oldEnough) {
-            list.add(OddsPoint(now, snapshot))
-            while (list.size > MAX_POINTS) list.removeAt(0)
-        }
-
-        map[matchId] = list
-        while (map.size > MAX_MATCHES) map.remove(map.keys.first())
-
-        context.applicationContext
-            .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().putString(KEY, gson.toJson(map)).apply()
-
+        val list = append(map, matchId, odds, System.currentTimeMillis())
+        save(context, map)
         return list
     }
 }

@@ -23,8 +23,26 @@ data class LoggedValueTip(
     val finalHome: Int? = null,
     val finalAway: Int? = null,
     /** A tipp megbízhatósági pontszáma a naplózáskor (0 = régi bejegyzés, nincs pontszám). */
-    val conf: Int = 0
+    val conf: Int = 0,
+    /** Az első látott szorzó (0 = régi bejegyzés): a szorzómozgás (CLV) méréséhez. */
+    val firstOdd: Double = 0.0,
+    /** Hányszor látta a keresés ezt a tippet. */
+    val seen: Int = 1,
+    /** Az utolsó látás ideje. */
+    val updatedAt: Long = 0L
 ) {
+    /**
+     * A szorzó mozgása az első látás óta: firstOdd / legutóbbi szorzó − 1.
+     * Pozitív = a szorzó esett, vagyis a piac egyetértett a tippel (jó "closing line value").
+     * null, ha nincs elég idő vagy adat a méréshez.
+     */
+    val clv: Double?
+        get() {
+            if (firstOdd <= 0.0 || seen < 2 || odd <= 0.0) return null
+            if (updatedAt - createdAt < 45 * 60 * 1000L) return null
+            return firstOdd / odd - 1.0
+        }
+
     val isSettled: Boolean get() = finalHome != null && finalAway != null
 
     val won: Boolean?
@@ -67,7 +85,13 @@ data class BacktestReport(
     val byEdge: List<BacktestGroup>,
     val byLeague: List<BacktestGroup>,
     /** Megbízhatósági szint szerint (csak a pontszámmal naplózott tippekből). */
-    val byConfidence: List<BacktestGroup> = emptyList()
+    val byConfidence: List<BacktestGroup> = emptyList(),
+    /** Hány tippre mérhető a szorzómozgás (eredmény nélkül is). */
+    val clvSamples: Int = 0,
+    /** Átlagos szorzómozgás százalékban (pozitív = a piac egyetértett velünk). */
+    val clvAveragePercent: Double = 0.0,
+    /** A tippek hány százalékánál mozdult a szorzó a mi irányunkba. */
+    val clvPositivePercent: Double = 0.0
 )
 
 /**
@@ -76,7 +100,8 @@ data class BacktestReport(
  */
 class ValueTipLogStore(context: Context) {
 
-    private val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    private val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private val gson = Gson()
 
     fun all(): List<LoggedValueTip> {
@@ -112,7 +137,10 @@ class ValueTipLogStore(context: Context) {
                 odd = tip.odd,
                 prob = tip.blendedProb,
                 createdAt = old?.createdAt ?: now,
-                conf = tip.confidence
+                conf = tip.confidence,
+                firstOdd = old?.firstOdd?.takeIf { it > 0.0 } ?: old?.odd ?: tip.odd,
+                seen = (old?.seen ?: 0) + 1,
+                updatedAt = now
             )
         }
 
@@ -127,6 +155,12 @@ class ValueTipLogStore(context: Context) {
     }
 
     fun settleFrom(matches: List<Match>): Boolean {
+        // A kalibrációs napló lezárása ugyanitt történik (ugyanazok a hívási helyek).
+        try {
+            CalibrationLogStore(appContext).settleFrom(matches)
+        } catch (_: Exception) {
+        }
+
         val current = all()
         if (current.none { !it.isSettled }) return false
 
@@ -174,6 +208,8 @@ class ValueTipLogStore(context: Context) {
         ).map { (label, test) -> group(label, scored.filter { test(it.conf) }) }
             .filter { it.count > 0 }
 
+        val clvValues = entries.mapNotNull { it.clv }
+
         val byLeague = settled.groupBy { it.league }
             .map { (k, v) -> group(k, v) }
             .filter { it.count >= 3 }
@@ -189,7 +225,10 @@ class ValueTipLogStore(context: Context) {
             byMarket = byMarket,
             byEdge = byEdge,
             byLeague = byLeague,
-            byConfidence = byConfidence
+            byConfidence = byConfidence,
+            clvSamples = clvValues.size,
+            clvAveragePercent = if (clvValues.isEmpty()) 0.0 else clvValues.average() * 100.0,
+            clvPositivePercent = if (clvValues.isEmpty()) 0.0 else clvValues.count { it > 0.0 } * 100.0 / clvValues.size
         )
     }
 
