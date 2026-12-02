@@ -52,6 +52,7 @@ import com.example.tippscores.data.repository.StandingsRepository
 import com.example.tippscores.data.repository.TeamProfileRepository
 import com.example.tippscores.data.util.JsonX
 import com.example.tippscores.ui.components.RemoteImage
+import com.example.tippscores.ui.components.TeamBadge
 import com.example.tippscores.ui.components.rememberHu
 import com.example.tippscores.ui.theme.AppColorScheme
 import com.example.tippscores.ui.theme.LocalAppColors
@@ -816,14 +817,11 @@ private fun ProfileHeader(
                 .padding(22.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            RemoteImage(
-                url = logoUrl.takeIf { it.isNotBlank() } ?: StatpalImages.team(teamId),
-                contentDescription = "$name logó",
-                modifier = Modifier
-                    .size(82.dp)
-                    .clip(CircleShape),
-                contentScale = ContentScale.Fit,
-                fallback = { Text("⚽", fontSize = 52.sp) }
+            TeamBadge(
+                name = name,
+                logoUrl = logoUrl.takeIf { it.isNotBlank() } ?: StatpalImages.team(teamId),
+                size = 82.dp,
+                circle = true
             )
             Spacer(Modifier.height(10.dp))
             Text(name, color = colors.primaryText, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, textAlign = TextAlign.Center)

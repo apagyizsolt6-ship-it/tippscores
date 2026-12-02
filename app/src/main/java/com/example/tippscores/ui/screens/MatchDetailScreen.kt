@@ -1043,26 +1043,12 @@ private fun TeamLogo(
     teamName: String,
     size: androidx.compose.ui.unit.Dp
 ) {
-    if (logoUrl.isNotBlank()) {
-        AsyncImage(
-            model = logoUrl,
-            contentDescription = "$teamName logó",
-            modifier = Modifier
-                .size(size)
-                .clip(CircleShape),
-            contentScale = ContentScale.Fit
-        )
-    } else {
-        Surface(
-            modifier = Modifier.size(size),
-            shape = CircleShape,
-            color = Color(0xFFEFF6FF)
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Text("⚽", fontSize = (size.value * 0.42f).sp)
-            }
-        }
-    }
+    com.example.tippscores.ui.components.TeamBadge(
+        name = teamName,
+        logoUrl = logoUrl,
+        size = size,
+        circle = true
+    )
 }
 
 @Composable
