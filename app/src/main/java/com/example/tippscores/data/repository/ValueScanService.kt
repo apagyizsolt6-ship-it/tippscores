@@ -2,9 +2,13 @@ package com.example.tippscores.data.repository
 
 import android.content.Context
 import com.example.tippscores.data.local.ApiPreferences
+import com.example.tippscores.data.local.CalibrationLogStore
 import com.example.tippscores.data.local.OddsHistoryStore
 import com.example.tippscores.data.local.PredictionLogStore
 import com.example.tippscores.data.model.Match
+import com.example.tippscores.data.model.OddsInfo
+import com.example.tippscores.domain.ModelPrediction
+import com.example.tippscores.domain.TrustWeights
 import com.example.tippscores.domain.ValueScan
 import com.example.tippscores.domain.ValueTipFinder
 
@@ -20,6 +24,9 @@ object ValueScanService {
 
     private const val CACHE_MS = 10 * 60 * 1000L
     private const val AUTO_MIN_GAP_MS = 60 * 60 * 1000L
+
+    /** A szorzómozgást csak legalább ennyi idős első mérés óta számoljuk (különben zaj). */
+    private const val MOVE_MIN_AGE_MS = 45 * 60 * 1000L
 
     private var cachedKey: String = ""
     private var cachedAt: Long = 0L
@@ -62,6 +69,21 @@ object ValueScanService {
         val logStore = PredictionLogStore(appContext)
         val config = com.example.tippscores.data.local.ValueScanConfig(appContext)
 
+        // A meccsenkénti mentés helyett a keresés végén egyszerre mentünk (a naplók nagyok).
+        val calibrationStore = CalibrationLogStore(appContext)
+        val weights: TrustWeights = try {
+            calibrationStore.learn()
+        } catch (_: Exception) {
+            TrustWeights.EMPTY
+        }
+        val historyBefore: Map<String, List<com.example.tippscores.data.local.OddsPoint>> = try {
+            OddsHistoryStore.all(appContext)
+        } catch (_: Exception) {
+            emptyMap()
+        }
+        val oddsToRecord = mutableListOf<Pair<String, OddsInfo>>()
+        val analyses = mutableListOf<Triple<Match, ModelPrediction, OddsInfo>>()
+
         val scan = ValueTipFinder.find(
             matches = matches,
             standingsRepository = standings!!,
@@ -72,11 +94,36 @@ object ValueScanService {
                 logStore.log(match, prediction)
             },
             onOdds = { match, odds ->
-                OddsHistoryStore.record(appContext, match.id, odds)
+                oddsToRecord += match.id to odds
             },
             maxLeagues = config.maxLeagues,
-            onlyLeagueIds = config.selectedLeagueIds
+            onlyLeagueIds = config.selectedLeagueIds,
+            trustLookup = { group, marketProb -> weights.lookup(group, marketProb) },
+            oddsMovement = { matchId, market, outcome, current ->
+                val key = OddsHistoryStore.key(market, outcome)
+                val first = historyBefore[matchId].orEmpty().firstOrNull { it.odds.containsKey(key) }
+                val firstOdd = first?.odds?.get(key)
+                if (first == null || firstOdd == null || firstOdd <= 0.0 ||
+                    System.currentTimeMillis() - first.at < MOVE_MIN_AGE_MS
+                ) {
+                    null
+                } else {
+                    current / firstOdd - 1.0
+                }
+            },
+            onAnalysis = { match, prediction, odds ->
+                analyses += Triple(match, prediction, odds)
+            }
         )
+
+        try {
+            OddsHistoryStore.recordAll(appContext, oddsToRecord)
+        } catch (_: Exception) {
+        }
+        try {
+            calibrationStore.recordAll(analyses)
+        } catch (_: Exception) {
+        }
 
         try {
             com.example.tippscores.data.local.ValueTipLogStore(appContext).log(scan.tips)
