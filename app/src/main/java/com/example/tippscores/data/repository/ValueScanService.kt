@@ -151,6 +151,14 @@ object ValueScanService {
             calibrationStore.recordAll(analyses)
         } catch (_: Exception) {
         }
+        try {
+            if (ApiPreferences(appContext).oddsDropNotify) {
+                com.example.tippscores.notifications.OddsDropAlerts.process(
+                    appContext, matches, scan, oddsToRecord, historyBefore
+                )
+            }
+        } catch (_: Exception) {
+        }
 
         try {
             com.example.tippscores.data.local.ValueTipLogStore(appContext).log(scan.tips)

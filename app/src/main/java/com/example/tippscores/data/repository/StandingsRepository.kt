@@ -33,7 +33,10 @@ class StandingsRepository(
                 accessKey = key
             )
             val rows = parse(root)
-            if (rows.isNotEmpty()) cache.put(id, rows)
+            if (rows.isNotEmpty()) {
+                cache.put(id, rows)
+                NetworkModule.appContext?.let { com.example.tippscores.data.local.TeamFormStore.record(it, rows) }
+            }
             rows
         } catch (e: CancellationException) {
             throw e
