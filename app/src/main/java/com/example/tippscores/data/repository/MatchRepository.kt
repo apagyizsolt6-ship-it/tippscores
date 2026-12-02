@@ -90,6 +90,10 @@ class MatchRepository(
             // StatPal mérkőzések (csak Statpal logók)
             // ------------------------------------------------
 
+            if (safeOffset == 0) {
+                com.example.tippscores.data.remote.FeedStatus.record(response.data?.updated)
+            }
+
             val entities =
                 buildEntities(
                     leagues = response.data?.leagues.orEmpty(),
