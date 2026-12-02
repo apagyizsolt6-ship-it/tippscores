@@ -34,6 +34,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.tippscores.data.local.SlipLeg
 import com.example.tippscores.data.local.ValueFilter
+import com.example.tippscores.data.local.ValueScanConfig
+import com.example.tippscores.data.local.ValueTipLogStore
+import com.example.tippscores.data.remote.OddsFeedStatus
 import com.example.tippscores.data.local.ValueFilterStore
 import com.example.tippscores.data.local.SlipStore
 import com.example.tippscores.data.model.Match
@@ -133,6 +136,13 @@ fun ValueTipsTab(
             }
         }
 
+        item {
+            ScanConfigCard(
+                matches = matches,
+                onChanged = { reload++ }
+            )
+        }
+
         if (loading) {
             item {
                 Row(
@@ -175,6 +185,12 @@ fun ValueTipsTab(
                 )
             }
 
+            OddsFeedStatus.summary()?.let { line ->
+                item {
+                    Text(line, color = colors.tertiaryText, fontSize = 10.sp)
+                }
+            }
+
             item {
                 FilterCard(
                     filter = filter,
@@ -209,6 +225,182 @@ fun ValueTipsTab(
                         slipVersion = slipVersion,
                         slipStore = slipStore,
                         onSlipChanged = onSlipChanged
+                    )
+                }
+            }
+        }
+
+        item {
+            HistoryCard(version = slipVersion, scanKey = scan?.matchesChecked ?: -1)
+        }
+    }
+}
+
+/** Bajnokságok a keresésben: automatikus (legfontosabb N) vagy kézi választás. */
+@Composable
+private fun ScanConfigCard(
+    matches: List<Match>,
+    onChanged: () -> Unit
+) {
+    val colors = LocalAppColors.current
+    val context = LocalContext.current
+    val config = remember { ValueScanConfig(context) }
+
+    var expanded by remember { mutableStateOf(false) }
+    var maxLeagues by remember { mutableIntStateOf(config.maxLeagues) }
+    var selected by remember { mutableStateOf(config.selectedLeagueIds) }
+
+    val leagues = remember(matches) {
+        matches
+            .filter { !it.leagueId.isNullOrBlank() }
+            .groupBy { it.leagueId.orEmpty() }
+            .map { (id, list) ->
+                val first = list.first()
+                Triple(id, "${first.leagueCountry}: ${first.leagueName}", list.size)
+            }
+            .sortedWith(compareByDescending<Triple<String, String, Int>> { it.third }.thenBy { it.second })
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = colors.cardBackground
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { expanded = !expanded },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "🏆 Bajnokságok a keresésben: " +
+                        if (selected.isEmpty()) "automatikus (legfeljebb $maxLeagues)" else "kézi (${selected.size})",
+                    modifier = Modifier.weight(1f),
+                    color = colors.primaryText,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp
+                )
+                Text(if (expanded) "▲" else "▼", color = colors.tertiaryText, fontSize = 11.sp)
+            }
+
+            if (expanded) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Több bajnokság több API-lekérdezést jelent (bajnokságonként tabella + szorzók).",
+                    color = colors.secondaryText,
+                    fontSize = 10.sp
+                )
+                Spacer(Modifier.height(6.dp))
+                Text("Legfeljebb ennyi bajnokság", color = colors.secondaryText, fontSize = 11.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(20, 40, 60).forEach { n ->
+                        FilterChip("$n", maxLeagues == n) {
+                            maxLeagues = n
+                            config.maxLeagues = n
+                            onChanged()
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Kézi választás (üres = automatikus)",
+                        modifier = Modifier.weight(1f),
+                        color = colors.secondaryText,
+                        fontSize = 11.sp
+                    )
+                    if (selected.isNotEmpty()) {
+                        FilterChip("Törlés", false) {
+                            selected = emptySet()
+                            config.selectedLeagueIds = emptySet()
+                            onChanged()
+                        }
+                    }
+                }
+
+                leagues.forEach { (id, name, count) ->
+                    Spacer(Modifier.height(4.dp))
+                    FilterChip(
+                        (if (id in selected) "✓ " else "") + "$name ($count)",
+                        id in selected
+                    ) {
+                        selected = if (id in selected) selected - id else selected + id
+                        config.selectedLeagueIds = selected
+                        onChanged()
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A korábban látott értékes tippek és a kimenetelük (a visszamérés naplójából). */
+@Composable
+private fun HistoryCard(version: Int, scanKey: Int) {
+    val colors = LocalAppColors.current
+    val context = LocalContext.current
+    var expanded by remember { mutableStateOf(false) }
+
+    val entries = remember(version, scanKey, expanded) {
+        if (expanded) {
+            ValueTipLogStore(context).all().sortedByDescending { it.createdAt }.take(40)
+        } else {
+            emptyList()
+        }
+    }
+    val total = remember(version, scanKey) { ValueTipLogStore(context).all().size }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = colors.cardBackground
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { expanded = !expanded },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "🕘 Korábbi tippek ($total)",
+                    modifier = Modifier.weight(1f),
+                    color = colors.primaryText,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp
+                )
+                Text(if (expanded) "▲" else "▼", color = colors.tertiaryText, fontSize = 11.sp)
+            }
+
+            if (expanded) {
+                if (entries.isEmpty()) {
+                    Text(
+                        "Még nincs naplózott tipp. A keresés minden megjelent tippet elmenthet ide.",
+                        modifier = Modifier.padding(top = 6.dp),
+                        color = colors.secondaryText,
+                        fontSize = 11.sp
+                    )
+                }
+                entries.forEach { e ->
+                    Spacer(Modifier.height(8.dp))
+                    val icon = when (e.won) {
+                        true -> "✅"
+                        false -> "❌"
+                        null -> "⏳"
+                    }
+                    Text(
+                        "$icon ${e.homeTeam} – ${e.awayTeam}",
+                        color = colors.primaryText,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.sp
+                    )
+                    Text(
+                        "${e.market}: ${e.outcome} @ ${String.format(Locale.US, "%.2f", e.odd)}" +
+                            (if (e.isSettled) " • ${e.finalHome}–${e.finalAway}" else " • még nincs lezárva"),
+                        color = colors.secondaryText,
+                        fontSize = 10.sp
                     )
                 }
             }
