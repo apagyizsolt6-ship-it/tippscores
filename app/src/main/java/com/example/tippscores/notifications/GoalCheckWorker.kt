@@ -19,10 +19,14 @@ class GoalCheckWorker(
     override suspend fun doWork(): Result {
         com.example.tippscores.data.remote.NetworkModule.init(applicationContext)
         return try {
-            GoalChecker.run(applicationContext)
+            com.example.tippscores.data.local.ApiCallBreakdown.tag("Háttér: gólfigyelés") {
+                GoalChecker.run(applicationContext)
+            }
             // Automatikus jóslat-naplózás + napi értékes tipp értesítés (saját hibakezeléssel)
             try {
-                ValueTipNotifier.run(applicationContext)
+                com.example.tippscores.data.local.ApiCallBreakdown.tag("Háttér: értékes tippek") {
+                    ValueTipNotifier.run(applicationContext)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -31,7 +35,9 @@ class GoalCheckWorker(
 
             // Szorzóriasztások (saját hibakezeléssel: nem akaszthatja meg a gólellenőrzést)
             try {
-                OddsAlertChecker.run(applicationContext)
+                com.example.tippscores.data.local.ApiCallBreakdown.tag("Háttér: szorzóriasztások") {
+                    OddsAlertChecker.run(applicationContext)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -39,7 +45,9 @@ class GoalCheckWorker(
             }
             // Élő szelvénykövető
             try {
-                SlipLiveTracker.run(applicationContext)
+                com.example.tippscores.data.local.ApiCallBreakdown.tag("Háttér: élő szelvénykövetés") {
+                    SlipLiveTracker.run(applicationContext)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -48,7 +56,9 @@ class GoalCheckWorker(
 
             // Szelvény-szorzók figyelése + értékes tipp napló lezárása
             try {
-                SlipOddsWatcher.run(applicationContext)
+                com.example.tippscores.data.local.ApiCallBreakdown.tag("Háttér: szelvény-szorzók") {
+                    SlipOddsWatcher.run(applicationContext)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
