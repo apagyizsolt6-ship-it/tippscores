@@ -21,13 +21,17 @@ object ValueTipNotifier {
     private const val NOTIFICATION_ID = 9500
     private const val SCAN_GAP_MS = 3 * 60 * 60 * 1000L
 
+    /** Ha az erős tipp értesítés be van kapcsolva, sűrűbben keresünk. */
+    private const val STRONG_SCAN_GAP_MS = 2 * 60 * 60 * 1000L
+
     suspend fun run(context: Context) {
         val appContext = context.applicationContext
         val prefs = ApiPreferences(appContext)
 
         val notify = prefs.valueTipNotify
         val auto = prefs.autoPredictionLog
-        if (!notify && !auto) return
+        val strong = prefs.strongTipNotify
+        if (!notify && !auto && !strong) return
         if (prefs.statpalApiKey.trim().isEmpty()) return
 
         if (com.example.tippscores.data.local.ApiUsageStats.overBudget(appContext)) return
@@ -37,7 +41,8 @@ object ValueTipNotifier {
 
         val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
         val notifyDue = notify && prefs.lastValueNotifyDay != today && hour >= 8
-        val scanDue = System.currentTimeMillis() - prefs.lastAutoScanAt >= SCAN_GAP_MS
+        val scanGap = if (strong) STRONG_SCAN_GAP_MS else SCAN_GAP_MS
+        val scanDue = System.currentTimeMillis() - prefs.lastAutoScanAt >= scanGap
 
         if (!notifyDue && !scanDue) return
 
@@ -45,6 +50,14 @@ object ValueTipNotifier {
         if (matches.isEmpty()) return
 
         val scan = ValueScanService.run(appContext, matches)
+
+        if (strong) {
+            try {
+                StrongTipAlerts.process(appContext, scan)
+            } catch (_: Exception) {
+                // az értesítés hibája nem akaszthatja meg a többit
+            }
+        }
 
         if (notifyDue) {
             val tipsAll = com.example.tippscores.data.local.ValueFilterStore(appContext).load().apply(scan.tips)
