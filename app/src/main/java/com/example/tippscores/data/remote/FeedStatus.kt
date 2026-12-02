@@ -21,6 +21,8 @@ object FeedStatus {
         updatedAtMillis = parsed
     }
 
+    fun parseTime(raw: String?): Long? = parse(raw)
+
     private fun parse(raw: String?): Long? {
         val text = raw?.trim().orEmpty()
         if (text.isEmpty()) return null
