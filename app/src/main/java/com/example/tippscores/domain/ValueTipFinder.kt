@@ -3,13 +3,30 @@ package com.example.tippscores.domain
 import com.example.tippscores.data.local.TipStore
 import com.example.tippscores.data.model.Match
 import com.example.tippscores.data.model.OddsInfo
+import com.example.tippscores.data.model.OddsOutcome
 import com.example.tippscores.data.model.StandingRow
 import com.example.tippscores.data.repository.MatchDetailsRepository
 import com.example.tippscores.data.repository.PreviewRepository
 import com.example.tippscores.data.repository.StandingsRepository
 import kotlinx.coroutines.CancellationException
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
-/** Egy "érték-tipp": ahol a modell szerinti esély nagyobb, mint amit a szorzó sugall. */
+/** Egy tipp megbízhatósági szintje. */
+enum class ValueTier(val label: String) {
+    STRONG("Erős"),
+    MEDIUM("Közepes"),
+    SUSPICIOUS("Gyanús")
+}
+
+/**
+ * Egy "érték-tipp": ahol a (piac felé húzott) modell szerinti esély nagyobb, mint amit a
+ * szorzó sugall.
+ *
+ * A [modelProb] már KORRIGÁLT: a nyers modell és a piac között van félúton, a modell
+ * adatgazdagságától függő súllyal. A nyers érték a [rawModelProb].
+ */
 data class ValueTip(
     val matchId: String,
     val leagueName: String,
@@ -23,16 +40,65 @@ data class ValueTip(
     val odd: Double,
     val bookmaker: String?,
     /** Igaz, ha a becslés a formát és az egymás elleni meccseket is felhasználta. */
-    val enriched: Boolean = false
+    val enriched: Boolean = false,
+    /** A modell korrekció előtti esélye. */
+    val rawModelProb: Double = modelProb,
+    /** Megbízhatósági pontszám 0..100. */
+    val confidence: Int = 50,
+    /** Hány iroda szorzója alapján számoltunk. */
+    val bookmakerCount: Int = 0,
+    /** Az irodák szorzóinak mediánja. */
+    val consensusOdd: Double = odd,
+    /** A modell és a piac által várt összgólszám (0 = nincs adat). */
+    val modelGoals: Double = 0.0,
+    val marketGoals: Double = 0.0,
+    /** Rövid, emberi magyarázatok a pontszámhoz (✓ és ⚠ kezdetűek). */
+    val reasons: List<String> = emptyList()
 ) {
-    /** A modell és a piac súlyozott átlaga: ezzel számolunk, mert a gyorsbecslés zajos. */
+    /** A korrigált modell és a piac súlyozott átlaga: ezzel számolunk (a szelvény is ezt használja). */
     val blendedProb: Double get() = 0.7 * modelProb + 0.3 * marketProb
 
     /** Várható hozam 1 egység tétre: pozitív = a modell szerint megéri. */
     val edge: Double get() = blendedProb * odd - 1.0
+
+    /** Ennyi "érték" jön pusztán abból, hogy a legjobb szorzó jobb a piaci konszenzusnál. */
+    val priceEdge: Double get() = marketProb * odd - 1.0
+
+    /** Ennyi "érték" jön a modell véleményéből. */
+    val modelEdge: Double get() = edge - priceEdge
+
+    /** A becsült esélyhez tartozó "igazságos" szorzó. */
+    val fairOdd: Double get() = if (blendedProb > 0.0) 1.0 / blendedProb else 0.0
+
+    val tier: ValueTier
+        get() = when {
+            confidence >= STRONG_MIN -> ValueTier.STRONG
+            confidence >= MEDIUM_MIN -> ValueTier.MEDIUM
+            else -> ValueTier.SUSPICIOUS
+        }
+
+    /** Rangsor: a várható érték, a megbízhatósággal súlyozva. */
+    val rank: Double get() = edge * (0.4 + 0.6 * confidence / 100.0)
+
+    /**
+     * Javasolt tét a keret százalékában: törtrésszel számolt Kelly, a megbízhatósággal
+     * csökkentve, legfeljebb 3%. 0, ha nincs pozitív várható érték.
+     */
+    fun suggestedStakePercent(kellyFraction: Double): Double {
+        val b = odd - 1.0
+        if (b <= 0.0 || edge <= 0.0) return 0.0
+        val full = edge / b
+        return (full * kellyFraction * confidence / 100.0).coerceIn(0.0, 0.03) * 100.0
+    }
+
+    companion object {
+        const val STRONG_MIN = 72
+        const val MEDIUM_MIN = 52
+    }
 }
 
 data class ValueScan(
+    /** A megbízhatónak ítélt tippek (közepes és erős), rangsorolva. */
     val tips: List<ValueTip>,
     val matchesChecked: Int,
     val leaguesChecked: Int,
@@ -43,23 +109,35 @@ data class ValueScan(
     val leaguesNoStandings: Int = 0,
     val matchesNoOdds: Int = 0,
     val matchesNoModel: Int = 0,
-    val leagueErrors: Int = 0
+    val leagueErrors: Int = 0,
+    /** A gyanús (valószínűleg adathibás) találatok: alapból rejtve. */
+    val suspicious: List<ValueTip> = emptyList(),
+    /** Hány hibás vagy kiugró szorzót szűrtünk ki a keresés során. */
+    val droppedQuotes: Int = 0
 )
 
 /**
- * A mai, még el nem kezdődött meccseket végignézi: tabella-alapú gyorsbecslést készít,
- * összeveti a legjobb elérhető szorzókkal, majd a legjobb jelölteknél a formát és az
- * egymás elleni meccseket is bevonja (így kevés extra lekérdezéssel pontosabb a becslés).
+ * A mai, még el nem kezdődött meccseket végignézi:
+ *  1. az irodák szorzóiból konszenzus-piacot épít (hibás, kiugró szorzók nélkül, margin nélkül),
+ *  2. tabella-alapú gyorsbecslést készít, és a piac felé húzza (a modell önmagában túl magabiztos),
+ *  3. a legjobb jelölteknél a formát és az egymás elleni meccseket is bevonja,
+ *  4. minden tippre megbízhatósági pontot ad; a gyanús találatokat elrejti.
  */
 object ValueTipFinder {
 
     private const val MAX_LEAGUES = 40
-    private const val ENRICH_TOP = 6
+    private const val ENRICH_TOP = 8
     private const val MIN_EDGE = 0.04
     private const val MIN_PROB_GAP = 0.03
+    private const val MIN_ODD = 1.30
     private const val MAX_ODD = 6.0
+    private const val MIN_BOOKMAKERS = 3
+
+    /** A nyers modell legfeljebb ennyivel (0,15 = 15 százalékpont) térhet el a piactól. */
+    private const val MAX_GAP = 0.15
     private const val MAX_TIPS_PER_MATCH = 2
     private const val MAX_TIPS = 40
+    private const val MAX_SUSPICIOUS = 15
 
     private class Candidate(
         val match: Match,
@@ -174,7 +252,7 @@ object ValueTipFinder {
         if (detailsRepository != null) {
             val top = candidates
                 .filter { it.tips.isNotEmpty() }
-                .sortedByDescending { c -> c.tips.maxOf { it.edge } }
+                .sortedByDescending { c -> c.tips.maxOf { it.rank } }
                 .take(ENRICH_TOP)
 
             for (candidate in top) {
@@ -211,8 +289,22 @@ object ValueTipFinder {
 
         candidates.forEach { onPrediction(it.match, it.prediction) }
 
+        val allTips = candidates.flatMap { it.tips }
+        val visible = allTips
+            .filter { it.confidence >= ValueTip.MEDIUM_MIN }
+            .sortedByDescending { it.rank }
+            .take(MAX_TIPS)
+        val suspicious = allTips
+            .filter { it.confidence < ValueTip.MEDIUM_MIN }
+            .sortedByDescending { it.edge }
+            .take(MAX_SUSPICIOUS)
+
+        val dropped = candidates.sumOf { c ->
+            c.odds.markets.sumOf { m -> m.rejectedSets + m.outcomes.sumOf { o -> o.droppedCount } }
+        }
+
         return ValueScan(
-            tips = candidates.flatMap { it.tips }.sortedByDescending { it.edge }.take(MAX_TIPS),
+            tips = visible,
             matchesChecked = candidates.size,
             leaguesChecked = chosen.size,
             leaguesTotal = byLeague.size,
@@ -221,7 +313,9 @@ object ValueTipFinder {
             leaguesNoStandings = noStandings,
             matchesNoOdds = noOdds,
             matchesNoModel = noModel,
-            leagueErrors = errors
+            leagueErrors = errors,
+            suspicious = suspicious,
+            droppedQuotes = dropped
         )
     }
 
@@ -231,14 +325,34 @@ object ValueTipFinder {
         prediction: ModelPrediction,
         enriched: Boolean
     ): List<ValueTip> {
+        // A piac által "várt" összgólszám a 2,5 feletti esélyből: ellenőrzi, hogy a modell
+        // gólszám-szintje életszerű-e ehhez a meccshez.
+        val overFair = odds.markets
+            .firstOrNull { it.title.contains("Gólok") }
+            ?.outcomes?.firstOrNull { it.label == "Több mint 2,5" }
+            ?.probability
+        val marketGoals = if (overFair != null && overFair > 0.0) OddsMath.lambdaFromOver25(overFair) else 0.0
+        val modelGoals = prediction.expectedHomeGoals + prediction.expectedAwayGoals
+
+        // Minél több adatforrásra épül a modell, annál nagyobb súlyt kap a piaccal szemben.
+        val trust = 0.45 + 0.10 * (prediction.dataScore - 1).coerceIn(0, 3)
+
         val found = mutableListOf<ValueTip>()
 
         odds.markets.forEach { market ->
             market.outcomes.forEach { outcome ->
-                val model = modelProbability(market.title, outcome.label, prediction)
+                val raw = modelProbability(market.title, outcome.label, prediction)
                     ?: return@forEach
 
-                val tip = ValueTip(
+                val fair = outcome.probability
+                if (outcome.bookmakerCount < MIN_BOOKMAKERS) return@forEach
+                if (outcome.best < MIN_ODD || outcome.best > MAX_ODD) return@forEach
+                if (raw - fair < MIN_PROB_GAP) return@forEach
+
+                val clamped = raw.coerceIn(fair - MAX_GAP, fair + MAX_GAP)
+                val adjusted = (fair + trust * (clamped - fair)).coerceIn(0.01, 0.99)
+
+                val base = ValueTip(
                     matchId = match.id,
                     leagueName = match.leagueName,
                     homeTeam = match.homeTeam,
@@ -246,24 +360,160 @@ object ValueTipFinder {
                     kickoff = match.status,
                     market = market.title,
                     outcome = outcome.label,
-                    modelProb = model,
-                    marketProb = outcome.probability,
+                    modelProb = adjusted,
+                    marketProb = fair,
                     odd = outcome.best,
                     bookmaker = outcome.bestBookmaker,
-                    enriched = enriched
+                    enriched = enriched,
+                    rawModelProb = raw,
+                    bookmakerCount = outcome.bookmakerCount,
+                    consensusOdd = outcome.median,
+                    modelGoals = modelGoals,
+                    marketGoals = marketGoals
                 )
+                if (base.edge < MIN_EDGE) return@forEach
 
-                if (tip.edge >= MIN_EDGE &&
-                    model - outcome.probability >= MIN_PROB_GAP &&
-                    outcome.best <= MAX_ODD
-                ) {
-                    found += tip
-                }
+                val (confidence, reasons) = assess(
+                    outcome = outcome,
+                    raw = raw,
+                    fair = fair,
+                    edge = base.edge,
+                    modelGoals = modelGoals,
+                    marketGoals = marketGoals,
+                    dataScore = prediction.dataScore
+                )
+                found += base.copy(confidence = confidence, reasons = reasons)
             }
         }
 
-        return found.sortedByDescending { it.edge }.take(MAX_TIPS_PER_MATCH)
+        return found.sortedByDescending { it.rank }.take(MAX_TIPS_PER_MATCH)
     }
+
+    /**
+     * Megbízhatósági pontszám (0..100) és a magyarázata. Pontot vonunk le, ha vékony a piac,
+     * a legjobb szorzó magányos vagy kiugró, a nyers modell szélsőségesen eltér a piactól,
+     * a modell gólszáma nem egyezik a piacéval, kevés a modell adata, vagy gyanúsan nagy az érték.
+     */
+    private fun assess(
+        outcome: OddsOutcome,
+        raw: Double,
+        fair: Double,
+        edge: Double,
+        modelGoals: Double,
+        marketGoals: Double,
+        dataScore: Int
+    ): Pair<Int, List<String>> {
+        var score = 100
+        val good = mutableListOf<String>()
+        val bad = mutableListOf<String>()
+
+        // 1. Hány iroda szorzója alapján
+        val books = outcome.bookmakerCount
+        if (books >= 8) {
+            good += "✓ $books iroda szorzója alapján"
+        } else if (books >= 5) {
+            score -= 8
+            good += "✓ $books iroda szorzója alapján"
+        } else {
+            score -= 20
+            bad += "⚠ Csak $books iroda: vékony piac"
+        }
+
+        // 2. A legjobb szorzót megerősíti-e más iroda
+        if (outcome.bestSupport >= 2) {
+            good += "✓ A legjobb szorzót ${outcome.bestSupport + 1} iroda is közel azonosan adja"
+        } else if (outcome.bestSupport == 1) {
+            score -= 3
+        } else {
+            score -= 8
+            bad += "⚠ A legjobb szorzót csak egy iroda adja"
+        }
+
+        // 3. Kiszűrt kiugró szorzók
+        if (outcome.droppedCount >= 3) {
+            score -= 6
+            bad += "⚠ ${outcome.droppedCount} kiugró szorzót kiszűrtünk: szórt a piac"
+        } else if (outcome.droppedCount >= 1) {
+            good += "✓ ${outcome.droppedCount} kiugró szorzót kiszűrtünk"
+        }
+
+        // 4. A legjobb szorzó távolsága a mediántól
+        if (outcome.median > 0.0) {
+            val above = outcome.best / outcome.median - 1.0
+            if (above > 0.20) {
+                score -= 14
+                bad += "⚠ A legjobb szorzó ${(above * 100).roundToInt()}%-kal a medián felett van"
+            } else if (above > 0.12) {
+                score -= 8
+            }
+        }
+
+        // 5. A nyers modell és a piac távolsága (százalékpont)
+        val gap = abs(raw - fair) * 100.0
+        if (gap <= 6.0) {
+            good += "✓ A modell és a piac közel áll egymáshoz"
+        } else {
+            score -= when {
+                gap <= 10.0 -> 8
+                gap <= 15.0 -> 18
+                gap <= 25.0 -> 32
+                else -> 50
+            }
+            bad += "⚠ A nyers modell ${gap.roundToInt()} ponttal tér el a piactól, ezért visszafogtuk"
+        }
+
+        // 6. A modell várt gólszáma egyezik-e a piacéval
+        if (marketGoals > 0.0) {
+            val diff = abs(modelGoals - marketGoals)
+            if (diff <= 0.4) {
+                good += "✓ A várt gólszám egyezik a piaccal"
+            } else {
+                score -= when {
+                    diff <= 0.8 -> 8
+                    diff <= 1.2 -> 18
+                    else -> 30
+                }
+                bad += "⚠ A modell ${f1(modelGoals)} gólt vár, a piac ${f1(marketGoals)}-t"
+            }
+        }
+
+        // 7. Mennyi adatra épül a modell
+        if (dataScore >= 3) {
+            good += "✓ Forma és egymás elleni adatokkal pontosítva"
+        } else if (dataScore == 2) {
+            score -= 4
+        } else {
+            score -= 10
+            bad += "⚠ Csak tabella-alapú gyorsbecslés"
+        }
+
+        // 8. Az éles piac (Pinnacle) véleménye
+        val sharp = outcome.sharpProbability
+        if (sharp != null) {
+            val diff = sharp - fair
+            if (diff <= -0.015) {
+                score -= 10
+                bad += "⚠ A Pinnacle (éles piac) kisebb esélyt ad"
+            } else if (diff >= 0.01) {
+                score += 5
+                good += "✓ A Pinnacle (éles piac) is magasabbra teszi"
+            }
+        }
+
+        // 9. Gyanúsan nagy várható érték: a hatékony piacon ritkán valódi
+        score -= when {
+            edge > 0.30 -> 30
+            edge > 0.20 -> 18
+            edge > 0.12 -> 6
+            else -> 0
+        }
+        if (edge > 0.20) bad += "⚠ Szokatlanul nagy várható érték: valószínűleg adathiba"
+
+        return score.coerceIn(0, 100) to (bad + good)
+    }
+
+    private fun f1(value: Double): String =
+        String.format(Locale.US, "%.1f", value).replace('.', ',')
 
     private fun modelProbability(market: String, outcome: String, p: ModelPrediction): Double? =
         when {
