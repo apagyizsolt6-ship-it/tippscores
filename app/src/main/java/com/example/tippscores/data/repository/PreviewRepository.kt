@@ -289,10 +289,15 @@ class PreviewRepository(
      * Csak a meccs előtti szorzók (a szorzóriasztásokhoz): egyetlen kérés
      * bajnokságonként, a többi előzetes-adat lekérése nélkül.
      */
-    suspend fun fetchPrematchOdds(matchId: String, leagueId: String?): OddsInfo? {
+    suspend fun fetchPrematchOdds(
+        matchId: String,
+        leagueId: String?,
+        homeTeam: String? = null,
+        awayTeam: String? = null
+    ): OddsInfo? {
         val key = statpalKeyProvider().trim()
         if (key.isEmpty() || matchId.isBlank()) return null
-        return parseLeagueOdds(fetchLeagueOdds(key, leagueId), matchId, false)
+        return parseLeagueOdds(fetchLeagueOdds(key, leagueId), matchId, false, homeTeam, awayTeam)
     }
 
     // ------------------------------------------------------------
@@ -321,16 +326,22 @@ class PreviewRepository(
             return it
         }
 
+        // Hibás bajnokságot egy ideig nem kérdezünk újra (meccsenként ismételné a hibás hívást)
+        val blockedUntil = failedLeagueUntil[id] ?: 0L
+        if (System.currentTimeMillis() < blockedUntil) {
+            com.example.tippscores.data.remote.OddsFeedStatus.leagueFailedCached(id)
+            return null
+        }
+
         return try {
-            val json = NetworkModule.statpalMatchDetailsApi.getDetails(
-                url = "$BASE/leagues/$id/odds/prematch",
-                accessKey = key
-            )
+            val json = getOddsWithRetry(id, key)
             if (json.entrySet().isEmpty()) {
                 com.example.tippscores.data.remote.OddsFeedStatus.leagueEmpty(id)
                 null
             } else {
-                val updated = JsonX.text(JsonX.obj(json.get("pre_match_odds")), "updated")
+                val pre = JsonX.obj(json.get("pre_match_odds"))
+                val updated = JsonX.text(pre, "updated_ts")
+                    ?: JsonX.text(pre, "updated")
                     ?: JsonX.text(json, "updated")
                 com.example.tippscores.data.remote.OddsFeedStatus.leagueOk(id, updated)
                 leagueOddsCache.put(id, json)
@@ -339,12 +350,38 @@ class PreviewRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            failedLeagueUntil[id] = System.currentTimeMillis() + FAILED_LEAGUE_BLOCK_MS
             com.example.tippscores.data.remote.OddsFeedStatus.leagueError(id, e)
             null
         }
     }
 
-    private fun parseLeagueOdds(root: JsonObject?, matchId: String, isLive: Boolean): OddsInfo? {
+    private val failedLeagueUntil = HashMap<String, Long>()
+
+    /** A StatPal néha átmeneti 5xx hibát ad: egyszer újrapróbáljuk. */
+    private suspend fun getOddsWithRetry(id: String, key: String): JsonObject {
+        return try {
+            NetworkModule.statpalMatchDetailsApi.getDetails(
+                url = "$BASE/leagues/$id/odds/prematch",
+                accessKey = key
+            )
+        } catch (e: retrofit2.HttpException) {
+            if (e.code() < 500) throw e
+            kotlinx.coroutines.delay(700)
+            NetworkModule.statpalMatchDetailsApi.getDetails(
+                url = "$BASE/leagues/$id/odds/prematch",
+                accessKey = key
+            )
+        }
+    }
+
+    private fun parseLeagueOdds(
+        root: JsonObject?,
+        matchId: String,
+        isLive: Boolean,
+        homeTeam: String? = null,
+        awayTeam: String? = null
+    ): OddsInfo? {
         val league = JsonX.objects(JsonX.obj(root?.get("pre_match_odds"))?.get("league"))
             .firstOrNull()
         if (league == null) {
@@ -352,10 +389,11 @@ class PreviewRepository(
             return null
         }
 
-        val target = JsonX.objects(league.get("match")).firstOrNull { match ->
+        val matchObjects = JsonX.objects(league.get("match"))
+        val target = matchObjects.firstOrNull { match ->
             listOf("main_id", "fallback_id_1", "fallback_id_2", "fallback_id_3")
                 .any { JsonX.text(match, it) == matchId }
-        }
+        } ?: findByTeams(matchObjects, homeTeam, awayTeam)
         if (target == null) {
             com.example.tippscores.data.remote.OddsFeedStatus.matchNotInFeed(matchId)
             return null
@@ -389,6 +427,22 @@ class PreviewRepository(
         val built = buildOddsInfo(raw, isLive)
         if (built == null) com.example.tippscores.data.remote.OddsFeedStatus.matchNoMarkets(matchId)
         return built
+    }
+
+    /** Tartalék: ha az azonosító nem egyezik, a két csapatnév alapján keresi a meccset. */
+    private fun findByTeams(matches: List<JsonObject>, homeTeam: String?, awayTeam: String?): JsonObject? {
+        val h = JsonX.norm(homeTeam.orEmpty())
+        val a = JsonX.norm(awayTeam.orEmpty())
+        if (h.length < 3 || a.length < 3) return null
+
+        fun same(x: String, y: String): Boolean =
+            x.isNotEmpty() && y.isNotEmpty() && (x == y || x.contains(y) || y.contains(x))
+
+        return matches.firstOrNull { m ->
+            val mh = JsonX.norm(JsonX.text(JsonX.obj(m.get("home")), "name").orEmpty())
+            val ma = JsonX.norm(JsonX.text(JsonX.obj(m.get("away")), "name").orEmpty())
+            same(h, mh) && same(a, ma)
+        }
     }
 
     /** Egy fogadóiroda egy piacának (név, szorzó) párjait a megfelelő piachoz rendeli. */
@@ -502,6 +556,7 @@ class PreviewRepository(
         const val PRE_TTL_MS = 10 * 60 * 1000L
         const val LIVE_TTL_MS = 30 * 1000L
         const val LEAGUE_ODDS_TTL_MS = 15 * 60 * 1000L
+        const val FAILED_LEAGUE_BLOCK_MS = 5 * 60 * 1000L
 
         const val MARKET_1X2 = "1X2"
         const val MARKET_GOALS = "GOALS"
