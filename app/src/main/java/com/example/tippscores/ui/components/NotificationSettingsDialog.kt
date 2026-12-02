@@ -87,6 +87,7 @@ fun NotificationSettingsDialog(
     var valueNotify by remember { mutableStateOf(prefs.valueTipNotify) }
     var slipNotify by remember { mutableStateOf(prefs.slipNotify) }
     var slipOddsNotify by remember { mutableStateOf(prefs.slipOddsNotify) }
+    var strongNotify by remember { mutableStateOf(prefs.strongTipNotify) }
 
     var reminder by remember { mutableStateOf(prefs.reminderEnabled) }
     var minutes by remember { mutableStateOf(prefs.reminderMinutes) }
@@ -244,6 +245,21 @@ fun NotificationSettingsDialog(
                 ) {
                     valueNotify = it
                     prefs.valueTipNotify = it
+                    if (it) {
+                        askNotificationPermission()
+                        OddsAlertChecker.ensureScheduled(context)
+                    }
+                }
+
+                TypeRow(
+                    "💎 Erős tipp értesítés",
+                    "Értesítés, ha a háttérkeresés új, erős megbízhatóságú értékes tippet talál, " +
+                        "és ha egy korábban jelzett tippnél elszállt a lehetőség (2 óránként keres, " +
+                        "naponta egy tippről egyszer jelez)",
+                    strongNotify
+                ) {
+                    strongNotify = it
+                    prefs.strongTipNotify = it
                     if (it) {
                         askNotificationPermission()
                         OddsAlertChecker.ensureScheduled(context)

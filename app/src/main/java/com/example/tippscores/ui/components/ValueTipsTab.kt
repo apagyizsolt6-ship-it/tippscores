@@ -733,6 +733,18 @@ private fun ValueTipCard(
                 color = colors.secondaryText,
                 fontSize = 11.sp
             )
+            tip.marketMove?.let { move ->
+                val percent = (kotlin.math.abs(move) * 100).roundToInt()
+                if (percent >= 2) {
+                    Text(
+                        if (move < 0) "📉 A szorzó $percent%-ot esett, mióta látjuk: a piac egyetért"
+                        else "📈 A szorzó $percent%-ot emelkedett, mióta látjuk",
+                        color = if (move < 0) Good else Warn,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 10.sp
+                    )
+                }
+            }
 
             Text(
                 if (expanded) "▲ Részletek elrejtése" else "▼ Miért ez a pontszám?",
