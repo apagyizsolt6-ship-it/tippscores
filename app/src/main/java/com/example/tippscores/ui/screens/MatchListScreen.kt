@@ -155,6 +155,16 @@ fun MatchListScreen(
             mutableStateOf<String?>(null)
         }
 
+    // Csak a kiemelt (★) bajnokságok látszanak; a beállítás megmarad az app újraindítása után is.
+    val uiContext = androidx.compose.ui.platform.LocalContext.current
+    var onlyFeatured by
+        remember {
+            mutableStateOf(
+                uiContext.getSharedPreferences("tippscores_ui", android.content.Context.MODE_PRIVATE)
+                    .getBoolean("only_featured_leagues", false)
+            )
+        }
+
     var searchQuery by
         remember {
             mutableStateOf("")
@@ -286,10 +296,22 @@ fun MatchListScreen(
             BottomTab.ALL, BottomTab.LEAGUES -> searched
         }
 
-    val displayedMatches =
+    val leagueFiltered =
         leagueFilter?.let { filterKey ->
             tabFiltered.filter { groupKey(it) == filterKey }
         } ?: tabFiltered
+
+    val displayedMatches =
+        if (onlyFeatured && leagueFilter == null && searchQuery.isBlank()) {
+            leagueFiltered.filter {
+                val key = groupKey(it)
+                (it.presetOrder >= 0 && key !in featuredRemovals) || key in featuredAdditions
+            }
+        } else {
+            leagueFiltered
+        }
+
+    val hiddenByFeatured = leagueFiltered.size - displayedMatches.size
 
     val visibleGroupKeys =
         displayedMatches.map { groupKey(it) }.toSet()
@@ -760,6 +782,48 @@ fun MatchListScreen(
                         horizontalArrangement =
                             Arrangement.spacedBy(6.dp)
                     ) {
+
+                        Surface(
+                            color =
+                                if (onlyFeatured) Color(0xFFFEF3C7) else colors.chipBackground,
+
+                            shape =
+                                RoundedCornerShape(8.dp),
+
+                            modifier =
+                                Modifier.clickable {
+                                    onlyFeatured = !onlyFeatured
+                                    uiContext.getSharedPreferences(
+                                        "tippscores_ui",
+                                        android.content.Context.MODE_PRIVATE
+                                    ).edit().putBoolean("only_featured_leagues", onlyFeatured).apply()
+                                }
+                        ) {
+                            Text(
+                                text =
+                                    if (onlyFeatured) {
+                                        "★ Kedvenc ligák" +
+                                            (if (hiddenByFeatured > 0) " (+$hiddenByFeatured rejtve)" else "")
+                                    } else {
+                                        "☆ Minden liga"
+                                    },
+
+                                color =
+                                    if (onlyFeatured) Color(0xFF92400E) else colors.secondaryText,
+
+                                fontWeight =
+                                    FontWeight.Bold,
+
+                                fontSize =
+                                    11.sp,
+
+                                modifier =
+                                    Modifier.padding(
+                                        horizontal = 8.dp,
+                                        vertical = 4.dp
+                                    )
+                            )
+                        }
 
                         if (leagueFilter != null) {
 
