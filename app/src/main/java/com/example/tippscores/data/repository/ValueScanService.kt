@@ -35,6 +35,7 @@ object ValueScanService {
     private var standings: StandingsRepository? = null
     private var preview: PreviewRepository? = null
     private var details: MatchDetailsRepository? = null
+    private var sidelined: SidelinedRepository? = null
 
     /** Az app indulásakor az Activity átadja a meglévő repositorykat. */
     fun configure(
@@ -49,9 +50,14 @@ object ValueScanService {
 
     /** Háttér (worker) használathoz: ha az app nem futott, saját repositorykat épít. */
     private fun ensureConfigured(context: Context) {
+        if (sidelined == null) {
+            val p = ApiPreferences(context.applicationContext)
+            sidelined = SidelinedRepository { p.statpalApiKey }
+        }
         if (standings != null && preview != null && details != null) return
         val prefs = ApiPreferences(context.applicationContext)
         val keyProvider: () -> String = { prefs.statpalApiKey }
+        if (sidelined == null) sidelined = SidelinedRepository(keyProvider)
         standings = StandingsRepository(keyProvider)
         preview = PreviewRepository(keyProvider)
         details = MatchDetailsRepository(keyProvider)
@@ -76,6 +82,12 @@ object ValueScanService {
         } catch (_: Exception) {
             TrustWeights.EMPTY
         }
+        val leagueProfiles = try {
+            calibrationStore.leagueProfiles()
+        } catch (_: Exception) {
+            com.example.tippscores.domain.LeagueProfileSet.EMPTY
+        }
+        val sidelinedRepo = sidelined
         val historyBefore: Map<String, List<com.example.tippscores.data.local.OddsPoint>> = try {
             OddsHistoryStore.all(appContext)
         } catch (_: Exception) {
@@ -113,7 +125,17 @@ object ValueScanService {
             },
             onAnalysis = { match, prediction, odds ->
                 analyses += Triple(match, prediction, odds)
-            }
+            },
+            sidelinedLookup = { match ->
+                try {
+                    sidelinedRepo?.lookup(match)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+            },
+            leagueFactorsLookup = { id -> leagueProfiles.lookup(id) }
         )
 
         try {
