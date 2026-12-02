@@ -31,7 +31,8 @@ object ValueTipNotifier {
         val notify = prefs.valueTipNotify
         val auto = prefs.autoPredictionLog
         val strong = prefs.strongTipNotify
-        if (!notify && !auto && !strong) return
+        val drop = prefs.oddsDropNotify
+        if (!notify && !auto && !strong && !drop) return
         if (prefs.statpalApiKey.trim().isEmpty()) return
 
         if (com.example.tippscores.data.local.ApiUsageStats.overBudget(appContext)) return
@@ -41,7 +42,7 @@ object ValueTipNotifier {
 
         val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
         val notifyDue = notify && prefs.lastValueNotifyDay != today && hour >= 8
-        val scanGap = if (strong) STRONG_SCAN_GAP_MS else SCAN_GAP_MS
+        val scanGap = if (strong || drop) STRONG_SCAN_GAP_MS else SCAN_GAP_MS
         val scanDue = System.currentTimeMillis() - prefs.lastAutoScanAt >= scanGap
 
         if (!notifyDue && !scanDue) return
