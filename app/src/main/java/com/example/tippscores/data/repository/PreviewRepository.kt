@@ -337,7 +337,12 @@ class PreviewRepository(
 
         // Hibás bajnokságot egy ideig nem kérdezünk újra (meccsenként ismételné a hibás hívást)
         val blockedUntil = failedLeagueUntil[id] ?: 0L
-        if (System.currentTimeMillis() < blockedUntil) {
+        val ctx = NetworkModule.appContext
+        if (System.currentTimeMillis() < blockedUntil ||
+            com.example.tippscores.data.local.LeagueCooldown.isPaused(
+                ctx, com.example.tippscores.data.local.LeagueCooldown.ODDS, id
+            )
+        ) {
             com.example.tippscores.data.remote.OddsFeedStatus.leagueFailedCached(id)
             return null
         }
@@ -354,12 +359,18 @@ class PreviewRepository(
                     ?: JsonX.text(json, "updated")
                 com.example.tippscores.data.remote.OddsFeedStatus.leagueOk(id, updated)
                 leagueOddsCache.put(id, json)
+                com.example.tippscores.data.local.LeagueCooldown.success(
+                    ctx, com.example.tippscores.data.local.LeagueCooldown.ODDS, id
+                )
                 json
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             failedLeagueUntil[id] = System.currentTimeMillis() + FAILED_LEAGUE_BLOCK_MS
+            com.example.tippscores.data.local.LeagueCooldown.failure(
+                ctx, com.example.tippscores.data.local.LeagueCooldown.ODDS, id
+            )
             com.example.tippscores.data.remote.OddsFeedStatus.leagueError(id, e)
             null
         }
@@ -375,7 +386,11 @@ class PreviewRepository(
                 accessKey = key
             )
         } catch (e: retrofit2.HttpException) {
-            if (e.code() < 500) throw e
+            // Csak az első hibánál próbáljuk újra: ha a bajnokság már korábban is hibázott, nem érdemes.
+            val before = com.example.tippscores.data.local.LeagueCooldown.failures(
+                NetworkModule.appContext, com.example.tippscores.data.local.LeagueCooldown.ODDS, id
+            )
+            if (e.code() < 500 || before > 0) throw e
             kotlinx.coroutines.delay(700)
             NetworkModule.statpalMatchDetailsApi.getDetails(
                 url = "$BASE/leagues/$id/odds/prematch",

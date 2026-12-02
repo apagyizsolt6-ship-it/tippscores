@@ -27,12 +27,23 @@ class StandingsRepository(
 
         cache.get(id, CACHE_MS)?.let { return it }
 
+        val ctx = NetworkModule.appContext
+        if (com.example.tippscores.data.local.LeagueCooldown.isPaused(
+                ctx, com.example.tippscores.data.local.LeagueCooldown.STANDINGS, id
+            )
+        ) {
+            return emptyList()
+        }
+
         return try {
             val root = NetworkModule.statpalMatchDetailsApi.getDetails(
                 url = "https://statpal.io/api/v2/soccer/leagues/$id/standings",
                 accessKey = key
             )
             val rows = parse(root)
+            com.example.tippscores.data.local.LeagueCooldown.success(
+                ctx, com.example.tippscores.data.local.LeagueCooldown.STANDINGS, id
+            )
             if (rows.isNotEmpty()) {
                 cache.put(id, rows)
                 NetworkModule.appContext?.let { com.example.tippscores.data.local.TeamFormStore.record(it, rows) }
@@ -42,6 +53,9 @@ class StandingsRepository(
             throw e
         } catch (e: Exception) {
             e.printStackTrace()
+            com.example.tippscores.data.local.LeagueCooldown.failure(
+                ctx, com.example.tippscores.data.local.LeagueCooldown.STANDINGS, id
+            )
             emptyList()
         }
     }
