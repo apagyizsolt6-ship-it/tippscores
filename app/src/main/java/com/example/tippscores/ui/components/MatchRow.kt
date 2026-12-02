@@ -447,37 +447,7 @@ private fun TeamItem(
             Modifier.clickable(onClick = onToggleFollow)
     ) {
 
-        if (logoUrl.isNotBlank()) {
-
-            AsyncImage(
-                model = logoUrl,
-
-                contentDescription = name,
-
-                modifier =
-                    Modifier.size(20.dp)
-            )
-
-        } else {
-
-            Surface(
-                modifier =
-                    Modifier.size(20.dp),
-
-                shape =
-                    RoundedCornerShape(5.dp),
-
-                color =
-                    Color(0xFFEFF6FF)
-            ) {
-
-                Text(
-                    text = "⚽",
-
-                    fontSize = 10.sp
-                )
-            }
-        }
+        TeamBadge(name = name, logoUrl = logoUrl, size = 22.dp)
 
         Spacer(
             modifier =

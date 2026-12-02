@@ -125,13 +125,7 @@ private fun TeamCard(
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                RemoteImage(
-                    url = logo,
-                    contentDescription = name,
-                    modifier = Modifier.size(24.dp)
-                ) {
-                    Text("⚽", fontSize = 16.sp)
-                }
+                TeamBadge(name = name, logoUrl = logo, size = 24.dp)
                 Spacer(Modifier.width(8.dp))
                 Text(
                     name,
