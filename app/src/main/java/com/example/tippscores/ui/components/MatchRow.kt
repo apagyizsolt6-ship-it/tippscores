@@ -441,6 +441,37 @@ fun MatchRow(
     }
 }
 
+/** A csapat utolsó 5 meccsének formája apró színes pontokkal, és a 3+ meccses sorozat jelzése. */
+@Composable
+private fun FormDots(team: String) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val form = com.example.tippscores.data.local.TeamFormStore.formOf(context, team)
+    if (form.isEmpty()) return
+
+    Spacer(modifier = Modifier.width(6.dp))
+
+    form.forEach { letter ->
+        val color = when (letter) {
+            'W' -> Color(0xFF16A34A)
+            'L' -> Color(0xFFDC2626)
+            else -> Color(0xFF94A3B8)
+        }
+        Surface(
+            modifier = Modifier.size(6.dp),
+            shape = androidx.compose.foundation.shape.CircleShape,
+            color = color
+        ) {}
+        Spacer(modifier = Modifier.width(2.dp))
+    }
+
+    val streak = com.example.tippscores.data.local.TeamFormStore.streak(form)
+    if (streak >= 3) {
+        Text(text = "🔥$streak", fontSize = 9.sp)
+    } else if (streak <= -3) {
+        Text(text = "❄${-streak}", fontSize = 9.sp)
+    }
+}
+
 @Composable
 private fun TeamItem(
     name: String,
@@ -490,6 +521,8 @@ private fun TeamItem(
 
             maxLines = 1
         )
+
+        FormDots(name)
 
         if (justScored) {
 

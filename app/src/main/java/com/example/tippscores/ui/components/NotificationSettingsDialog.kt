@@ -88,6 +88,7 @@ fun NotificationSettingsDialog(
     var slipNotify by remember { mutableStateOf(prefs.slipNotify) }
     var slipOddsNotify by remember { mutableStateOf(prefs.slipOddsNotify) }
     var strongNotify by remember { mutableStateOf(prefs.strongTipNotify) }
+    var dropNotify by remember { mutableStateOf(prefs.oddsDropNotify) }
 
     var reminder by remember { mutableStateOf(prefs.reminderEnabled) }
     var minutes by remember { mutableStateOf(prefs.reminderMinutes) }
@@ -260,6 +261,21 @@ fun NotificationSettingsDialog(
                 ) {
                     strongNotify = it
                     prefs.strongTipNotify = it
+                    if (it) {
+                        askNotificationPermission()
+                        OddsAlertChecker.ensureScheduled(context)
+                    }
+                }
+
+                TypeRow(
+                    "📉 Szorzóesés-figyelő",
+                    "Értesítés, ha egy értékes tipp, vagy a kedvenc / követett meccseid szorzója " +
+                        "10%+ -ot esett az elmúlt órákban (a háttérkeresés jelzi, naponta egyszer " +
+                        "kimenetelenként). A gyors esés gyakran azt jelzi, hogy a piac erre a kimenetelre tesz",
+                    dropNotify
+                ) {
+                    dropNotify = it
+                    prefs.oddsDropNotify = it
                     if (it) {
                         askNotificationPermission()
                         OddsAlertChecker.ensureScheduled(context)
