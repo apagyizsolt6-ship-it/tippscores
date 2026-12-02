@@ -119,6 +119,7 @@ fun ReportTab(slipVersion: Int) {
             item { SlipsCard(report) }
             item { TipsCard(report) }
             item { ModelCard(report) }
+            item { BacktestCard(slipVersion) }
 
             item {
                 Surface(

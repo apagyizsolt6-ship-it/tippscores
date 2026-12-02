@@ -86,6 +86,7 @@ fun NotificationSettingsDialog(
     var autoLog by remember { mutableStateOf(prefs.autoPredictionLog) }
     var valueNotify by remember { mutableStateOf(prefs.valueTipNotify) }
     var slipNotify by remember { mutableStateOf(prefs.slipNotify) }
+    var slipOddsNotify by remember { mutableStateOf(prefs.slipOddsNotify) }
 
     var reminder by remember { mutableStateOf(prefs.reminderEnabled) }
     var minutes by remember { mutableStateOf(prefs.reminderMinutes) }
@@ -243,6 +244,20 @@ fun NotificationSettingsDialog(
                 ) {
                     valueNotify = it
                     prefs.valueTipNotify = it
+                    if (it) {
+                        askNotificationPermission()
+                        OddsAlertChecker.ensureScheduled(context)
+                    }
+                }
+
+                TypeRow(
+                    "📈 Szelvény-szorzó figyelő",
+                    "Értesítés, ha a nyitott szelvényed még el nem kezdődött meccsének szorzója " +
+                        "jelentősen (8%+) jobb vagy rosszabb lett, mint amin rögzítetted",
+                    slipOddsNotify
+                ) {
+                    slipOddsNotify = it
+                    prefs.slipOddsNotify = it
                     if (it) {
                         askNotificationPermission()
                         OddsAlertChecker.ensureScheduled(context)

@@ -533,13 +533,14 @@ private fun ListRefreshSection() {
     Text("🔄 Meccslista automatikus frissítése", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
     Text(
         "A főképernyő listáját megnyitott appnál a mai napon ennyi időnként csendben frissíti. " +
-            "Sűrűbb frissítés több API-lekérdezést használ.",
+            "Auto: élő meccsnél 30 mp, hamarosan kezdődő meccsnél 60 mp, egyébként 3 perc; " +
+            "ha a napi API-keret 80%-a elfogyott, lassít.",
         fontSize = 11.sp
     )
     Spacer(Modifier.height(6.dp))
-    val choices = listOf(0, 30, 60)
+    val choices = listOf(0, 30, 60, -1)
     ChoiceRow(
-        options = listOf("Ki", "30 mp", "60 mp"),
+        options = listOf("Ki", "30 mp", "60 mp", "Auto"),
         selectedIndex = choices.indexOf(seconds).let { if (it < 0) 1 else it },
         onSelect = {
             seconds = choices[it]
