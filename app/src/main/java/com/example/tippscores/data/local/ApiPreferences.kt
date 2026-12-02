@@ -153,6 +153,11 @@ class ApiPreferences(context: Context) {
         get() = prefs.getInt("daily_api_budget", 0)
         set(value) = prefs.edit().putInt("daily_api_budget", value).apply()
 
+    /** Értesítés, ha a nyitott szelvény tippjére jelentősen változik a szorzó. */
+    var slipOddsNotify: Boolean
+        get() = prefs.getBoolean("slip_odds_notify", true)
+        set(value) = prefs.edit().putBoolean("slip_odds_notify", value).apply()
+
     /** Értesítés a szelvény meccseinek fontos fordulatairól (elbukott láb, nyertes szelvény). */
     var slipNotify: Boolean
         get() = prefs.getBoolean("slip_notify", true)
