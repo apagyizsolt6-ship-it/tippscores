@@ -495,7 +495,7 @@ class MatchViewModel(
             while (isActive) {
                 delay(LIST_REFRESH_TICK_MS)
 
-                val intervalMs = apiPreferences.listRefreshSeconds * 1000L
+                val intervalMs = effectiveRefreshIntervalMs()
                 if (intervalMs <= 0L) continue
                 if (System.currentTimeMillis() - lastRunAt < intervalMs) continue
 
@@ -508,6 +508,46 @@ class MatchViewModel(
                 lastRunAt = System.currentTimeMillis()
                 silentRefreshList()
             }
+        }
+    }
+
+    /**
+     * A lista frissítési ideje: 0 = ki, fix 30/60 mp, vagy -1 = Auto:
+     *  - élő meccsnél 30 mp, ha 60 percen belül kezdődik meccs: 60 mp, egyébként 3 perc;
+     *  - ha a napi API-keret 80%-a elfogyott, az időköz megduplázódik.
+     */
+    private fun effectiveRefreshIntervalMs(): Long {
+        val setting = apiPreferences.listRefreshSeconds
+        if (setting == 0) return 0L
+        if (setting > 0) return setting * 1000L
+
+        val list = matches.value
+        var interval = when {
+            list.any { it.isLive } -> 30_000L
+            startsWithinAnHour(list) -> 60_000L
+            else -> 180_000L
+        }
+
+        val ctx = com.example.tippscores.data.remote.NetworkModule.appContext
+        val budget = apiPreferences.dailyApiBudget
+        if (ctx != null && budget > 0) {
+            val used = com.example.tippscores.data.local.ApiUsageStats.today(ctx)
+            if (used >= budget * 0.8) interval *= 2
+        }
+        return interval
+    }
+
+    /** Igaz, ha van olyan meccs, amelynek kezdési ideje ("HH:mm" állapot) a következő órán belül van. */
+    private fun startsWithinAnHour(list: List<com.example.tippscores.data.model.Match>): Boolean {
+        val cal = java.util.Calendar.getInstance()
+        val nowMin = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE)
+        val regex = Regex("^(\\d{1,2}):(\\d{2})$")
+        return list.any { m ->
+            val t = regex.find(m.status.trim()) ?: return@any false
+            val minutes = (t.groupValues[1].toIntOrNull() ?: return@any false) * 60 +
+                (t.groupValues[2].toIntOrNull() ?: return@any false)
+            val diff = minutes - nowMin
+            diff in -10..60
         }
     }
 
