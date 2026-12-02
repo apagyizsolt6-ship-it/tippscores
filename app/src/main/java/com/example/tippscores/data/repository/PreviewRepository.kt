@@ -339,7 +339,7 @@ class PreviewRepository(
                 com.example.tippscores.data.remote.OddsFeedStatus.leagueEmpty(id)
                 null
             } else {
-                val pre = JsonX.obj(json.get("pre_match_odds"))
+                val pre = oddsRoot(json)
                 val updated = JsonX.text(pre, "updated_ts")
                     ?: JsonX.text(pre, "updated")
                     ?: JsonX.text(json, "updated")
@@ -382,7 +382,7 @@ class PreviewRepository(
         homeTeam: String? = null,
         awayTeam: String? = null
     ): OddsInfo? {
-        val league = JsonX.objects(JsonX.obj(root?.get("pre_match_odds"))?.get("league"))
+        val league = JsonX.objects(oddsRoot(root)?.get("league"))
             .firstOrNull()
         if (league == null) {
             com.example.tippscores.data.remote.OddsFeedStatus.matchNotInFeed(matchId)
@@ -405,9 +405,26 @@ class PreviewRepository(
             if (JsonX.text(market, "stop")?.lowercase() == "true") return@forEach
 
             val marketName = JsonX.text(market, "name").orEmpty()
+            if (isIgnoredMarket(marketName)) return@forEach
 
             JsonX.objects(market.get("bookmaker")).forEach { bookmaker ->
                 val bookmakerName = JsonX.text(bookmaker, "name")
+
+                // Gólszám (Over/Under) szorzók: a "total" blokkban vannak, soronként egy vonallal
+                JsonX.objects(bookmaker.get("total")).forEach { line ->
+                    if (JsonX.text(line, "stop")?.lowercase() == "true") return@forEach
+                    val lineName = JsonX.text(line, "name") ?: return@forEach
+                    if (!lineName.replace(',', '.').contains("2.5")) return@forEach
+
+                    val totalPairs = JsonX.objects(line.get("odd")).mapNotNull { item ->
+                        val label = JsonX.text(item, "name") ?: return@mapNotNull null
+                        val value = JsonX.toDouble(JsonX.text(item, "value", "odd", "odds"))
+                            ?: return@mapNotNull null
+                        if (value <= 1.0) return@mapNotNull null
+                        "$label $lineName".lowercase() to value
+                    }
+                    addPairs(totalPairs, marketName, bookmakerName, raw)
+                }
 
                 val pairs = JsonX.objects(bookmaker.get("odd")).mapNotNull { item ->
                     val label = JsonX.text(item, "name") ?: return@mapNotNull null
@@ -427,6 +444,21 @@ class PreviewRepository(
         val built = buildOddsInfo(raw, isLive)
         if (built == null) com.example.tippscores.data.remote.OddsFeedStatus.matchNoMarkets(matchId)
         return built
+    }
+
+    /** A szorzó-válasz gyökere: a dokumentáció szerint "prematch_odds" (régebben "pre_match_odds"). */
+    private fun oddsRoot(root: JsonObject?): JsonObject? =
+        JsonX.obj(root?.get("prematch_odds"))
+            ?: JsonX.obj(root?.get("pre_match_odds"))
+            ?: JsonX.obj(root?.get("prematchodds"))
+
+    /** Félidős, szögletes, lapos és csapatszintű piacokat nem keverünk a fő piacokba. */
+    private fun isIgnoredMarket(name: String): Boolean {
+        val n = name.lowercase()
+        return listOf(
+            "half", "1st", "2nd", "first", "second", "corner", "card", "booking",
+            "home team", "away team", "player", "minute"
+        ).any { n.contains(it) }
     }
 
     /** Tartalék: ha az azonosító nem egyezik, a két csapatnév alapján keresi a meccset. */
