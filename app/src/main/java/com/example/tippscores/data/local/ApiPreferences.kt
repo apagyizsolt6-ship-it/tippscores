@@ -143,6 +143,11 @@ class ApiPreferences(context: Context) {
         get() = prefs.getString("last_value_notify_day", "") ?: ""
         set(value) = prefs.edit().putString("last_value_notify_day", value).apply()
 
+    /** A főképernyő meccslistájának automatikus frissítése másodpercben (0 = ki). */
+    var listRefreshSeconds: Int
+        get() = prefs.getInt("list_refresh_seconds", 30)
+        set(value) = prefs.edit().putInt("list_refresh_seconds", value).apply()
+
     /** Napi API-keret az automatikus szkenneléshez (0 = nincs korlát): elérésekor az auto-szkennelés megáll. */
     var dailyApiBudget: Int
         get() = prefs.getInt("daily_api_budget", 0)
