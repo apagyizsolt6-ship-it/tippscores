@@ -14,11 +14,13 @@ import com.example.tippscores.data.model.WeatherInfo
 import com.example.tippscores.data.remote.NetworkModule
 import com.example.tippscores.data.util.JsonX
 import com.example.tippscores.data.util.TtlCache
+import com.example.tippscores.domain.OddsMath
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlin.math.abs
 import retrofit2.HttpException
 
 /**
@@ -304,12 +306,19 @@ class PreviewRepository(
     // SZORZÓK  (leagues/{league_id}/odds/prematch)
     // ------------------------------------------------------------
 
-    private class RawOdd(
-        val market: String,
-        val label: String,
-        val value: Double,
-        val bookmaker: String?
+    /** Egy iroda teljes, egy piacra vonatkozó szorzó-készlete (pl. 1-X-2 vagy Over-Under). */
+    private class BookSet(
+        val kind: String,
+        val bookmaker: String,
+        val odds: Map<String, Double>
     )
+
+    private class Collected {
+        val sets = mutableListOf<BookSet>()
+
+        /** Hibás / következetlen szorzó-készletek száma piaconként. */
+        val rejected = HashMap<String, Int>()
+    }
 
     private val leagueOddsCache = TtlCache<JsonObject>(maxEntries = 4)
 
@@ -399,7 +408,7 @@ class PreviewRepository(
             return null
         }
 
-        val raw = mutableListOf<RawOdd>()
+        val collected = Collected()
 
         JsonX.objects(target.get("odds")).forEach { market ->
             if (JsonX.text(market, "stop")?.lowercase() == "true") return@forEach
@@ -407,14 +416,14 @@ class PreviewRepository(
             val marketName = JsonX.text(market, "name").orEmpty()
             if (isIgnoredMarket(marketName)) return@forEach
 
-            JsonX.objects(market.get("bookmaker")).forEach { bookmaker ->
-                val bookmakerName = JsonX.text(bookmaker, "name")
+            JsonX.objects(market.get("bookmaker")).forEachIndexed { index, bookmaker ->
+                val bookmakerName = JsonX.text(bookmaker, "name") ?: "iroda ${index + 1}"
 
                 // Gólszám (Over/Under) szorzók: a "total" blokkban vannak, soronként egy vonallal
                 JsonX.objects(bookmaker.get("total")).forEach { line ->
                     if (JsonX.text(line, "stop")?.lowercase() == "true") return@forEach
                     val lineName = JsonX.text(line, "name") ?: return@forEach
-                    if (!lineName.replace(',', '.').contains("2.5")) return@forEach
+                    if (!isLine25(lineName)) return@forEach
 
                     val totalPairs = JsonX.objects(line.get("odd")).mapNotNull { item ->
                         val label = JsonX.text(item, "name") ?: return@mapNotNull null
@@ -423,7 +432,7 @@ class PreviewRepository(
                         if (value <= 1.0) return@mapNotNull null
                         "$label $lineName".lowercase() to value
                     }
-                    addPairs(totalPairs, marketName, bookmakerName, raw)
+                    collect(totalPairs, marketName, bookmakerName, collected)
                 }
 
                 val pairs = JsonX.objects(bookmaker.get("odd")).mapNotNull { item ->
@@ -437,11 +446,11 @@ class PreviewRepository(
                     fullLabel.lowercase() to value
                 }
 
-                addPairs(pairs, marketName, bookmakerName, raw)
+                collect(pairs, marketName, bookmakerName, collected)
             }
         }
 
-        val built = buildOddsInfo(raw, isLive)
+        val built = buildOddsInfo(collected, isLive)
         if (built == null) com.example.tippscores.data.remote.OddsFeedStatus.matchNoMarkets(matchId)
         return built
     }
@@ -457,7 +466,8 @@ class PreviewRepository(
         val n = name.lowercase()
         return listOf(
             "half", "1st", "2nd", "first", "second", "corner", "card", "booking",
-            "home team", "away team", "player", "minute"
+            "home team", "away team", "player", "minute", "extra time", "penalt",
+            "qualif", "outright"
         ).any { n.contains(it) }
     }
 
@@ -477,94 +487,187 @@ class PreviewRepository(
         }
     }
 
-    /** Egy fogadóiroda egy piacának (név, szorzó) párjait a megfelelő piachoz rendeli. */
-    private fun addPairs(
+    /**
+     * Egy iroda egy piacának (név, szorzó) párjait osztályozza (1X2 / gólszám 2,5 / BTTS).
+     * Csak TELJES készletet fogad el (pl. mindhárom 1-X-2 szorzó), és csak ha az iroda árrése
+     * hihető: az olyan készlet, amelynek az inverz-összege 1 alatti vagy túl nagy, hibás
+     * vagy másik vonalra szóló adat, ezért eldobjuk.
+     */
+    private fun collect(
         pairs: List<Pair<String, Double>>,
         marketName: String,
-        bookmaker: String?,
-        out: MutableList<RawOdd>
+        bookmaker: String,
+        out: Collected
     ) {
         if (pairs.isEmpty()) return
 
         val labels = pairs.map { it.first.replace(" ", "").replace(",", ".") }
         val market = marketName.lowercase()
 
-        val has1 = labels.any { it == "home" || it == "1" }
-        val hasX = labels.any { it == "draw" || it == "x" }
-        val has2 = labels.any { it == "away" || it == "2" }
-        if (has1 && hasX && has2) {
-            pairs.forEachIndexed { index, pair ->
-                val canonical = when (labels[index]) {
-                    "home", "1" -> "1"
-                    "draw", "x" -> "X"
-                    "away", "2" -> "2"
-                    else -> null
-                }
-                if (canonical != null) out += RawOdd(MARKET_1X2, canonical, pair.second, bookmaker)
+        val i1 = labels.indexOfFirst { it == "home" || it == "1" }
+        val iX = labels.indexOfFirst { it == "draw" || it == "x" }
+        val i2 = labels.indexOfFirst { it == "away" || it == "2" }
+        if (i1 >= 0 && iX >= 0 && i2 >= 0) {
+            if (isMainThreeWay(market)) {
+                accept(
+                    MARKET_1X2,
+                    mapOf("1" to pairs[i1].second, "X" to pairs[iX].second, "2" to pairs[i2].second),
+                    bookmaker,
+                    out
+                )
             }
             return
         }
 
-        val over = labels.indexOfFirst { it.startsWith("over") && it.contains("2.5") }
-        val under = labels.indexOfFirst { it.startsWith("under") && it.contains("2.5") }
+        val over = labels.indexOfFirst { it.startsWith("over") && isLine25(it) }
+        val under = labels.indexOfFirst { it.startsWith("under") && isLine25(it) }
         if (over >= 0 && under >= 0) {
-            out += RawOdd(MARKET_GOALS, "OVER", pairs[over].second, bookmaker)
-            out += RawOdd(MARKET_GOALS, "UNDER", pairs[under].second, bookmaker)
+            if (isPlainTotal(market)) {
+                accept(
+                    MARKET_GOALS,
+                    mapOf("OVER" to pairs[over].second, "UNDER" to pairs[under].second),
+                    bookmaker,
+                    out
+                )
+            }
             return
         }
 
         val yes = labels.indexOf("yes")
         val no = labels.indexOf("no")
-        if (yes >= 0 && no >= 0 &&
-            (market.contains("both") || market.contains("btts") || market.contains("score"))
-        ) {
-            out += RawOdd(MARKET_BTTS, "YES", pairs[yes].second, bookmaker)
-            out += RawOdd(MARKET_BTTS, "NO", pairs[no].second, bookmaker)
+        if (yes >= 0 && no >= 0 && isBtts(market)) {
+            accept(
+                MARKET_BTTS,
+                mapOf("YES" to pairs[yes].second, "NO" to pairs[no].second),
+                bookmaker,
+                out
+            )
         }
     }
 
-    private fun buildOddsInfo(raw: List<RawOdd>, isLive: Boolean): OddsInfo? {
-        if (raw.isEmpty()) return null
+    private fun accept(kind: String, odds: Map<String, Double>, bookmaker: String, out: Collected) {
+        val values = odds.values.toList()
+        val sane = values.all { it > 1.01 && it < 80.0 }
+        val sum = OddsMath.overround(values)
+        val maxSum = if (kind == MARKET_1X2) 1.22 else 1.18
 
-        val bookmakers = raw.mapNotNull { it.bookmaker }.distinct().size
+        if (!sane || sum < 0.985 || sum > maxSum) {
+            out.rejected[kind] = (out.rejected[kind] ?: 0) + 1
+            return
+        }
+        if (out.sets.any { it.kind == kind && it.bookmaker == bookmaker }) return
+        out.sets += BookSet(kind, bookmaker, odds)
+    }
 
-        val markets = listOf(MARKET_1X2, MARKET_GOALS, MARKET_BTTS).mapNotNull { marketKey ->
-            val rows = raw.filter { it.market == marketKey }
-            if (rows.isEmpty()) return@mapNotNull null
+    private val line25Regex = Regex("""(?<![0-9.])2\.50?(?![0-9])""")
 
-            val grouped = rows.groupBy { it.label }
-            val labels = when (marketKey) {
+    /** Pontosan a 2,5-ös vonal (a 12,5 vagy a 2,25 nem az). */
+    private fun isLine25(text: String): Boolean =
+        line25Regex.containsMatchIn(text.replace(',', '.'))
+
+    private fun isMainThreeWay(market: String): Boolean =
+        listOf(
+            "handicap", "asian", "double", "no bet", "exact", "correct", "margin", "qualif",
+            "&", "european", "both teams", "btts", "total", "over"
+        ).none { market.contains(it) }
+
+    private fun isPlainTotal(market: String): Boolean =
+        listOf(
+            "team", "handicap", "exact", "range", "winning", "multi", "&", "odd/even", "odd even"
+        ).none { market.contains(it) }
+
+    private fun isBtts(market: String): Boolean =
+        (market.contains("both") || market.contains("btts") || market.contains("score")) &&
+            listOf(
+                "&", " and ", "result", "total", "over", "+", "correct", "exact",
+                "first", "last", "to win"
+            ).none { market.contains(it) }
+
+    /** A Pinnacle az éles (sharp) piac: a konszenzusban nagyobb súllyal számít. */
+    private fun isSharp(bookmaker: String): Boolean {
+        val n = bookmaker.lowercase()
+        return n.contains("pinn") || n.startsWith("pncl")
+    }
+
+    /**
+     * A használható készletekből kimenetelenként: kiugró szorzók szűrése a medián körüli sávval,
+     * a megmaradtakból átlag / legjobb, és az irodánként margin-mentesített esélyek mediánja
+     * (a Pinnacle kétszeres súllyal) adja a konszenzus-valószínűséget.
+     */
+    private fun buildOddsInfo(collected: Collected, isLive: Boolean): OddsInfo? {
+        if (collected.sets.isEmpty()) return null
+
+        val bookmakers = collected.sets.map { it.bookmaker }.distinct().size
+
+        val markets = listOf(MARKET_1X2, MARKET_GOALS, MARKET_BTTS).mapNotNull { kind ->
+            val sets = collected.sets.filter { it.kind == kind }
+            if (sets.isEmpty()) return@mapNotNull null
+
+            val labels = when (kind) {
                 MARKET_1X2 -> listOf("1", "X", "2")
                 MARKET_GOALS -> listOf("OVER", "UNDER")
                 else -> listOf("YES", "NO")
             }
-            if (!labels.all { grouped.containsKey(it) }) return@mapNotNull null
 
-            val averages = labels.map { label ->
-                grouped.getValue(label).map { it.value }.average()
+            val fairBySet: List<List<Double>> = sets.map { s ->
+                OddsMath.devigPower(labels.map { l -> s.odds.getValue(l) })
             }
-            val inverse = averages.map { 1.0 / it }
-            val inverseSum = inverse.sum()
+            val medianFair: List<Double> = labels.indices.map { i ->
+                OddsMath.median(fairBySet.map { f -> f[i] })
+            }
+            val sharpIndex = sets.indexOfFirst { isSharp(it.bookmaker) }
+            val sharpFair: List<Double>? = if (sharpIndex >= 0) fairBySet[sharpIndex] else null
 
-            val outcomes = labels.mapIndexed { index, label ->
-                val items = grouped.getValue(label)
-                val best = items.maxByOrNull { it.value }
+            val mixed: List<Double> = labels.indices.map { i ->
+                if (sharpFair != null) 0.5 * sharpFair[i] + 0.5 * medianFair[i] else medianFair[i]
+            }
+            val mixedSum = mixed.sum()
+            val fair: List<Double> = mixed.map { if (mixedSum > 0) it / mixedSum else 0.0 }
+
+            val outcomes = labels.mapIndexed { i, label ->
+                val entries: List<Pair<String, Double>> =
+                    sets.map { s -> s.bookmaker to s.odds.getValue(label) }
+                val median = OddsMath.median(entries.map { e -> e.second })
+
+                val kept = if (entries.size >= 3) {
+                    entries.filter { e -> OddsMath.withinBand(e.second, median) }
+                } else {
+                    entries
+                }
+                val usable = if (kept.isEmpty()) entries else kept
+
+                val best = usable.maxByOrNull { e -> e.second } ?: entries.first()
+                val support = usable.count { e ->
+                    e.first != best.first && abs(e.second / best.second - 1.0) <= 0.06
+                }
+
                 OddsOutcome(
-                    label = displayLabel(marketKey, label),
-                    average = averages[index],
-                    best = best?.value ?: averages[index],
-                    bestBookmaker = best?.bookmaker,
-                    probability = if (inverseSum > 0) inverse[index] / inverseSum else 0.0
+                    label = displayLabel(kind, label),
+                    average = usable.map { e -> e.second }.average(),
+                    best = best.second,
+                    bestBookmaker = best.first,
+                    probability = fair[i],
+                    median = median,
+                    bookmakerCount = usable.size,
+                    droppedCount = entries.size - usable.size,
+                    bestSupport = support,
+                    sharpProbability = sharpFair?.get(i)
                 )
             }
 
+            val margin = OddsMath.median(
+                sets.map { s -> OddsMath.overround(labels.map { l -> s.odds.getValue(l) }) }
+            ) - 1.0
+
             OddsMarket(
-                title = when (marketKey) {
+                title = when (kind) {
                     MARKET_1X2 -> "Mérkőzés kimenetele (1X2)"
                     MARKET_GOALS -> "Gólok száma (2,5)"
                     else -> "Mindkét csapat szerez gólt"
                 },
-                outcomes = outcomes
+                outcomes = outcomes,
+                margin = margin.coerceAtLeast(0.0),
+                rejectedSets = collected.rejected[kind] ?: 0
             )
         }
 
