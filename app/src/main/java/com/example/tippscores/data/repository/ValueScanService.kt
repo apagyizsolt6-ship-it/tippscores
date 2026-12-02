@@ -69,7 +69,12 @@ object ValueScanService {
         return if (key == cachedKey && System.currentTimeMillis() - cachedAt < CACHE_MS) cachedScan else null
     }
 
-    suspend fun run(context: Context, matches: List<Match>): ValueScan {
+    suspend fun run(context: Context, matches: List<Match>): ValueScan =
+        com.example.tippscores.data.local.ApiCallBreakdown.tagIfDefault("Értékes tippek keresése (kézi)") {
+            runInternal(context, matches)
+        }
+
+    private suspend fun runInternal(context: Context, matches: List<Match>): ValueScan {
         ensureConfigured(context)
         val appContext = context.applicationContext
         val logStore = PredictionLogStore(appContext)
