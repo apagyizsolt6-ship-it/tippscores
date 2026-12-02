@@ -127,6 +127,8 @@ fun MatchListScreen(
     onLeagueClick: (String, String, String, String) -> Unit = { _, _, _, _ -> },
     onOpenTips: () -> Unit = {},
     onOpenCalendar: () -> Unit = {},
+    standingsRepository: com.example.tippscores.data.repository.StandingsRepository? = null,
+    onTeamClick: (String, String) -> Unit = { _, _ -> },
     // Igaz, ha egy másik képernyő takarja a listát (ilyenkor nem kezeli a Vissza gombot, nem frissít).
     isCovered: Boolean = false
 ) {
@@ -1225,6 +1227,15 @@ fun MatchListScreen(
                                 Arrangement.Center
                         ) {
 
+                            if (selectedTab == BottomTab.FAVORITES && searchQuery.isBlank()) {
+                                com.example.tippscores.ui.components.FavoriteTeamsStrip(
+                                    matches = matches,
+                                    standingsRepository = standingsRepository,
+                                    onTeamClick = onTeamClick
+                                )
+                                Spacer(Modifier.height(16.dp))
+                            }
+
                             Text(
                                 text = "⚽",
                                 fontSize = 36.sp
@@ -1273,6 +1284,16 @@ fun MatchListScreen(
                                     bottom = 10.dp
                                 )
                         ) {
+
+                            if (selectedTab == BottomTab.FAVORITES && searchQuery.isBlank()) {
+                                item {
+                                    com.example.tippscores.ui.components.FavoriteTeamsStrip(
+                                        matches = matches,
+                                        standingsRepository = standingsRepository,
+                                        onTeamClick = onTeamClick
+                                    )
+                                }
+                            }
 
                             grouped.forEach {
                                 (key, matchGroup) ->
