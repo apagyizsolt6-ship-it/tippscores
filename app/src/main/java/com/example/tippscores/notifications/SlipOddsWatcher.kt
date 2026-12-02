@@ -135,7 +135,9 @@ object SlipOddsWatcher {
         val byMatch = legs.groupBy { (_, leg) -> leg.matchId }.entries.take(MAX_LEAGUES_PER_RUN * 3)
         for ((matchId, items) in byMatch) {
             val odds = try {
-                preview.fetchPrematchOdds(matchId, leagueOf[matchId])
+                preview.fetchPrematchOdds(
+                    matchId, leagueOf[matchId], items.first().second.homeTeam, items.first().second.awayTeam
+                )
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
