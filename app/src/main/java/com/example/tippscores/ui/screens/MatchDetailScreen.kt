@@ -958,6 +958,8 @@ private fun MatchHeaderCard(
             TeamDetailRow(
                 name = match.homeTeam,
                 logoUrl = match.homeTeamLogo,
+                country = match.leagueCountry,
+                teamId = match.homeTeamId,
                 score = match.homeScore,
                 isFollowed = favoriteTeamNames.contains(match.homeTeam),
                 primaryText = colors.primaryText,
@@ -970,6 +972,8 @@ private fun MatchHeaderCard(
             TeamDetailRow(
                 name = match.awayTeam,
                 logoUrl = match.awayTeamLogo,
+                country = match.leagueCountry,
+                teamId = match.awayTeamId,
                 score = match.awayScore,
                 isFollowed = favoriteTeamNames.contains(match.awayTeam),
                 primaryText = colors.primaryText,
@@ -992,6 +996,8 @@ private fun MatchHeaderCard(
 private fun TeamDetailRow(
     name: String,
     logoUrl: String,
+    country: String = "",
+    teamId: String? = null,
     score: Int?,
     isFollowed: Boolean,
     primaryText: Color,
@@ -1007,7 +1013,9 @@ private fun TeamDetailRow(
         TeamLogo(
             logoUrl = logoUrl,
             teamName = name,
-            size = 38.dp
+            size = 38.dp,
+            country = country,
+            teamId = teamId
         )
         Spacer(Modifier.width(10.dp))
 
@@ -1041,13 +1049,17 @@ private fun TeamDetailRow(
 private fun TeamLogo(
     logoUrl: String,
     teamName: String,
-    size: androidx.compose.ui.unit.Dp
+    size: androidx.compose.ui.unit.Dp,
+    country: String = "",
+    teamId: String? = null
 ) {
     com.example.tippscores.ui.components.TeamBadge(
         name = teamName,
         logoUrl = logoUrl,
         size = size,
-        circle = true
+        circle = true,
+        country = country,
+        teamId = teamId
     )
 }
 

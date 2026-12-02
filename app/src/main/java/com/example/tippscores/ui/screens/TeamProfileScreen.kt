@@ -821,7 +821,9 @@ private fun ProfileHeader(
                 name = name,
                 logoUrl = logoUrl.takeIf { it.isNotBlank() } ?: StatpalImages.team(teamId),
                 size = 82.dp,
-                circle = true
+                circle = true,
+                country = country,
+                teamId = teamId
             )
             Spacer(Modifier.height(10.dp))
             Text(name, color = colors.primaryText, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, textAlign = TextAlign.Center)
