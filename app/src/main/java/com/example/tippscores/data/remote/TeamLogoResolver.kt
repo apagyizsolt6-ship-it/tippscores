@@ -44,9 +44,23 @@ object TeamLogoResolver {
     /**
      * A mentett eredmény: URL, "" (nincs ilyen logó, nem érdemes újra próbálni) vagy null (még nem tudjuk).
      */
-    fun cached(context: Context, name: String): String? {
-        val key = JsonX.norm(name)
-        if (key.length < 3) return ""
+    private fun keyOf(name: String, country: String?): String {
+        val n = JsonX.norm(name)
+        val c = countryEnglish(country)
+        return if (c.isEmpty()) n else "$n@$c"
+    }
+
+    /** A bajnokság országa angolul, normalizálva (a magyar nevet visszafordítjuk). */
+    private fun countryEnglish(country: String?): String {
+        val raw = country?.trim().orEmpty()
+        if (raw.isEmpty()) return ""
+        val english = com.example.tippscores.data.localization.CountryLocalizer.englishName(raw) ?: raw
+        return JsonX.norm(english)
+    }
+
+    fun cached(context: Context, name: String, country: String? = null): String? {
+        val key = keyOf(name, country)
+        if (JsonX.norm(name).length < 3) return ""
         memory[key]?.let { return it }
 
         val raw = prefs(context).getString(key, null) ?: return null
@@ -60,27 +74,37 @@ object TeamLogoResolver {
     }
 
     /** Megkeresi a csapat logóját (hálózat, lassú: korlátozott ütemben). null = most nem sikerült. */
-    suspend fun resolve(context: Context, name: String): String? {
-        cached(context, name)?.let { return it }
-        val key = JsonX.norm(name)
-        if (key.length < 3) return ""
+    suspend fun resolve(context: Context, name: String, country: String? = null): String? {
+        cached(context, name, country)?.let { return it }
+        val key = keyOf(name, country)
+        if (JsonX.norm(name).length < 3) return ""
+        val countryKey = countryEnglish(country)
 
         return mutex.withLock {
-            cached(context, name)?.let { return@withLock it }
+            cached(context, name, country)?.let { return@withLock it }
 
             val wait = nextAllowedAt - System.currentTimeMillis()
             if (wait > 0) delay(wait)
             nextAllowedAt = System.currentTimeMillis() + MIN_GAP_MS
 
-            val body = try {
-                withContext(Dispatchers.IO) { fetch(name) }
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                null
-            } ?: return@withLock null
+            var url = ""
+            for ((index, query) in queryVariants(name).withIndex()) {
+                if (index > 0) {
+                    val gap = nextAllowedAt - System.currentTimeMillis()
+                    if (gap > 0) delay(gap)
+                    nextAllowedAt = System.currentTimeMillis() + MIN_GAP_MS
+                }
+                val body = try {
+                    withContext(Dispatchers.IO) { fetch(query) }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                } ?: return@withLock null
 
-            val url = pick(body, key)
+                url = pick(body, JsonX.norm(query), countryKey)
+                if (url.isNotEmpty()) break
+            }
             store(context, key, url)
             url
         }
@@ -108,8 +132,25 @@ object TeamLogoResolver {
         }
     }
 
+    /** Az eredeti név, majd a rövidítések (Utd, Atl., Man, St) kibontott változata. */
+    private fun queryVariants(name: String): List<String> {
+        val expanded = name.trim()
+            .replace(Regex("(?i)\\butd\\b\\.?"), "United")
+            .replace(Regex("(?i)\\batl\\.?(?=\\s)"), "Atletico")
+            .replace(Regex("(?i)^man\\.?\\s"), "Manchester ")
+            .replace(Regex("(?i)\\bst\\.?(?=\\s)"), "Saint")
+            .replace(Regex("(?i)\\bfc\\b|\\bcf\\b"), "")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        return if (expanded.equals(name.trim(), ignoreCase = true) || expanded.isEmpty()) {
+            listOf(name)
+        } else {
+            listOf(name, expanded)
+        }
+    }
+
     /** A legjobban illeszkedő labdarúgó csapat jelvénye; "" ha nincs megbízható találat. */
-    private fun pick(body: String, key: String): String {
+    private fun pick(body: String, key: String, countryKey: String): String {
         val root = try {
             JsonParser().parse(body)
         } catch (_: Exception) {
@@ -141,7 +182,7 @@ object TeamLogoResolver {
                 .map { JsonX.norm(it) }
                 .filter { it.isNotEmpty() }
 
-            val score = when {
+            val nameScore = when {
                 name == key -> 0
                 key in alternates -> 1
                 name.startsWith(key) -> 2
@@ -149,6 +190,13 @@ object TeamLogoResolver {
                 name.contains(key) -> 4
                 else -> continue
             }
+
+            // Azonos nevű csapatok megkülönböztetése az ország alapján (pl. Newcastle United / Jets).
+            val teamCountry = JsonX.norm(text("strCountry"))
+            val countryOk = countryKey.isEmpty() || teamCountry.isEmpty() ||
+                teamCountry == countryKey || teamCountry.contains(countryKey) || countryKey.contains(teamCountry)
+            if (!countryOk && nameScore > 1) continue
+            val score = nameScore + if (countryOk) 0 else 10
 
             if (score < bestScore) {
                 bestScore = score
