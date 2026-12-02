@@ -233,6 +233,12 @@ fun MatchRow(
                         name =
                             match.homeTeam,
 
+                        country =
+                            match.leagueCountry,
+
+                        teamId =
+                            match.homeTeamId,
+
                         logoUrl =
                             match.homeTeamLogo,
 
@@ -258,6 +264,12 @@ fun MatchRow(
                     TeamItem(
                         name =
                             match.awayTeam,
+
+                        country =
+                            match.leagueCountry,
+
+                        teamId =
+                            match.awayTeamId,
 
                         logoUrl =
                             match.awayTeamLogo,
@@ -433,6 +445,8 @@ fun MatchRow(
 private fun TeamItem(
     name: String,
     logoUrl: String,
+    country: String = "",
+    teamId: String? = null,
     textColor: Color,
     justScored: Boolean = false,
     isFollowed: Boolean = false,
@@ -447,7 +461,7 @@ private fun TeamItem(
             Modifier.clickable(onClick = onToggleFollow)
     ) {
 
-        TeamBadge(name = name, logoUrl = logoUrl, size = 22.dp)
+        TeamBadge(name = name, logoUrl = logoUrl, size = 22.dp, country = country, teamId = teamId)
 
         Spacer(
             modifier =

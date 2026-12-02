@@ -125,7 +125,13 @@ private fun TeamCard(
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TeamBadge(name = name, logoUrl = logo, size = 24.dp)
+                TeamBadge(
+                    name = name,
+                    logoUrl = logo,
+                    size = 24.dp,
+                    country = match?.leagueCountry,
+                    teamId = match?.let { if (JsonX.norm(it.homeTeam) == norm) it.homeTeamId else it.awayTeamId }
+                )
                 Spacer(Modifier.width(8.dp))
                 Text(
                     name,

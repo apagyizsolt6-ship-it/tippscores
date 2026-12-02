@@ -3,6 +3,7 @@ package com.example.tippscores.ui.components
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,13 +22,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.tippscores.data.remote.StatpalLogoCache
 import com.example.tippscores.data.remote.TeamLogoResolver
 
 /**
- * Csapatlogó mindenhová. Sorrend: a megadott (StatPal) logó → a mentett / keresett logó
- * (TheSportsDB) → a csapat kezdőbetűi színes körben.
- *
- * Az SVG képeket nem tudja a képbetöltő, ezért azokat kihagyjuk.
+ * Csapatlogó mindenhová. Sorrend:
+ *  1. a StatPal saját logója a csapat azonosítója alapján (egyszer letöltve, a telefonon tárolva),
+ *  2. a meccsadatban kapott logó (SVG nélkül),
+ *  3. TheSportsDB keresés név és ország alapján (mentve),
+ *  4. a csapat kezdőbetűi színes körben.
  */
 @Composable
 fun TeamBadge(
@@ -35,38 +38,90 @@ fun TeamBadge(
     logoUrl: String?,
     size: Dp,
     modifier: Modifier = Modifier,
-    circle: Boolean = false
+    circle: Boolean = false,
+    /** A bajnokság országa (azonos nevű csapatok megkülönböztetésére). */
+    country: String? = null,
+    /** A StatPal csapatazonosítója (a saját logóhoz). */
+    teamId: String? = null
 ) {
     val context = LocalContext.current
     val given = logoUrl?.takeIf { it.isNotBlank() && !isSvg(it) }.orEmpty()
 
-    var resolved by remember(name) { mutableStateOf(TeamLogoResolver.cached(context, name).orEmpty()) }
-    var givenFailed by remember(given) { mutableStateOf(false) }
+    var statpalFile by remember(teamId) { mutableStateOf(StatpalLogoCache.cachedFile(context, teamId)) }
+    var statpalGone by remember(teamId) {
+        mutableStateOf(teamId.isNullOrBlank() || StatpalLogoCache.isMissing(context, teamId))
+    }
 
-    val needsLookup = given.isEmpty() || givenFailed
-    LaunchedEffect(name, needsLookup) {
-        if (needsLookup && resolved.isEmpty()) {
-            val found = TeamLogoResolver.resolve(context, name)
-            if (!found.isNullOrEmpty()) resolved = found
+    LaunchedEffect(teamId) {
+        if (statpalFile == null && !statpalGone) {
+            var attempt = 0
+            while (attempt < 4 && statpalFile == null && !statpalGone) {
+                val f = StatpalLogoCache.fetch(context, teamId)
+                if (f != null) {
+                    statpalFile = f
+                } else if (StatpalLogoCache.isMissing(context, teamId)) {
+                    statpalGone = true
+                } else {
+                    attempt++
+                    kotlinx.coroutines.delay(8_000L)
+                }
+            }
+            // Többszöri sikertelen próbálkozás után a többi forrásra esünk vissza.
+            if (statpalFile == null) statpalGone = true
         }
     }
 
-    val url = if (given.isNotEmpty() && !givenFailed) given else resolved
-    val shape = if (circle) CircleShape else androidx.compose.foundation.shape.RoundedCornerShape(5.dp)
+    var resolved by remember(name, country) {
+        mutableStateOf(TeamLogoResolver.cached(context, name, country).orEmpty())
+    }
+    var givenFailed by remember(given) { mutableStateOf(false) }
 
-    if (url.isEmpty()) {
+    val needsLookup = statpalFile == null && statpalGone && (given.isEmpty() || givenFailed)
+    LaunchedEffect(name, country, needsLookup) {
+        if (needsLookup && resolved.isEmpty()) {
+            // Átmeneti hiba (túl sok kérés, hálózat) esetén néhányszor újrapróbáljuk.
+            var attempt = 0
+            while (attempt < 4) {
+                val found = TeamLogoResolver.resolve(context, name, country)
+                if (found != null) {
+                    if (found.isNotEmpty()) resolved = found
+                    break
+                }
+                attempt++
+                kotlinx.coroutines.delay(12_000L)
+            }
+        }
+    }
+
+    val model: Any? = when {
+        statpalFile != null -> statpalFile
+        given.isNotEmpty() && !givenFailed -> given
+        resolved.isNotEmpty() -> resolved
+        else -> null
+    }
+    val shape = if (circle) CircleShape else RoundedCornerShape(5.dp)
+
+    if (model == null) {
         Initials(name, size, modifier)
         return
     }
 
     coil.compose.SubcomposeAsyncImage(
-        model = url,
+        model = model,
         contentDescription = name,
         modifier = modifier.size(size).clip(shape),
         contentScale = ContentScale.Fit,
         loading = { Initials(name, size, Modifier) },
         error = { Initials(name, size, Modifier) },
-        onError = { if (given.isNotEmpty()) givenFailed = true }
+        onError = {
+            if (statpalFile != null) {
+                statpalFile?.delete()
+                statpalFile = null
+                statpalGone = true
+            } else if (given.isNotEmpty()) {
+                givenFailed = true
+            }
+        }
     )
 }
 
