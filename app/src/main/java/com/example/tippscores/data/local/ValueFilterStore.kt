@@ -14,10 +14,13 @@ data class ValueFilter(
     /** Legnagyobb szorzó (0 = nincs korlát). */
     val maxOdd: Double = 0.0,
     /** Legkisebb várható érték százalékban (0 = az alap küszöb). */
-    val minEdgePct: Int = 0
+    val minEdgePct: Int = 0,
+    /** Legkisebb megbízhatósági pontszám (0 = nincs megszorítás). */
+    val minConfidence: Int = 0
 ) {
     val isActive: Boolean
-        get() = leagues.isNotEmpty() || markets.isNotEmpty() || maxOdd > 0.0 || minEdgePct > 0
+        get() = leagues.isNotEmpty() || markets.isNotEmpty() || maxOdd > 0.0 ||
+            minEdgePct > 0 || minConfidence > 0
 
     fun marketGroup(tip: ValueTip): String = when {
         tip.market.contains("1X2") -> "1X2"
@@ -30,6 +33,7 @@ data class ValueFilter(
         if (markets.isNotEmpty() && marketGroup(tip) !in markets) return false
         if (maxOdd > 0.0 && tip.odd > maxOdd) return false
         if (minEdgePct > 0 && tip.edge * 100.0 < minEdgePct) return false
+        if (minConfidence > 0 && tip.confidence < minConfidence) return false
         return true
     }
 
@@ -46,7 +50,8 @@ class ValueFilterStore(context: Context) {
         leagues = prefs.getStringSet("leagues", emptySet()).orEmpty().toSet(),
         markets = prefs.getStringSet("markets", emptySet()).orEmpty().toSet(),
         maxOdd = prefs.getFloat("max_odd", 0f).toDouble(),
-        minEdgePct = prefs.getInt("min_edge", 0)
+        minEdgePct = prefs.getInt("min_edge", 0),
+        minConfidence = prefs.getInt("min_confidence", 0)
     )
 
     fun save(filter: ValueFilter) {
@@ -55,6 +60,7 @@ class ValueFilterStore(context: Context) {
             .putStringSet("markets", filter.markets.toSet())
             .putFloat("max_odd", filter.maxOdd.toFloat())
             .putInt("min_edge", filter.minEdgePct)
+            .putInt("min_confidence", filter.minConfidence)
             .apply()
     }
 

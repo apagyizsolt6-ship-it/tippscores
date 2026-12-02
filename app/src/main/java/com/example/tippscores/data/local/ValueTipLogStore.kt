@@ -21,7 +21,9 @@ data class LoggedValueTip(
     val prob: Double,
     val createdAt: Long,
     val finalHome: Int? = null,
-    val finalAway: Int? = null
+    val finalAway: Int? = null,
+    /** A tipp megbízhatósági pontszáma a naplózáskor (0 = régi bejegyzés, nincs pontszám). */
+    val conf: Int = 0
 ) {
     val isSettled: Boolean get() = finalHome != null && finalAway != null
 
@@ -63,7 +65,9 @@ data class BacktestReport(
     val expectedHitPercent: Double,
     val byMarket: List<BacktestGroup>,
     val byEdge: List<BacktestGroup>,
-    val byLeague: List<BacktestGroup>
+    val byLeague: List<BacktestGroup>,
+    /** Megbízhatósági szint szerint (csak a pontszámmal naplózott tippekből). */
+    val byConfidence: List<BacktestGroup> = emptyList()
 )
 
 /**
@@ -107,7 +111,8 @@ class ValueTipLogStore(context: Context) {
                 outcome = tip.outcome,
                 odd = tip.odd,
                 prob = tip.blendedProb,
-                createdAt = old?.createdAt ?: now
+                createdAt = old?.createdAt ?: now,
+                conf = tip.confidence
             )
         }
 
@@ -161,6 +166,14 @@ class ValueTipLogStore(context: Context) {
         val byEdge = bands.map { (label, test) -> group(label, settled.filter { test(it.edge) }) }
             .filter { it.count > 0 }
 
+        val scored = settled.filter { it.conf > 0 }
+        val byConfidence = listOf(
+            "Erős (${ValueTip.STRONG_MIN}+)" to { c: Int -> c >= ValueTip.STRONG_MIN },
+            "Közepes (${ValueTip.MEDIUM_MIN}–${ValueTip.STRONG_MIN - 1})" to
+                { c: Int -> c >= ValueTip.MEDIUM_MIN && c < ValueTip.STRONG_MIN }
+        ).map { (label, test) -> group(label, scored.filter { test(it.conf) }) }
+            .filter { it.count > 0 }
+
         val byLeague = settled.groupBy { it.league }
             .map { (k, v) -> group(k, v) }
             .filter { it.count >= 3 }
@@ -175,7 +188,8 @@ class ValueTipLogStore(context: Context) {
             expectedHitPercent = if (settled.isEmpty()) 0.0 else settled.sumOf { it.prob } / settled.size * 100.0,
             byMarket = byMarket,
             byEdge = byEdge,
-            byLeague = byLeague
+            byLeague = byLeague,
+            byConfidence = byConfidence
         )
     }
 
