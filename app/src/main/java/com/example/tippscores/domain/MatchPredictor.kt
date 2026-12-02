@@ -16,7 +16,12 @@ data class PredictionInput(
     val awayTeamId: String? = null,
     val standings: List<StandingRow> = emptyList(),
     val form: MatchForm? = null,
-    val headToHead: List<HeadToHeadMatch> = emptyList()
+    val headToHead: List<HeadToHeadMatch> = emptyList(),
+    /** A hazai / vendég csapat hiányzóinak súlyozott terhelése (0 = nincs adat vagy nincs hiányzó). */
+    val homeAbsence: Double = 0.0,
+    val awayAbsence: Double = 0.0,
+    /** Az adott bajnokság tanult korrekciója a globális hangoláshoz képest. */
+    val leagueFactors: LeagueFactors? = null
 )
 
 /**
@@ -57,7 +62,10 @@ data class ModelPrediction(
     val usedHeadToHead: Boolean,
     // A hangolás (kalibráció) ELŐTTI várható gólok: a modell-hangoláshoz ezeket naplózzuk.
     val rawExpectedHome: Double = expectedHomeGoals,
-    val rawExpectedAway: Double = expectedAwayGoals
+    val rawExpectedAway: Double = expectedAwayGoals,
+    /** A hiányzók terhelése, amellyel a modell számolt (a magyarázathoz). */
+    val absenceHome: Double = 0.0,
+    val absenceAway: Double = 0.0
 ) {
     /** 0..4: hány adatforrás állt rendelkezésre. */
     val dataScore: Int
@@ -142,6 +150,13 @@ object MatchPredictor {
         var homeLambda = leagueAvg * HOME_ADVANTAGE * homeAttack * awayDefense
         var awayLambda = leagueAvg * AWAY_FACTOR * awayAttack * homeDefense
 
+        // Hiányzók: minden hiányzó kissé gyengíti a csapat támadását és védekezését
+        // (a játékosok súlyát nem ismerjük, ezért mérsékelt, plafonozott hatás).
+        val homeLoad = input.homeAbsence.coerceIn(0.0, 10.0)
+        val awayLoad = input.awayAbsence.coerceIn(0.0, 10.0)
+        homeLambda *= (1.0 - minOf(0.12, 0.012 * homeLoad)) * (1.0 + minOf(0.10, 0.010 * awayLoad))
+        awayLambda *= (1.0 - minOf(0.12, 0.012 * awayLoad)) * (1.0 + minOf(0.10, 0.010 * homeLoad))
+
         // Egymás elleni gólkülönbség: legfeljebb ±6% módosítás
         val meetings = input.headToHead.mapNotNull { goalDifferenceForHome(it, input.homeTeam) }.take(8)
         val usedH2h = meetings.size >= 3
@@ -157,7 +172,7 @@ object MatchPredictor {
         val rawHome = homeLambda
         val rawAway = awayLambda
 
-        val cal = calibration
+        val cal = input.leagueFactors?.applyTo(calibration) ?: calibration
         val probs = probabilities(rawHome, rawAway, cal)
 
         return ModelPrediction(
@@ -174,7 +189,9 @@ object MatchPredictor {
             usedVenueForm = homeVenue != null && awayVenue != null,
             usedHeadToHead = usedH2h,
             rawExpectedHome = rawHome,
-            rawExpectedAway = rawAway
+            rawExpectedAway = rawAway,
+            absenceHome = homeLoad,
+            absenceAway = awayLoad
         )
     }
 

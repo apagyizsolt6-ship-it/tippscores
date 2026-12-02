@@ -6,6 +6,7 @@ import com.example.tippscores.data.model.OddsInfo
 import com.example.tippscores.data.model.OddsOutcome
 import com.example.tippscores.data.model.StandingRow
 import com.example.tippscores.data.repository.MatchDetailsRepository
+import com.example.tippscores.data.repository.MatchSidelined
 import com.example.tippscores.data.repository.PreviewRepository
 import com.example.tippscores.data.repository.StandingsRepository
 import kotlinx.coroutines.CancellationException
@@ -55,7 +56,13 @@ data class ValueTip(
     /** Rövid, emberi magyarázatok a pontszámhoz (✓ és ⚠ kezdetűek). */
     val reasons: List<String> = emptyList(),
     /** A legjobb szorzó változása az első látott érték óta (−0,05 = 5%-kal esett); null = nincs adat. */
-    val marketMove: Double? = null
+    val marketMove: Double? = null,
+    /** A bajnokság azonosítója (pl. a szorzóriasztáshoz). */
+    val leagueId: String? = null,
+    /** Rövid összefoglaló a hiányzókról (üres = nincs adat / nincs hiányzó). */
+    val absenceNote: String? = null,
+    /** A tippelt csapat hiányzóinak terhelése (döntetlen és gólpiac esetén 0). */
+    val backedAbsence: Double = 0.0
 ) {
     /** A korrigált modell és a piac súlyozott átlaga: ezzel számolunk (a szelvény is ezt használja). */
     val blendedProb: Double get() = 0.7 * modelProb + 0.3 * marketProb
@@ -161,7 +168,9 @@ object ValueTipFinder {
         val standings: List<StandingRow>,
         var prediction: ModelPrediction,
         var tips: List<ValueTip>,
-        var enriched: Boolean = false
+        var enriched: Boolean = false,
+        val sidelined: MatchSidelined? = null,
+        val leagueFactors: LeagueFactors? = null
     )
 
     suspend fun find(
@@ -182,7 +191,11 @@ object ValueTipFinder {
         /** A legjobb szorzó változása (meccs, piac, kimenetel, jelenlegi szorzó); null = nincs adat. */
         oddsMovement: (String, String, String, Double) -> Double? = { _, _, _, _ -> null },
         /** Minden vizsgált meccs piachoz horgonyzott jóslata és szorzói: a tanuláshoz. */
-        onAnalysis: (Match, ModelPrediction, OddsInfo) -> Unit = { _, _, _ -> }
+        onAnalysis: (Match, ModelPrediction, OddsInfo) -> Unit = { _, _, _ -> },
+        /** A meccs hiányzói (sérültek, eltiltottak); null = nincs adat. */
+        sidelinedLookup: suspend (Match) -> MatchSidelined? = { null },
+        /** A bajnokság tanult korrekciója (bajnokság-azonosító alapján); null = nincs elég minta. */
+        leagueFactorsLookup: (String?) -> LeagueFactors? = { null }
     ): ValueScan {
         com.example.tippscores.data.remote.OddsFeedStatus.reset()
 
@@ -239,13 +252,25 @@ object ValueTipFinder {
 
                     onOdds(match, odds)
 
+                    val sidelined = try {
+                        sidelinedLookup(match)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
+                    }
+                    val factors = leagueFactorsLookup(match.leagueId)
+
                     val prediction = MatchPredictor.predict(
                         PredictionInput(
                             homeTeam = match.homeTeam,
                             awayTeam = match.awayTeam,
                             homeTeamId = match.homeTeamId,
                             awayTeamId = match.awayTeamId,
-                            standings = standings
+                            standings = standings,
+                            homeAbsence = sidelined?.home?.load ?: 0.0,
+                            awayAbsence = sidelined?.away?.load ?: 0.0,
+                            leagueFactors = factors
                         )
                     )
                     if (!prediction.usedStandings) {
@@ -259,8 +284,10 @@ object ValueTipFinder {
                         standings = standings,
                         prediction = prediction,
                         tips = evaluate(
-                            match, odds, prediction, false, trustLookup, oddsMovement
-                        )
+                            match, odds, prediction, false, trustLookup, oddsMovement, sidelined
+                        ),
+                        sidelined = sidelined,
+                        leagueFactors = factors
                     )
                 }
             } catch (e: CancellationException) {
@@ -295,13 +322,17 @@ object ValueTipFinder {
                             awayTeamId = match.awayTeamId,
                             standings = candidate.standings,
                             form = form,
-                            headToHead = h2h
+                            headToHead = h2h,
+                            homeAbsence = candidate.sidelined?.home?.load ?: 0.0,
+                            awayAbsence = candidate.sidelined?.away?.load ?: 0.0,
+                            leagueFactors = candidate.leagueFactors
                         )
                     )
 
                     candidate.prediction = full
                     candidate.tips = evaluate(
-                        match, candidate.odds, full, true, trustLookup, oddsMovement
+                        match, candidate.odds, full, true, trustLookup, oddsMovement,
+                        candidate.sidelined
                     )
                     candidate.enriched = true
                     enrichedCount++
@@ -389,7 +420,8 @@ object ValueTipFinder {
         prediction: ModelPrediction,
         enriched: Boolean,
         trustLookup: (String, Double) -> TrustEstimate?,
-        oddsMovement: (String, String, String, Double) -> Double?
+        oddsMovement: (String, String, String, Double) -> Double?,
+        sidelined: MatchSidelined?
     ): List<ValueTip> {
         // A piac által "várt" összgólszám ellenőrzi, hogy a modell gólszint-becslése életszerű-e.
         val marketGoals = marketGoalsOf(odds)
@@ -404,6 +436,17 @@ object ValueTipFinder {
 
         // Minél több adatforrásra épül a modell, annál nagyobb súlyt kap a piaccal szemben.
         val priorTrust = 0.45 + 0.10 * (prediction.dataScore - 1).coerceIn(0, 3)
+
+        val absenceNote = sidelined?.let { sd ->
+            val parts = mutableListOf<String>()
+            if (sd.home.confirmed > 0) {
+                parts += "${match.homeTeam}: ${sd.home.confirmed} (${sd.home.describe()})"
+            }
+            if (sd.away.confirmed > 0) {
+                parts += "${match.awayTeam}: ${sd.away.confirmed} (${sd.away.describe()})"
+            }
+            if (parts.isEmpty()) null else parts.joinToString(" • ")
+        }
 
         val found = mutableListOf<ValueTip>()
 
@@ -434,6 +477,20 @@ object ValueTipFinder {
 
                 val move = oddsMovement(match.id, market.title, outcome.label, outcome.best)
 
+                // Hiányzók a tippelt csapatnál és az ellenfélnél (csak 1X2 hazai / vendég tippnél)
+                val backedLoad: Double
+                val opponentLoad: Double
+                if (market.title.contains("1X2") && outcome.label == "Hazai") {
+                    backedLoad = sidelined?.home?.load ?: 0.0
+                    opponentLoad = sidelined?.away?.load ?: 0.0
+                } else if (market.title.contains("1X2") && outcome.label == "Vendég") {
+                    backedLoad = sidelined?.away?.load ?: 0.0
+                    opponentLoad = sidelined?.home?.load ?: 0.0
+                } else {
+                    backedLoad = 0.0
+                    opponentLoad = 0.0
+                }
+
                 val base = ValueTip(
                     matchId = match.id,
                     leagueName = match.leagueName,
@@ -452,7 +509,9 @@ object ValueTipFinder {
                     consensusOdd = outcome.median,
                     modelGoals = modelGoals,
                     marketGoals = marketGoals,
-                    marketMove = move
+                    marketMove = move,
+                    leagueId = match.leagueId,
+                    absenceNote = absenceNote
                 )
                 if (base.edge < MIN_EDGE) return@forEach
 
@@ -466,9 +525,15 @@ object ValueTipFinder {
                     dataScore = prediction.dataScore,
                     move = move,
                     learned = learned,
-                    odd = outcome.best
+                    odd = outcome.best,
+                    backedAbsence = backedLoad,
+                    opponentAbsence = opponentLoad
                 )
-                found += base.copy(confidence = confidence, reasons = reasons)
+                found += base.copy(
+                    confidence = confidence,
+                    reasons = reasons,
+                    backedAbsence = backedLoad
+                )
             }
         }
 
@@ -490,7 +555,9 @@ object ValueTipFinder {
         dataScore: Int,
         move: Double?,
         learned: TrustEstimate?,
-        odd: Double
+        odd: Double,
+        backedAbsence: Double,
+        opponentAbsence: Double
     ): Pair<Int, List<String>> {
         var score = 100
         val good = mutableListOf<String>()
@@ -621,7 +688,18 @@ object ValueTipFinder {
             }
         }
 
-        // 12. Gyanúsan nagy várható érték: a hatékony piacon ritkán valódi
+        // 12. Hiányzók: a piac a sérüléseket már beárazta, a modell esetleg még nem
+        if (backedAbsence >= 4.0) {
+            score -= 10
+            bad += "⚠ A tippelt csapatnál sok a hiányzó: a piac ezt már beárazta"
+        } else if (backedAbsence >= 2.5) {
+            score -= 5
+            bad += "⚠ A tippelt csapatnál több a hiányzó"
+        } else if (opponentAbsence >= 4.0) {
+            good += "✓ Az ellenfélnél sok a hiányzó"
+        }
+
+        // 13. Gyanúsan nagy várható érték: a hatékony piacon ritkán valódi
         score -= when {
             edge > 0.30 -> 30
             edge > 0.20 -> 18
