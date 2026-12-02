@@ -55,16 +55,32 @@ data class OddsInfo(
 
 data class OddsMarket(
     val title: String,
-    val outcomes: List<OddsOutcome>
+    val outcomes: List<OddsOutcome>,
+    /** Az irodák mediánja szerinti árrés (0,05 = 5%). */
+    val margin: Double = 0.0,
+    /** Hány iroda szorzó-készletét dobtuk el, mert hibás / következetlen volt. */
+    val rejectedSets: Int = 0
 )
 
 data class OddsOutcome(
     val label: String,
+    /** A (kiugró értékek nélküli) szorzók átlaga. */
     val average: Double,
+    /** A legjobb szorzó a kiszűrt kiugró értékek után. */
     val best: Double,
     val bestBookmaker: String? = null,
-    /** A szorzókból számolt (margin nélküli) valószínűség, 0..1. */
-    val probability: Double = 0.0
+    /** Az irodák konszenzusából számolt (margin nélküli) valószínűség, 0..1. */
+    val probability: Double = 0.0,
+    /** A szorzók mediánja. */
+    val median: Double = average,
+    /** Hány iroda szorzója maradt a kiszűrés után. */
+    val bookmakerCount: Int = 0,
+    /** Hány szorzót szűrtünk ki kiugróként ennél a kimenetelnél. */
+    val droppedCount: Int = 0,
+    /** Hány MÁSIK iroda adja a legjobbhoz közeli (±6%) szorzót. */
+    val bestSupport: Int = 0,
+    /** A Pinnacle (éles piac) margin nélküli esélye, ha van ilyen adat. */
+    val sharpProbability: Double? = null
 )
 
 // --- Tabella ---
