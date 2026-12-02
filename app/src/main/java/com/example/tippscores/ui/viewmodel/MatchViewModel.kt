@@ -230,7 +230,17 @@ class MatchViewModel(
 
     /** Háttérben az app nem frissít (spórol az akkumulátorral és az API-kerettel). */
     fun setAppInForeground(value: Boolean) {
+        val returned = value && !appInForeground
         appInForeground = value
+
+        // Visszatéréskor azonnal frissítünk (pl. éjszaka óta háttérben volt, átfordult a nap)
+        if (returned && apiPreferences.listRefreshSeconds > 0) {
+            viewModelScope.launch {
+                if (openedMatchId == null && !_isLoading.value && apiPreferences.statpalApiKey.isNotBlank()) {
+                    silentRefreshList()
+                }
+            }
+        }
     }
 
     fun refreshMatchDetailsNow() {
@@ -481,10 +491,13 @@ class MatchViewModel(
     private fun startListAutoRefresh() {
         listRefreshJob?.cancel()
         listRefreshJob = viewModelScope.launch {
-            var tick = 0
+            var lastRunAt = System.currentTimeMillis()
             while (isActive) {
-                delay(LIST_REFRESH_MS)
-                tick++
+                delay(LIST_REFRESH_TICK_MS)
+
+                val intervalMs = apiPreferences.listRefreshSeconds * 1000L
+                if (intervalMs <= 0L) continue
+                if (System.currentTimeMillis() - lastRunAt < intervalMs) continue
 
                 if (!appInForeground) continue
                 if (openedMatchId != null) continue
@@ -492,12 +505,8 @@ class MatchViewModel(
                 if (_selectedOffset.value != 0) continue
                 if (apiPreferences.statpalApiKey.isBlank()) continue
 
-                val hasLive = matches.value.any { it.isLive }
-
-                // Élő meccsnél minden ciklusban (20 mp), egyébként 3 ciklusonként (60 mp).
-                if (hasLive || tick % 3 == 0) {
-                    silentRefreshList()
-                }
+                lastRunAt = System.currentTimeMillis()
+                silentRefreshList()
             }
         }
     }
@@ -679,4 +688,4 @@ class MatchViewModel(
 }
 
 private const val DETAILS_REFRESH_MS = 15_000L
-private const val LIST_REFRESH_MS = 20_000L
+private const val LIST_REFRESH_TICK_MS = 5_000L
