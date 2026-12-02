@@ -36,10 +36,14 @@ object SlipSuggester {
         val result = mutableListOf<SuggestedSlip>()
 
         // 🛡 Biztonságos: 2 láb, erős megbízhatóság, kis szorzó, a legnagyobb találati esély
-        best(pool, 2) { slip ->
-            slip.legs.all { it.confidence >= ValueTip.STRONG_MIN && it.odd <= 2.6 } &&
-                slip.edge >= 0.05
-        } { it.chance }?.let {
+        best(
+            pool, 2,
+            accept = { slip ->
+                slip.legs.all { it.confidence >= ValueTip.STRONG_MIN && it.odd <= 2.6 } &&
+                    slip.edge >= 0.05
+            },
+            score = { slip -> slip.chance }
+        )?.let {
             result += it.copy(
                 name = "🛡 Biztonságos",
                 description = "2 erős tipp, kis szorzókkal: a legnagyobb találati esély."
@@ -48,9 +52,13 @@ object SlipSuggester {
 
         // ⚖ Kiegyensúlyozott: 3 láb, megbízhatósággal súlyozott várható érték
         if (pool.size >= 3) {
-            best(pool, 3) { slip ->
-                slip.legs.all { it.confidence >= ValueTip.MEDIUM_MIN } && slip.chance >= 0.15
-            } { it.edge * (0.4 + 0.6 * it.confidence / 100.0) }?.let {
+            best(
+                pool, 3,
+                accept = { slip ->
+                    slip.legs.all { it.confidence >= ValueTip.MEDIUM_MIN } && slip.chance >= 0.15
+                },
+                score = { slip -> slip.edge * (0.4 + 0.6 * slip.confidence / 100.0) }
+            )?.let {
                 result += it.copy(
                     name = "⚖ Kiegyensúlyozott",
                     description = "3 tipp: a legjobb várható érték a megbízhatóságot is figyelembe véve."
@@ -60,9 +68,13 @@ object SlipSuggester {
 
         // 🚀 Bátor: 4 láb, nagy összszorzó, de még értelmes esély
         if (pool.size >= 4) {
-            best(pool, 4) { slip ->
-                slip.combinedOdd >= 8.0 && slip.chance >= 0.05 && slip.edge > 0.0
-            } { it.edge }?.let {
+            best(
+                pool, 4,
+                accept = { slip ->
+                    slip.combinedOdd >= 8.0 && slip.chance >= 0.05 && slip.edge > 0.0
+                },
+                score = { slip -> slip.edge }
+            )?.let {
                 result += it.copy(
                     name = "🚀 Bátor",
                     description = "4 tipp, nagy szorzó: ritkán jön be, de nagyot fizet."
