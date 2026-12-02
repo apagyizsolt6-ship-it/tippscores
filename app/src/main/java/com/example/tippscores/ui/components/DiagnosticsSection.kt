@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.sp
 import com.example.tippscores.data.local.ApiCallBreakdown
 import com.example.tippscores.data.local.ApiErrorLog
 import com.example.tippscores.data.local.ApiPreferences
+import com.example.tippscores.data.local.LeagueCooldown
 import com.example.tippscores.data.local.ApiUsageStats
 import com.example.tippscores.data.remote.FeedStatus
 import com.example.tippscores.data.remote.OddsFeedStatus
@@ -98,6 +99,33 @@ fun DiagnosticsSection() {
         modifier = Modifier.padding(top = 2.dp),
         fontSize = 11.sp
     )
+
+    val paused = remember(version) { LeagueCooldown.paused(context) }
+    if (paused.isNotEmpty()) {
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "⏸ Átmenetileg kihagyott bajnokságok (hiba után, az API-keret védelmére)",
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 11.sp
+        )
+        paused.take(15).forEach { (kind, id, minutes) ->
+            val what = if (kind == LeagueCooldown.ODDS) "szorzó" else "tabella"
+            Text("• $id ($what): még ~$minutes perc", fontSize = 10.sp)
+        }
+        if (paused.size > 15) Text("… +${paused.size - 15} további", fontSize = 10.sp)
+        Text(
+            "🔄 Újrapróbálás most",
+            modifier = Modifier
+                .clickable {
+                    LeagueCooldown.clearAll(context)
+                    version++
+                }
+                .padding(top = 6.dp),
+            color = Color(0xFF2563EB),
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 11.sp
+        )
+    }
 
     val (failing, empty) = problems
     if (failing.isNotEmpty()) {
