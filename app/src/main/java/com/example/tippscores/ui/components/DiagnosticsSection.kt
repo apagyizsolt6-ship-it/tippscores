@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.tippscores.data.local.ApiCallBreakdown
 import com.example.tippscores.data.local.ApiErrorLog
 import com.example.tippscores.data.local.ApiPreferences
 import com.example.tippscores.data.local.ApiUsageStats
@@ -51,6 +52,35 @@ fun DiagnosticsSection() {
             "  •  hiba ma: $today  •  napló: ${errors.size} tétel",
         fontSize = 11.sp
     )
+
+    val bySource = remember(version) { ApiCallBreakdown.todayBySource(context) }
+    val byCall = remember(version) { ApiCallBreakdown.todayByEndpoint(context) }
+    val counted = bySource.sumOf { it.second }
+
+    if (bySource.isNotEmpty()) {
+        Spacer(Modifier.height(6.dp))
+        Text("Mai hívások funkciónként", fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
+        bySource.forEach { (source, count) ->
+            val share = if (counted > 0) count * 100 / counted else 0
+            Text("• $source: $count ($share%)", fontSize = 10.sp)
+        }
+        Text("Végpontonként (a legtöbbet hívott)", modifier = Modifier.padding(top = 6.dp), fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
+        byCall.take(8).forEach { (endpoint, count) ->
+            Text("• $endpoint: $count", fontSize = 10.sp)
+        }
+        Text(
+            "A számlálás az app ezen verziójának telepítése óta gyűlik, a felületi hívások közelítők.",
+            modifier = Modifier.padding(top = 2.dp),
+            color = Color(0xFF6B7280),
+            fontSize = 9.sp
+        )
+    } else {
+        Text(
+            "Funkciónkénti számlálás: a telepítés óta még nem volt hívás.",
+            modifier = Modifier.padding(top = 4.dp),
+            fontSize = 10.sp
+        )
+    }
 
     val feedUpdated = FeedStatus.updatedAtMillis
     Text(
