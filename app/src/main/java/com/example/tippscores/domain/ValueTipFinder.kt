@@ -78,8 +78,14 @@ object ValueTipFinder {
         /** Minden vizsgált meccs (végleges) jóslata: a naplózáshoz. */
         onPrediction: (Match, ModelPrediction) -> Unit = { _, _ -> },
         /** Minden meccs szorzói: a szorzómozgás-naplóhoz. */
-        onOdds: (Match, OddsInfo) -> Unit = { _, _ -> }
+        onOdds: (Match, OddsInfo) -> Unit = { _, _ -> },
+        /** Legfeljebb ennyi bajnokságot vizsgál. */
+        maxLeagues: Int = MAX_LEAGUES,
+        /** Ha nem üres, csak ezeket a bajnokságokat vizsgálja. */
+        onlyLeagueIds: Set<String> = emptySet()
     ): ValueScan {
+        com.example.tippscores.data.remote.OddsFeedStatus.reset()
+
         val upcoming = matches.filter {
             !it.isLive &&
                 !TipStore.isFinishedStatus(it.status) &&
@@ -96,7 +102,9 @@ object ValueTipFinder {
                 }.thenByDescending { it.value.size }
             )
 
-        val chosen = byLeague.take(MAX_LEAGUES)
+        val chosen = byLeague
+            .filter { onlyLeagueIds.isEmpty() || it.key in onlyLeagueIds }
+            .take(maxLeagues)
         val candidates = mutableListOf<Candidate>()
         var noStandings = 0
         var noOdds = 0
