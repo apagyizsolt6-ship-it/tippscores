@@ -72,6 +72,14 @@ object OddsFeedStatus {
         noMarkets.add(matchId)
     }
 
+    /** A hibás, illetve üres feedű bajnokságok azonosítói (diagnosztikához). */
+    @Synchronized
+    fun problemLeagues(): Pair<List<String>, List<String>> =
+        errorLeagues.sorted() to emptyLeagues.sorted()
+
+    @Synchronized
+    fun okCount(): Int = okLeagues.size
+
     /** Hány bajnokságnál volt használható, üres illetve hibás a szorzó-feed. */
     @Synchronized
     fun summary(now: Long = System.currentTimeMillis()): String? {

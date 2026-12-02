@@ -5,6 +5,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.example.tippscores.data.local.ApiError
+import com.example.tippscores.data.local.ApiErrorLog
 import com.example.tippscores.data.local.ApiUsageStats
 import okhttp3.HttpUrl
 import okhttp3.Interceptor
@@ -48,6 +50,17 @@ class OfflineCacheInterceptor : Interceptor {
                 ApiUsageStats.record(context)
             }
             if (isStatpal) OfflineState.offline = false
+            if (context != null && isStatpal && !response.isSuccessful) {
+                ApiErrorLog.record(
+                    context,
+                    ApiError(
+                        at = System.currentTimeMillis(),
+                        path = url.encodedPath,
+                        code = response.code,
+                        message = response.message
+                    )
+                )
+            }
 
             val body = response.body
             val isJson = body?.contentType()?.toString()?.contains("json", ignoreCase = true) == true
@@ -62,6 +75,19 @@ class OfflineCacheInterceptor : Interceptor {
 
             return response
         } catch (e: IOException) {
+            val hasSaved = cacheable && fileFor(context!!, url).let { it.exists() && it.length() > 0 }
+            if (context != null && isStatpal) {
+                ApiErrorLog.record(
+                    context,
+                    ApiError(
+                        at = System.currentTimeMillis(),
+                        path = url.encodedPath,
+                        code = 0,
+                        message = e.javaClass.simpleName,
+                        servedFromCache = hasSaved
+                    )
+                )
+            }
             if (cacheable) {
                 val file = fileFor(context!!, url)
                 if (file.exists() && file.length() > 0) {
