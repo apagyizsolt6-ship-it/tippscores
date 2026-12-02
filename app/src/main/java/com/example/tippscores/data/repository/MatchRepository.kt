@@ -81,9 +81,9 @@ class MatchRepository(
             // ------------------------------------------------
 
             val response =
-                NetworkModule.statpalApi.getDailyMatches(
+                fetchDailyAligned(
                     offset = safeOffset,
-                    accessKey = statpalKey
+                    key = statpalKey
                 )
 
             // ------------------------------------------------
@@ -322,6 +322,87 @@ class MatchRepository(
 
             throw e
         }
+    }
+
+    // ========================================================
+    // NAPI LISTA – A VALÓDI DÁTUMHOZ IGAZÍTVA
+    // ========================================================
+
+    /**
+     * A StatPal "mai" napja hajnalban még a tegnapi lehet (más időzóna szerint vált).
+     * Ha a kapott meccsek túlnyomó többségének dátuma korábbi, mint a kért nap,
+     * a következő offset listáját kérjük le, és ha annak dátuma stimmel, azt használjuk.
+     */
+    private suspend fun fetchDailyAligned(
+        offset: Int,
+        key: String
+    ): com.example.tippscores.data.remote.StatpalDailyResponseDto {
+
+        val first = NetworkModule.statpalApi.getDailyMatches(
+            offset = offset,
+            accessKey = key
+        )
+
+        val expected = ymdForOffset(offset)
+        val got = dominantYmd(first)
+
+        if (got != null && got < expected && offset < 7) {
+            try {
+                val second = NetworkModule.statpalApi.getDailyMatches(
+                    offset = offset + 1,
+                    accessKey = key
+                )
+                if (dominantYmd(second) == expected) return second
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // marad az első válasz
+            }
+        }
+
+        return first
+    }
+
+    private fun ymdForOffset(offsetDays: Int): Int {
+        val c = Calendar.getInstance()
+        c.add(Calendar.DAY_OF_YEAR, offsetDays)
+        return c.get(Calendar.YEAR) * 10000 +
+            (c.get(Calendar.MONTH) + 1) * 100 +
+            c.get(Calendar.DAY_OF_MONTH)
+    }
+
+    /** A válasz leggyakoribb meccsdátuma (ééééhhnn), vagy null, ha nem olvasható. */
+    private fun dominantYmd(
+        response: com.example.tippscores.data.remote.StatpalDailyResponseDto
+    ): Int? {
+        val counts = HashMap<Int, Int>()
+        val dmy = Regex("(\\d{1,2})[.\\-/](\\d{1,2})[.\\-/](\\d{4})")
+        val ymd = Regex("(\\d{4})[.\\-/](\\d{1,2})[.\\-/](\\d{1,2})")
+
+        response.data?.leagues.orEmpty().forEach { league ->
+            league.matches.orEmpty().forEach { m ->
+                val raw = m.date.orEmpty()
+                val a = dmy.find(raw)
+                val b = ymd.find(raw)
+                val value = when {
+                    a != null -> {
+                        val d = a.groupValues[1].toIntOrNull()
+                        val mo = a.groupValues[2].toIntOrNull()
+                        val y = a.groupValues[3].toIntOrNull()
+                        if (d != null && mo != null && y != null) y * 10000 + mo * 100 + d else null
+                    }
+                    b != null -> {
+                        val y = b.groupValues[1].toIntOrNull()
+                        val mo = b.groupValues[2].toIntOrNull()
+                        val d = b.groupValues[3].toIntOrNull()
+                        if (d != null && mo != null && y != null) y * 10000 + mo * 100 + d else null
+                    }
+                    else -> null
+                }
+                if (value != null) counts[value] = (counts[value] ?: 0) + 1
+            }
+        }
+        return counts.maxByOrNull { it.value }?.key
     }
 
     // ========================================================
