@@ -18,7 +18,7 @@ class StandingsRepository(
     private val statpalKeyProvider: () -> String
 ) {
 
-    private val cache = TtlCache<List<StandingRow>>(maxEntries = 30)
+    private val cache = TtlCache<List<StandingRow>>(maxEntries = 80)
 
     suspend fun fetchStandings(leagueId: String?): List<StandingRow> {
         val id = leagueId?.trim().orEmpty()
