@@ -205,6 +205,11 @@ fun SettingsDialog(
                 Spacer(Modifier.height(8.dp))
                 HorizontalDivider()
                 Spacer(Modifier.height(10.dp))
+                ListRefreshSection()
+
+                Spacer(Modifier.height(10.dp))
+                HorizontalDivider()
+                Spacer(Modifier.height(10.dp))
                 ApiUsageSection()
 
                 Spacer(Modifier.height(10.dp))
@@ -513,4 +518,32 @@ private fun BackupSection() {
         }
     }
     message?.let { Text(it, fontSize = 11.sp, color = Color(0xFF2563EB)) }
+}
+
+// ====================================================================
+// MECCSLISTA AUTOMATIKUS FRISSÍTÉSE
+// ====================================================================
+
+@Composable
+private fun ListRefreshSection() {
+    val context = LocalContext.current
+    val prefs = remember { ApiPreferences(context) }
+    var seconds by remember { mutableStateOf(prefs.listRefreshSeconds) }
+
+    Text("🔄 Meccslista automatikus frissítése", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+    Text(
+        "A főképernyő listáját megnyitott appnál a mai napon ennyi időnként csendben frissíti. " +
+            "Sűrűbb frissítés több API-lekérdezést használ.",
+        fontSize = 11.sp
+    )
+    Spacer(Modifier.height(6.dp))
+    val choices = listOf(0, 30, 60)
+    ChoiceRow(
+        options = listOf("Ki", "30 mp", "60 mp"),
+        selectedIndex = choices.indexOf(seconds).let { if (it < 0) 1 else it },
+        onSelect = {
+            seconds = choices[it]
+            prefs.listRefreshSeconds = choices[it]
+        }
+    )
 }
