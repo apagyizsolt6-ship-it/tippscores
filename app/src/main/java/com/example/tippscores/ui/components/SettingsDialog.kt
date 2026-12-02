@@ -215,6 +215,11 @@ fun SettingsDialog(
                 Spacer(Modifier.height(10.dp))
                 HorizontalDivider()
                 Spacer(Modifier.height(10.dp))
+                DiagnosticsSection()
+
+                Spacer(Modifier.height(10.dp))
+                HorizontalDivider()
+                Spacer(Modifier.height(10.dp))
                 BackupSection()
 
                 Spacer(Modifier.height(12.dp))

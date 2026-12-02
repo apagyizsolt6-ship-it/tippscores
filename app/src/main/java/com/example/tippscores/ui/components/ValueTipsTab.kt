@@ -2,6 +2,8 @@ package com.example.tippscores.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -35,6 +37,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.tippscores.data.local.BankrollStore
+import com.example.tippscores.data.local.OddsAlert
+import com.example.tippscores.data.local.OddsAlertStore
+import com.example.tippscores.domain.SlipSuggester
+import com.example.tippscores.domain.SuggestedSlip
+import com.example.tippscores.notifications.OddsAlertChecker
 import com.example.tippscores.data.local.SlipLeg
 import com.example.tippscores.data.local.ValueFilter
 import com.example.tippscores.data.local.ValueScanConfig
@@ -205,6 +212,16 @@ fun ValueTipsTab(
             }
 
             item {
+                PresetRow(
+                    filter = filter,
+                    onChange = {
+                        filter = it
+                        filterStore.save(it)
+                    }
+                )
+            }
+
+            item {
                 FilterCard(
                     filter = filter,
                     allLeagues = current.tips.map { it.leagueName }.distinct().sorted(),
@@ -223,6 +240,17 @@ fun ValueTipsTab(
                     shown = shown.size,
                     suspicious = current.suspicious.size
                 )
+            }
+
+            if (shown.size >= 2) {
+                item {
+                    SuggestionsCard(
+                        tips = shown,
+                        slipVersion = slipVersion,
+                        slipStore = slipStore,
+                        onSlipChanged = onSlipChanged
+                    )
+                }
             }
 
             if (current.tips.isEmpty()) {
@@ -778,6 +806,14 @@ private fun ValueTipCard(
                     color = colors.secondaryText,
                     fontSize = 10.sp
                 )
+                tip.absenceNote?.let { note ->
+                    Text(
+                        "🩹 Hiányzók – $note",
+                        modifier = Modifier.padding(top = 2.dp),
+                        color = if (tip.backedAbsence >= 2.5) Warn else colors.secondaryText,
+                        fontSize = 10.sp
+                    )
+                }
                 if (tip.marketGoals > 0.0) {
                     Text(
                         "Várt gólszám: modell ${String.format(Locale.US, "%.1f", tip.modelGoals)}, " +
@@ -809,6 +845,8 @@ private fun ValueTipCard(
 
             if (tip.tier != ValueTier.SUSPICIOUS) {
                 Spacer(Modifier.height(8.dp))
+                WatchRow(tip)
+                Spacer(Modifier.height(6.dp))
 
                 Surface(
                     modifier = Modifier
@@ -856,3 +894,240 @@ private fun pct(value: Double): String = "${(value * 100).roundToInt()}%"
 
 private fun signedPct(value: Double): String =
     (if (value >= 0) "+" else "") + "${(value * 100).roundToInt()}%"
+
+/** Gyors szűrő-előbeállítások egy vízszintesen görgethető sorban. */
+@Composable
+private fun PresetRow(filter: ValueFilter, onChange: (ValueFilter) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        FilterChip("Mind", !filter.isActive) { onChange(ValueFilter()) }
+        ValueFilter.PRESETS.forEach { (label, preset) ->
+            FilterChip(label, filter == preset) { onChange(preset) }
+        }
+    }
+}
+
+/** Egy koppintásos szorzófigyelés: értesítés, ha a szorzó a tippnél jobb lesz vagy elszáll az érték. */
+@Composable
+private fun WatchRow(tip: ValueTip) {
+    val colors = LocalAppColors.current
+    val context = LocalContext.current
+    val store = remember { OddsAlertStore(context) }
+    var version by remember(tip.matchId, tip.outcome) { mutableIntStateOf(0) }
+
+    val upTarget = kotlin.math.round(tip.odd * 1.08 * 100.0) / 100.0
+    val fairFloor = if (tip.blendedProb > 0.0) {
+        kotlin.math.round(1.02 / tip.blendedProb * 100.0) / 100.0
+    } else {
+        0.0
+    }
+
+    val existing = remember(version, tip.matchId, tip.outcome) { store.forMatch(tip.matchId) }
+    val upSet = existing.any { it.outcomeLabel == tip.outcome && it.above }
+    val downSet = existing.any { it.outcomeLabel == tip.outcome && !it.above }
+
+    fun create(above: Boolean, threshold: Double) {
+        store.add(
+            OddsAlert(
+                id = "tip-${tip.matchId}-${tip.outcome}-${if (above) "up" else "down"}",
+                matchId = tip.matchId,
+                leagueId = tip.leagueId,
+                homeTeam = tip.homeTeam,
+                awayTeam = tip.awayTeam,
+                outcomeLabel = tip.outcome,
+                above = above,
+                threshold = threshold,
+                createdAt = System.currentTimeMillis()
+            )
+        )
+        OddsAlertChecker.ensureScheduled(context)
+        version++
+    }
+
+    fun clear(above: Boolean) {
+        existing.filter { it.outcomeLabel == tip.outcome && it.above == above }
+            .forEach { store.remove(it.id) }
+        version++
+    }
+
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FilterChip(
+            if (upSet) "🔔 Figyelem ≥ ${String.format(Locale.US, "%.2f", upTarget)} ✓"
+            else "🔔 Ha ≥ ${String.format(Locale.US, "%.2f", upTarget)}",
+            upSet
+        ) { if (upSet) clear(true) else create(true, upTarget) }
+
+        if (fairFloor > 1.0 && fairFloor < tip.odd) {
+            FilterChip(
+                if (downSet) "🔔 Figyelem ≤ ${String.format(Locale.US, "%.2f", fairFloor)} ✓"
+                else "🔔 Ha ≤ ${String.format(Locale.US, "%.2f", fairFloor)}",
+                downSet
+            ) { if (downSet) clear(false) else create(false, fairFloor) }
+        }
+    }
+    if (upSet || downSet) {
+        Text(
+            "Értesítünk, ha a legjobb szorzó eléri a határt (a háttérben, ~15 percenként ellenőrizve).",
+            modifier = Modifier.padding(top = 3.dp),
+            color = colors.tertiaryText,
+            fontSize = 9.sp
+        )
+    }
+}
+
+/** Automatikus szelvényjavaslatok a látható tippekből. */
+@Composable
+private fun SuggestionsCard(
+    tips: List<ValueTip>,
+    slipVersion: Int,
+    slipStore: SlipStore,
+    onSlipChanged: () -> Unit
+) {
+    val colors = LocalAppColors.current
+    val context = LocalContext.current
+    val bankroll = remember { BankrollStore(context) }
+    val suggestions = remember(tips) { SlipSuggester.suggest(tips) }
+    var expanded by remember { mutableStateOf(false) }
+    if (suggestions.isEmpty()) return
+
+    val currentBank = remember(slipVersion) {
+        if (bankroll.configured) BankrollStore.current(bankroll.initialBankroll, slipStore.slips()) else 0.0
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = colors.cardBackground
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { expanded = !expanded },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "🧾 Szelvényjavaslatok (${suggestions.size})",
+                    modifier = Modifier.weight(1f),
+                    color = colors.primaryText,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp
+                )
+                Text(if (expanded) "▲" else "▼", color = colors.tertiaryText, fontSize = 11.sp)
+            }
+            Text(
+                "Meccsenként egy tipp, hogy a lábak ne függjenek egymástól. A kötés esélye a tippek " +
+                    "esélyeinek szorzata – minél több láb, annál ritkábban jön be.",
+                color = colors.tertiaryText,
+                fontSize = 10.sp
+            )
+
+            if (expanded) {
+                suggestions.forEach { slip ->
+                    Spacer(Modifier.height(10.dp))
+                    SuggestionItem(slip, currentBank, bankroll, slipStore, onSlipChanged)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SuggestionItem(
+    slip: SuggestedSlip,
+    bank: Double,
+    bankroll: BankrollStore,
+    slipStore: SlipStore,
+    onSlipChanged: () -> Unit
+) {
+    val colors = LocalAppColors.current
+    val stake = if (bank > 0.0) {
+        BankrollStore.suggestedStake(bank, slip.combinedOdd, slip.chance, bankroll.kellyFraction)
+    } else {
+        0
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = colors.chipBackground
+    ) {
+        Column(modifier = Modifier.padding(10.dp)) {
+            Text(slip.name, color = colors.primaryText, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            Text(slip.description, color = colors.tertiaryText, fontSize = 10.sp)
+            Spacer(Modifier.height(4.dp))
+            slip.legs.forEach { tip ->
+                val pick = when {
+                    tip.market.contains("1X2") -> when (tip.outcome) {
+                        "Hazai" -> "${tip.homeTeam} nyer"
+                        "Vendég" -> "${tip.awayTeam} nyer"
+                        else -> "Döntetlen"
+                    }
+                    tip.market.contains("Gólok") -> tip.outcome
+                    else -> "Mindkét csapat szerez gólt: ${tip.outcome}"
+                }
+                Text(
+                    "• ${tip.homeTeam} – ${tip.awayTeam}: $pick @ ${String.format(Locale.US, "%.2f", tip.odd)}",
+                    color = colors.secondaryText,
+                    fontSize = 10.sp
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Összszorzó ${String.format(Locale.US, "%.2f", slip.combinedOdd)}  •  esély ${pct(slip.chance)}" +
+                    "  •  érték ${signedPct(slip.edge)}  •  megbízhatóság ${slip.confidence}",
+                color = colors.primaryText,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 10.sp
+            )
+            if (stake > 0) {
+                Text(
+                    "Javasolt tét: $stake Ft (törtrésszel számolt Kelly)",
+                    color = colors.secondaryText,
+                    fontSize = 10.sp
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        slipStore.clearDraft()
+                        slip.legs.forEach { tip ->
+                            slipStore.addToDraft(
+                                SlipLeg(
+                                    matchId = tip.matchId,
+                                    homeTeam = tip.homeTeam,
+                                    awayTeam = tip.awayTeam,
+                                    leagueName = tip.leagueName,
+                                    market = tip.market,
+                                    outcome = tip.outcome,
+                                    odd = tip.odd,
+                                    modelProb = tip.modelProb,
+                                    marketProb = tip.marketProb
+                                )
+                            )
+                        }
+                        onSlipChanged()
+                    },
+                shape = RoundedCornerShape(10.dp),
+                color = Accent
+            ) {
+                Text(
+                    "Szelvényre teszem (a mostani vázlatot felülírja)",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp),
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+    }
+}

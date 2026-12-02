@@ -1,0 +1,149 @@
+package com.example.tippscores.ui.components
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.tippscores.data.local.ApiErrorLog
+import com.example.tippscores.data.local.ApiPreferences
+import com.example.tippscores.data.local.ApiUsageStats
+import com.example.tippscores.data.remote.FeedStatus
+import com.example.tippscores.data.remote.OddsFeedStatus
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/** Hibanapló és diagnosztika: API-hívások, hibák, a szorzó-feed állapota, problémás bajnokságok. */
+@Composable
+fun DiagnosticsSection() {
+    val context = LocalContext.current
+    val prefs = remember { ApiPreferences(context) }
+    var version by remember { mutableIntStateOf(0) }
+    var showAll by remember { mutableStateOf(false) }
+
+    val errors = remember(version) { ApiErrorLog.all(context) }
+    val today = remember(version) { ApiErrorLog.todayCount(context) }
+    val endpoints = remember(version) { ApiErrorLog.byEndpoint(context) }
+    val calls = remember(version) { ApiUsageStats.today(context) }
+    val budget = prefs.dailyApiBudget
+    val problems = remember(version) { OddsFeedStatus.problemLeagues() }
+    val feedLine = remember(version) { OddsFeedStatus.summary() }
+
+    Text("🩺 Hibanapló és diagnosztika", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+
+    Text(
+        "API-hívás ma: $calls" + (if (budget > 0) " / $budget" else "") +
+            "  •  hiba ma: $today  •  napló: ${errors.size} tétel",
+        fontSize = 11.sp
+    )
+
+    val feedUpdated = FeedStatus.updatedAtMillis
+    Text(
+        if (feedUpdated > 0L) {
+            "Az adatfeed utolsó frissítése: " +
+                SimpleDateFormat("MM.dd. HH:mm", Locale.getDefault()).format(Date(feedUpdated))
+        } else {
+            "Az adatfeed frissítési ideje még ismeretlen."
+        },
+        fontSize = 11.sp
+    )
+
+    Text(
+        feedLine ?: "Szorzó-feed: még nem volt értékes tipp keresés ebben a munkamenetben.",
+        modifier = Modifier.padding(top = 2.dp),
+        fontSize = 11.sp
+    )
+
+    val (failing, empty) = problems
+    if (failing.isNotEmpty()) {
+        Text(
+            "Hibás szorzó-feedű bajnokságok (azonosító): ${failing.take(12).joinToString(", ")}" +
+                if (failing.size > 12) " … +${failing.size - 12}" else "",
+            modifier = Modifier.padding(top = 2.dp),
+            color = Color(0xFFDC2626),
+            fontSize = 10.sp
+        )
+    }
+    if (empty.isNotEmpty()) {
+        Text(
+            "Üres szorzó-feedű bajnokságok: ${empty.take(12).joinToString(", ")}" +
+                if (empty.size > 12) " … +${empty.size - 12}" else "",
+            modifier = Modifier.padding(top = 2.dp),
+            color = Color(0xFFD97706),
+            fontSize = 10.sp
+        )
+    }
+
+    if (endpoints.isNotEmpty()) {
+        Spacer(Modifier.height(6.dp))
+        Text("Hibák végpontonként", fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
+        endpoints.take(6).forEach { (endpoint, count) ->
+            Text("• $endpoint: $count", fontSize = 10.sp)
+        }
+    }
+
+    Spacer(Modifier.height(6.dp))
+    if (errors.isEmpty()) {
+        Text("Nincs rögzített hiba. 👍", fontSize = 11.sp)
+    } else {
+        Text("Utolsó hibák", fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
+        val shown = if (showAll) errors.asReversed().take(40) else errors.asReversed().take(8)
+        shown.forEach { error ->
+            Text(
+                error.describe(),
+                modifier = Modifier.padding(top = 2.dp),
+                fontSize = 10.sp
+            )
+        }
+        Row2(
+            showAll = showAll,
+            total = errors.size,
+            onToggle = { showAll = !showAll },
+            onClear = {
+                ApiErrorLog.clear(context)
+                version++
+            }
+        )
+    }
+}
+
+@Composable
+private fun Row2(showAll: Boolean, total: Int, onToggle: () -> Unit, onClear: () -> Unit) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        if (total > 8) {
+            Text(
+                if (showAll) "▲ Kevesebb" else "▼ Több hiba mutatása",
+                modifier = Modifier
+                    .clickable { onToggle() }
+                    .padding(top = 6.dp),
+                color = Color(0xFF2563EB),
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 11.sp
+            )
+        }
+        Text(
+            "🗑 Hibanapló törlése",
+            modifier = Modifier
+                .clickable { onClear() }
+                .padding(top = 6.dp),
+            color = Color(0xFF2563EB),
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 11.sp
+        )
+    }
+}
