@@ -28,6 +28,7 @@ object BackupManager {
         "tippscores_odds_alerts",
         "tippscores_pinned",
         "tippscores_value_filter",
+        "tippscores_value_log",
         "tippscores_bankroll"
     )
 
