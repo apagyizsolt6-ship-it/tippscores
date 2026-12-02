@@ -158,6 +158,11 @@ class ApiPreferences(context: Context) {
         get() = prefs.getBoolean("strong_tip_notify", true)
         set(value) = prefs.edit().putBoolean("strong_tip_notify", value).apply()
 
+    /** Értesítés, ha egy értékes tipp vagy követett meccs szorzója gyorsan esik (háttérkeresés). */
+    var oddsDropNotify: Boolean
+        get() = prefs.getBoolean("odds_drop_notify", true)
+        set(value) = prefs.edit().putBoolean("odds_drop_notify", value).apply()
+
     /** Értesítés, ha a nyitott szelvény tippjére jelentősen változik a szorzó. */
     var slipOddsNotify: Boolean
         get() = prefs.getBoolean("slip_odds_notify", true)
