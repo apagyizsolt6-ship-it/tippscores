@@ -37,7 +37,13 @@ data class ValueScan(
     val matchesChecked: Int,
     val leaguesChecked: Int,
     val leaguesTotal: Int,
-    val enrichedMatches: Int = 0
+    val enrichedMatches: Int = 0,
+    /** Diagnosztika: miért lehet kevés a vizsgált meccs. */
+    val upcomingMatches: Int = 0,
+    val leaguesNoStandings: Int = 0,
+    val matchesNoOdds: Int = 0,
+    val matchesNoModel: Int = 0,
+    val leagueErrors: Int = 0
 )
 
 /**
@@ -47,7 +53,7 @@ data class ValueScan(
  */
 object ValueTipFinder {
 
-    private const val MAX_LEAGUES = 10
+    private const val MAX_LEAGUES = 40
     private const val ENRICH_TOP = 6
     private const val MIN_EDGE = 0.04
     private const val MIN_PROB_GAP = 0.03
@@ -92,15 +98,26 @@ object ValueTipFinder {
 
         val chosen = byLeague.take(MAX_LEAGUES)
         val candidates = mutableListOf<Candidate>()
+        var noStandings = 0
+        var noOdds = 0
+        var noModel = 0
+        var errors = 0
 
         // Bajnokságonként egymás után: a szorzók bajnokságonként töltődnek le egyszer.
         for ((leagueId, leagueMatches) in chosen) {
             try {
                 val standings = standingsRepository.fetchStandings(leagueId)
-                if (standings.isEmpty()) continue
+                if (standings.isEmpty()) {
+                    noStandings++
+                    continue
+                }
 
                 for (match in leagueMatches) {
-                    val odds = previewRepository.fetchPrematchOdds(match.id, leagueId) ?: continue
+                    val odds = previewRepository.fetchPrematchOdds(match.id, leagueId)
+                    if (odds == null) {
+                        noOdds++
+                        continue
+                    }
                     if (odds.isLive) continue
 
                     onOdds(match, odds)
@@ -114,7 +131,10 @@ object ValueTipFinder {
                             standings = standings
                         )
                     )
-                    if (!prediction.usedStandings) continue
+                    if (!prediction.usedStandings) {
+                        noModel++
+                        continue
+                    }
 
                     candidates += Candidate(
                         match = match,
@@ -128,6 +148,7 @@ object ValueTipFinder {
                 throw e
             } catch (_: Exception) {
                 // Egy bajnokság hibája nem akaszthatja meg a többit.
+                errors++
             }
         }
 
@@ -178,7 +199,12 @@ object ValueTipFinder {
             matchesChecked = candidates.size,
             leaguesChecked = chosen.size,
             leaguesTotal = byLeague.size,
-            enrichedMatches = enrichedCount
+            enrichedMatches = enrichedCount,
+            upcomingMatches = upcoming.size,
+            leaguesNoStandings = noStandings,
+            matchesNoOdds = noOdds,
+            matchesNoModel = noModel,
+            leagueErrors = errors
         )
     }
 
