@@ -75,6 +75,11 @@ object ValueScanService {
             }
         )
 
+        try {
+            com.example.tippscores.data.local.ValueTipLogStore(appContext).log(scan.tips)
+        } catch (_: Exception) {
+        }
+
         cachedKey = keyOf(matches)
         cachedAt = System.currentTimeMillis()
         cachedScan = scan
