@@ -3,6 +3,9 @@ package com.example.tippscores.data.local
 import android.content.Context
 import com.example.tippscores.data.model.Match
 import com.example.tippscores.data.model.OddsInfo
+import com.example.tippscores.domain.LeagueProfileSet
+import com.example.tippscores.domain.LeagueProfiles
+import com.example.tippscores.domain.MatchPredictor
 import com.example.tippscores.domain.ModelPrediction
 import com.example.tippscores.domain.TrustLearner
 import com.example.tippscores.domain.TrustWeights
@@ -28,7 +31,12 @@ data class CalibrationEntry(
     val qOver: Double = -1.0,
     val qBtts: Double = -1.0,
     val finalHome: Int? = null,
-    val finalAway: Int? = null
+    val finalAway: Int? = null,
+    /** A bajnokság azonosítója (a bajnokságonkénti tanuláshoz). */
+    val leagueId: String = "",
+    /** A modell hangolás előtti várható góljai (a liga-profilhoz). */
+    val rawH: Double = -1.0,
+    val rawA: Double = -1.0
 ) {
     val isSettled: Boolean get() = finalHome != null && finalAway != null
 }
@@ -79,7 +87,10 @@ class CalibrationLogStore(context: Context) {
                 qD = market("1X2", "Döntetlen"),
                 qA = market("1X2", "Vendég"),
                 qOver = market("Gólok", "Több mint 2,5"),
-                qBtts = market("Mindkét", "Igen")
+                qBtts = market("Mindkét", "Igen"),
+                leagueId = match.leagueId.orEmpty(),
+                rawH = prediction.rawExpectedHome,
+                rawA = prediction.rawExpectedAway
             )
         }
 
@@ -113,6 +124,10 @@ class CalibrationLogStore(context: Context) {
 
     /** A lezárt meccsekből tanult modell-súlyok. */
     fun learn(): TrustWeights = TrustLearner.learn(all())
+
+    /** A lezárt meccsekből tanult bajnokság-profilok (a jelenlegi globális hangoláshoz képest). */
+    fun leagueProfiles(): LeagueProfileSet =
+        LeagueProfiles.build(all(), MatchPredictor.calibration)
 
     private fun write(list: List<CalibrationEntry>) {
         prefs.edit().putString(KEY, gson.toJson(list)).apply()
