@@ -29,6 +29,7 @@ object BackupManager {
         "tippscores_pinned",
         "tippscores_value_filter",
         "tippscores_value_log",
+        "tippscores_scan_config",
         "tippscores_bankroll"
     )
 
