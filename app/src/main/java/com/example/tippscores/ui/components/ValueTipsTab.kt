@@ -157,11 +157,19 @@ fun ValueTipsTab(
                     "${current.matchesChecked} meccs vizsgálva ${current.leaguesChecked}/" +
                         "${current.leaguesTotal} bajnokságból, ${current.enrichedMatches} meccsnél " +
                         "forma és egymás elleni adattal is" +
-                        if (current.leaguesChecked < current.leaguesTotal) {
+                        (if (current.leaguesChecked < current.leaguesTotal) {
                             " (az API-keret védelmére a legfontosabb bajnokságok)"
                         } else {
                             ""
-                        },
+                        }) +
+                        (if (current.matchesChecked < current.upcomingMatches) {
+                            "\nNem vizsgálható: ${current.upcomingMatches - current.matchesChecked} még el nem kezdődött meccs " +
+                                "(nincs tabella ${current.leaguesNoStandings} bajnokságnál, nincs szorzó " +
+                                "${current.matchesNoOdds} meccsnél, nincs modell ${current.matchesNoModel} meccsnél" +
+                                (if (current.leagueErrors > 0) ", hiba ${current.leagueErrors} bajnokságnál" else "") + ")."
+                        } else {
+                            ""
+                        }),
                     color = colors.tertiaryText,
                     fontSize = 10.sp
                 )
