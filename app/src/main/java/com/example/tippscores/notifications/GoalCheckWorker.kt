@@ -45,6 +45,15 @@ class GoalCheckWorker(
             } catch (e: Exception) {
                 e.printStackTrace()
             }
+
+            // Szelvény-szorzók figyelése + értékes tipp napló lezárása
+            try {
+                SlipOddsWatcher.run(applicationContext)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
             Result.success()
         } catch (e: CancellationException) {
             throw e
