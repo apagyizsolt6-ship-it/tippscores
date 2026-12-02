@@ -60,6 +60,7 @@ object ValueScanService {
         ensureConfigured(context)
         val appContext = context.applicationContext
         val logStore = PredictionLogStore(appContext)
+        val config = com.example.tippscores.data.local.ValueScanConfig(appContext)
 
         val scan = ValueTipFinder.find(
             matches = matches,
@@ -72,7 +73,9 @@ object ValueScanService {
             },
             onOdds = { match, odds ->
                 OddsHistoryStore.record(appContext, match.id, odds)
-            }
+            },
+            maxLeagues = config.maxLeagues,
+            onlyLeagueIds = config.selectedLeagueIds
         )
 
         try {

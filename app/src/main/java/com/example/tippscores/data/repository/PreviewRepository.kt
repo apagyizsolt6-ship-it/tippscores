@@ -316,7 +316,10 @@ class PreviewRepository(
         val id = leagueId?.trim().orEmpty()
         if (id.isEmpty()) return null
 
-        leagueOddsCache.get(id, LEAGUE_ODDS_TTL_MS)?.let { return it }
+        leagueOddsCache.get(id, LEAGUE_ODDS_TTL_MS)?.let {
+            com.example.tippscores.data.remote.OddsFeedStatus.leagueOk(id, null)
+            return it
+        }
 
         return try {
             val json = NetworkModule.statpalMatchDetailsApi.getDetails(
@@ -324,26 +327,39 @@ class PreviewRepository(
                 accessKey = key
             )
             if (json.entrySet().isEmpty()) {
+                com.example.tippscores.data.remote.OddsFeedStatus.leagueEmpty(id)
                 null
             } else {
+                val updated = JsonX.text(JsonX.obj(json.get("pre_match_odds")), "updated")
+                    ?: JsonX.text(json, "updated")
+                com.example.tippscores.data.remote.OddsFeedStatus.leagueOk(id, updated)
                 leagueOddsCache.put(id, json)
                 json
             }
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            com.example.tippscores.data.remote.OddsFeedStatus.leagueError(id, e)
             null
         }
     }
 
     private fun parseLeagueOdds(root: JsonObject?, matchId: String, isLive: Boolean): OddsInfo? {
         val league = JsonX.objects(JsonX.obj(root?.get("pre_match_odds"))?.get("league"))
-            .firstOrNull() ?: return null
+            .firstOrNull()
+        if (league == null) {
+            com.example.tippscores.data.remote.OddsFeedStatus.matchNotInFeed(matchId)
+            return null
+        }
 
         val target = JsonX.objects(league.get("match")).firstOrNull { match ->
             listOf("main_id", "fallback_id_1", "fallback_id_2", "fallback_id_3")
                 .any { JsonX.text(match, it) == matchId }
-        } ?: return null
+        }
+        if (target == null) {
+            com.example.tippscores.data.remote.OddsFeedStatus.matchNotInFeed(matchId)
+            return null
+        }
 
         val raw = mutableListOf<RawOdd>()
 
@@ -370,7 +386,9 @@ class PreviewRepository(
             }
         }
 
-        return buildOddsInfo(raw, isLive)
+        val built = buildOddsInfo(raw, isLive)
+        if (built == null) com.example.tippscores.data.remote.OddsFeedStatus.matchNoMarkets(matchId)
+        return built
     }
 
     /** Egy fogadóiroda egy piacának (név, szorzó) párjait a megfelelő piachoz rendeli. */
