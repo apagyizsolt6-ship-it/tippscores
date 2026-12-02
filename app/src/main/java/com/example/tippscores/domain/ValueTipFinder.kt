@@ -114,19 +114,28 @@ object ValueTipFinder {
         // Bajnokságonként egymás után: a szorzók bajnokságonként töltődnek le egyszer.
         for ((leagueId, leagueMatches) in chosen) {
             try {
+                // Előbb a szorzók: ha a bajnokságban egyetlen meccsnek sincs, a tabellát sem kérjük le
+                // (az API-keret védelmére).
+                val oddsList = mutableListOf<Pair<Match, OddsInfo>>()
+                for (match in leagueMatches) {
+                    val odds = previewRepository.fetchPrematchOdds(
+                        match.id, leagueId, match.homeTeam, match.awayTeam
+                    )
+                    if (odds == null) {
+                        noOdds++
+                    } else if (!odds.isLive) {
+                        oddsList += match to odds
+                    }
+                }
+                if (oddsList.isEmpty()) continue
+
                 val standings = standingsRepository.fetchStandings(leagueId)
                 if (standings.isEmpty()) {
                     noStandings++
                     continue
                 }
 
-                for (match in leagueMatches) {
-                    val odds = previewRepository.fetchPrematchOdds(match.id, leagueId)
-                    if (odds == null) {
-                        noOdds++
-                        continue
-                    }
-                    if (odds.isLive) continue
+                for ((match, odds) in oddsList) {
 
                     onOdds(match, odds)
 
