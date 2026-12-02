@@ -1,6 +1,8 @@
 package com.example.tippscores.ui.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -32,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.tippscores.data.local.BankrollStore
 import com.example.tippscores.data.local.SlipLeg
 import com.example.tippscores.data.local.ValueFilter
 import com.example.tippscores.data.local.ValueScanConfig
@@ -41,6 +44,7 @@ import com.example.tippscores.data.local.ValueFilterStore
 import com.example.tippscores.data.local.SlipStore
 import com.example.tippscores.data.model.Match
 import com.example.tippscores.data.repository.ValueScanService
+import com.example.tippscores.domain.ValueTier
 import com.example.tippscores.domain.ValueTip
 import com.example.tippscores.ui.theme.LocalAppColors
 import java.util.Locale
@@ -48,6 +52,8 @@ import kotlin.math.roundToInt
 
 private val Accent = Color(0xFF2563EB)
 private val Good = Color(0xFF16A34A)
+private val Warn = Color(0xFFD97706)
+private val Bad = Color(0xFFDC2626)
 
 /**
  * Értékes tippek: a mai meccsek közül azok, ahol a modell szerinti esély
@@ -70,6 +76,7 @@ fun ValueTipsTab(
     var scan by remember(cacheKey) { mutableStateOf(ValueScanService.cached(matches)) }
     var loading by remember(cacheKey) { mutableStateOf(false) }
     var reload by remember(cacheKey) { mutableIntStateOf(0) }
+    var showSuspicious by remember(cacheKey) { mutableStateOf(false) }
 
     LaunchedEffect(cacheKey, reload) {
         if (matches.isNotEmpty() && (scan == null || reload > 0)) {
@@ -105,11 +112,12 @@ fun ValueTipsTab(
                     )
                     Text(
                         "A kiválasztott nap még el nem kezdődött meccsei közül azok, ahol a modell " +
-                            "esélye jóval nagyobb, mint amit a legjobb szorzó sugall. Alapból csak a " +
-                            "tabellára épül a becslés, a legjobb jelölteknél a forma és az egymás " +
-                            "elleni meccsek is bekerülnek (🔬). A modell és a piac súlyozott " +
-                            "átlagával számolunk. Ez nem biztos nyeremény. A keresés a jóslatokat " +
-                            "automatikusan naplózza a Modell-ellenőrzéshez.",
+                            "szerint nagyobb az esély, mint amit a szorzók sugallnak. Az irodák " +
+                            "szorzóiból konszenzus-piacot számolunk (a hibás és kiugró szorzókat " +
+                            "kiszűrjük, az árrést levonjuk), a modell becslését a piac felé húzzuk, " +
+                            "és minden tippre megbízhatósági pontot adunk. A legjobb jelölteknél a " +
+                            "forma és az egymás elleni meccsek is bekerülnek (🔬). A gyanús " +
+                            "találatokat elrejtjük. Ez nem biztos nyeremény.",
                         color = colors.secondaryText,
                         fontSize = 11.sp
                     )
@@ -172,6 +180,11 @@ fun ValueTipsTab(
                         } else {
                             ""
                         }) +
+                        (if (current.droppedQuotes > 0) {
+                            "\n${current.droppedQuotes} hibás vagy kiugró szorzót kiszűrtünk."
+                        } else {
+                            ""
+                        }) +
                         (if (current.matchesChecked < current.upcomingMatches) {
                             "\nNem vizsgálható: ${current.upcomingMatches - current.matchesChecked} még el nem kezdődött meccs " +
                                 "(nincs tabella ${current.leaguesNoStandings} bajnokságnál, nincs szorzó " +
@@ -204,11 +217,24 @@ fun ValueTipsTab(
 
             val shown = filter.apply(current.tips)
 
+            item {
+                TipSummary(
+                    tips = current.tips,
+                    shown = shown.size,
+                    suspicious = current.suspicious.size
+                )
+            }
+
             if (current.tips.isEmpty()) {
                 item {
                     InfoText(
-                        "Most nincs olyan meccs, ahol a modell érdemi értéket látna. " +
-                            "Ez teljesen normális: a szorzók többnyire pontosak."
+                        "Most nincs olyan meccs, ahol a modell megbízható értéket látna." +
+                            (if (current.suspicious.isNotEmpty()) {
+                                " ${current.suspicious.size} gyanús találatot elrejtettünk (valószínűleg adathiba)."
+                            } else {
+                                ""
+                            }) +
+                            " Ez teljesen normális: a szorzók többnyire pontosak."
                     )
                 }
             } else if (shown.isEmpty()) {
@@ -226,6 +252,36 @@ fun ValueTipsTab(
                         slipStore = slipStore,
                         onSlipChanged = onSlipChanged
                     )
+                }
+            }
+
+            if (current.suspicious.isNotEmpty()) {
+                item {
+                    FilterChip(
+                        (if (showSuspicious) "▲ Gyanús találatok elrejtése" else "▼ Gyanús találatok mutatása") +
+                            " (${current.suspicious.size})",
+                        showSuspicious
+                    ) { showSuspicious = !showSuspicious }
+                }
+
+                if (showSuspicious) {
+                    item {
+                        InfoText(
+                            "⚠ Ezeknél a modell és a piac nagyon eltér, vagy a szorzók megbízhatatlanok. " +
+                                "Többnyire adathiba, nem valódi érték. Csak tájékoztatásul látszanak."
+                        )
+                    }
+                    items(
+                        current.suspicious,
+                        key = { "s-${it.matchId}-${it.market}-${it.outcome}" }
+                    ) { tip ->
+                        ValueTipCard(
+                            tip = tip,
+                            slipVersion = slipVersion,
+                            slipStore = slipStore,
+                            onSlipChanged = onSlipChanged
+                        )
+                    }
                 }
             }
         }
@@ -486,6 +542,20 @@ private fun FilterCard(
                     }
                 }
 
+                Spacer(Modifier.height(8.dp))
+                Text("Megbízhatóság", color = colors.secondaryText, fontSize = 11.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(
+                        0 to "Mind",
+                        ValueTip.STRONG_MIN to "Erős ${ValueTip.STRONG_MIN}+",
+                        85 to "85+"
+                    ).forEach { (v, label) ->
+                        FilterChip(label, filter.minConfidence == v) {
+                            onChange(filter.copy(minConfidence = v))
+                        }
+                    }
+                }
+
                 if (allLeagues.isNotEmpty() || filter.leagues.isNotEmpty()) {
                     Spacer(Modifier.height(8.dp))
                     Text("Bajnokság (a mostani találatokból)", color = colors.secondaryText, fontSize = 11.sp)
@@ -525,6 +595,24 @@ private fun InfoText(text: String) {
     }
 }
 
+/** Összefoglaló sor a lista tetején: hány tipp, milyen megbízhatósággal. */
+@Composable
+private fun TipSummary(tips: List<ValueTip>, shown: Int, suspicious: Int) {
+    val colors = LocalAppColors.current
+    if (tips.isNotEmpty()) {
+        val strong = tips.count { it.tier == ValueTier.STRONG }
+        val medium = tips.size - strong
+        Text(
+            "💎 ${tips.size} megbízható tipp: $strong erős, $medium közepes" +
+                (if (shown < tips.size) " • a szűrő után $shown látszik" else "") +
+                (if (suspicious > 0) " • $suspicious gyanús elrejtve" else ""),
+            color = colors.secondaryText,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 11.sp
+        )
+    }
+}
+
 @Composable
 private fun ValueTipCard(
     tip: ValueTip,
@@ -533,9 +621,18 @@ private fun ValueTipCard(
     onSlipChanged: () -> Unit
 ) {
     val colors = LocalAppColors.current
+    val context = LocalContext.current
+    val bankroll = remember { BankrollStore(context) }
+    var expanded by remember(tip.matchId, tip.market, tip.outcome) { mutableStateOf(false) }
 
     val onSlip = remember(slipVersion, tip.matchId, tip.outcome) {
         slipStore.isInDraft(tip.matchId, tip.market, tip.outcome)
+    }
+
+    val tierColor = when (tip.tier) {
+        ValueTier.STRONG -> Good
+        ValueTier.MEDIUM -> Warn
+        ValueTier.SUSPICIOUS -> Bad
     }
 
     val outcomeText = when {
@@ -576,7 +673,7 @@ private fun ValueTipCard(
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 13.sp
                 )
-                Surface(shape = RoundedCornerShape(10.dp), color = Good) {
+                Surface(shape = RoundedCornerShape(10.dp), color = tierColor) {
                     Text(
                         "+${(tip.edge * 100).roundToInt()}%",
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -587,62 +684,163 @@ private fun ValueTipCard(
                 }
             }
 
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(6.dp))
+
+            // Megbízhatósági mérő
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "${tip.tier.label} megbízhatóság",
+                    color = tierColor,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp
+                )
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(5.dp)
+                        .background(colors.chipBackground, RoundedCornerShape(3.dp))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(tip.confidence.coerceIn(3, 100) / 100f)
+                            .height(5.dp)
+                            .background(tierColor, RoundedCornerShape(3.dp))
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "${tip.confidence}/100",
+                    color = colors.secondaryText,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 11.sp
+                )
+            }
+
+            Spacer(Modifier.height(6.dp))
 
             Text(
                 "Szorzó ${String.format(Locale.US, "%.2f", tip.odd)}" +
                     (tip.bookmaker?.let { " ($it)" } ?: "") +
-                    "   •   modell ${pct(tip.modelProb)}  vs  piac ${pct(tip.marketProb)}",
+                    "   •   medián ${String.format(Locale.US, "%.2f", tip.consensusOdd)}" +
+                    " (${tip.bookmakerCount} iroda)",
                 color = colors.secondaryText,
                 fontSize = 11.sp
             )
             Text(
-                "A + érték a várható hozam 1 egység tétre, a modell és a piac átlagával számolva.",
+                "Esély: modell ${pct(tip.rawModelProb)} → korrigált ${pct(tip.modelProb)}" +
+                    "   •   piac ${pct(tip.marketProb)}",
+                color = colors.secondaryText,
+                fontSize = 11.sp
+            )
+
+            Text(
+                if (expanded) "▲ Részletek elrejtése" else "▼ Miért ez a pontszám?",
+                modifier = Modifier
+                    .clickable { expanded = !expanded }
+                    .padding(top = 6.dp, bottom = 2.dp),
+                color = Accent,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 11.sp
+            )
+
+            if (expanded) {
+                tip.reasons.forEach { reason ->
+                    Text(
+                        reason,
+                        modifier = Modifier.padding(top = 2.dp),
+                        color = if (reason.startsWith("⚠")) Warn else colors.secondaryText,
+                        fontSize = 10.sp
+                    )
+                }
+
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Az érték forrása: szorzó-különbség ${signedPct(tip.priceEdge)}, " +
+                        "modell ${signedPct(tip.modelEdge)}.",
+                    color = colors.secondaryText,
+                    fontSize = 10.sp
+                )
+                Text(
+                    "Igazságos szorzó a becsült esélyhez: ${String.format(Locale.US, "%.2f", tip.fairOdd)}",
+                    color = colors.secondaryText,
+                    fontSize = 10.sp
+                )
+                if (tip.marketGoals > 0.0) {
+                    Text(
+                        "Várt gólszám: modell ${String.format(Locale.US, "%.1f", tip.modelGoals)}, " +
+                            "piac ${String.format(Locale.US, "%.1f", tip.marketGoals)}",
+                        color = colors.secondaryText,
+                        fontSize = 10.sp
+                    )
+                }
+
+                val stakePercent = tip.suggestedStakePercent(bankroll.kellyFraction.toDouble())
+                if (bankroll.configured && stakePercent > 0.0 && tip.tier != ValueTier.SUSPICIOUS) {
+                    Text(
+                        "Javasolt tét: a keret kb. ${String.format(Locale.US, "%.1f", stakePercent)}%-a " +
+                            "(törtrésszel számolt Kelly, a megbízhatósággal csökkentve)",
+                        modifier = Modifier.padding(top = 2.dp),
+                        color = colors.primaryText,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 10.sp
+                    )
+                }
+            }
+
+            Text(
+                "A + érték a várható hozam 1 egység tétre, a korrigált (a piac felé húzott) esélyekkel számolva.",
+                modifier = Modifier.padding(top = 4.dp),
                 color = colors.tertiaryText,
                 fontSize = 9.sp
             )
 
-            Spacer(Modifier.height(8.dp))
+            if (tip.tier != ValueTier.SUSPICIOUS) {
+                Spacer(Modifier.height(8.dp))
 
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable {
-                        if (onSlip) {
-                            slipStore.removeFromDraft(tip.matchId)
-                        } else {
-                            slipStore.addToDraft(
-                                SlipLeg(
-                                    matchId = tip.matchId,
-                                    homeTeam = tip.homeTeam,
-                                    awayTeam = tip.awayTeam,
-                                    leagueName = tip.leagueName,
-                                    market = tip.market,
-                                    outcome = tip.outcome,
-                                    odd = tip.odd,
-                                    modelProb = tip.modelProb,
-                                    marketProb = tip.marketProb
-                                )
-                            )
-                        }
-                        onSlipChanged()
-                    },
-                shape = RoundedCornerShape(10.dp),
-                color = if (onSlip) colors.statusChipBackground else Accent
-            ) {
-                Text(
-                    if (onSlip) "✓ Szelvényen (koppints az eltávolításhoz)" else "+ Szelvényhez",
+                Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 9.dp),
-                    color = if (onSlip) colors.secondaryText else Color.White,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 12.sp,
-                    textAlign = TextAlign.Center
-                )
+                        .clickable {
+                            if (onSlip) {
+                                slipStore.removeFromDraft(tip.matchId)
+                            } else {
+                                slipStore.addToDraft(
+                                    SlipLeg(
+                                        matchId = tip.matchId,
+                                        homeTeam = tip.homeTeam,
+                                        awayTeam = tip.awayTeam,
+                                        leagueName = tip.leagueName,
+                                        market = tip.market,
+                                        outcome = tip.outcome,
+                                        odd = tip.odd,
+                                        modelProb = tip.modelProb,
+                                        marketProb = tip.marketProb
+                                    )
+                                )
+                            }
+                            onSlipChanged()
+                        },
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (onSlip) colors.statusChipBackground else Accent
+                ) {
+                    Text(
+                        if (onSlip) "✓ Szelvényen (koppints az eltávolításhoz)" else "+ Szelvényhez",
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 9.dp),
+                        color = if (onSlip) colors.secondaryText else Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Center
+                    )
+                }
             }
         }
     }
 }
 
 private fun pct(value: Double): String = "${(value * 100).roundToInt()}%"
+
+private fun signedPct(value: Double): String =
+    (if (value >= 0) "+" else "") + "${(value * 100).roundToInt()}%"

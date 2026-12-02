@@ -79,6 +79,7 @@ fun BacktestCard(version: Int = 0) {
                 }
 
                 GroupBlock("Piac szerint", report.byMarket)
+                GroupBlock("Megbízhatóság szerint", report.byConfidence)
                 GroupBlock("Várható érték szerint", report.byEdge)
                 GroupBlock("Bajnokság szerint (min. 3 tipp)", report.byLeague)
             }
