@@ -78,8 +78,11 @@ data class ModelPrediction(
  *     erőssége (a tabellán lőtt/kapott gólokból, az utolsó 5 meccs és az adott pályán játszott
  *     utolsó 5 meccs gólátlagából, súlyozva; kevés adatnál az 1.0 átlag felé húzva).
  *  2. Hazai pálya előny, kis módosítás az egymás elleni gólkülönbségből.
- *  3. A két várható gólszámból Poisson-eloszlással kiszámoljuk az összes eredmény esélyét,
- *     ebből 1X2, 2,5 gól feletti és mindkét csapat gólt szerez valószínűség.
+ *  3. A két várható gólszámból Poisson-eloszlással kiszámoljuk az összes eredmény esélyét
+ *     (Dixon–Coles-féle korrekcióval az alacsony eredményekre), ebből 1X2, 2,5 gól feletti és
+ *     mindkét csapat gólt szerez valószínűség.
+ *  4. Opcionálisan a modell összgól-szintjét a piac által várt szint felé húzzuk
+ *     ([anchorToTotalGoals]), hogy ne becsülje irreálisan magasra vagy alacsonyra a gólokat.
  *
  * Ez statisztikai becslés, nem biztos kimenet.
  */
@@ -94,6 +97,12 @@ object MatchPredictor {
     private const val AWAY_FACTOR = 0.90
     private const val SHRINK = 0.85               // a szélsőséges értékek visszafogása
     private const val MAX_GOALS = 9
+
+    /** Dixon–Coles függés: negatív érték = több 0–0 és 1–1, kevesebb 1–0 / 0–1 az egyszerű Poissonhoz képest. */
+    private const val DC_RHO = -0.08
+
+    /** A tabella megbízhatósága: ennyi meccsnyi "előzetes" húzza az átlag (1.0) felé. */
+    private const val STANDINGS_PRIOR_GAMES = 4.0
 
     private const val W_STANDINGS = 0.45
     private const val W_FORM = 0.25
@@ -202,7 +211,7 @@ object MatchPredictor {
 
         for (h in 0..MAX_GOALS) {
             for (a in 0..MAX_GOALS) {
-                val p = homeDist[h] * awayDist[a]
+                val p = homeDist[h] * awayDist[a] * dixonColes(h, a, homeLambda, awayLambda)
                 total += p
                 when {
                     h > a -> home += p
@@ -240,13 +249,58 @@ object MatchPredictor {
         )
     }
 
+    /**
+     * A modell összgól-szintjét a piac által várt összgólszám felé húzza (a hazai/vendég arány
+     * változatlan marad). A [strength] 0..1: 1 = teljesen a piac szintjére állítja.
+     * Így a modell csak abban mondhat mást, hogy ki az erősebb, abban nem, hogy mennyi gól lesz.
+     */
+    fun anchorToTotalGoals(p: ModelPrediction, marketGoals: Double, strength: Double = 0.6): ModelPrediction {
+        val modelTotal = p.expectedHomeGoals + p.expectedAwayGoals
+        if (marketGoals <= 0.0 || modelTotal <= 0.0) return p
+
+        val ratio = (marketGoals / modelTotal).pow(strength)
+        // A várható gólok már hangoltak: csak a döntetlen-korrekciót tartjuk meg.
+        val neutral = Calibration(homeAdj = 1.0, goalScale = 1.0, drawBoost = calibration.drawBoost)
+        val probs = probabilities(
+            p.expectedHomeGoals * ratio,
+            p.expectedAwayGoals * ratio,
+            neutral,
+            withScores = false
+        )
+
+        return p.copy(
+            homeWin = probs.home,
+            draw = probs.draw,
+            awayWin = probs.away,
+            expectedHomeGoals = probs.lambdaHome,
+            expectedAwayGoals = probs.lambdaAway,
+            over25 = probs.over25,
+            bothTeamsScore = probs.btts
+        )
+    }
+
+    /** Dixon–Coles korrekciós tényező az alacsony eredményekre (0–0, 1–0, 0–1, 1–1). */
+    private fun dixonColes(h: Int, a: Int, lambdaHome: Double, lambdaAway: Double): Double =
+        when {
+            h == 0 && a == 0 -> 1.0 - lambdaHome * lambdaAway * DC_RHO
+            h == 0 && a == 1 -> 1.0 + lambdaHome * DC_RHO
+            h == 1 && a == 0 -> 1.0 + lambdaAway * DC_RHO
+            h == 1 && a == 1 -> 1.0 - DC_RHO
+            else -> 1.0
+        }
+
     // ------------------------------------------------------------
 
-    /** (támadó, védő) erősség a tabella alapján; null, ha kevés a meccs. */
+    /**
+     * (támadó, védő) erősség a tabella alapján; null, ha kevés a meccs.
+     * Kevés lejátszott meccsnél az érték az átlag (1.0) felé húzódik: a 4–5 meccses minta zajos.
+     */
     private fun standingsStrength(row: StandingRow?, leagueAvg: Double): Pair<Double, Double>? {
         if (row == null || row.played < 3) return null
-        return (row.goalsFor.toDouble() / row.played / leagueAvg) to
-            (row.goalsAgainst.toDouble() / row.played / leagueAvg)
+        val reliability = row.played / (row.played + STANDINGS_PRIOR_GAMES)
+        val attack = row.goalsFor.toDouble() / row.played / leagueAvg
+        val defense = row.goalsAgainst.toDouble() / row.played / leagueAvg
+        return (1.0 + (attack - 1.0) * reliability) to (1.0 + (defense - 1.0) * reliability)
     }
 
     /** (támadó, védő) erősség egy meccslistából; null, ha kevesebb mint 3 meccs van. */

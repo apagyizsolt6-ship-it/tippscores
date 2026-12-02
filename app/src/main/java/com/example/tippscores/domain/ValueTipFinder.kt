@@ -53,7 +53,9 @@ data class ValueTip(
     val modelGoals: Double = 0.0,
     val marketGoals: Double = 0.0,
     /** Rövid, emberi magyarázatok a pontszámhoz (✓ és ⚠ kezdetűek). */
-    val reasons: List<String> = emptyList()
+    val reasons: List<String> = emptyList(),
+    /** A legjobb szorzó változása az első látott érték óta (−0,05 = 5%-kal esett); null = nincs adat. */
+    val marketMove: Double? = null
 ) {
     /** A korrigált modell és a piac súlyozott átlaga: ezzel számolunk (a szelvény is ezt használja). */
     val blendedProb: Double get() = 0.7 * modelProb + 0.3 * marketProb
@@ -69,6 +71,9 @@ data class ValueTip(
 
     /** A becsült esélyhez tartozó "igazságos" szorzó. */
     val fairOdd: Double get() = if (blendedProb > 0.0) 1.0 / blendedProb else 0.0
+
+    /** Egyedi azonosító: meccs + piac + kimenetel. */
+    val key: String get() = "$matchId|$market|$outcome"
 
     val tier: ValueTier
         get() = when {
@@ -113,7 +118,9 @@ data class ValueScan(
     /** A gyanús (valószínűleg adathibás) találatok: alapból rejtve. */
     val suspicious: List<ValueTip> = emptyList(),
     /** Hány hibás vagy kiugró szorzót szűrtünk ki a keresés során. */
-    val droppedQuotes: Int = 0
+    val droppedQuotes: Int = 0,
+    /** Azok a meccsek, amelyeket ez a keresés ténylegesen kielemzett. */
+    val scannedMatchIds: Set<String> = emptySet()
 )
 
 /**
@@ -135,6 +142,15 @@ object ValueTipFinder {
 
     /** A nyers modell legfeljebb ennyivel (0,15 = 15 százalékpont) térhet el a piactól. */
     private const val MAX_GAP = 0.15
+
+    /** Ennél nagyobb várható érték a hatékony piacon szinte biztos adat- vagy modellhiba. */
+    private const val MAX_PLAUSIBLE_EDGE = 0.25
+
+    /** A tanult súly mellé ennyi "előzetes minta" súlyt adunk a kézi alapértelmezésnek. */
+    private const val PRIOR_SAMPLES = 40.0
+
+    /** A blendedProb a modellt 0,7 súllyal veszi figyelembe: a hatékony súly ennek a szorzata. */
+    private const val BLEND_MODEL_WEIGHT = 0.7
     private const val MAX_TIPS_PER_MATCH = 2
     private const val MAX_TIPS = 40
     private const val MAX_SUSPICIOUS = 15
@@ -160,7 +176,13 @@ object ValueTipFinder {
         /** Legfeljebb ennyi bajnokságot vizsgál. */
         maxLeagues: Int = MAX_LEAGUES,
         /** Ha nem üres, csak ezeket a bajnokságokat vizsgálja. */
-        onlyLeagueIds: Set<String> = emptySet()
+        onlyLeagueIds: Set<String> = emptySet(),
+        /** Tanult modell-súly (piac-csoport, piaci esély) alapján; null = nincs elég minta. */
+        trustLookup: (String, Double) -> TrustEstimate? = { _, _ -> null },
+        /** A legjobb szorzó változása (meccs, piac, kimenetel, jelenlegi szorzó); null = nincs adat. */
+        oddsMovement: (String, String, String, Double) -> Double? = { _, _, _, _ -> null },
+        /** Minden vizsgált meccs piachoz horgonyzott jóslata és szorzói: a tanuláshoz. */
+        onAnalysis: (Match, ModelPrediction, OddsInfo) -> Unit = { _, _, _ -> }
     ): ValueScan {
         com.example.tippscores.data.remote.OddsFeedStatus.reset()
 
@@ -236,7 +258,9 @@ object ValueTipFinder {
                         odds = odds,
                         standings = standings,
                         prediction = prediction,
-                        tips = evaluate(match, odds, prediction, enriched = false)
+                        tips = evaluate(
+                            match, odds, prediction, false, trustLookup, oddsMovement
+                        )
                     )
                 }
             } catch (e: CancellationException) {
@@ -276,7 +300,9 @@ object ValueTipFinder {
                     )
 
                     candidate.prediction = full
-                    candidate.tips = evaluate(match, candidate.odds, full, enriched = true)
+                    candidate.tips = evaluate(
+                        match, candidate.odds, full, true, trustLookup, oddsMovement
+                    )
                     candidate.enriched = true
                     enrichedCount++
                 } catch (e: CancellationException) {
@@ -288,6 +314,15 @@ object ValueTipFinder {
         }
 
         candidates.forEach { onPrediction(it.match, it.prediction) }
+        candidates.forEach { c ->
+            try {
+                onAnalysis(c.match, anchored(c.prediction, c.odds), c.odds)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // a naplózás hibája nem akaszthatja meg a keresést
+            }
+        }
 
         val allTips = candidates.flatMap { it.tips }
         val visible = allTips
@@ -315,33 +350,66 @@ object ValueTipFinder {
             matchesNoModel = noModel,
             leagueErrors = errors,
             suspicious = suspicious,
-            droppedQuotes = dropped
+            droppedQuotes = dropped,
+            scannedMatchIds = candidates.map { it.match.id }.toSet()
         )
+    }
+
+    /** A piac által várt összgólszám a (margin nélküli) 2,5 feletti esélyből; 0 = nincs adat. */
+    private fun marketGoalsOf(odds: OddsInfo): Double {
+        val overFair = odds.markets
+            .firstOrNull { it.title.contains("Gólok") }
+            ?.outcomes?.firstOrNull { it.label == "Több mint 2,5" }
+            ?.probability
+        return if (overFair != null && overFair > 0.0) OddsMath.lambdaFromOver25(overFair) else 0.0
+    }
+
+    /** A modell jóslata a gólszintben a piachoz húzva (ha van gólpiac). */
+    private fun anchored(prediction: ModelPrediction, odds: OddsInfo): ModelPrediction {
+        val marketGoals = marketGoalsOf(odds)
+        return if (marketGoals > 0.0) MatchPredictor.anchorToTotalGoals(prediction, marketGoals) else prediction
+    }
+
+    private fun groupOf(marketTitle: String): String = when {
+        marketTitle.contains("1X2") -> "1X2"
+        marketTitle.contains("Gólok") -> "Gólok"
+        else -> "BTTS"
+    }
+
+    /** Minél nagyobb a szorzó, annál kevésbé hiszünk a modellnek (esélytelenekre a legtorzabb). */
+    private fun longshotFactor(odd: Double): Double = when {
+        odd <= 2.2 -> 1.0
+        odd >= 5.0 -> 0.5
+        else -> 1.0 - 0.5 * (odd - 2.2) / 2.8
     }
 
     private fun evaluate(
         match: Match,
         odds: OddsInfo,
         prediction: ModelPrediction,
-        enriched: Boolean
+        enriched: Boolean,
+        trustLookup: (String, Double) -> TrustEstimate?,
+        oddsMovement: (String, String, String, Double) -> Double?
     ): List<ValueTip> {
-        // A piac által "várt" összgólszám a 2,5 feletti esélyből: ellenőrzi, hogy a modell
-        // gólszám-szintje életszerű-e ehhez a meccshez.
-        val overFair = odds.markets
-            .firstOrNull { it.title.contains("Gólok") }
-            ?.outcomes?.firstOrNull { it.label == "Több mint 2,5" }
-            ?.probability
-        val marketGoals = if (overFair != null && overFair > 0.0) OddsMath.lambdaFromOver25(overFair) else 0.0
+        // A piac által "várt" összgólszám ellenőrzi, hogy a modell gólszint-becslése életszerű-e.
+        val marketGoals = marketGoalsOf(odds)
         val modelGoals = prediction.expectedHomeGoals + prediction.expectedAwayGoals
 
+        // A valószínűségeket a piac gólszintjéhez húzott modellből vesszük.
+        val usable = if (marketGoals > 0.0) {
+            MatchPredictor.anchorToTotalGoals(prediction, marketGoals)
+        } else {
+            prediction
+        }
+
         // Minél több adatforrásra épül a modell, annál nagyobb súlyt kap a piaccal szemben.
-        val trust = 0.45 + 0.10 * (prediction.dataScore - 1).coerceIn(0, 3)
+        val priorTrust = 0.45 + 0.10 * (prediction.dataScore - 1).coerceIn(0, 3)
 
         val found = mutableListOf<ValueTip>()
 
         odds.markets.forEach { market ->
             market.outcomes.forEach { outcome ->
-                val raw = modelProbability(market.title, outcome.label, prediction)
+                val raw = modelProbability(market.title, outcome.label, usable)
                     ?: return@forEach
 
                 val fair = outcome.probability
@@ -349,8 +417,22 @@ object ValueTipFinder {
                 if (outcome.best < MIN_ODD || outcome.best > MAX_ODD) return@forEach
                 if (raw - fair < MIN_PROB_GAP) return@forEach
 
+                // Hatékony modell-súly: a tanult érték és az esélytelen-szűrővel csökkentett
+                // alapérték súlyozott átlaga (kevés mintánál az alapérték dominál).
+                val priorEffective = priorTrust * longshotFactor(outcome.best) * BLEND_MODEL_WEIGHT
+                val learned = trustLookup(groupOf(market.title), fair)
+                val effective = if (learned != null) {
+                    (learned.samples * learned.weight + PRIOR_SAMPLES * priorEffective) /
+                        (learned.samples + PRIOR_SAMPLES)
+                } else {
+                    priorEffective
+                }
+                val trust = (effective / BLEND_MODEL_WEIGHT).coerceIn(0.0, 1.0)
+
                 val clamped = raw.coerceIn(fair - MAX_GAP, fair + MAX_GAP)
                 val adjusted = (fair + trust * (clamped - fair)).coerceIn(0.01, 0.99)
+
+                val move = oddsMovement(match.id, market.title, outcome.label, outcome.best)
 
                 val base = ValueTip(
                     matchId = match.id,
@@ -369,7 +451,8 @@ object ValueTipFinder {
                     bookmakerCount = outcome.bookmakerCount,
                     consensusOdd = outcome.median,
                     modelGoals = modelGoals,
-                    marketGoals = marketGoals
+                    marketGoals = marketGoals,
+                    marketMove = move
                 )
                 if (base.edge < MIN_EDGE) return@forEach
 
@@ -380,7 +463,10 @@ object ValueTipFinder {
                     edge = base.edge,
                     modelGoals = modelGoals,
                     marketGoals = marketGoals,
-                    dataScore = prediction.dataScore
+                    dataScore = prediction.dataScore,
+                    move = move,
+                    learned = learned,
+                    odd = outcome.best
                 )
                 found += base.copy(confidence = confidence, reasons = reasons)
             }
@@ -401,7 +487,10 @@ object ValueTipFinder {
         edge: Double,
         modelGoals: Double,
         marketGoals: Double,
-        dataScore: Int
+        dataScore: Int,
+        move: Double?,
+        learned: TrustEstimate?,
+        odd: Double
     ): Pair<Int, List<String>> {
         var score = 100
         val good = mutableListOf<String>()
@@ -500,7 +589,39 @@ object ValueTipFinder {
             }
         }
 
-        // 9. Gyanúsan nagy várható érték: a hatékony piacon ritkán valódi
+        // 9. A szorzó mozgása az első látott érték óta: a piac egyetért-e velünk
+        if (move != null) {
+            val pct = (abs(move) * 100).roundToInt()
+            if (move <= -0.04) {
+                score += 6
+                good += "✓ A szorzó $pct%-ot esett: a piac is ebbe az irányba mozog"
+            } else if (move >= 0.10) {
+                score -= 14
+                bad += "⚠ A szorzó $pct%-ot emelkedett: a piac erősen távolodik a tipptől"
+            } else if (move >= 0.04) {
+                score -= 8
+                bad += "⚠ A szorzó $pct%-ot emelkedett: a piac távolodik a tipptől"
+            }
+        }
+
+        // 10. Esélytelenek és döntetlenek: itt a legnagyobb a modell torzítása
+        if (odd >= 3.5) {
+            score -= if (odd >= 4.5) 10 else 5
+            bad += "⚠ Nagy szorzó (${f1(odd)}): az esélytelenekre a modell kevésbé megbízható"
+        }
+
+        // 11. A saját eredményekből tanult súly
+        if (learned != null) {
+            if (learned.weight < 0.15) {
+                score -= 8
+                bad += "⚠ A mért eredményeid szerint a modell itt alig jobb a piacnál"
+            } else if (learned.weight >= 0.35) {
+                score += 4
+                good += "✓ A mért eredményeid szerint a modell itt hasznos (${learned.samples} meccs)"
+            }
+        }
+
+        // 12. Gyanúsan nagy várható érték: a hatékony piacon ritkán valódi
         score -= when {
             edge > 0.30 -> 30
             edge > 0.20 -> 18
@@ -509,7 +630,11 @@ object ValueTipFinder {
         }
         if (edge > 0.20) bad += "⚠ Szokatlanul nagy várható érték: valószínűleg adathiba"
 
-        return score.coerceIn(0, 100) to (bad + good)
+        var result = score.coerceIn(0, 100)
+        // A + MAX_PLAUSIBLE_EDGE feletti érték sosem lehet "megbízható"
+        if (edge > MAX_PLAUSIBLE_EDGE) result = minOf(result, ValueTip.MEDIUM_MIN - 1)
+
+        return result to (bad + good)
     }
 
     private fun f1(value: Double): String =
