@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.example.tippscores.data.local.ApiCallBreakdown
 import com.example.tippscores.data.local.ApiError
 import com.example.tippscores.data.local.ApiErrorLog
 import com.example.tippscores.data.local.ApiUsageStats
@@ -48,6 +49,7 @@ class OfflineCacheInterceptor : Interceptor {
 
             if (context != null && isStatpal) {
                 ApiUsageStats.record(context)
+                ApiCallBreakdown.record(context, url.encodedPath)
             }
             if (isStatpal) OfflineState.offline = false
             if (context != null && isStatpal && !response.isSuccessful) {
