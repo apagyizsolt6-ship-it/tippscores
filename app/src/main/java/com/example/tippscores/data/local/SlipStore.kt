@@ -1,5 +1,6 @@
 package com.example.tippscores.data.local
 
+import com.example.tippscores.domain.SystemBets
 import android.content.Context
 import com.example.tippscores.data.model.Match
 import com.google.gson.Gson
@@ -53,25 +54,63 @@ data class Slip(
     val id: String,
     val createdAt: Long,
     val stake: Int,
-    val legs: List<SlipLeg>
+    val legs: List<SlipLeg>,
+    /** A rendszerszelvény neve (pl. "Trixie"); null = hagyományos kombinált szelvény. */
+    val system: String? = null,
+    /** A rendszer kombinációinak méretei (pl. a Trixie [2, 3]). */
+    val systemSizes: List<Int> = emptyList()
 ) {
-    val combinedOdd: Double get() = legs.fold(1.0) { acc, leg -> acc * leg.odd }
+    val isSystem: Boolean get() = system != null && systemSizes.isNotEmpty()
 
-    val status: SlipStatus
-        get() = when {
-            legs.any { it.won == false } -> SlipStatus.LOST
-            legs.isNotEmpty() && legs.all { it.won == true } -> SlipStatus.WON
-            else -> SlipStatus.OPEN
+    /** Hány fogadásból áll (hagyományos szelvénynél 1). */
+    val betCount: Int get() = if (isSystem) SystemBets.countBets(legs.size, systemSizes) else 1
+
+    /** Egy fogadás tétje rendszerszelvénynél. */
+    val unitStake: Double get() = stake.toDouble() / betCount
+
+    private fun systemReturn(allWin: Boolean): Double = SystemBets.payout(
+        odds = legs.map { it.odd },
+        won = legs.map { allWin || it.won == true },
+        sizes = systemSizes,
+        unitStake = unitStake
+    )
+
+    /** Hagyományosnál a szorzatszorzó; rendszernél a legnagyobb kifizetés / tét (eredő szorzó). */
+    val combinedOdd: Double
+        get() = if (isSystem) {
+            if (stake > 0) systemReturn(true) / stake else 0.0
+        } else {
+            legs.fold(1.0) { acc, leg -> acc * leg.odd }
         }
 
-    /** Nyereményösszeg (csak nyertes szelvénynél). */
-    val payout: Double get() = if (status == SlipStatus.WON) stake * combinedOdd else 0.0
+    val status: SlipStatus
+        get() = if (isSystem) {
+            when {
+                legs.isEmpty() || legs.any { it.won == null } -> SlipStatus.OPEN
+                systemReturn(false) >= stake - 0.5 -> SlipStatus.WON
+                else -> SlipStatus.LOST
+            }
+        } else {
+            when {
+                legs.any { it.won == false } -> SlipStatus.LOST
+                legs.isNotEmpty() && legs.all { it.won == true } -> SlipStatus.WON
+                else -> SlipStatus.OPEN
+            }
+        }
+
+    /** Visszakapott összeg: hagyományosnál csak nyertes szelvénynél; rendszernél a lezárás után a nyertes fogadások összege. */
+    val payout: Double
+        get() = if (isSystem) {
+            if (status == SlipStatus.OPEN) 0.0 else systemReturn(false)
+        } else {
+            if (status == SlipStatus.WON) stake * combinedOdd else 0.0
+        }
 
     /** Nyereség / veszteség; null, amíg nyitott. */
     val profit: Double?
         get() = when (status) {
             SlipStatus.WON -> payout - stake
-            SlipStatus.LOST -> -stake.toDouble()
+            SlipStatus.LOST -> if (isSystem) payout - stake else -stake.toDouble()
             SlipStatus.OPEN -> null
         }
 }
@@ -120,7 +159,7 @@ class SlipStore(context: Context) {
     }
 
     /** A piszkozatot leadott szelvénnyé alakítja. */
-    fun place(stake: Int): Slip? {
+    fun place(stake: Int, systemName: String? = null, systemSizes: List<Int> = emptyList()): Slip? {
         val legs = draft()
         if (legs.isEmpty() || stake <= 0) return null
 
@@ -128,7 +167,9 @@ class SlipStore(context: Context) {
             id = "slip-${System.currentTimeMillis()}",
             createdAt = System.currentTimeMillis(),
             stake = stake,
-            legs = legs
+            legs = legs,
+            system = systemName?.takeIf { systemSizes.isNotEmpty() },
+            systemSizes = if (systemName != null) systemSizes else emptyList()
         )
         writeSlips(listOf(slip) + slips())
         clearDraft()

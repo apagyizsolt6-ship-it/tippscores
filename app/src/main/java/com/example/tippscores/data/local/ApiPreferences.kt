@@ -119,6 +119,11 @@ class ApiPreferences(context: Context) {
         }
         set(value) = prefs.edit().putInt("theme_mode", value).apply()
 
+    /** Élő szelvénykövetés az értesítési sávban (folyamatosan frissülő értesítés a nyitott szelvényekről). */
+    var slipTrackerOn: Boolean
+        get() = prefs.getBoolean("slip_tracker_on", false)
+        set(value) = prefs.edit().putBoolean("slip_tracker_on", value).apply()
+
     /** Az akcentszín sorszáma a ThemeSettings.ACCENTS listában (0 = alap kék). */
     var accentIndex: Int
         get() = prefs.getInt("accent_index", 0)
