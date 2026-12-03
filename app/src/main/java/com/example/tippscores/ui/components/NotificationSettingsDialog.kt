@@ -89,6 +89,7 @@ fun NotificationSettingsDialog(
     var slipOddsNotify by remember { mutableStateOf(prefs.slipOddsNotify) }
     var strongNotify by remember { mutableStateOf(prefs.strongTipNotify) }
     var dropNotify by remember { mutableStateOf(prefs.oddsDropNotify) }
+    var summaryNotify by remember { mutableStateOf(prefs.dailySummaryNotify) }
 
     var reminder by remember { mutableStateOf(prefs.reminderEnabled) }
     var minutes by remember { mutableStateOf(prefs.reminderMinutes) }
@@ -276,6 +277,20 @@ fun NotificationSettingsDialog(
                 ) {
                     dropNotify = it
                     prefs.oddsDropNotify = it
+                    if (it) {
+                        askNotificationPermission()
+                        OddsAlertChecker.ensureScheduled(context)
+                    }
+                }
+
+                TypeRow(
+                    "🌙 Esti napi összefoglaló",
+                    "Este 21 óra után egy értesítés a nap eredményeiről: a lezárt értékes tippek " +
+                        "találati aránya és hozama, a szelvényeid és a keret. Csak akkor jön, ha van mit jelenteni",
+                    summaryNotify
+                ) {
+                    summaryNotify = it
+                    prefs.dailySummaryNotify = it
                     if (it) {
                         askNotificationPermission()
                         OddsAlertChecker.ensureScheduled(context)

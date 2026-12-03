@@ -224,6 +224,10 @@ fun SettingsDialog(
 
                 Spacer(Modifier.height(12.dp))
 
+                ExportSection()
+
+                Spacer(Modifier.height(12.dp))
+
                 HorizontalDivider()
 
                 Spacer(Modifier.height(12.dp))
@@ -523,6 +527,40 @@ private fun BackupSection() {
         }
     }
     message?.let { Text(it, fontSize = 11.sp, color = Color(0xFF2563EB)) }
+}
+
+@Composable
+private fun ExportSection() {
+    val context = LocalContext.current
+    var message by remember { mutableStateOf<String?>(null) }
+
+    fun run(block: () -> Unit) {
+        message = try {
+            block()
+            null
+        } catch (e: Exception) {
+            "Az export nem sikerült: ${e.message}"
+        }
+    }
+
+    Text("📤 Export", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+    Text(
+        "Szelvények és értékes tipp napló CSV-ben (Excelben megnyitható), valamint összefoglaló " +
+            "riport PDF-ben. A megosztás menüből mentheted vagy elküldheted.",
+        fontSize = 11.sp
+    )
+    Row(modifier = Modifier.fillMaxWidth()) {
+        TextButton(onClick = { run { com.example.tippscores.data.util.ExportManager.shareSlipsCsv(context) } }) {
+            Text("Szelvények CSV")
+        }
+        TextButton(onClick = { run { com.example.tippscores.data.util.ExportManager.shareTipsCsv(context) } }) {
+            Text("Tippek CSV")
+        }
+        TextButton(onClick = { run { com.example.tippscores.data.util.ExportManager.shareReportPdf(context) } }) {
+            Text("Riport PDF")
+        }
+    }
+    message?.let { Text(it, fontSize = 11.sp, color = Color(0xFFDC2626)) }
 }
 
 // ====================================================================

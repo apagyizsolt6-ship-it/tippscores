@@ -36,6 +36,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.tippscores.data.local.BankrollStore
+import com.example.tippscores.domain.RiskGuard
 import com.example.tippscores.data.local.Slip
 import com.example.tippscores.data.local.SlipLeg
 import com.example.tippscores.data.local.SlipStatus
@@ -290,6 +291,23 @@ fun SlipTab(
                                 color = Bad,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold
+                            )
+                        }
+
+                        // Kockázatkezelő: figyelmeztet (nem tilt), ha a tét vagy a kitettség túl nagy
+                        val riskWarnings = RiskGuard.checkDraft(
+                            legs = draft,
+                            stake = stake,
+                            bankroll = if (bankrollStore.configured) bankroll else 0.0,
+                            allSlips = allSlips
+                        )
+                        riskWarnings.forEach { warning ->
+                            Text(
+                                (if (warning.severity >= 2) "⚠ " else "ℹ️ ") + warning.text,
+                                modifier = Modifier.padding(top = 4.dp),
+                                color = if (warning.severity >= 2) Bad else colors.secondaryText,
+                                fontSize = 11.sp,
+                                fontWeight = if (warning.severity >= 2) FontWeight.SemiBold else FontWeight.Normal
                             )
                         }
 
