@@ -58,7 +58,11 @@ data class Slip(
     /** A rendszerszelvény neve (pl. "Trixie"); null = hagyományos kombinált szelvény. */
     val system: String? = null,
     /** A rendszer kombinációinak méretei (pl. a Trixie [2, 3]). */
-    val systemSizes: List<Int> = emptyList()
+    val systemSizes: List<Int> = emptyList(),
+    /** A felhasználó által adott név (pl. "Hétvégi Canadian"); null = nincs. */
+    val name: String? = null,
+    /** Címkék (pl. "Hétvégi", "Bomba"). */
+    val tags: List<String> = emptyList()
 ) {
     val isSystem: Boolean get() = system != null && systemSizes.isNotEmpty()
 
@@ -189,19 +193,40 @@ class SlipStore(context: Context) {
             val sizes: List<Int> = (s.systemSizes as List<Int>?) ?: emptyList()
             @Suppress("USELESS_ELVIS", "SENSELESS_COMPARISON")
             val legs: List<SlipLeg> = (s.legs as List<SlipLeg>?) ?: emptyList()
+            @Suppress("USELESS_ELVIS", "SENSELESS_COMPARISON")
+            val tags: List<String> = (s.tags as List<String>?) ?: emptyList()
             Slip(
                 id = s.id,
                 createdAt = s.createdAt,
                 stake = s.stake,
                 legs = legs,
                 system = if (sizes.isEmpty()) null else s.system,
-                systemSizes = sizes
+                systemSizes = sizes,
+                name = s.name,
+                tags = tags
             )
         }
     }
 
     fun delete(id: String) {
         writeSlips(slips().filterNot { it.id == id })
+    }
+
+    /** Törölt szelvény visszaállítása (a „Visszavonás” gombhoz); az eredeti sorrendbe kerül vissza. */
+    fun restore(slip: Slip) {
+        val current = slips()
+        if (current.any { it.id == slip.id }) return
+        writeSlips((current + slip).sortedByDescending { it.createdAt })
+    }
+
+    /** A szelvény nevének és címkéinek mentése. */
+    fun setMeta(id: String, name: String?, tags: List<String>) {
+        writeSlips(
+            slips().map {
+                if (it.id == id) it.copy(name = name?.trim()?.takeIf { n -> n.isNotEmpty() }, tags = tags.distinct())
+                else it
+            }
+        )
     }
 
     /** A lezárult meccsek eredményét beírja a szelvényekbe. Igaz, ha változott valami. */
