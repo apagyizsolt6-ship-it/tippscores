@@ -119,6 +119,24 @@ class ApiPreferences(context: Context) {
         }
         set(value) = prefs.edit().putInt("theme_mode", value).apply()
 
+    /** Az akcentszín sorszáma a ThemeSettings.ACCENTS listában (0 = alap kék). */
+    var accentIndex: Int
+        get() = prefs.getInt("accent_index", 0)
+        set(value) = prefs.edit().putInt("accent_index", value).apply()
+
+    /** Hang/rezgés profil eseményenként: 0 = néma, 1 = rezgés, 2 = hang + rezgés, 3 = csak hang. */
+    var goalSoundProfile: Int
+        get() = prefs.getInt("sound_profile_goal", 2)
+        set(value) = prefs.edit().putInt("sound_profile_goal", value).apply()
+
+    var redCardSoundProfile: Int
+        get() = prefs.getInt("sound_profile_red", 2)
+        set(value) = prefs.edit().putInt("sound_profile_red", value).apply()
+
+    var infoSoundProfile: Int
+        get() = prefs.getInt("sound_profile_info", 2)
+        set(value) = prefs.edit().putInt("sound_profile_info", value).apply()
+
     /** Betűméret-szorzó (1.0 = normál). */
     var fontScale: Float
         get() = prefs.getFloat("font_scale", 1.0f)
