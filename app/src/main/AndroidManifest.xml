@@ -67,6 +67,19 @@
                 android:resource="@xml/widget_info" />
         </receiver>
 
+        <!-- Kezdőképernyő widget: nyitott szelvények és kockázat -->
+        <receiver
+            android:name=".widget.SlipsWidgetProvider"
+            android:exported="false"
+            android:label="TippScores – nyitott szelvények">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_slips_info" />
+        </receiver>
+
         <receiver
             android:name=".notifications.BootReceiver"
             android:exported="true">
