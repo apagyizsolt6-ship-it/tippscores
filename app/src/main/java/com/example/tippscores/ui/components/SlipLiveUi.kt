@@ -74,7 +74,7 @@ fun nextEvent(slip: Slip, matches: List<Match>, now: Calendar = Calendar.getInst
         }
     }
 
-    val nextText = nextName?.let { "Következő: $it ${KickoffTime.format(nextMin)}" }
+    val nextText = nextName?.let { "Következő: $it – ${KickoffTime.format(nextMin)}" }
     val endText = if (anyOpen && endKnown) {
         val end = (now.clone() as Calendar).apply { add(Calendar.MINUTE, endMin) }
         "Várhatóan eldől: kb. " + SimpleDateFormat("HH:mm", Locale.getDefault()).format(end.time)
