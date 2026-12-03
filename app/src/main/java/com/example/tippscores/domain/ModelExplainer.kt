@@ -83,6 +83,9 @@ object ModelExplainer {
             notes += "A modell hangolva van: hazai előny ×" + fmt(MatchPredictor.calibration.homeAdj) +
                 ", gólszint ×" + fmt(MatchPredictor.calibration.goalScale) + "."
         }
+        if (input.standings.isEmpty()) {
+            notes += "Nincs tabella-adat ehhez a bajnoksághoz: a csapaterősség az alapértelmezett gólátlagokból jön."
+        }
         if (full.dataScore < 3) {
             notes += "Kevés adat áll rendelkezésre (" + full.dataScore + "/4 forrás), ezért a becslés bizonytalanabb."
         }
