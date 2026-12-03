@@ -24,6 +24,10 @@ object SlipOddsWatcher {
     private const val STATE_PREFS = "tippscores_slip_odds"
     private const val MIN_GAP_MS = 30 * 60 * 1000L
     private const val CHANGE_THRESHOLD = 0.08
+
+    /** Kezdés előtt ennyi percen belül szigorúbb a szorzófigyelés, és a hiányzókat is ellenőrizzük. */
+    private const val IMMINENT_MINUTES = 60
+    private const val IMMINENT_THRESHOLD = 0.05
     private const val MAX_LEAGUES_PER_RUN = 6
     private val FINISHED = setOf("FT", "AET", "PEN", "AP", "FINISHED")
     private val TIME = Regex("^\\d{1,2}:\\d{2}$")
@@ -114,13 +118,18 @@ object SlipOddsWatcher {
     ) {
         // matchId -> bajnokság azonosító, csak a még el nem kezdődött meccsekre
         val leagueOf = HashMap<String, String>()
+        // matchId -> hány perc van a kezdésig (csak ha a státusz kezdési időpont, pl. "18:30")
+        val minutesLeft = HashMap<String, Int>()
         leagues.forEach { league ->
             val leagueId = league.id?.takeIf { it.isNotBlank() } ?: return@forEach
             league.matches.orEmpty().forEach { m ->
                 val id = m.mainId?.takeIf { it.isNotBlank() } ?: return@forEach
                 val status = m.status?.trim().orEmpty()
                 val notStarted = status.isEmpty() || TIME.matches(status) || status.equals("NS", true)
-                if (notStarted) leagueOf[id] = leagueId
+                if (notStarted) {
+                    leagueOf[id] = leagueId
+                    minutesUntil(status)?.let { minutesLeft[id] = it }
+                }
             }
         }
 
@@ -130,6 +139,7 @@ object SlipOddsWatcher {
 
         val prefs = ApiPreferences(context)
         val preview = PreviewRepository { prefs.statpalApiKey }
+        val sidelinedRepo = com.example.tippscores.data.repository.SidelinedRepository { prefs.statpalApiKey }
         val notified = HashSet(state.getStringSet("notified", emptySet()).orEmpty())
 
         val byMatch = legs.groupBy { (_, leg) -> leg.matchId }.entries.take(MAX_LEAGUES_PER_RUN * 3)
@@ -144,16 +154,21 @@ object SlipOddsWatcher {
                 null
             } ?: continue
 
+            val imminent = (minutesLeft[matchId] ?: Int.MAX_VALUE) in 0..IMMINENT_MINUTES
+
             for ((slip, leg) in items) {
+                if (imminent) checkAbsence(context, sidelinedRepo, slip.id, leg, notified)
+
                 val outcome = odds.markets.firstOrNull { it.title == leg.market }
                     ?.outcomes?.firstOrNull { it.label == leg.outcome } ?: continue
                 val now = outcome.best
                 if (now <= 1.0 || leg.odd <= 1.0) continue
 
                 val change = now / leg.odd - 1.0
+                val threshold = if (imminent) IMMINENT_THRESHOLD else CHANGE_THRESHOLD
                 val direction = when {
-                    change >= CHANGE_THRESHOLD -> "up"
-                    change <= -CHANGE_THRESHOLD -> "down"
+                    change >= threshold -> "up"
+                    change <= -threshold -> "down"
                     else -> continue
                 }
                 val k = "odds:${slip.id}:$matchId:${leg.market}:${leg.outcome}:$direction:" +
@@ -162,8 +177,9 @@ object SlipOddsWatcher {
                 notified.add(k)
 
                 val edge = leg.blendedProb * now - 1.0
-                val title = if (direction == "up") "📈 Jobb szorzó a szelvényed tippjére"
-                else "📉 Esett a szorzó a szelvényed tippjére"
+                val title = (if (imminent) "⏰ Mindjárt kezdődik: " else "") +
+                    (if (direction == "up") "📈 Jobb szorzó a szelvényed tippjére"
+                    else "📉 Esett a szorzó a szelvényed tippjére")
                 val text = "${leg.homeTeam} – ${leg.awayTeam}\n${leg.label}: " +
                     "${String.format(Locale.US, "%.2f", leg.odd)} → ${String.format(Locale.US, "%.2f", now)}" +
                     (outcome.bestBookmaker?.let { " ($it)" } ?: "") +
@@ -176,5 +192,65 @@ object SlipOddsWatcher {
 
         val trimmed = if (notified.size > 300) notified.toList().takeLast(200).toSet() else notified
         state.edit().putStringSet("notified", trimmed).apply()
+    }
+
+    /** Hány perc van a "HH:mm" formátumú kezdésig (ma, a készülék idejében); null, ha nem időpont. */
+    internal fun minutesUntil(status: String, now: Long = System.currentTimeMillis()): Int? {
+        if (!TIME.matches(status.trim())) return null
+        val parts = status.trim().split(":")
+        val hour = parts[0].toIntOrNull() ?: return null
+        val minute = parts[1].toIntOrNull() ?: return null
+        if (hour > 23 || minute > 59) return null
+        val c = java.util.Calendar.getInstance()
+        c.timeInMillis = now
+        c.set(java.util.Calendar.HOUR_OF_DAY, hour)
+        c.set(java.util.Calendar.MINUTE, minute)
+        c.set(java.util.Calendar.SECOND, 0)
+        c.set(java.util.Calendar.MILLISECOND, 0)
+        return ((c.timeInMillis - now) / 60_000L).toInt()
+    }
+
+    /**
+     * Kezdés előtti hiányzó-ellenőrzés: ha a szelvényen a hazai / vendég győzelemre tett csapatnak
+     * sok hiányzója van, egyszer figyelmeztet.
+     */
+    private suspend fun checkAbsence(
+        context: Context,
+        repo: com.example.tippscores.data.repository.SidelinedRepository,
+        slipId: String,
+        leg: com.example.tippscores.data.local.SlipLeg,
+        notified: MutableSet<String>
+    ) {
+        if (!leg.market.contains("1X2") || (leg.outcome != "Hazai" && leg.outcome != "Vendég")) return
+        val k = "abs:$slipId:${leg.matchId}"
+        if (k in notified) return
+
+        val sidelined = try {
+            repo.lookup(
+                Match(
+                    id = leg.matchId, leagueName = "", leagueCountry = "",
+                    homeTeam = leg.homeTeam, homeTeamLogo = "",
+                    awayTeam = leg.awayTeam, awayTeamLogo = "",
+                    homeScore = null, awayScore = null, status = "", isLive = false,
+                    tipPrediction = null, tipConfidence = null
+                )
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        } ?: return
+
+        val team = if (leg.outcome == "Hazai") sidelined.home else sidelined.away
+        if (team.load < 2.0 && team.confirmed < 3) return
+
+        notified.add(k)
+        NotificationHelper.showReminderNotification(
+            context,
+            9700 + (k.hashCode() and 0xFFFF),
+            "🩹 Hiányzók a szelvényed tippjénél",
+            "${leg.homeTeam} – ${leg.awayTeam}\n${leg.label}: " + team.describe() +
+                "\nÉrdemes újragondolni a tippet."
+        )
     }
 }
