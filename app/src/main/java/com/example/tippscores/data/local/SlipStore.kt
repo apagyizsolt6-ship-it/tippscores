@@ -178,7 +178,27 @@ class SlipStore(context: Context) {
 
     // ---- Leadott szelvények ----
 
-    fun slips(): List<Slip> = read(KEY_SLIPS, object : TypeToken<List<Slip>>() {}.type)
+    /**
+     * A Gson a konstruktort megkerüli, ezért a régebben mentett szelvényekből hiányzó
+     * mezők (systemSizes) null-ok maradnak. Itt újraépítjük őket biztonságos értékekkel.
+     */
+    fun slips(): List<Slip> {
+        val raw: List<Slip?> = read(KEY_SLIPS, object : TypeToken<List<Slip>>() {}.type)
+        return raw.filterNotNull().map { s ->
+            @Suppress("USELESS_ELVIS", "SENSELESS_COMPARISON")
+            val sizes: List<Int> = (s.systemSizes as List<Int>?) ?: emptyList()
+            @Suppress("USELESS_ELVIS", "SENSELESS_COMPARISON")
+            val legs: List<SlipLeg> = (s.legs as List<SlipLeg>?) ?: emptyList()
+            Slip(
+                id = s.id,
+                createdAt = s.createdAt,
+                stake = s.stake,
+                legs = legs,
+                system = if (sizes.isEmpty()) null else s.system,
+                systemSizes = sizes
+            )
+        }
+    }
 
     fun delete(id: String) {
         writeSlips(slips().filterNot { it.id == id })
