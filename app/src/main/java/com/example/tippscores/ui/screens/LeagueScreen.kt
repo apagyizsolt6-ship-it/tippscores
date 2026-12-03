@@ -1,5 +1,6 @@
 package com.example.tippscores.ui.screens
 
+import com.example.tippscores.ui.theme.ThemeSettings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -51,7 +52,7 @@ import com.example.tippscores.ui.components.rememberHu
 import com.example.tippscores.ui.theme.AppColorScheme
 import com.example.tippscores.ui.theme.LocalAppColors
 
-private val Accent = Color(0xFF2563EB)
+private val Accent: Color get() = ThemeSettings.accent
 
 /** Bajnokság oldal: tabella, gólkirályok, gólpasszok és a mai meccsek. */
 @Composable

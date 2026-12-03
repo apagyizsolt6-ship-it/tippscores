@@ -1,5 +1,6 @@
 package com.example.tippscores.ui.screens
 
+import com.example.tippscores.ui.theme.ThemeSettings
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.Canvas
@@ -425,7 +426,7 @@ fun MatchDetailScreen(
             ScrollableTabRow(
                     selectedTabIndex = selectedTab,
                     containerColor = colors.cardBackground,
-                    contentColor = Color(0xFF2563EB),
+                    contentColor = ThemeSettings.accent,
                     edgePadding = 0.dp
                 ) {
                     listOf("Statisztika", "Események", "Összeállítás", "Előzetes", "Tipp", "Forma / H2H", "Szorzók", "Történetek", "Tabella", "Előrejelzés").forEachIndexed { index, title ->
@@ -927,7 +928,7 @@ fun MatchDetailScreen(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .padding(14.dp),
-                                        color = Color(0xFF2563EB),
+                                        color = ThemeSettings.accent,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 13.sp,
                                         textAlign = androidx.compose.ui.text.style.TextAlign.Center
@@ -1072,14 +1073,14 @@ private fun TeamDetailRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = (if (isFollowed) "● " else "") + name,
-                color = if (isFollowed) Color(0xFF2563EB) else primaryText,
+                color = if (isFollowed) ThemeSettings.accent else primaryText,
                 fontWeight = FontWeight.Bold,
                 fontSize = 17.sp,
                 modifier = Modifier.clickable(onClick = onProfileClick)
             )
             Text(
                 text = "Csapatprofil",
-                color = Color(0xFF2563EB),
+                color = ThemeSettings.accent,
                 fontSize = 9.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.clickable(onClick = onProfileClick)
@@ -1211,7 +1212,7 @@ private fun PossessionCard(
                     modifier = Modifier
                         .weight(home.coerceAtLeast(8f))
                         .fillMaxHeight()
-                        .background(Color(0xFF2563EB)),
+                        .background(ThemeSettings.accent),
                     contentAlignment = Alignment.Center
                 ) {
                     Text("${home.toInt()}%", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
@@ -1247,7 +1248,7 @@ private fun ProfessionalStatisticRow(
         ) {
             Text(
                 stat.home,
-                color = if ((homeNum ?: 0f) > (awayNum ?: 0f)) Color(0xFF2563EB) else colors.primaryText,
+                color = if ((homeNum ?: 0f) > (awayNum ?: 0f)) ThemeSettings.accent else colors.primaryText,
                 fontWeight = FontWeight.Bold,
                 fontSize = 13.sp,
                 modifier = Modifier.width(48.dp)
@@ -1282,7 +1283,7 @@ private fun ProfessionalStatisticRow(
                     modifier = Modifier
                         .fillMaxHeight()
                         .fillMaxWidth(homeRatio)
-                        .background(Color(0xFF2563EB))
+                        .background(ThemeSettings.accent)
                 )
             }
         }
@@ -1303,7 +1304,7 @@ private fun EventRow(event: MatchEvent) {
         ) {
             Text(
                 event.minute,
-                color = Color(0xFF2563EB),
+                color = ThemeSettings.accent,
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 12.sp,
                 modifier = Modifier.width(40.dp)
@@ -1380,7 +1381,7 @@ private fun LineupSection(
                         if (coachId != null) {
                             Text(
                                 "$coachText ›",
-                                color = Color(0xFF2563EB),
+                                color = ThemeSettings.accent,
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 10.sp,
                                 modifier = Modifier.clickable { onCoachClick(coachId, coachText) }
@@ -1628,14 +1629,14 @@ private fun PlayerCardDialog(
                             modifier = Modifier
                                 .size(96.dp)
                                 .clip(CircleShape)
-                                .border(2.dp, Color(0xFF2563EB), CircleShape),
+                                .border(2.dp, ThemeSettings.accent, CircleShape),
                             contentScale = ContentScale.Crop
                         )
                     } else {
                         Surface(
                             modifier = Modifier
                                 .size(96.dp)
-                                .border(2.dp, Color(0xFF2563EB), CircleShape),
+                                .border(2.dp, ThemeSettings.accent, CircleShape),
                             shape = CircleShape,
                             color = colors.statusChipBackground
                         ) {
@@ -1690,7 +1691,7 @@ private fun PlayerCardDialog(
                             contentAlignment = Alignment.Center
                         ) {
                             CircularProgressIndicator(
-                                color = Color(0xFF2563EB),
+                                color = ThemeSettings.accent,
                                 strokeWidth = 2.dp,
                                 modifier = Modifier.size(22.dp)
                             )

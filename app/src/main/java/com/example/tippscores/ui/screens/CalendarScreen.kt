@@ -1,5 +1,6 @@
 package com.example.tippscores.ui.screens
 
+import com.example.tippscores.ui.theme.ThemeSettings
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -54,7 +55,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-private val Accent = Color(0xFF2563EB)
+private val Accent: Color get() = ThemeSettings.accent
 private val LiveRed = Color(0xFFDC2626)
 private val Star = Color(0xFFFBBF24)
 
