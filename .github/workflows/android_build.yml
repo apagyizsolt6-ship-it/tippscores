@@ -32,6 +32,20 @@ jobs:
     - name: Grant execute permission for gradlew
       run: chmod +x gradlew
 
+    # Egységtesztek: hiba esetén jelez (piros jelölés), de az APK-t akkor is legyártjuk
+    - name: Run unit tests
+      id: unit_tests
+      continue-on-error: true
+      run: ./gradlew testDebugUnitTest --stacktrace
+
+    - name: Upload test report
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: unit-test-report
+        path: app/build/reports/tests/testDebugUnitTest
+        if-no-files-found: ignore
+
     # FONTOS: ./gradlew PARANCSOT HASZNÁLUNK A RENDSZER GRADLE HELYETT
     - name: Build APK with Gradle Wrapper
       run: ./gradlew assembleDebug --stacktrace
