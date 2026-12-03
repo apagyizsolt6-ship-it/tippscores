@@ -1,5 +1,6 @@
 package com.example.tippscores.ui.components
 
+import com.example.tippscores.ui.theme.ThemeSettings
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -76,7 +77,7 @@ fun PerformanceCard(version: Int = 0) {
                         modifier = Modifier
                             .padding(top = 8.dp)
                             .clickable { expanded = !expanded },
-                        color = Color(0xFF2563EB),
+                        color = ThemeSettings.accent,
                         fontWeight = FontWeight.Bold,
                         fontSize = 11.sp
                     )

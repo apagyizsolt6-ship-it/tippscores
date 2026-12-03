@@ -1,5 +1,6 @@
 package com.example.tippscores.ui.components
 
+import com.example.tippscores.ui.theme.ThemeSettings
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -43,7 +44,7 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-private val Accent = Color(0xFF2563EB)
+private val Accent: Color get() = ThemeSettings.accent
 private val Good = Color(0xFF16A34A)
 private val Bad = Color(0xFFDC2626)
 

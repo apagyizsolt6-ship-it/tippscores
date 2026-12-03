@@ -1,5 +1,6 @@
 package com.example.tippscores.ui.components
 
+import com.example.tippscores.ui.theme.ThemeSettings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -121,7 +122,7 @@ fun DiagnosticsSection() {
                     version++
                 }
                 .padding(top = 6.dp),
-            color = Color(0xFF2563EB),
+            color = ThemeSettings.accent,
             fontWeight = FontWeight.SemiBold,
             fontSize = 11.sp
         )
@@ -167,7 +168,7 @@ fun DiagnosticsSection() {
                     version++
                 }
                 .padding(top = 2.dp),
-            color = Color(0xFF2563EB),
+            color = ThemeSettings.accent,
             fontWeight = FontWeight.SemiBold,
             fontSize = 11.sp
         )
@@ -235,7 +236,7 @@ private fun Row2(showAll: Boolean, total: Int, onToggle: () -> Unit, onClear: ()
                 modifier = Modifier
                     .clickable { onToggle() }
                     .padding(top = 6.dp),
-                color = Color(0xFF2563EB),
+                color = ThemeSettings.accent,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 11.sp
             )
@@ -245,7 +246,7 @@ private fun Row2(showAll: Boolean, total: Int, onToggle: () -> Unit, onClear: ()
             modifier = Modifier
                 .clickable { onClear() }
                 .padding(top = 6.dp),
-            color = Color(0xFF2563EB),
+            color = ThemeSettings.accent,
             fontWeight = FontWeight.SemiBold,
             fontSize = 11.sp
         )

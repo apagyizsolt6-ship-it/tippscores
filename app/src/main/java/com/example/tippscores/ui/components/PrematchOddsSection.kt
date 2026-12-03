@@ -1,5 +1,6 @@
 package com.example.tippscores.ui.components
 
+import com.example.tippscores.ui.theme.ThemeSettings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,7 +30,7 @@ import com.example.tippscores.ui.theme.AppColorScheme
 import com.example.tippscores.ui.theme.LocalAppColors
 import java.util.Locale
 
-private val Accent = Color(0xFF2563EB)
+private val Accent: Color get() = ThemeSettings.accent
 
 /**
  * Meccs előtti szorzók (a fogadóirodák átlaga és legjobb értéke, valószínűséggel).

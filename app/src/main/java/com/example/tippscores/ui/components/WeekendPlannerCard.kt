@@ -1,5 +1,6 @@
 package com.example.tippscores.ui.components
 
+import com.example.tippscores.ui.theme.ThemeSettings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -75,7 +76,7 @@ fun WeekendPlannerCard(
             Surface(
                 modifier = Modifier.fillMaxWidth().clickable { planned = !planned },
                 shape = RoundedCornerShape(10.dp),
-                color = Color(0xFF2563EB)
+                color = ThemeSettings.accent
             ) {
                 Text(
                     if (planned) "Elrejtés" else "Csomag összeállítása",
@@ -145,7 +146,7 @@ fun WeekendPlannerCard(
                             Text(
                                 "➕ Szelvényre (${item.stake} Ft)",
                                 modifier = Modifier.padding(8.dp),
-                                color = Color(0xFF2563EB),
+                                color = ThemeSettings.accent,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold
                             )

@@ -1,5 +1,6 @@
 package com.example.tippscores.ui.components
 
+import com.example.tippscores.ui.theme.ThemeSettings
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -68,7 +69,7 @@ fun LiveRefreshBar(
         label = "livePulseAlpha"
     )
 
-    val accent = if (isLive) Color(0xFFDC2626) else Color(0xFF2563EB)
+    val accent = if (isLive) Color(0xFFDC2626) else ThemeSettings.accent
 
     val secondsLeft = updatedAt?.let {
         ((it + intervalSeconds * 1000L - now) / 1000L).toInt().coerceAtLeast(0)

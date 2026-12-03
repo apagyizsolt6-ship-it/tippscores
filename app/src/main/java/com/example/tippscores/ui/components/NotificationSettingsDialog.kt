@@ -92,6 +92,9 @@ fun NotificationSettingsDialog(
     var summaryNotify by remember { mutableStateOf(prefs.dailySummaryNotify) }
     var liveValueNotify by remember { mutableStateOf(prefs.liveValueNotify) }
     var goalRecalcNotify by remember { mutableStateOf(prefs.goalRecalcNotify) }
+    var goalProfile by remember { mutableStateOf(prefs.goalSoundProfile) }
+    var redProfile by remember { mutableStateOf(prefs.redCardSoundProfile) }
+    var infoProfile by remember { mutableStateOf(prefs.infoSoundProfile) }
     var weeklyBackup by remember { mutableStateOf(prefs.weeklyBackupNotify) }
 
     var reminder by remember { mutableStateOf(prefs.reminderEnabled) }
@@ -301,6 +304,26 @@ fun NotificationSettingsDialog(
                     }
                 }
 
+                Text("🔊 Hang és rezgés eseményenként", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                Text(
+                    "Koppints a váltáshoz. A telefon a hangerőt és a Ne zavarjanak módot továbbra is figyelembe veszi.",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                SoundProfileRow("⚽ Gól", goalProfile) {
+                    goalProfile = it
+                    prefs.goalSoundProfile = it
+                }
+                SoundProfileRow("🟥 Piros lap", redProfile) {
+                    redProfile = it
+                    prefs.redCardSoundProfile = it
+                }
+                SoundProfileRow("▶ Kezdés, félidő, vége", infoProfile) {
+                    infoProfile = it
+                    prefs.infoSoundProfile = it
+                }
+                Spacer(Modifier.height(8.dp))
+
                 TypeRow(
                     "📊 Gól után újraszámolás",
                     "Ha gól esik egy követett meccsen, lekéri az élő szorzókat, és egy értesítésben megmutatja " +
@@ -461,6 +484,30 @@ private fun TypeRow(
         }
         Spacer(Modifier.width(8.dp))
         Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+@Composable
+private fun SoundProfileRow(
+    title: String,
+    profile: Int,
+    onChange: (Int) -> Unit
+) {
+    val profiles = com.example.tippscores.notifications.NotificationHelper.SOUND_PROFILES
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onChange((profile + 1) % profiles.size) }
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(title, modifier = Modifier.weight(1f), fontSize = 13.sp)
+        Text(
+            profiles.getOrElse(profile) { profiles[0] },
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.primary
+        )
     }
 }
 

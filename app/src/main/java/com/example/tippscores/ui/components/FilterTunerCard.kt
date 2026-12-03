@@ -1,5 +1,6 @@
 package com.example.tippscores.ui.components
 
+import com.example.tippscores.ui.theme.ThemeSettings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -114,7 +115,7 @@ fun FilterTunerCard(version: Int = 0) {
                                     } catch (_: Exception) {
                                     }
                                 },
-                            color = Color(0xFF2563EB),
+                            color = ThemeSettings.accent,
                             fontWeight = FontWeight.Bold,
                             fontSize = 11.sp
                         )

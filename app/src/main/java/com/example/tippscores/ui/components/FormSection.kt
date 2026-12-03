@@ -1,5 +1,6 @@
 package com.example.tippscores.ui.components
 
+import com.example.tippscores.ui.theme.ThemeSettings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,7 +35,7 @@ import java.util.Locale
 private val WinColor = Color(0xFF16A34A)
 private val DrawColor = Color(0xFF94A3B8)
 private val LossColor = Color(0xFFDC2626)
-private val Accent = Color(0xFF2563EB)
+private val Accent: Color get() = ThemeSettings.accent
 
 /**
  * Forma és sorozat: mindkét csapat utolsó 5 meccse (összes, és az adott pályán),

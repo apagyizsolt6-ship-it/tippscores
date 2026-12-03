@@ -1,5 +1,6 @@
 package com.example.tippscores.ui.components
 
+import com.example.tippscores.ui.theme.ThemeSettings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -378,7 +379,7 @@ fun MatchRow(
                                 "Videó",
 
                             tint =
-                                Color(0xFF2563EB),
+                                ThemeSettings.accent,
 
                             modifier =
                                 Modifier.size(20.dp)
@@ -503,7 +504,7 @@ private fun TeamItem(
 
             Text(
                 text = "● ",
-                color = Color(0xFF2563EB),
+                color = ThemeSettings.accent,
                 fontSize = 10.sp
             )
         }
@@ -512,7 +513,7 @@ private fun TeamItem(
             text = name,
 
             color =
-                if (isFollowed) Color(0xFF2563EB) else textColor,
+                if (isFollowed) ThemeSettings.accent else textColor,
 
             fontSize = 13.sp,
 

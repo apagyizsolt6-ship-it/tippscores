@@ -5,6 +5,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
@@ -367,6 +368,43 @@ private fun ThemeSection() {
             selectedIndex = selected,
             onSelect = { ThemeSettings.updateFontScale(scales[it].second) }
         )
+
+        Spacer(Modifier.height(12.dp))
+
+        Text(
+            text = "Akcentszín (kedvenc csapatod színe)",
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 14.sp
+        )
+        Text(
+            text = "A gombok, kiemelések és fülek színe az egész appban",
+            fontSize = 11.sp
+        )
+        Spacer(Modifier.height(6.dp))
+
+        Row(modifier = Modifier.fillMaxWidth()) {
+            ThemeSettings.ACCENTS.forEachIndexed { index, (name, color) ->
+                val selected = index == ThemeSettings.accentIndex
+                Surface(
+                    modifier = Modifier
+                        .padding(end = 8.dp)
+                        .size(30.dp)
+                        .clickable { ThemeSettings.updateAccent(index) },
+                    shape = androidx.compose.foundation.shape.CircleShape,
+                    color = color,
+                    border = if (selected) androidx.compose.foundation.BorderStroke(3.dp, Color(0xFF94A3B8)) else null
+                ) {
+                    Text(
+                        text = if (selected) "✓" else "",
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.padding(top = 5.dp)
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -386,7 +424,7 @@ private fun ChoiceRow(
                     .padding(end = if (index < options.lastIndex) 6.dp else 0.dp)
                     .clickable { onSelect(index) },
                 shape = RoundedCornerShape(10.dp),
-                color = if (selected) Color(0xFF2563EB) else Color(0x1A94A3B8)
+                color = if (selected) ThemeSettings.accent else Color(0x1A94A3B8)
             ) {
                 Text(
                     text = label,
@@ -441,7 +479,7 @@ private fun ApiUsageSection() {
                 Surface(
                     modifier = Modifier.fillMaxWidth().height((6 + 40 * frac).dp),
                     shape = RoundedCornerShape(3.dp),
-                    color = Color(0xFF2563EB)
+                    color = ThemeSettings.accent
                 ) {}
             }
         }
@@ -526,7 +564,7 @@ private fun BackupSection() {
             Text("Visszaállítás")
         }
     }
-    message?.let { Text(it, fontSize = 11.sp, color = Color(0xFF2563EB)) }
+    message?.let { Text(it, fontSize = 11.sp, color = ThemeSettings.accent) }
 }
 
 @Composable

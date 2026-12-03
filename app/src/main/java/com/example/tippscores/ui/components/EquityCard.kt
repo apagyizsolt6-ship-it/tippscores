@@ -1,5 +1,6 @@
 package com.example.tippscores.ui.components
 
+import com.example.tippscores.ui.theme.ThemeSettings
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -35,7 +36,7 @@ import java.util.Locale
 
 private val EqGood = Color(0xFF16A34A)
 private val EqBad = Color(0xFFDC2626)
-private val EqAccent = Color(0xFF2563EB)
+private val EqAccent: Color get() = ThemeSettings.accent
 
 /** Nyereség-görbe és tétnapló: szelvények (Ft) vagy értékes tippek (egység) szerint. */
 @Composable

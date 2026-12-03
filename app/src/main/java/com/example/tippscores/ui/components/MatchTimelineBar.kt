@@ -1,5 +1,6 @@
 package com.example.tippscores.ui.components
 
+import com.example.tippscores.ui.theme.ThemeSettings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -28,7 +29,7 @@ import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 
-private val ProgressColor = Color(0xFF2563EB)
+private val ProgressColor: Color get() = ThemeSettings.accent
 private val MarkerSlot = 17.dp
 private const val MAX_STACK = 3
 
