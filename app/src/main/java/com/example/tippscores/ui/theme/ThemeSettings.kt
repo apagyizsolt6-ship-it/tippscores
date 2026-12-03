@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
 import com.example.tippscores.data.local.ApiPreferences
 
 /**
@@ -25,6 +26,24 @@ object ThemeSettings {
         "Extra nagy" to 1.3f
     )
 
+    /** Választható akcentszínek (a kedvenc csapatod színéhez). */
+    val ACCENTS: List<Pair<String, Color>> = listOf(
+        "Kék" to Color(0xFF2563EB),
+        "Piros" to Color(0xFFDC2626),
+        "Zöld" to Color(0xFF16A34A),
+        "Narancs" to Color(0xFFEA580C),
+        "Lila" to Color(0xFF7C3AED),
+        "Türkiz" to Color(0xFF0D9488),
+        "Bordó" to Color(0xFF9F1239),
+        "Arany" to Color(0xFFB45309)
+    )
+
+    var accentIndex by mutableIntStateOf(0)
+        private set
+
+    /** Az aktuális akcentszín; Compose-állapot, a váltás azonnal látszik. */
+    val accent: Color get() = ACCENTS.getOrElse(accentIndex) { ACCENTS[0] }.second
+
     var mode by mutableIntStateOf(MODE_SYSTEM)
         private set
 
@@ -39,11 +58,17 @@ object ThemeSettings {
         prefs = p
         mode = p.themeMode
         fontScale = p.fontScale
+        accentIndex = p.accentIndex
     }
 
     fun updateMode(value: Int) {
         mode = value
         prefs?.themeMode = value
+    }
+
+    fun updateAccent(value: Int) {
+        accentIndex = value
+        prefs?.accentIndex = value
     }
 
     fun updateFontScale(value: Float) {
