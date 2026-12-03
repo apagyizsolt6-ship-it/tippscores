@@ -141,9 +141,10 @@ object NotificationHelper {
         context: Context,
         notificationId: Int,
         title: String,
-        text: String
+        text: String,
+        action: NotificationCompat.Action? = null
     ) {
-        show(context, REMINDER_CHANNEL_ID, notificationId, title, text, vibrate = false)
+        show(context, REMINDER_CHANNEL_ID, notificationId, title, text, vibrate = false, action = action)
     }
 
     /** Értesítés, amelynek koppintása a megadott Intentet indítja (pl. megosztási ablakot). */
@@ -186,7 +187,8 @@ object NotificationHelper {
         vibrate: Boolean,
         pattern: LongArray = GoalFeedback.PATTERN,
         sound: Boolean = false,
-        silent: Boolean = false
+        silent: Boolean = false,
+        action: NotificationCompat.Action? = null
     ) {
 
         ensureChannel(context)
@@ -227,6 +229,9 @@ object NotificationHelper {
                 .setContentIntent(pendingIntent)
                 .setAutoCancel(true)
 
+        if (action != null) {
+            builder.addAction(action)
+        }
         if (vibrate) {
             builder.setVibrate(pattern)
         }

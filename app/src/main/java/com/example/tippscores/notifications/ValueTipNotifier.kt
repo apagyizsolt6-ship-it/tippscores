@@ -81,7 +81,8 @@ object ValueTipNotifier {
                     context = appContext,
                     notificationId = NOTIFICATION_ID,
                     title = "💎 Ma ${tipsAll.size} értékes tipp",
-                    text = lines
+                    text = lines,
+                    action = SlipDraftReceiver.action(appContext, NOTIFICATION_ID, top)
                 )
                 prefs.lastValueNotifyDay = today
             } else if (hour >= 18) {

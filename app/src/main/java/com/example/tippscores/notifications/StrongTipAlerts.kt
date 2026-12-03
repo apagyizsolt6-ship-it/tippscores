@@ -86,7 +86,13 @@ object StrongTipAlerts {
                     String.format(Locale.US, "%.2f", tip.odd) +
                     " (megbízhatóság ${tip.confidence}, +${Math.round(tip.edge * 100)}%)"
             }
-            NotificationHelper.showReminderNotification(app, NEW_TIP_ID, title, text)
+            NotificationHelper.showReminderNotification(
+                app,
+                NEW_TIP_ID,
+                title,
+                text,
+                SlipDraftReceiver.action(app, NEW_TIP_ID, fresh)
+            )
 
             fresh.forEach { tip ->
                 state.alerted[tip.key] = Alerted(
