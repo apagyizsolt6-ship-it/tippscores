@@ -311,6 +311,13 @@ fun SlipTab(
                             )
                         }
 
+                        // Hűtőidő: súlyos kockázat vagy vesztes széria esetén a leadáshoz külön megerősítés kell
+                        val coolDown = !overLimit && stake > 0 && (
+                            riskWarnings.any { it.severity >= 2 } ||
+                                RiskGuard.losingStreak(allSlips) >= RiskGuard.STREAK_WARN
+                            )
+                        val needConfirm = overLimit || coolDown
+
                         Spacer(Modifier.height(8.dp))
 
                         Row(modifier = Modifier.fillMaxWidth()) {
@@ -340,7 +347,7 @@ fun SlipTab(
                                 modifier = Modifier
                                     .weight(2f)
                                     .clickable(enabled = stake > 0) {
-                                        if (overLimit && !overrideLimit) {
+                                        if (needConfirm && !overrideLimit) {
                                             overrideLimit = true
                                         } else {
                                             store.place(stake)
@@ -354,6 +361,8 @@ fun SlipTab(
                                 Text(
                                     if (overLimit) {
                                         if (overrideLimit) "Átlépi a keretet – rögzítés mégis" else "Szelvény rögzítése (keretet átlépi)"
+                                    } else if (coolDown) {
+                                        if (overrideLimit) "Biztosan leadom – rögzítés" else "Szelvény rögzítése (előbb gondold át)"
                                     } else {
                                         "Szelvény rögzítése"
                                     },

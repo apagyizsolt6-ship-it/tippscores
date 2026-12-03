@@ -59,7 +59,8 @@ private const val MAX_LINES_PER_MARKET = 12
 fun LiveOddsSection(
     matchId: String,
     active: Boolean,
-    fetch: suspend (String) -> LiveOddsResult
+    fetch: suspend (String) -> LiveOddsResult,
+    onOdds: (LiveOdds?) -> Unit = {}
 ) {
     val colors = LocalAppColors.current
 
@@ -105,6 +106,7 @@ fun LiveOddsSection(
                 // Átmeneti hiba esetén a korábbi (jó) adat marad látható.
                 if (fresh.odds != null || result?.odds == null) {
                     result = fresh
+                    onOdds(fresh.odds)
                 }
                 updatedAt = System.currentTimeMillis()
 

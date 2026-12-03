@@ -120,8 +120,11 @@ fun ReportTab(slipVersion: Int) {
             item { TipsCard(report) }
             item { ModelCard(report) }
             item { BacktestCard(slipVersion) }
+            item { ClvCard(slipVersion) }
             item { EquityCard(slipVersion) }
             item { RiskCard(slipVersion) }
+            item { SuggestionHistoryCard(slipVersion) }
+            item { SourceCard(slipVersion) }
             item { LeagueProfilesCard(slipVersion) }
 
             item {
