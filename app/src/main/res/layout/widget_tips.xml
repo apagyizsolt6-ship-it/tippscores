@@ -11,8 +11,8 @@
         android:id="@+id/widget_title"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="ðŸ’Ž Mai Ã©rtÃ©kes tippek"
-        android:textColor="#FFFFFF"
+        android:text="💎 Mai értékes tippek"
+        android:textColor="@color/widget_title_color"
         android:textSize="13sp"
         android:textStyle="bold" />
 
@@ -23,7 +23,7 @@
         android:layout_marginTop="6dp"
         android:maxLines="2"
         android:ellipsize="end"
-        android:textColor="#E2E8F0"
+        android:textColor="@color/widget_text_color"
         android:textSize="12sp" />
 
     <TextView
@@ -33,7 +33,7 @@
         android:layout_marginTop="5dp"
         android:maxLines="2"
         android:ellipsize="end"
-        android:textColor="#E2E8F0"
+        android:textColor="@color/widget_text_color"
         android:textSize="12sp" />
 
     <TextView
@@ -43,7 +43,7 @@
         android:layout_marginTop="5dp"
         android:maxLines="2"
         android:ellipsize="end"
-        android:textColor="#E2E8F0"
+        android:textColor="@color/widget_text_color"
         android:textSize="12sp" />
 
     <TextView
@@ -53,6 +53,6 @@
         android:layout_marginTop="8dp"
         android:maxLines="2"
         android:ellipsize="end"
-        android:textColor="#94A3B8"
+        android:textColor="@color/widget_sub_color"
         android:textSize="10sp" />
 </LinearLayout>
