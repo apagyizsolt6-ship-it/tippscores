@@ -26,6 +26,8 @@ import androidx.compose.material.icons.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -94,7 +96,41 @@ import java.util.Locale
 // ============================================================
 
 private enum class BottomTab {
-    ALL, LIVE, FAVORITES, LEAGUES
+    ALL, LIVE, FAVORITES, LEAGUES, SLIP, TIPS, DASH, STATS
+}
+
+/** A Meccslista fül három nézete (Összes / Kedvencek / Bajnokságok). */
+private fun BottomTab.isListMode(): Boolean =
+    this == BottomTab.ALL || this == BottomTab.FAVORITES || this == BottomTab.LEAGUES
+
+/** Az alsó sáv teljes képernyős fülei (nem a meccslista tartalmával). */
+private fun BottomTab.isSection(): Boolean =
+    this == BottomTab.SLIP || this == BottomTab.TIPS || this == BottomTab.DASH || this == BottomTab.STATS
+
+private fun BottomTab.sectionKey(): String = when (this) {
+    BottomTab.SLIP -> MainSection.SLIP
+    BottomTab.TIPS -> MainSection.TIPS
+    BottomTab.DASH -> MainSection.DASH
+    BottomTab.STATS -> MainSection.STATS
+    BottomTab.LIVE -> MainSection.LIVE
+    else -> MainSection.LIST
+}
+
+private fun BottomTab.sectionTitle(): String = when (this) {
+    BottomTab.SLIP -> "🎟 Szelvény"
+    BottomTab.TIPS -> "💎 Tippek"
+    BottomTab.DASH -> "📊 Áttekintő"
+    BottomTab.STATS -> "📈 Statisztika"
+    else -> "⚽ Foci"
+}
+
+private fun tabForKey(key: String): BottomTab = when (key) {
+    MainSection.SLIP -> BottomTab.SLIP
+    MainSection.TIPS -> BottomTab.TIPS
+    MainSection.DASH -> BottomTab.DASH
+    MainSection.STATS -> BottomTab.STATS
+    MainSection.LIVE -> BottomTab.LIVE
+    else -> BottomTab.ALL
 }
 
 private fun groupKey(match: Match): String =
@@ -130,7 +166,9 @@ fun MatchListScreen(
     standingsRepository: com.example.tippscores.data.repository.StandingsRepository? = null,
     onTeamClick: (String, String) -> Unit = { _, _ -> },
     // Igaz, ha egy másik képernyő takarja a listát (ilyenkor nem kezeli a Vissza gombot, nem frissít).
-    isCovered: Boolean = false
+    isCovered: Boolean = false,
+    // Az alsó sáv új fülei (Szelvény, Tippek, Áttekintő, Statisztika) tartalma: (fül-kulcs, fülváltás, meccs megnyitása)
+    sectionContent: @Composable (String, (String) -> Unit, (String) -> Unit) -> Unit = { _, _, _ -> }
 ) {
 
     val colors = LocalAppColors.current
@@ -144,6 +182,20 @@ fun MatchListScreen(
         remember {
             mutableStateOf(BottomTab.ALL)
         }
+
+    // Jelvények az alsó sávon: a szelvény-piszkozat tippjei + nyitott szelvények, és az élő meccsek száma.
+    val badgeContext = androidx.compose.ui.platform.LocalContext.current
+    val slipBadge =
+        remember(matches, selectedTab, isCovered) {
+            try {
+                val store = com.example.tippscores.data.local.SlipStore(badgeContext)
+                store.draft().size +
+                    store.slips().count { it.status == com.example.tippscores.data.local.SlipStatus.OPEN }
+            } catch (_: Exception) {
+                0
+            }
+        }
+    val liveBadge = matches.count { it.isLive }
 
     var collapsedLeagues by
         remember {
@@ -293,7 +345,7 @@ fun MatchListScreen(
         when (selectedTab) {
             BottomTab.LIVE -> searched.filter { it.isLive }
             BottomTab.FAVORITES -> searched.filter { it.isFavorite || it.isHomeTeamFollowed || it.isAwayTeamFollowed }
-            BottomTab.ALL, BottomTab.LEAGUES -> searched
+            else -> searched
         }
 
     val leagueFiltered =
@@ -391,6 +443,33 @@ fun MatchListScreen(
         // ====================================================
 
         topBar = {
+
+            if (selectedTab.isSection()) {
+                // A Szelvény / Tippek / Áttekintő / Statisztika fülek egyszerű fejléce
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color(0xFF10182E))
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = selectedTab.sectionTitle(),
+                        color = Color.White,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 17.sp,
+                        modifier = Modifier.padding(vertical = 12.dp)
+                    )
+                    IconButton(onClick = { showSettingsDialog = true }) {
+                        Icon(
+                            imageVector = Icons.Default.Settings,
+                            contentDescription = "Beállítások",
+                            tint = Color.White
+                        )
+                    }
+                }
+            } else {
 
             Column(
                 modifier =
@@ -506,10 +585,6 @@ fun MatchListScreen(
                             Text("📅", fontSize = 18.sp)
                         }
 
-                        IconButton(onClick = onOpenTips) {
-                            Text("🎯", fontSize = 18.sp)
-                        }
-
                         IconButton(
                             onClick = {
                                 showSettingsDialog =
@@ -531,6 +606,7 @@ fun MatchListScreen(
                     }
                 }
             }
+            }
         },
 
         // ====================================================
@@ -548,98 +624,105 @@ fun MatchListScreen(
                     8.dp
             ) {
 
+                // Meccslista (Összes / Kedvencek / Bajnokságok nézettel)
                 NavigationBarItem(
-
-                    selected =
-                        selectedTab == BottomTab.ALL,
-
+                    selected = selectedTab.isListMode(),
                     onClick = {
-                        selectedTab = BottomTab.ALL
+                        if (!selectedTab.isListMode()) selectedTab = BottomTab.ALL
                         leagueFilter = null
                     },
-
-                    icon = {
-                        Text("⚽")
-                    },
-
-                    label = {
-                        Text(
-                            "Összes",
-                            fontSize = 10.sp
-                        )
-                    }
+                    icon = { Text("⚽") },
+                    label = { Text("Meccslista", fontSize = 9.sp, maxLines = 1) },
+                    alwaysShowLabel = true
                 )
 
                 NavigationBarItem(
-
-                    selected =
-                        selectedTab == BottomTab.LIVE,
-
+                    selected = selectedTab == BottomTab.LIVE,
                     onClick = {
                         selectedTab = BottomTab.LIVE
                         leagueFilter = null
                     },
-
                     icon = {
-                        Text("🔴")
+                        if (liveBadge > 0) {
+                            BadgedBox(badge = { Badge { Text(liveBadge.toString()) } }) { Text("🔴") }
+                        } else {
+                            Text("🔴")
+                        }
                     },
-
-                    label = {
-                        Text(
-                            "Élő",
-                            fontSize = 10.sp
-                        )
-                    }
+                    label = { Text("Élő", fontSize = 9.sp, maxLines = 1) },
+                    alwaysShowLabel = true
                 )
 
                 NavigationBarItem(
-
-                    selected =
-                        selectedTab == BottomTab.FAVORITES,
-
+                    selected = selectedTab == BottomTab.SLIP,
                     onClick = {
-                        selectedTab = BottomTab.FAVORITES
+                        selectedTab = BottomTab.SLIP
                         leagueFilter = null
                     },
-
                     icon = {
-                        Text("★")
+                        if (slipBadge > 0) {
+                            BadgedBox(badge = { Badge { Text(slipBadge.toString()) } }) { Text("🎟") }
+                        } else {
+                            Text("🎟")
+                        }
                     },
-
-                    label = {
-                        Text(
-                            "Kedvencek",
-                            fontSize = 10.sp
-                        )
-                    }
+                    label = { Text("Szelvény", fontSize = 9.sp, maxLines = 1) },
+                    alwaysShowLabel = true
                 )
 
                 NavigationBarItem(
-
-                    selected =
-                        selectedTab == BottomTab.LEAGUES,
-
+                    selected = selectedTab == BottomTab.TIPS,
                     onClick = {
-                        selectedTab = BottomTab.LEAGUES
+                        selectedTab = BottomTab.TIPS
                         leagueFilter = null
                     },
+                    icon = { Text("💎") },
+                    label = { Text("Tippek", fontSize = 9.sp, maxLines = 1) },
+                    alwaysShowLabel = true
+                )
 
-                    icon = {
-                        Text("🏆")
+                NavigationBarItem(
+                    selected = selectedTab == BottomTab.DASH,
+                    onClick = {
+                        selectedTab = BottomTab.DASH
+                        leagueFilter = null
                     },
+                    icon = { Text("📊") },
+                    label = { Text("Áttekintő", fontSize = 9.sp, maxLines = 1) },
+                    alwaysShowLabel = true
+                )
 
-                    label = {
-                        Text(
-                            "Bajnokságok",
-                            fontSize = 10.sp
-                        )
-                    }
+                NavigationBarItem(
+                    selected = selectedTab == BottomTab.STATS,
+                    onClick = {
+                        selectedTab = BottomTab.STATS
+                        leagueFilter = null
+                    },
+                    icon = { Text("📈") },
+                    label = { Text("Statisztika", fontSize = 9.sp, maxLines = 1) },
+                    alwaysShowLabel = true
                 )
             }
         }
 
     ) { paddingValues ->
 
+        if (selectedTab.isSection()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues)
+            ) {
+                sectionContent(
+                    selectedTab.sectionKey(),
+                    { key ->
+                        selectedTab = tabForKey(key)
+                        leagueFilter = null
+                    },
+                    onMatchClick
+                )
+            }
+        } else
         Column(
 
             modifier =
@@ -662,6 +745,46 @@ fun MatchListScreen(
                 onDateSelected =
                     onDateSelected
             )
+
+            // A Meccslista három nézete: Összes / Kedvencek / Bajnokságok
+            if (selectedTab.isListMode()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 2.dp)
+                ) {
+                    listOf(
+                        BottomTab.ALL to "Összes",
+                        BottomTab.FAVORITES to "★ Kedvencek",
+                        BottomTab.LEAGUES to "🏆 Bajnokságok"
+                    ).forEachIndexed { index, (tabValue, title) ->
+                        val chosen = selectedTab == tabValue
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = if (index < 2) 6.dp else 0.dp)
+                                .clickable {
+                                    selectedTab = tabValue
+                                    leagueFilter = null
+                                },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (chosen) com.example.tippscores.ui.theme.ThemeSettings.accent
+                            else colors.cardBackground
+                        ) {
+                            Text(
+                                title,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 7.dp),
+                                color = if (chosen) Color.White else colors.primaryText,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            )
+                        }
+                    }
+                }
+            }
 
             // =================================================
             // CSAPATKERESŐ

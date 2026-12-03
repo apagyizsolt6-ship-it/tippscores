@@ -60,9 +60,6 @@ fun TipsScreen(
     var tab by remember { mutableIntStateOf(initialTab.coerceIn(0, 3)) }
     var slipVersion by remember { mutableIntStateOf(0) }
 
-    var tips by remember { mutableStateOf(tipStore.all()) }
-    var stats by remember { mutableStateOf(tipStore.stats()) }
-
     Scaffold(
         containerColor = colors.screenBackground,
         topBar = {
@@ -112,45 +109,7 @@ fun TipsScreen(
 
             when (tab) {
                 0 -> {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        item {
-                            StatsCard(stats, colors)
-                        }
-
-                        if (tips.isEmpty()) {
-                            item {
-                                Surface(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = colors.cardBackground
-                                ) {
-                                    Text(
-                                        "Még nincs tipped. Nyiss meg egy mérkőzést, és a „Tipp” fülön add le az első tippedet!",
-                                        modifier = Modifier.padding(18.dp),
-                                        color = colors.secondaryText,
-                                        fontSize = 12.sp,
-                                        textAlign = TextAlign.Center
-                                    )
-                                }
-                            }
-                        }
-
-                        items(items = tips, key = { it.matchId }) { tip ->
-                            TipRow(
-                                tip = tip,
-                                colors = colors,
-                                onDelete = {
-                                    tipStore.remove(tip.matchId)
-                                    tips = tipStore.all()
-                                    stats = tipStore.stats()
-                                }
-                            )
-                        }
-                    }
+                    OwnTipsTab(tipStore = tipStore)
                 }
 
                 1 -> {
@@ -178,7 +137,7 @@ fun TipsScreen(
 }
 
 @Composable
-private fun StatsCard(stats: com.example.tippscores.data.local.TipStats, colors: AppColorScheme) {
+internal fun StatsCard(stats: com.example.tippscores.data.local.TipStats, colors: AppColorScheme) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -218,7 +177,7 @@ private fun Metric(label: String, value: String, colors: AppColorScheme) {
 }
 
 @Composable
-private fun TipRow(tip: Tip, colors: AppColorScheme, onDelete: () -> Unit) {
+internal fun TipRow(tip: Tip, colors: AppColorScheme, onDelete: () -> Unit) {
     val points = tip.points
     val accent = when {
         points == null -> Pending
@@ -272,6 +231,56 @@ private fun TipRow(tip: Tip, colors: AppColorScheme, onDelete: () -> Unit) {
                     fontSize = 12.sp
                 )
             }
+        }
+    }
+}
+
+
+/** A saját tippjáték: pontok, találati arány és a leadott tippek listája (a Tippek fülön és a Tippjáték képernyőn is). */
+@Composable
+fun OwnTipsTab(tipStore: TipStore) {
+    val colors = LocalAppColors.current
+
+    var tips by remember { mutableStateOf(tipStore.all()) }
+    var stats by remember { mutableStateOf(tipStore.stats()) }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item {
+            StatsCard(stats, colors)
+        }
+
+        if (tips.isEmpty()) {
+            item {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = colors.cardBackground
+                ) {
+                    Text(
+                        "Még nincs tipped. Nyiss meg egy mérkőzést, és a „Tipp” fülön add le az első tippedet!",
+                        modifier = Modifier.padding(18.dp),
+                        color = colors.secondaryText,
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+        }
+
+        items(items = tips, key = { it.matchId }) { tip ->
+            TipRow(
+                tip = tip,
+                colors = colors,
+                onDelete = {
+                    tipStore.remove(tip.matchId)
+                    tips = tipStore.all()
+                    stats = tipStore.stats()
+                }
+            )
         }
     }
 }
