@@ -748,7 +748,8 @@ object ValueTipFinder {
     private fun f1(value: Double): String =
         String.format(Locale.US, "%.1f", value).replace('.', ',')
 
-    private fun modelProbability(market: String, outcome: String, p: ModelPrediction): Double? =
+    /** A modell becslése egy kimenetelre (1X2, gólok 2,5, mindkét csapat szerez); null, ha nem támogatott. */
+    fun modelProbability(market: String, outcome: String, p: ModelPrediction): Double? =
         when {
             market.contains("1X2") -> when (outcome) {
                 "Hazai" -> p.homeWin
