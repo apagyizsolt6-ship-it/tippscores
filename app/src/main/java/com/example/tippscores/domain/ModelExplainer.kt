@@ -66,6 +66,15 @@ object ModelExplainer {
                 input.copy(homeAbsence = 0.0, awayAbsence = 0.0)
             )
         }
+        if ((input.homeRestDays ?: 9) <= 3 || (input.awayRestDays ?: 9) <= 3) {
+            factor(
+                "😴", "Pihenőnapok",
+                "a sűrű menetrend kissé csökkenti a várható gólokat (hazai " +
+                    (input.homeRestDays?.toString() ?: "?") + " nap, vendég " +
+                    (input.awayRestDays?.toString() ?: "?") + " nap pihenő)",
+                input.copy(homeRestDays = null, awayRestDays = null)
+            )
+        }
         input.leagueFactors?.let { lf ->
             factor("🌍", "Liga-profil", lf.describe(), input.copy(leagueFactors = null))
         }

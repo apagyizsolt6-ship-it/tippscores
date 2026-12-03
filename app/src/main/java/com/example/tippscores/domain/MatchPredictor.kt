@@ -20,6 +20,9 @@ data class PredictionInput(
     /** A hazai / vendég csapat hiányzóinak súlyozott terhelése (0 = nincs adat vagy nincs hiányzó). */
     val homeAbsence: Double = 0.0,
     val awayAbsence: Double = 0.0,
+    /** Hány napja játszott utoljára a hazai / vendég csapat (null = nincs adat). */
+    val homeRestDays: Int? = null,
+    val awayRestDays: Int? = null,
     /** Az adott bajnokság tanult korrekciója a globális hangoláshoz képest. */
     val leagueFactors: LeagueFactors? = null
 )
@@ -65,7 +68,13 @@ data class ModelPrediction(
     val rawExpectedAway: Double = expectedAwayGoals,
     /** A hiányzók terhelése, amellyel a modell számolt (a magyarázathoz). */
     val absenceHome: Double = 0.0,
-    val absenceAway: Double = 0.0
+    val absenceAway: Double = 0.0,
+    /** A hiányzók hatása a várható gólokra (negatív = kevesebb gól a hiányzók miatt). */
+    val absenceGoalsHome: Double = 0.0,
+    val absenceGoalsAway: Double = 0.0,
+    /** A pihenőnapok, amelyekkel a modell számolt (null = nem ismert). */
+    val restHome: Int? = null,
+    val restAway: Int? = null
 ) {
     /** 0..4: hány adatforrás állt rendelkezésre. */
     val dataScore: Int
@@ -154,8 +163,16 @@ object MatchPredictor {
         // (a játékosok súlyát nem ismerjük, ezért mérsékelt, plafonozott hatás).
         val homeLoad = input.homeAbsence.coerceIn(0.0, 10.0)
         val awayLoad = input.awayAbsence.coerceIn(0.0, 10.0)
+        val homeBeforeAbsence = homeLambda
+        val awayBeforeAbsence = awayLambda
         homeLambda *= (1.0 - minOf(0.12, 0.012 * homeLoad)) * (1.0 + minOf(0.10, 0.010 * awayLoad))
         awayLambda *= (1.0 - minOf(0.12, 0.012 * awayLoad)) * (1.0 + minOf(0.10, 0.010 * homeLoad))
+        val absenceGoalsHome = homeLambda - homeBeforeAbsence
+        val absenceGoalsAway = awayLambda - awayBeforeAbsence
+
+        // Pihenőnapok: a sűrű menetrend kissé fárasztja a csapatot
+        homeLambda *= RestDays.factor(input.homeRestDays)
+        awayLambda *= RestDays.factor(input.awayRestDays)
 
         // Egymás elleni gólkülönbség: legfeljebb ±6% módosítás
         val meetings = input.headToHead.mapNotNull { goalDifferenceForHome(it, input.homeTeam) }.take(8)
@@ -191,7 +208,11 @@ object MatchPredictor {
             rawExpectedHome = rawHome,
             rawExpectedAway = rawAway,
             absenceHome = homeLoad,
-            absenceAway = awayLoad
+            absenceAway = awayLoad,
+            absenceGoalsHome = absenceGoalsHome,
+            absenceGoalsAway = absenceGoalsAway,
+            restHome = input.homeRestDays,
+            restAway = input.awayRestDays
         )
     }
 

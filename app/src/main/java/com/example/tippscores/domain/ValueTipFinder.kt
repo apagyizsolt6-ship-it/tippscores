@@ -325,6 +325,8 @@ object ValueTipFinder {
                             headToHead = h2h,
                             homeAbsence = candidate.sidelined?.home?.load ?: 0.0,
                             awayAbsence = candidate.sidelined?.away?.load ?: 0.0,
+                            homeRestDays = form?.let { RestDays.daysSinceLast(it.home.overall, System.currentTimeMillis()) },
+                            awayRestDays = form?.let { RestDays.daysSinceLast(it.away.overall, System.currentTimeMillis()) },
                             leagueFactors = candidate.leagueFactors
                         )
                     )
@@ -445,7 +447,16 @@ object ValueTipFinder {
             if (sd.away.confirmed > 0) {
                 parts += "${match.awayTeam}: ${sd.away.confirmed} (${sd.away.describe()})"
             }
-            if (parts.isEmpty()) null else parts.joinToString(" • ")
+            if (parts.isEmpty()) null else {
+                var text = parts.joinToString(" • ")
+                val dh = prediction.absenceGoalsHome
+                val da = prediction.absenceGoalsAway
+                if (kotlin.math.abs(dh) >= 0.03 || kotlin.math.abs(da) >= 0.03) {
+                    text += "\nModellhatás a várható gólokra: ${match.homeTeam} " + signedGoals(dh) +
+                        ", ${match.awayTeam} " + signedGoals(da)
+                }
+                text
+            }
         }
 
         val found = mutableListOf<ValueTip>()
@@ -529,9 +540,20 @@ object ValueTipFinder {
                     backedAbsence = backedLoad,
                     opponentAbsence = opponentLoad
                 )
+                val restReasons = mutableListOf<String>()
+                if (market.title.contains("1X2") && (outcome.label == "Hazai" || outcome.label == "Vendég")) {
+                    val backedRest = if (outcome.label == "Hazai") prediction.restHome else prediction.restAway
+                    val oppRest = if (outcome.label == "Hazai") prediction.restAway else prediction.restHome
+                    if (backedRest != null && backedRest <= 3) {
+                        restReasons += "⚠ A tippelt csapat $backedRest napja játszott utoljára (sűrű menetrend)"
+                    }
+                    if (oppRest != null && oppRest <= 3) {
+                        restReasons += "✓ Az ellenfél csak $oppRest napja játszott utoljára"
+                    }
+                }
                 found += base.copy(
                     confidence = confidence,
-                    reasons = reasons,
+                    reasons = reasons + restReasons,
                     backedAbsence = backedLoad
                 )
             }
@@ -539,6 +561,9 @@ object ValueTipFinder {
 
         return found.sortedByDescending { it.rank }.take(MAX_TIPS_PER_MATCH)
     }
+
+    private fun signedGoals(v: Double): String =
+        (if (v >= 0) "+" else "−") + String.format(java.util.Locale.US, "%.2f", kotlin.math.abs(v)).replace('.', ',') + " gól"
 
     /**
      * Megbízhatósági pontszám (0..100) és a magyarázata. Pontot vonunk le, ha vékony a piac,
