@@ -188,6 +188,7 @@ class SlipStore(context: Context) {
         prefs.edit().putString(KEY_SLIPS, gson.toJson(list)).apply()
         // A kezdőképernyő widget a nyitott szelvények számát és a keretet is mutatja
         com.example.tippscores.widget.TipsWidgetProvider.refresh(appContext)
+        com.example.tippscores.widget.SlipsWidgetProvider.refresh(appContext)
     }
 
     companion object {

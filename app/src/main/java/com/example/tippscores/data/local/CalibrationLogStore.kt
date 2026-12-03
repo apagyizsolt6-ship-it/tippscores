@@ -36,7 +36,9 @@ data class CalibrationEntry(
     val leagueId: String = "",
     /** A modell hangolás előtti várható góljai (a liga-profilhoz). */
     val rawH: Double = -1.0,
-    val rawA: Double = -1.0
+    val rawA: Double = -1.0,
+    /** Mely adatforrásra épült a jóslat (bitmaszk, lásd SourceReport); null = régi bejegyzés. */
+    val src: Int? = null
 ) {
     val isSettled: Boolean get() = finalHome != null && finalAway != null
 }
@@ -90,7 +92,8 @@ class CalibrationLogStore(context: Context) {
                 qBtts = market("Mindkét", "Igen"),
                 leagueId = match.leagueId.orEmpty(),
                 rawH = prediction.rawExpectedHome,
-                rawA = prediction.rawExpectedAway
+                rawA = prediction.rawExpectedAway,
+                src = com.example.tippscores.domain.SourceReport.mask(prediction)
             )
         }
 
