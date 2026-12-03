@@ -23,7 +23,7 @@ data class SlipLeg(
     val score: String? = null,
     /** A piac összes kimenetelének szorzója a tipp idején: "Hazai=2.10;Döntetlen=3.40;Vendég=3.20". */
     val allOdds: String? = null,
-    /** Kézzel, a meccs Szorzók füléről felvett tipp: a modell nem értékelte. */
+    /** Kézzel felvett tipp, amelyet a modell nem tudott értékelni (nincs letöltött tabella): az esély a piacé. */
     val manual: Boolean = false
 ) {
     /** A piac kimenetelei és szorzói a megjelenítéshez (üres, ha nincs adat). */
