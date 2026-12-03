@@ -166,6 +166,10 @@ object ValueScanService {
         }
 
         try {
+            com.example.tippscores.data.local.SuggestionLogStore(appContext).logFrom(scan.tips)
+        } catch (_: Exception) {
+        }
+        try {
             com.example.tippscores.widget.TipsWidgetProvider.publish(appContext, scan.tips)
         } catch (_: Exception) {
         }
