@@ -163,6 +163,16 @@ class ApiPreferences(context: Context) {
         get() = prefs.getBoolean("odds_drop_notify", true)
         set(value) = prefs.edit().putBoolean("odds_drop_notify", value).apply()
 
+    /** Esti napi összefoglaló értesítés (a nap tippjei és szelvényei). */
+    var dailySummaryNotify: Boolean
+        get() = prefs.getBoolean("daily_summary_notify", true)
+        set(value) = prefs.edit().putBoolean("daily_summary_notify", value).apply()
+
+    /** Az utolsó összefoglaló napja (yyyy-MM-dd): naponta legfeljebb egyszer küldjük. */
+    var lastDailySummaryDay: String
+        get() = prefs.getString("last_daily_summary_day", "") ?: ""
+        set(value) = prefs.edit().putString("last_daily_summary_day", value).apply()
+
     /** Értesítés, ha a nyitott szelvény tippjére jelentősen változik a szorzó. */
     var slipOddsNotify: Boolean
         get() = prefs.getBoolean("slip_odds_notify", true)

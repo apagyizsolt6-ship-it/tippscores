@@ -79,6 +79,8 @@ data class SlipStats(
 /** A készülő szelvény (piszkozat) és a leadott szelvények előzménye. */
 class SlipStore(context: Context) {
 
+    private val appContext = context.applicationContext
+
     private val prefs =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -184,6 +186,8 @@ class SlipStore(context: Context) {
 
     private fun writeSlips(list: List<Slip>) {
         prefs.edit().putString(KEY_SLIPS, gson.toJson(list)).apply()
+        // A kezdőképernyő widget a nyitott szelvények számát és a keretet is mutatja
+        com.example.tippscores.widget.TipsWidgetProvider.refresh(appContext)
     }
 
     companion object {
