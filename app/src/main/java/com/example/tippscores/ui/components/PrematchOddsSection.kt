@@ -1,5 +1,15 @@
 package com.example.tippscores.ui.components
 
+import com.example.tippscores.data.model.OddsOutcome
+import com.example.tippscores.data.model.Match
+import com.example.tippscores.data.local.SlipStore
+import com.example.tippscores.data.local.SlipLeg
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.clickable
 import com.example.tippscores.ui.theme.ThemeSettings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -40,9 +50,16 @@ private val Accent: Color get() = ThemeSettings.accent
 fun PrematchOddsSection(
     odds: OddsInfo?,
     loading: Boolean,
-    finished: Boolean
+    finished: Boolean,
+    /** Ha meg van adva, a kimenetelekre koppintva a meccs szelvényre tehető. */
+    match: Match? = null
 ) {
     val colors = LocalAppColors.current
+    val context = LocalContext.current
+    val slipStore = remember { SlipStore(context) }
+    var slipVersion by remember { mutableStateOf(0) }
+    val canPick = match != null && !finished
+    val draft = remember(slipVersion) { slipStore.draft() }
 
     Column {
         Surface(
@@ -95,9 +112,49 @@ fun PrematchOddsSection(
                         Spacer(Modifier.height(8.dp))
                     }
 
+                    if (canPick) {
+                        Text(
+                            "Koppints egy kimenetelre, és a szelvényre kerül (meccsenként egy tipp).",
+                            color = colors.tertiaryText,
+                            fontSize = 10.sp
+                        )
+                        Spacer(Modifier.height(8.dp))
+                    }
+
                     odds.markets.forEachIndexed { index, market ->
                         if (index > 0) Spacer(Modifier.height(14.dp))
-                        PrematchMarket(market, colors)
+                        PrematchMarket(
+                            market = market,
+                            colors = colors,
+                            match = if (canPick) match else null,
+                            draft = draft,
+                            onPick = { outcome, selected ->
+                                val m = match ?: return@PrematchMarket
+                                if (selected) {
+                                    slipStore.removeFromDraft(m.id)
+                                } else {
+                                    slipStore.addToDraft(
+                                        SlipLeg(
+                                            matchId = m.id,
+                                            homeTeam = m.homeTeam,
+                                            awayTeam = m.awayTeam,
+                                            leagueName = m.leagueName,
+                                            market = market.title,
+                                            outcome = outcome.label,
+                                            odd = outcome.best,
+                                            // Kézi tipp: a modell nem értékelte, ezért a piac valószínűségét használjuk
+                                            modelProb = outcome.probability,
+                                            marketProb = outcome.probability,
+                                            allOdds = market.outcomes.joinToString(";") {
+                                                it.label + "=" + String.format(Locale.US, "%.2f", it.best)
+                                            },
+                                            manual = true
+                                        )
+                                    )
+                                }
+                                slipVersion++
+                            }
+                        )
                     }
                 }
             }
@@ -113,7 +170,13 @@ fun PrematchOddsSection(
 }
 
 @Composable
-private fun PrematchMarket(market: OddsMarket, colors: AppColorScheme) {
+private fun PrematchMarket(
+    market: OddsMarket,
+    colors: AppColorScheme,
+    match: Match?,
+    draft: List<SlipLeg>,
+    onPick: (OddsOutcome, Boolean) -> Unit
+) {
     Text(
         market.title,
         color = colors.secondaryText,
@@ -126,8 +189,24 @@ private fun PrematchMarket(market: OddsMarket, colors: AppColorScheme) {
 
     market.outcomes.forEach { outcome ->
         val isTop = outcome === top
+        val pickable = match != null &&
+            com.example.tippscores.data.local.SlipStore.evaluate(market.title, outcome.label, 1, 0) != null
+        val selected = pickable && draft.any {
+            it.matchId == match?.id && it.market == market.title && it.outcome == outcome.label
+        }
 
-        Column(modifier = Modifier.padding(vertical = 4.dp)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(
+                    if (pickable) Modifier.clickable { onPick(outcome, selected) } else Modifier
+                )
+                .background(
+                    if (selected) Accent.copy(alpha = 0.12f) else Color.Transparent,
+                    RoundedCornerShape(8.dp)
+                )
+                .padding(vertical = 4.dp, horizontal = if (pickable) 6.dp else 0.dp)
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     outcome.label,
@@ -177,6 +256,14 @@ private fun PrematchMarket(market: OddsMarket, colors: AppColorScheme) {
                         (outcome.bestBookmaker?.let { " ($it)" } ?: ""),
                     color = colors.tertiaryText,
                     fontSize = 9.sp
+                )
+            }
+            if (pickable) {
+                Text(
+                    if (selected) "✓ Szelvényen – koppints a kivételhez" else "+ Szelvényre",
+                    color = if (selected) Color(0xFF16A34A) else Accent,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 10.sp
                 )
             }
         }

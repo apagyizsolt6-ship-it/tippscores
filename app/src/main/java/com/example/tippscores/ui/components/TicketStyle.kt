@@ -188,6 +188,7 @@ fun TicketLegRow(
                 )
                 Text(
                     leg.market.substringBefore(" (").ifBlank { leg.market } +
+                        (if (leg.manual) " • kézi tipp" else "") +
                         (leg.score?.let { " • eredmény: $it" } ?: ""),
                     color = colors.secondaryText,
                     fontSize = 10.sp
