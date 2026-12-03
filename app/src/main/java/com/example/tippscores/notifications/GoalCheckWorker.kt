@@ -64,6 +64,14 @@ class GoalCheckWorker(
             } catch (e: Exception) {
                 e.printStackTrace()
             }
+            // Esti napi összefoglaló (nem hív API-t, csak a helyi naplókat olvassa)
+            try {
+                DailySummary.run(applicationContext)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
             Result.success()
         } catch (e: CancellationException) {
             throw e
