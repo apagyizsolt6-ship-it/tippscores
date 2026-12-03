@@ -28,7 +28,7 @@ data class TuneOption(
     }
 }
 
-data class TuneResult(
+data class FilterTuneResult(
     val settled: Int,
     val baseline: TuneOption,
     /** A legjobb beállítások pontszám szerint (a szűrés nélküli alapot nem tartalmazza). */
@@ -51,7 +51,7 @@ object FilterTuner {
     private val EDGES = listOf(0, 5, 8, 10, 15)
     private val MAX_ODDS = listOf(0.0, 3.0, 4.0)
 
-    fun tune(tips: List<LoggedValueTip>): TuneResult {
+    fun tune(tips: List<LoggedValueTip>): FilterTuneResult {
         val settled = tips.filter { it.won != null }
 
         fun evaluate(conf: Int, edge: Int, maxOdd: Double): TuneOption {
@@ -75,7 +75,7 @@ object FilterTuner {
             if (!option.isNoFilter && option.count >= MIN_OPTION_COUNT) options += option
         }
         val best = options.sortedByDescending { it.score }.take(3)
-        return TuneResult(
+        return FilterTuneResult(
             settled = settled.size,
             baseline = baseline,
             best = best,
