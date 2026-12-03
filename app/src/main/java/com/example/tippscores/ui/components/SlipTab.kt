@@ -41,6 +41,7 @@ import com.example.tippscores.data.local.Slip
 import com.example.tippscores.data.local.SlipLeg
 import com.example.tippscores.data.local.SlipStatus
 import com.example.tippscores.data.local.SlipStore
+import com.example.tippscores.data.local.SlipTemplateStore
 import com.example.tippscores.data.model.Match
 import com.example.tippscores.data.util.CardRow
 import com.example.tippscores.data.util.ShareCard
@@ -90,6 +91,33 @@ fun SlipTab(
     fun changed() {
         localVersion++
         onSlipChanged()
+    }
+
+    // Sablonok és szelvény-másolás
+    val templateStore = remember { SlipTemplateStore(context) }
+    var templateVersion by remember { mutableStateOf(0) }
+    var infoMessage by remember { mutableStateOf<String?>(null) }
+    val templates = remember(templateVersion) { templateStore.all() }
+
+    /** A lábak közül csak a még nem kezdődött, a mai listában szereplő meccsek kerülnek a piszkozatra. */
+    fun loadLegs(legs: List<SlipLeg>) {
+        var added = 0
+        legs.forEach { leg ->
+            val m = matches.firstOrNull { it.id == leg.matchId }
+            val playable = m != null && !m.isLive &&
+                !com.example.tippscores.data.local.TipStore.isFinishedStatus(m.status)
+            if (playable) {
+                store.addToDraft(leg.copy(won = null))
+                added++
+            }
+        }
+        infoMessage = when {
+            added == 0 -> "Egyik meccs sem játszható már (elkezdődött, lejátszották, vagy nincs a mai listában)."
+            added < legs.size -> "$added láb a piszkozatra került, ${legs.size - added} már nem játszható. " +
+                "A szorzók az eredeti időpontiak: frissítsd őket az Értékes tippek fülön."
+            else -> "$added láb a piszkozatra került. A szorzók az eredeti időpontiak: ellenőrizd őket."
+        }
+        changed()
     }
 
     val stake = stakeText.filter { it.isDigit() }.toIntOrNull() ?: 0
@@ -318,6 +346,24 @@ fun SlipTab(
                             )
                         val needConfirm = overLimit || coolDown
 
+                        Text(
+                            "💾 Mentés sablonként",
+                            modifier = Modifier
+                                .padding(top = 6.dp)
+                                .clickable {
+                                    templateStore.save(
+                                        "Sablon " + SimpleDateFormat("MM.dd. HH:mm", Locale.getDefault()).format(Date()) +
+                                            " (${draft.size} tipp)",
+                                        draft
+                                    )
+                                    templateVersion++
+                                    infoMessage = "Sablon elmentve."
+                                },
+                            color = Accent,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+
                         Spacer(Modifier.height(8.dp))
 
                         Row(modifier = Modifier.fillMaxWidth()) {
@@ -443,12 +489,63 @@ fun SlipTab(
             }
         }
 
+        // ---- Üzenet és sablonok ----
+        if (infoMessage != null) {
+            item {
+                Text(infoMessage.orEmpty(), color = colors.secondaryText, fontSize = 11.sp)
+            }
+        }
+        if (templates.isNotEmpty()) {
+            item {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    color = colors.cardBackground
+                ) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Text("📌 Mentett sablonok", color = colors.primaryText, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        templates.forEach { template ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(template.name, color = colors.secondaryText, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                                Text(
+                                    "Betöltés",
+                                    modifier = Modifier.clickable { loadLegs(template.legs) },
+                                    color = Accent,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                Text(
+                                    "Törlés",
+                                    modifier = Modifier.clickable {
+                                        templateStore.delete(template.id)
+                                        templateVersion++
+                                    },
+                                    color = Bad,
+                                    fontSize = 11.sp
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // ---- Leadott szelvények ----
         items(slips, key = { it.id }) { slip ->
-            PlacedSlipCard(slip = slip, matches = matches, colors = colors, onDelete = {
-                store.delete(slip.id)
-                changed()
-            })
+            PlacedSlipCard(
+                slip = slip,
+                matches = matches,
+                colors = colors,
+                onDelete = {
+                    store.delete(slip.id)
+                    changed()
+                },
+                onCopy = { loadLegs(slip.legs) }
+            )
         }
     }
 }
@@ -512,7 +609,13 @@ private fun LegRow(leg: SlipLeg, colors: AppColorScheme, onRemove: (() -> Unit)?
 }
 
 @Composable
-private fun PlacedSlipCard(slip: Slip, matches: List<Match>, colors: AppColorScheme, onDelete: () -> Unit) {
+private fun PlacedSlipCard(
+    slip: Slip,
+    matches: List<Match>,
+    colors: AppColorScheme,
+    onDelete: () -> Unit,
+    onCopy: () -> Unit
+) {
     val status = slip.status
     val accent = when (status) {
         SlipStatus.OPEN -> Pending
@@ -602,6 +705,14 @@ private fun PlacedSlipCard(slip: Slip, matches: List<Match>, colors: AppColorSch
                             }
                         )
                     }
+                )
+                Spacer(Modifier.width(16.dp))
+                Text(
+                    "🔁 Újra",
+                    color = Accent,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clickable(onClick = onCopy)
                 )
                 Spacer(Modifier.width(16.dp))
                 Text(

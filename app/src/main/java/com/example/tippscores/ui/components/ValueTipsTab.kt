@@ -845,6 +845,8 @@ private fun ValueTipCard(
 
             if (tip.tier != ValueTier.SUSPICIOUS) {
                 Spacer(Modifier.height(8.dp))
+                StakeHint(tip)
+                Spacer(Modifier.height(6.dp))
                 WatchRow(tip)
                 Spacer(Modifier.height(6.dp))
 
@@ -887,6 +889,55 @@ private fun ValueTipCard(
                 }
             }
         }
+    }
+}
+
+/** Javasolt tét a keretből: törtrészes Kelly, a kockázatkezelő 5% / 20% határaival korlátozva. */
+@Composable
+private fun StakeHint(tip: ValueTip) {
+    val colors = LocalAppColors.current
+    val context = LocalContext.current
+
+    val text = remember(tip.key, tip.blendedProb, tip.odd) {
+        try {
+            val bankrollStore = com.example.tippscores.data.local.BankrollStore(context)
+            if (!bankrollStore.configured) {
+                "💰 Állítsd be a keretet a Szelvény fülön, és itt javasolt tétet kapsz."
+            } else {
+                val slips = SlipStore(context).slips()
+                val bankroll = com.example.tippscores.data.local.BankrollStore.current(
+                    bankrollStore.initialBankroll, slips
+                )
+                var stake = com.example.tippscores.data.local.BankrollStore.suggestedStake(
+                    bankroll, tip.odd, tip.blendedProb, bankrollStore.kellyFraction
+                )
+                // A nyitott tétek együtt se lépjék át a kockázatkezelő határát
+                val open = slips.filter { it.status == com.example.tippscores.data.local.SlipStatus.OPEN }
+                    .sumOf { it.stake }
+                val room = ((bankroll + open) * com.example.tippscores.domain.RiskGuard.MAX_EXPOSURE_SHARE - open)
+                    .toInt() / 100 * 100
+                val capped = stake > room
+                if (capped) stake = room.coerceAtLeast(0)
+
+                when {
+                    stake <= 0 && capped ->
+                        "💰 A nyitott tétek már elérték a kockázati határt: most nem javasolt új tét."
+                    stake <= 0 ->
+                        "💰 Nincs pozitív várható érték a korrigált esélyekkel: tét nem javasolt."
+                    else ->
+                        "💰 Javasolt tét: " + stake + " Ft (a keret " +
+                            String.format(java.util.Locale.US, "%.1f", stake * 100.0 / bankroll) + "%-a, " +
+                            (if (bankrollStore.kellyFraction < 1f) "tört-Kelly" else "teljes Kelly") +
+                            (if (capped) ", a nyitott tétek miatt korlátozva" else "") + ")"
+                }
+            }
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    if (text.isNotEmpty()) {
+        Text(text, color = colors.secondaryText, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 

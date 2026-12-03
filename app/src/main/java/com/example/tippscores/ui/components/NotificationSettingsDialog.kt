@@ -90,6 +90,8 @@ fun NotificationSettingsDialog(
     var strongNotify by remember { mutableStateOf(prefs.strongTipNotify) }
     var dropNotify by remember { mutableStateOf(prefs.oddsDropNotify) }
     var summaryNotify by remember { mutableStateOf(prefs.dailySummaryNotify) }
+    var liveValueNotify by remember { mutableStateOf(prefs.liveValueNotify) }
+    var weeklyBackup by remember { mutableStateOf(prefs.weeklyBackupNotify) }
 
     var reminder by remember { mutableStateOf(prefs.reminderEnabled) }
     var minutes by remember { mutableStateOf(prefs.reminderMinutes) }
@@ -277,6 +279,36 @@ fun NotificationSettingsDialog(
                 ) {
                     dropNotify = it
                     prefs.oddsDropNotify = it
+                    if (it) {
+                        askNotificationPermission()
+                        OddsAlertChecker.ensureScheduled(context)
+                    }
+                }
+
+                TypeRow(
+                    "⚡ Értékes élő szorzó",
+                    "A kitűzött meccsekre, a szelvényeden lévő meccsekre és a kiválasztott keresési bajnokságok " +
+                        "élő meccseire szól, ha a modell szerint legalább 8% a várható hozam. Naponta legfeljebb 6 " +
+                        "értesítés, és 15 percenként legfeljebb 3 meccs élő szorzóját kéri le (API-keretet fogyaszt)",
+                    liveValueNotify
+                ) {
+                    liveValueNotify = it
+                    prefs.liveValueNotify = it
+                    if (it) {
+                        askNotificationPermission()
+                        OddsAlertChecker.ensureScheduled(context)
+                    }
+                }
+
+                TypeRow(
+                    "💾 Heti mentés",
+                    "Hetente egyszer elkészíti az adatmentés fájlt (tippek, szelvények, napló, beállítások, az " +
+                        "API-kulcs nélkül), és az értesítésre koppintva a megosztás menüből elmentheted, " +
+                        "pl. Drive-ra vagy e-mailbe. Telefoncserénél innen állítható vissza",
+                    weeklyBackup
+                ) {
+                    weeklyBackup = it
+                    prefs.weeklyBackupNotify = it
                     if (it) {
                         askNotificationPermission()
                         OddsAlertChecker.ensureScheduled(context)

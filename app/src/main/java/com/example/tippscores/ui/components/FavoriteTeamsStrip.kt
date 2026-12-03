@@ -203,6 +203,32 @@ private fun TeamCard(
                     fontSize = 10.sp
                 )
             }
+
+            // Helyi adatokból (nincs API-hívás): értékes tipp és szelvény ehhez a meccshez
+            val extras = remember(match?.id) {
+                val lines = mutableListOf<String>()
+                if (match != null && !match.isLive) {
+                    try {
+                        val best = com.example.tippscores.data.local.ValueTipLogStore(context).all()
+                            .filter { it.matchId == match.id && it.won == null }
+                            .maxByOrNull { it.edge }
+                        if (best != null) {
+                            lines += "💎 " + best.outcome + " @" + String.format(Locale.US, "%.2f", best.odd) +
+                                " (+" + String.format(Locale.US, "%.0f", best.edge * 100) + "%)"
+                        }
+                        val onSlip = com.example.tippscores.data.local.SlipStore(context).slips().any { slip ->
+                            slip.status == com.example.tippscores.data.local.SlipStatus.OPEN &&
+                                slip.legs.any { it.matchId == match.id }
+                        }
+                        if (onSlip) lines += "🧾 Szerepel a nyitott szelvényeden"
+                    } catch (_: Exception) {
+                    }
+                }
+                lines
+            }
+            extras.forEach {
+                Text(it, modifier = Modifier.padding(top = 4.dp), color = colors.secondaryText, fontSize = 10.sp)
+            }
         }
     }
 }

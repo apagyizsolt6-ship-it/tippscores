@@ -127,6 +127,52 @@ fun DiagnosticsSection() {
         )
     }
 
+    // Tartós kizárás: a hibás bajnokságok kikapcsolása a háttérkeresésből
+    val blocked = remember(version) { com.example.tippscores.data.local.LeagueBlocklist.ids(context).sorted() }
+    val candidates = remember(version, paused.size, problems.first.size) {
+        (paused.map { it.second } + problems.first).distinct()
+            .filter { it !in com.example.tippscores.data.local.LeagueBlocklist.ids(context) }
+    }
+    if (candidates.isNotEmpty()) {
+        Text(
+            "🚫 A hibás bajnokságok tiltása a háttérből (${candidates.size} db)",
+            modifier = Modifier
+                .clickable {
+                    com.example.tippscores.data.local.LeagueBlocklist.block(context, candidates)
+                    version++
+                }
+                .padding(top = 6.dp),
+            color = Color(0xFFDC2626),
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 11.sp
+        )
+        Text(
+            "Ezeket a háttérkeresés, a tabella-előtöltés és az élő értékkereső többé nem kéri le, így " +
+                "kevesebb az API-hívás. A meccslistában és a meccsoldalon továbbra is látszanak.",
+            fontSize = 9.sp
+        )
+    }
+    if (blocked.isNotEmpty()) {
+        Text(
+            "Kizárt bajnokságok: " + blocked.take(20).joinToString(", ") +
+                if (blocked.size > 20) " … +${blocked.size - 20}" else "",
+            modifier = Modifier.padding(top = 4.dp),
+            fontSize = 10.sp
+        )
+        Text(
+            "♻ Összes engedélyezése",
+            modifier = Modifier
+                .clickable {
+                    com.example.tippscores.data.local.LeagueBlocklist.clear(context)
+                    version++
+                }
+                .padding(top = 2.dp),
+            color = Color(0xFF2563EB),
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 11.sp
+        )
+    }
+
     val (failing, empty) = problems
     if (failing.isNotEmpty()) {
         Text(
