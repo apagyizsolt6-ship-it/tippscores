@@ -876,7 +876,8 @@ private fun ValueTipCard(
                                         outcome = tip.outcome,
                                         odd = tip.odd,
                                         modelProb = tip.modelProb,
-                                        marketProb = tip.marketProb
+                                        marketProb = tip.marketProb,
+                                    allOdds = tip.marketOdds
                                     )
                                 )
                             }
@@ -1168,7 +1169,8 @@ private fun SuggestionItem(
                                     outcome = tip.outcome,
                                     odd = tip.odd,
                                     modelProb = tip.modelProb,
-                                    marketProb = tip.marketProb
+                                    marketProb = tip.marketProb,
+                                    allOdds = tip.marketOdds
                                 )
                             )
                         }

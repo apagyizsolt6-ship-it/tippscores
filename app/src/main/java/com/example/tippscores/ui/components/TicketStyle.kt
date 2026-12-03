@@ -118,9 +118,23 @@ private fun shortPick(leg: SlipLeg): String = when {
 
 private fun fmtOdd(v: Double) = String.format(Locale.US, "%.2f", v)
 
+/** A kimenetel rövid jele a cellában: 1 / X / 2, egyébként a felirat rövidítve. */
+private fun cellSymbol(market: String, outcome: String): String =
+    if (market.contains("1X2")) {
+        when (outcome) {
+            "Hazai" -> "1"
+            "Döntetlen" -> "X"
+            "Vendég" -> "2"
+            else -> outcome
+        }
+    } else {
+        outcome.replace("Több mint", "Több").replace("Kevesebb mint", "Kevesebb")
+    }
+
 /**
- * Egy szelvénysor: sorszám, mérkőzés (hazai – vendég), bajnokság és kezdés, a tipp jelölődobozai
- * (1 / X / 2, a választott kitöltve) és a szorzó. A leolvasott eredmény színezi a sort.
+ * Egy szelvénysor: sorszám, mérkőzés (hazai – vendég), bajnokság, kezdés, a piac neve, alatta a piac
+ * kimenetelei egymás mellett (1 / X / 2 és szorzóik), a választott kitöltve. A leolvasott eredmény
+ * színezi a választott cellát.
  */
 @Composable
 fun TicketLegRow(
@@ -139,110 +153,105 @@ fun TicketLegRow(
         null -> accent
     }
 
-    Row(
+    // A cellák: a piac összes kimenetele; ha nincs mentett adat, csak a választott
+    val known = leg.marketOutcomes.take(3)
+    val cells: List<Pair<String, Double>> =
+        if (known.size >= 2 && known.any { it.first == leg.outcome }) known else listOf(leg.outcome to leg.odd)
+
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .dashedBottom(colors.divider)
-            .padding(vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(vertical = 9.dp)
     ) {
-        Text(
-            "$index.",
-            modifier = Modifier.width(24.dp),
-            color = colors.tertiaryText,
-            fontWeight = FontWeight.Bold,
-            fontSize = 12.sp
-        )
-
-        Column(modifier = Modifier.weight(1f)) {
+        Row(verticalAlignment = Alignment.Top) {
             Text(
-                "${leg.homeTeam} – ${leg.awayTeam}",
-                color = colors.primaryText,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 12.5.sp
+                "$index.",
+                modifier = Modifier.width(24.dp),
+                color = colors.tertiaryText,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp
             )
-            val sub = listOfNotNull(
-                leg.leagueName.takeIf { it.isNotBlank() },
-                statusText,
-                leg.score?.let { "($it)" }
-            ).joinToString(" • ")
-            if (sub.isNotEmpty()) {
-                Text(sub, color = colors.tertiaryText, fontSize = 10.sp)
-            }
-            if (!leg.market.contains("1X2")) {
+            Column(modifier = Modifier.weight(1f)) {
+                val sub = listOfNotNull(
+                    leg.leagueName.takeIf { it.isNotBlank() },
+                    statusText
+                ).joinToString(" • ")
+                if (sub.isNotEmpty()) {
+                    Text(sub, color = colors.tertiaryText, fontSize = 10.sp)
+                }
                 Text(
-                    leg.market.substringBefore(" (").ifBlank { leg.market },
-                    color = colors.tertiaryText,
-                    fontSize = 9.sp
+                    "${leg.homeTeam} – ${leg.awayTeam}",
+                    color = colors.primaryText,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp
+                )
+                Text(
+                    leg.market.substringBefore(" (").ifBlank { leg.market } +
+                        (leg.score?.let { " • eredmény: $it" } ?: ""),
+                    color = colors.secondaryText,
+                    fontSize = 10.sp
+                )
+            }
+            when (leg.won) {
+                true -> Text("✓", color = TicketGood, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                false -> Text("✗", color = TicketBad, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                null -> {}
+            }
+            if (onRemove != null) {
+                Text(
+                    "✕",
+                    modifier = Modifier
+                        .clickable(onClick = onRemove)
+                        .padding(start = 12.dp, top = 0.dp, bottom = 2.dp),
+                    color = colors.secondaryText,
+                    fontSize = 15.sp
                 )
             }
         }
 
-        Spacer(Modifier.width(6.dp))
+        Spacer(Modifier.height(6.dp))
 
-        if (leg.market.contains("1X2")) {
-            val picks = listOf("1" to "Hazai", "X" to "Döntetlen", "2" to "Vendég")
-            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                picks.forEach { (symbol, name) ->
-                    val selected = leg.outcome == name
-                    Box(
-                        modifier = Modifier
-                            .size(24.dp)
-                            .background(if (selected) resultColor else Color.Transparent, RoundedCornerShape(5.dp))
-                            .then(
-                                if (selected) Modifier else Modifier.drawBehind {
-                                    drawRoundRectBorder(colors.divider)
-                                }
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            cells.forEach { (outcome, odd) ->
+                val selected = outcome == leg.outcome
+                val shownOdd = if (selected) leg.odd else odd
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(38.dp)
+                        .background(
+                            if (selected) resultColor else Color.Transparent,
+                            RoundedCornerShape(6.dp)
+                        )
+                        .then(
+                            if (selected) Modifier else Modifier.drawBehind { drawRoundRectBorder(colors.divider) }
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            symbol,
-                            color = if (selected) Color.White else colors.tertiaryText,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp,
-                            textAlign = TextAlign.Center
+                            cellSymbol(leg.market, outcome),
+                            color = if (selected) Color.White.copy(alpha = 0.9f) else colors.tertiaryText,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 10.sp,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1
+                        )
+                        Text(
+                            fmtOdd(shownOdd),
+                            color = if (selected) Color.White else colors.primaryText,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 13.sp
                         )
                     }
                 }
             }
-        } else {
-            Surface(shape = RoundedCornerShape(5.dp), color = resultColor) {
-                Text(
-                    shortPick(leg),
-                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 10.sp
-                )
-            }
-        }
-
-        Text(
-            fmtOdd(leg.odd),
-            modifier = Modifier.width(46.dp),
-            color = colors.primaryText,
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = 13.sp,
-            textAlign = TextAlign.End
-        )
-
-        when {
-            leg.won == true -> Text("✓", color = TicketGood, fontWeight = FontWeight.Bold, fontSize = 13.sp,
-                modifier = Modifier.padding(start = 4.dp))
-            leg.won == false -> Text("✗", color = TicketBad, fontWeight = FontWeight.Bold, fontSize = 13.sp,
-                modifier = Modifier.padding(start = 4.dp))
-        }
-
-        if (onRemove != null) {
-            Text(
-                "✕",
-                modifier = Modifier
-                    .clickable(onClick = onRemove)
-                    .padding(start = 10.dp, top = 2.dp, bottom = 2.dp),
-                color = colors.secondaryText,
-                fontSize = 14.sp
-            )
         }
     }
 }
@@ -250,7 +259,7 @@ fun TicketLegRow(
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawRoundRectBorder(color: Color) {
     drawRoundRect(
         color = color,
-        cornerRadius = androidx.compose.ui.geometry.CornerRadius(5.dp.toPx(), 5.dp.toPx()),
+        cornerRadius = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx(), 6.dp.toPx()),
         style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx())
     )
 }
@@ -262,9 +271,13 @@ fun TicketTotals(
     stake: Int,
     colors: AppColorScheme,
     possibleLabel: String = "Lehetséges nyeremény",
-    possibleValue: String
+    possibleValue: String,
+    legCount: Int = 0
 ) {
     Column(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        if (legCount > 0) {
+            TotalLine("Kötés", if (legCount > 1) "Kombi ($legCount esemény)" else "Egyes", colors)
+        }
         TotalLine("Összes szorzó", fmtOdd(combinedOdd), colors)
         if (stake > 0) TotalLine("Tét", "$stake Ft", colors)
         Spacer(Modifier.height(4.dp))

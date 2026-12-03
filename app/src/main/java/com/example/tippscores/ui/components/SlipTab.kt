@@ -728,6 +728,7 @@ private fun PlacedSlipCard(
                 TicketTotals(
                     combinedOdd = slip.combinedOdd,
                     stake = slip.stake,
+                    legCount = slip.legs.size,
                     colors = colors,
                     possibleLabel = when (status) {
                         SlipStatus.OPEN -> "Lehetséges nyeremény"

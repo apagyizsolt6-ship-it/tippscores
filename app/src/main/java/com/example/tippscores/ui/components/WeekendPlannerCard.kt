@@ -134,7 +134,8 @@ fun WeekendPlannerCard(
                                                 outcome = tip.outcome,
                                                 odd = tip.odd,
                                                 modelProb = tip.modelProb,
-                                                marketProb = tip.marketProb
+                                                marketProb = tip.marketProb,
+                                    allOdds = tip.marketOdds
                                             )
                                         )
                                     }
