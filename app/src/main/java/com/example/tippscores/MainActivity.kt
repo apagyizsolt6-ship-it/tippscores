@@ -14,6 +14,12 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
+import com.example.tippscores.ui.theme.LocalAppColors
+import androidx.compose.material3.Text
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
@@ -503,6 +509,10 @@ class MainActivity : ComponentActivity() {
                         else -> "list"
                     }
 
+                    // Széles képernyőn (tablet, telefon fekve) a lista és a meccs részletei egymás mellett
+                    val wide = LocalConfiguration.current.screenWidthDp >= 700
+                    val twoPane = wide && (screenKey == "list" || screenKey == "match")
+
                     Box(modifier = Modifier.fillMaxSize()) {
 
                     // A képernyők egymásra rétegezve élnek: ami alatta van, megőrzi az állapotát
@@ -535,9 +545,13 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
+                        Box(
+                            modifier = if (twoPane) Modifier.fillMaxHeight().fillMaxWidth(0.4f)
+                            else Modifier.fillMaxSize()
+                        ) {
                         MatchListScreen(
 
-                            isCovered = screenKey != "list",
+                            isCovered = screenKey != "list" && !(twoPane && screenKey == "match"),
 
                             matches = matches,
 
@@ -657,6 +671,19 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         )
+                        }
+
+                    if (twoPane && currentMatchId == null) {
+                        Box(
+                            modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.6f),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                "Válassz egy meccset a bal oldali listából",
+                                color = LocalAppColors.current.secondaryText
+                            )
+                        }
+                    }
 
                     if (showCalendar) {
 
@@ -722,6 +749,10 @@ class MainActivity : ComponentActivity() {
 
                     if (currentMatchId != null) {
 
+                        Box(
+                            modifier = if (twoPane) Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.6f)
+                            else Modifier.fillMaxSize()
+                        ) {
                         MatchDetailScreen(
 
                             match =
@@ -812,6 +843,7 @@ class MainActivity : ComponentActivity() {
                                 selectedTeamLogo = logoUrl
                             }
                         )
+                        }
 
                     }
 
