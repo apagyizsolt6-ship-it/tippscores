@@ -68,6 +68,7 @@ import com.example.tippscores.ui.components.GoalBannerHost
 import com.example.tippscores.ui.components.UpdateDialog
 import com.example.tippscores.ui.screens.CoachProfileScreen
 import com.example.tippscores.ui.screens.MatchDetailScreen
+import com.example.tippscores.ui.screens.MainSectionHost
 import com.example.tippscores.ui.screens.MatchListScreen
 import com.example.tippscores.ui.screens.TeamProfileScreen
 import com.example.tippscores.ui.theme.TippScoresTheme
@@ -552,6 +553,16 @@ class MainActivity : ComponentActivity() {
                         MatchListScreen(
 
                             isCovered = screenKey != "list" && !(twoPane && screenKey == "match"),
+
+                            sectionContent = { section, navigate, openMatch ->
+                                MainSectionHost(
+                                    section = section,
+                                    matches = matches,
+                                    tipStore = tipStore,
+                                    navigate = navigate,
+                                    openMatch = openMatch
+                                )
+                            },
 
                             matches = matches,
 
