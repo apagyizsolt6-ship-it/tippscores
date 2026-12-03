@@ -83,9 +83,17 @@ fun SlipTab(
     var bankrollVersion by remember { mutableStateOf(0) }
 
     var localVersion by remember { mutableStateOf(0) }
-    var stakeText by remember { mutableStateOf("1000") }
-    var confirmPlace by remember { mutableStateOf(false) }
-    var selectedSystem by remember { mutableStateOf<String?>(null) }
+    // rememberSaveable: fülváltáskor megmarad a tét, a megerősítő ablak és a kiválasztott rendszer
+    var stakeText by androidx.compose.runtime.saveable.rememberSaveable {
+        mutableStateOf(com.example.tippscores.data.local.QuickStake.last(context).toString())
+    }
+    var confirmPlace by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var selectedSystem by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+
+    // Az Áttekintőn előválasztott tét (egyszer) átvétele
+    LaunchedEffect(Unit) {
+        com.example.tippscores.data.local.QuickStake.takePending(context)?.let { stakeText = it.toString() }
+    }
 
     // Megnyitáskor a már lezárult meccsek kiértékelése
     LaunchedEffect(matches) {
