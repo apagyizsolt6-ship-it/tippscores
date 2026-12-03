@@ -340,10 +340,12 @@ fun MatchListScreen(
     // A kedvenc (kiemelt) bajnokságok tabelláinak előtöltése: így a forma-pöttyök azonnal látszanak.
     // Csak a ma látható meccsek bajnokságai, legfeljebb 10, 1 mp-es közökkel. A tartós gyorsítótár és
     // a bajnoki szünet miatt a legtöbb esetben nem jár tényleges API-hívással.
+    val prefetchContext = androidx.compose.ui.platform.LocalContext.current
     val prefetchIds = matches
         .filter { it.status.isBlank() || !com.example.tippscores.data.local.TipStore.isFinishedStatus(it.status) }
         .filter { isLeagueFeatured(groupKey(it), it.presetOrder) }
         .mapNotNull { it.leagueId?.takeIf { id -> id.isNotBlank() } }
+        .filter { id -> !com.example.tippscores.data.local.LeagueBlocklist.isBlocked(prefetchContext, id) }
         .distinct()
         .take(10)
 
