@@ -20,8 +20,17 @@ data class SlipLeg(
     val marketProb: Double,
     /** null = még nincs eldöntve */
     val won: Boolean? = null,
-    val score: String? = null
+    val score: String? = null,
+    /** A piac összes kimenetelének szorzója a tipp idején: "Hazai=2.10;Döntetlen=3.40;Vendég=3.20". */
+    val allOdds: String? = null
 ) {
+    /** A piac kimenetelei és szorzói a megjelenítéshez (üres, ha nincs adat). */
+    val marketOutcomes: List<Pair<String, Double>>
+        get() = allOdds.orEmpty().split(";").mapNotNull { part ->
+            val i = part.lastIndexOf('=')
+            if (i <= 0) null else part.substring(i + 1).toDoubleOrNull()?.let { part.substring(0, i) to it }
+        }
+
     /** A modell és a piac súlyozott átlaga (a modell önmagában túl magabiztos lehet). */
     val blendedProb: Double get() = 0.7 * modelProb + 0.3 * marketProb
 
