@@ -31,7 +31,10 @@ object BackupManager {
         "tippscores_value_log",
         "tippscores_scan_config",
         "tippscores_bankroll",
-        "tippscores_calibration_log"
+        "tippscores_calibration_log",
+        "tippscores_suggestion_log",
+        "tippscores_slip_templates",
+        "tippscores_league_blocklist"
     )
 
     /** Az API-kulcs és a gépfüggő állapotok kimaradnak. */
