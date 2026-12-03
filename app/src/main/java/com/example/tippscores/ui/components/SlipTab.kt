@@ -142,15 +142,14 @@ fun SlipTab(
         item {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
+                shape = TicketEdgeShape(),
                 color = colors.cardBackground
             ) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Text(
-                        "🧾 Készülő szelvény",
-                        color = colors.primaryText,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp
+                Column(modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 20.dp, bottom = 20.dp)) {
+                    TicketTitle(
+                        title = "SZELVÉNY",
+                        right = if (draft.isEmpty()) "üres" else "${draft.size} tipp • piszkozat",
+                        colors = colors
                     )
 
                     if (draft.isEmpty()) {
@@ -163,8 +162,8 @@ fun SlipTab(
                     } else {
                         Spacer(Modifier.height(8.dp))
 
-                        draft.forEach { leg ->
-                            LegRow(leg = leg, colors = colors, onRemove = {
+                        draft.forEachIndexed { index, leg ->
+                            TicketLegRow(index = index + 1, leg = leg, matches = matches, colors = colors, onRemove = {
                                 store.removeFromDraft(leg.matchId)
                                 changed()
                             })
@@ -661,102 +660,124 @@ private fun PlacedSlipCard(
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = TicketEdgeShape(),
         color = colors.cardBackground
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        Column {
+            // Színes fejléc: az állapot színe (nyitott / nyertes / vesztes)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(accent)
+                    .padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        "${slip.legs.size} tipp • szorzó ${fmt(slip.combinedOdd)}",
-                        color = colors.primaryText,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp
+                        "SZELVÉNY #" + slip.id.takeLast(5).uppercase(),
+                        color = Color.White,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 12.sp,
+                        letterSpacing = 1.5.sp
                     )
                     Text(
-                        SimpleDateFormat("MM.dd. HH:mm", Locale.getDefault()).format(Date(slip.createdAt)) +
-                            " • tét ${money(slip.stake.toDouble())}",
-                        color = colors.tertiaryText,
+                        SimpleDateFormat("yyyy.MM.dd. HH:mm", Locale.getDefault()).format(Date(slip.createdAt)),
+                        color = Color.White.copy(alpha = 0.85f),
                         fontSize = 10.sp
                     )
                 }
-                Surface(shape = RoundedCornerShape(10.dp), color = accent) {
+                Text(
+                    when (status) {
+                        SlipStatus.OPEN -> "NYITOTT"
+                        SlipStatus.WON -> "NYERT"
+                        SlipStatus.LOST -> "VESZTES"
+                    },
+                    color = Color.White,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 13.sp
+                )
+            }
+
+            Column(modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 20.dp)) {
+                slip.legs.forEachIndexed { index, leg ->
+                    TicketLegRow(index = index + 1, leg = leg, matches = matches, colors = colors, onRemove = null)
+                    if (leg.won == null) {
+                        val m = matches.firstOrNull { it.id == leg.matchId }
+                        val h = m?.homeScore
+                        val a = m?.awayScore
+                        if (m != null && h != null && a != null && (m.isLive || com.example.tippscores.data.local.TipStore.isFinishedStatus(m.status))) {
+                            val st = SlipLive.state(
+                                leg.market, leg.outcome, h, a,
+                                com.example.tippscores.data.local.TipStore.isFinishedStatus(m.status)
+                            )
+                            Text(
+                                "⚡ $h–$a (${m.status})" + (st?.let { " • ${it.label}" } ?: ""),
+                                modifier = Modifier.padding(start = 24.dp, top = 2.dp, bottom = 2.dp),
+                                color = when (st) {
+                                    LegLive.WON, LegLive.WINNING -> Good
+                                    LegLive.LOST, LegLive.LOSING -> Bad
+                                    else -> colors.secondaryText
+                                },
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+
+                TicketTotals(
+                    combinedOdd = slip.combinedOdd,
+                    stake = slip.stake,
+                    colors = colors,
+                    possibleLabel = when (status) {
+                        SlipStatus.OPEN -> "Lehetséges nyeremény"
+                        SlipStatus.WON -> "Nyeremény"
+                        SlipStatus.LOST -> "Veszteség"
+                    },
+                    possibleValue = when (status) {
+                        SlipStatus.OPEN -> money(slip.stake * slip.combinedOdd)
+                        SlipStatus.WON -> "+" + money(slip.profit ?: 0.0)
+                        SlipStatus.LOST -> "−" + money(slip.stake.toDouble())
+                    }
+                )
+
+                Spacer(Modifier.height(10.dp))
+                val context = LocalContext.current
+                Row {
                     Text(
-                        when (status) {
-                            SlipStatus.OPEN -> "nyitott"
-                            SlipStatus.WON -> "+" + money(slip.profit ?: 0.0)
-                            SlipStatus.LOST -> "−" + money(slip.stake.toDouble())
-                        },
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        color = Color.White,
+                        "📤 Megosztás",
+                        color = Accent,
+                        fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp
+                        modifier = Modifier.clickable {
+                            shareSlip(
+                                context,
+                                slip.legs,
+                                slip.stake,
+                                when (status) {
+                                    SlipStatus.OPEN -> "Nyitott szelvény"
+                                    SlipStatus.WON -> "Nyertes szelvény: +" + money(slip.profit ?: 0.0)
+                                    SlipStatus.LOST -> "Vesztes szelvény"
+                                }
+                            )
+                        }
+                    )
+                    Spacer(Modifier.width(16.dp))
+                    Text(
+                        "🔁 Újra",
+                        color = Accent,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable(onClick = onCopy)
+                    )
+                    Spacer(Modifier.width(16.dp))
+                    Text(
+                        "Törlés",
+                        color = Bad,
+                        fontSize = 10.sp,
+                        modifier = Modifier.clickable(onClick = onDelete)
                     )
                 }
-            }
-
-            slip.legs.forEach { leg ->
-                LegRow(leg = leg, colors = colors, onRemove = null)
-                if (leg.won == null) {
-                    val m = matches.firstOrNull { it.id == leg.matchId }
-                    val h = m?.homeScore
-                    val a = m?.awayScore
-                    if (m != null && h != null && a != null && (m.isLive || com.example.tippscores.data.local.TipStore.isFinishedStatus(m.status))) {
-                        val st = SlipLive.state(
-                            leg.market, leg.outcome, h, a,
-                            com.example.tippscores.data.local.TipStore.isFinishedStatus(m.status)
-                        )
-                        Text(
-                            "⚡ $h–$a (${m.status})" + (st?.let { " • ${it.label}" } ?: ""),
-                            modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
-                            color = when (st) {
-                                LegLive.WON, LegLive.WINNING -> Good
-                                LegLive.LOST, LegLive.LOSING -> Bad
-                                else -> colors.secondaryText
-                            },
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(8.dp))
-            val context = LocalContext.current
-            Row {
-                Text(
-                    "📤 Megosztás",
-                    color = Accent,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clickable {
-                        shareSlip(
-                            context,
-                            slip.legs,
-                            slip.stake,
-                            when (status) {
-                                SlipStatus.OPEN -> "Nyitott szelvény"
-                                SlipStatus.WON -> "Nyertes szelvény: +" + money(slip.profit ?: 0.0)
-                                SlipStatus.LOST -> "Vesztes szelvény"
-                            }
-                        )
-                    }
-                )
-                Spacer(Modifier.width(16.dp))
-                Text(
-                    "🔁 Újra",
-                    color = Accent,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clickable(onClick = onCopy)
-                )
-                Spacer(Modifier.width(16.dp))
-                Text(
-                    "Törlés",
-                    color = Bad,
-                    fontSize = 10.sp,
-                    modifier = Modifier.clickable(onClick = onDelete)
-                )
             }
         }
     }
