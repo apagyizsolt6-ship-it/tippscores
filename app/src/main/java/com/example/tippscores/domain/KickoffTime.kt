@@ -1,0 +1,36 @@
+package com.example.tippscores.domain
+
+import java.util.Calendar
+
+/** A meccslista kezdési időinek ("21:00") és élő perceinek ("65'") értelmezése. */
+object KickoffTime {
+
+    private val TIME = Regex("^(\\d{1,2}):(\\d{2})$")
+
+    /**
+     * Hány perc van a „HH:mm” kezdésig. Ha az idő 3 óránál régebben elmúlt, a következő napra érti
+     * (pl. este 22:30-kor a 01:00 másnap éjjel). Ha már most kellene kezdődnie, 0. Null, ha nem időpont.
+     */
+    fun minutesUntil(status: String, now: Calendar): Int? {
+        val m = TIME.matchEntire(status.trim()) ?: return null
+        val h = m.groupValues[1].toInt()
+        val min = m.groupValues[2].toInt()
+        if (h > 23 || min > 59) return null
+        val nowMin = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
+        var diff = h * 60 + min - nowMin
+        if (diff < -180) diff += 24 * 60
+        return diff.coerceAtLeast(0)
+    }
+
+    /** Az élő állapot perce ("65'" -> 65); null, ha nem szám (pl. "HT"). */
+    fun liveMinute(status: String): Int? =
+        status.trim().removeSuffix("'").substringBefore('+').toIntOrNull()
+
+    /** Emberi szöveg a hátralévő percekből. */
+    fun format(minutes: Int): String = when {
+        minutes <= 0 -> "most kezdődik"
+        minutes < 60 -> "$minutes perc múlva"
+        minutes % 60 == 0 -> "${minutes / 60} óra múlva"
+        else -> "${minutes / 60} óra ${minutes % 60} perc múlva"
+    }
+}
