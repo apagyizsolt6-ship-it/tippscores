@@ -13,12 +13,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -30,11 +34,16 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.tippscores.data.local.BankrollStore
+import com.example.tippscores.data.local.DashCardPref
+import com.example.tippscores.data.local.DashboardPrefs
+import com.example.tippscores.data.local.QuickStake
 import com.example.tippscores.data.local.SlipStatus
 import com.example.tippscores.data.local.SlipStore
 import com.example.tippscores.data.local.TipStore
 import com.example.tippscores.data.model.Match
 import com.example.tippscores.data.repository.ValueScanService
+import com.example.tippscores.domain.ValueScan
+import com.example.tippscores.domain.toSlipLeg
 import com.example.tippscores.ui.components.ReportTab
 import com.example.tippscores.ui.components.SlipTab
 import com.example.tippscores.ui.components.ValueTipsTab
@@ -116,7 +125,7 @@ private fun TipsSection(
     onSlipChanged: () -> Unit
 ) {
     val colors = LocalAppColors.current
-    var mode by remember { mutableIntStateOf(0) }
+    var mode by rememberSaveable { mutableIntStateOf(0) }
 
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
@@ -271,298 +280,569 @@ private fun DashboardSection(
     val colors = LocalAppColors.current
     val context = LocalContext.current
 
-    val slipStore = remember { SlipStore(context) }
-    val bankrollStore = remember { BankrollStore(context) }
+    val dashPrefs = remember { DashboardPrefs(context) }
+    var cards by remember { mutableStateOf(dashPrefs.load()) }
+    var editing by rememberSaveable { mutableStateOf(false) }
+    // A szelvény-piszkozat változásához (gyors szelvény gombok)
+    var dataVersion by remember { mutableIntStateOf(0) }
 
-    val allSlips = remember(matches) { slipStore.slips() }
-    val slipStats = remember(matches) { slipStore.stats() }
+    val slipStore = remember { SlipStore(context) }
+    val allSlips = remember(matches, dataVersion) { slipStore.slips() }
+    val slipStats = remember(matches, dataVersion) { slipStore.stats() }
     val tipStats = remember(matches) { tipStore.stats() }
     val scan = remember(matches) { ValueScanService.cached(matches) }
 
-    val openSlips = allSlips.filter { it.status == SlipStatus.OPEN }
-    val liveMatches = matches.filter { it.isLive }
-    val liveSorted = liveMatches.sortedByDescending { isFavoriteMatch(it) }
-    val upcomingFavorites = matches
-        .filter { isFavoriteMatch(it) && !it.isLive && TIME_REGEX.matches(it.status.trim()) }
-        .sortedBy { it.status.trim().padStart(5, '0') }
+    fun updateCards(list: List<DashCardPref>) {
+        cards = list
+        dashPrefs.save(list)
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // --- Számok egy pillantásra ---
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.End
             ) {
-                Tile("meccs ma", matches.size.toString(), Modifier.weight(1f))
-                Tile(
-                    "élő",
-                    liveMatches.size.toString(),
-                    Modifier.weight(1f),
-                    if (liveMatches.isNotEmpty()) DashBad else null
-                )
-                Tile("nyitott szelvény", openSlips.size.toString(), Modifier.weight(1f))
-            }
-        }
-
-        // --- Keret ---
-        item {
-            DashCard(title = "💰 Keret és eredmény", onClick = { navigate(MainSection.SLIP) }) {
-                if (bankrollStore.configured) {
-                    val current = BankrollStore.current(bankrollStore.initialBankroll, allSlips)
-                    val diff = current - bankrollStore.initialBankroll
-                    KeyValueRow("Aktuális keret", money(current))
-                    KeyValueRow(
-                        "Induló kerethez képest",
-                        signedMoney(diff),
-                        if (diff >= 0) DashGood else DashBad
-                    )
-                    val dayStaked = BankrollStore.staked(allSlips, 1)
-                    val weekStaked = BankrollStore.staked(allSlips, 7)
-                    KeyValueRow(
-                        "Tét az elmúlt 24 órában",
-                        money(dayStaked.toDouble()) +
-                            if (bankrollStore.dailyLimit > 0) " / ${money(bankrollStore.dailyLimit.toDouble())}" else "",
-                        if (bankrollStore.dailyLimit > 0 && dayStaked > bankrollStore.dailyLimit) DashBad else null
-                    )
-                    KeyValueRow(
-                        "Tét az elmúlt 7 napban",
-                        money(weekStaked.toDouble()) +
-                            if (bankrollStore.weeklyLimit > 0) " / ${money(bankrollStore.weeklyLimit.toDouble())}" else "",
-                        if (bankrollStore.weeklyLimit > 0 && weekStaked > bankrollStore.weeklyLimit) DashBad else null
-                    )
-                } else {
+                Surface(
+                    modifier = Modifier.clickable { editing = !editing },
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (editing) ThemeSettings.accent else colors.cardBackground
+                ) {
                     Text(
-                        "A keret nincs beállítva. A Szelvény fülön megadhatod az induló keretet és a tétkorlátokat.",
-                        color = colors.secondaryText,
+                        if (editing) "✓ Kész" else "✎ Testreszabás",
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        color = if (editing) Color.White else colors.primaryText,
+                        fontWeight = FontWeight.Bold,
                         fontSize = 12.sp
                     )
                 }
-                if (slipStats.settled > 0) {
-                    Spacer(Modifier.height(6.dp))
-                    KeyValueRow(
-                        "Lezárt szelvények",
-                        "${slipStats.wins}/${slipStats.settled} nyert"
-                    )
-                    KeyValueRow(
-                        "Eredmény (ROI)",
-                        signedMoney(slipStats.profit) + "  (" +
-                            (if (slipStats.roiPercent >= 0) "+" else "") +
-                            String.format(Locale.US, "%.1f", slipStats.roiPercent) + "%)",
-                        if (slipStats.profit >= 0) DashGood else DashBad
-                    )
-                }
             }
         }
 
-        // --- Nyitott szelvények ---
-        item {
-            DashCard(title = "🎟 Nyitott szelvények", onClick = { navigate(MainSection.SLIP) }) {
-                if (openSlips.isEmpty()) {
-                    Text(
-                        "Nincs nyitott szelvényed. Az Értékes tippekből vagy a meccsek Szorzók füléről összeállíthatsz egyet.",
-                        color = colors.secondaryText,
-                        fontSize = 12.sp
-                    )
-                } else {
-                    openSlips.take(4).forEach { slip ->
-                        val won = slip.legs.count { it.won == true }
-                        val lost = slip.legs.count { it.won == false }
-                        val waiting = slip.legs.count { it.won == null }
-                        val kind = slip.system ?: if (slip.legs.size == 1) "Egyes" else "${slip.legs.size} tipp"
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 3.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                "$kind • tét ${money(slip.stake.toDouble())}",
-                                color = colors.primaryText,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                "✅ $won  ❌ $lost  ⏳ $waiting",
-                                color = if (lost > 0 && !slip.isSystem) DashBad else colors.secondaryText,
-                                fontSize = 12.sp
-                            )
-                        }
-                    }
-                    if (openSlips.size > 4) {
-                        Text(
-                            "+${openSlips.size - 4} további nyitott szelvény",
-                            color = colors.tertiaryText,
-                            fontSize = 11.sp
-                        )
-                    }
-                }
-            }
-        }
-
-        // --- Élő meccsek ---
-        item {
-            DashCard(title = "🔴 Élő meccsek", onClick = { navigate(MainSection.LIVE) }) {
-                if (liveSorted.isEmpty()) {
-                    Text("Most nincs élő meccs.", color = colors.secondaryText, fontSize = 12.sp)
-                } else {
-                    liveSorted.take(6).forEach { m ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { openMatch(m.id) }
-                                .padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                (if (isFavoriteMatch(m)) "★ " else "") + "${m.homeTeam} – ${m.awayTeam}",
-                                modifier = Modifier.weight(1f),
-                                color = colors.primaryText,
-                                fontSize = 12.sp,
-                                maxLines = 1
-                            )
-                            Text(
-                                "${m.homeScore ?: 0}–${m.awayScore ?: 0}  ${m.status}",
-                                color = DashBad,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp
-                            )
-                        }
-                    }
-                    if (liveSorted.size > 6) {
-                        Text(
-                            "+${liveSorted.size - 6} további élő meccs",
-                            color = colors.tertiaryText,
-                            fontSize = 11.sp
-                        )
-                    }
-                }
-            }
-        }
-
-        // --- Következő kedvenc meccsek ---
-        if (upcomingFavorites.isNotEmpty()) {
+        if (editing) {
             item {
-                DashCard(title = "★ Következő kedvenc meccseid") {
-                    upcomingFavorites.take(4).forEach { m ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { openMatch(m.id) }
-                                .padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                "${m.homeTeam} – ${m.awayTeam}",
-                                modifier = Modifier.weight(1f),
-                                color = colors.primaryText,
-                                fontSize = 12.sp,
-                                maxLines = 1
-                            )
-                            Text(
-                                m.status,
-                                color = colors.secondaryText,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp
-                            )
-                        }
+                DashboardEditor(
+                    cards = cards,
+                    onChange = { updateCards(it) },
+                    onReset = {
+                        dashPrefs.reset()
+                        cards = dashPrefs.load()
                     }
-                }
+                )
             }
         }
 
-        // --- A nap legjobb értékes tippjei ---
-        item {
-            DashCard(title = "💎 A nap legjobb értékes tippjei", onClick = { navigate(MainSection.TIPS) }) {
-                val tips = scan?.tips.orEmpty()
-                if (scan == null) {
-                    Text(
-                        "Még nem futott le a keresés ehhez a naphoz. Koppints ide, és a Tippek fülön elindíthatod.",
-                        color = colors.secondaryText,
-                        fontSize = 12.sp
-                    )
-                } else if (tips.isEmpty()) {
-                    Text(
-                        "Most nincs olyan meccs, ahol a modell megbízható értéket látna.",
-                        color = colors.secondaryText,
-                        fontSize = 12.sp
-                    )
-                } else {
-                    tips.take(3).forEach { tip ->
-                        Column(modifier = Modifier.padding(vertical = 4.dp)) {
-                            Text(
-                                "${tip.homeTeam} – ${tip.awayTeam}",
-                                color = colors.primaryText,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp,
-                                maxLines = 1
-                            )
-                            Text(
-                                "${tip.outcome} @ ${String.format(Locale.US, "%.2f", tip.odd)}" +
-                                    "  •  érték ${(tip.edge * 100).roundToInt()}%" +
-                                    "  •  megbízhatóság ${tip.confidence}",
-                                color = DashGood,
-                                fontSize = 11.sp
-                            )
-                        }
-                    }
-                }
+        val visible = cards.filter { it.enabled }.map { it.id }
+
+        if (visible.isEmpty()) {
+            item {
+                Text(
+                    "Minden kártya el van rejtve. A „Testreszabás” gombbal kapcsolhatsz be újakat.",
+                    color = colors.secondaryText,
+                    fontSize = 12.sp
+                )
             }
         }
 
-        // --- Saját tippjáték ---
-        item {
-            DashCard(title = "🎯 Saját tippjáték", onClick = { navigate(MainSection.TIPS) }) {
-                if (tipStats.total == 0) {
-                    Text(
-                        "Még nincs tipped. Egy meccs megnyitása után a Tipp fülön leadhatod az elsőt.",
-                        color = colors.secondaryText,
-                        fontSize = 12.sp
-                    )
-                } else {
-                    KeyValueRow("Pont", tipStats.points.toString())
-                    KeyValueRow("Találati arány", "${tipStats.hitRatePercent}%")
-                    KeyValueRow(
-                        "Nyerő széria",
-                        tipStats.currentStreak.toString(),
-                        if (tipStats.currentStreak >= 3) DashWarn else null
-                    )
-                }
+        items(visible, key = { it }) { id ->
+            when (id) {
+                DashboardPrefs.COUNTS -> CountsCard(matches, allSlips)
+                DashboardPrefs.BANKROLL -> BankrollCard(allSlips, slipStats, navigate)
+                DashboardPrefs.OPEN_SLIPS -> OpenSlipsCard(allSlips, navigate)
+                DashboardPrefs.LIVE -> LiveCard(matches, navigate, openMatch)
+                DashboardPrefs.UPCOMING -> UpcomingCard(matches, openMatch)
+                DashboardPrefs.VALUE_TIPS -> ValueTipsCard(
+                    scan = scan,
+                    slipStore = slipStore,
+                    dataVersion = dataVersion,
+                    onChanged = { dataVersion++ },
+                    navigate = navigate
+                )
+                DashboardPrefs.OWN_TIPS -> OwnTipsCard(tipStats, navigate)
+                DashboardPrefs.SHORTCUTS -> ShortcutsCard(navigate)
             }
         }
+    }
+}
 
-        // --- Gyors elérés ---
-        item {
+// ------------------------------------------------------------
+// Testreszabás
+// ------------------------------------------------------------
+
+@Composable
+private fun DashboardEditor(
+    cards: List<DashCardPref>,
+    onChange: (List<DashCardPref>) -> Unit,
+    onReset: () -> Unit
+) {
+    val colors = LocalAppColors.current
+
+    fun move(index: Int, delta: Int) {
+        val target = index + delta
+        if (target !in cards.indices) return
+        val list = cards.toMutableList()
+        val item = list.removeAt(index)
+        list.add(target, item)
+        onChange(list)
+    }
+
+    DashCard(title = "✎ Kártyák sorrendje és láthatósága") {
+        cards.forEachIndexed { index, card ->
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 1.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                listOf(
-                    "📈 Statisztika" to MainSection.STATS,
-                    "📅 Meccslista" to MainSection.LIST
-                ).forEach { (title, target) ->
+                Switch(
+                    checked = card.enabled,
+                    onCheckedChange = { checked ->
+                        onChange(cards.map { if (it.id == card.id) it.copy(enabled = checked) else it })
+                    }
+                )
+                Text(
+                    DashboardPrefs.title(card.id),
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 8.dp),
+                    color = if (card.enabled) colors.primaryText else colors.tertiaryText,
+                    fontSize = 12.sp
+                )
+                Text(
+                    "▲",
+                    modifier = Modifier
+                        .clickable(enabled = index > 0) { move(index, -1) }
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    color = if (index > 0) ThemeSettings.accent else colors.tertiaryText,
+                    fontSize = 14.sp
+                )
+                Text(
+                    "▼",
+                    modifier = Modifier
+                        .clickable(enabled = index < cards.lastIndex) { move(index, 1) }
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    color = if (index < cards.lastIndex) ThemeSettings.accent else colors.tertiaryText,
+                    fontSize = 14.sp
+                )
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "↺ Alapértelmezett sorrend",
+            modifier = Modifier
+                .clickable(onClick = onReset)
+                .padding(vertical = 6.dp),
+            color = ThemeSettings.accent,
+            fontWeight = FontWeight.Bold,
+            fontSize = 12.sp
+        )
+    }
+}
+
+// ------------------------------------------------------------
+// Kártyák
+// ------------------------------------------------------------
+
+@Composable
+private fun CountsCard(matches: List<Match>, allSlips: List<com.example.tippscores.data.local.Slip>) {
+    val liveCount = matches.count { it.isLive }
+    val openCount = allSlips.count { it.status == SlipStatus.OPEN }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Tile("meccs ma", matches.size.toString(), Modifier.weight(1f))
+        Tile(
+            "élő",
+            liveCount.toString(),
+            Modifier.weight(1f),
+            if (liveCount > 0) DashBad else null
+        )
+        Tile("nyitott szelvény", openCount.toString(), Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun BankrollCard(
+    allSlips: List<com.example.tippscores.data.local.Slip>,
+    slipStats: com.example.tippscores.data.local.SlipStats,
+    navigate: (String) -> Unit
+) {
+    val colors = LocalAppColors.current
+    val context = LocalContext.current
+    val bankrollStore = remember { BankrollStore(context) }
+
+    DashCard(title = "💰 Keret és eredmény", onClick = { navigate(MainSection.SLIP) }) {
+        if (bankrollStore.configured) {
+            val current = BankrollStore.current(bankrollStore.initialBankroll, allSlips)
+            val diff = current - bankrollStore.initialBankroll
+            KeyValueRow("Aktuális keret", money(current))
+            KeyValueRow(
+                "Induló kerethez képest",
+                signedMoney(diff),
+                if (diff >= 0) DashGood else DashBad
+            )
+            val dayStaked = BankrollStore.staked(allSlips, 1)
+            val weekStaked = BankrollStore.staked(allSlips, 7)
+            KeyValueRow(
+                "Tét az elmúlt 24 órában",
+                money(dayStaked.toDouble()) +
+                    if (bankrollStore.dailyLimit > 0) " / ${money(bankrollStore.dailyLimit.toDouble())}" else "",
+                if (bankrollStore.dailyLimit > 0 && dayStaked > bankrollStore.dailyLimit) DashBad else null
+            )
+            KeyValueRow(
+                "Tét az elmúlt 7 napban",
+                money(weekStaked.toDouble()) +
+                    if (bankrollStore.weeklyLimit > 0) " / ${money(bankrollStore.weeklyLimit.toDouble())}" else "",
+                if (bankrollStore.weeklyLimit > 0 && weekStaked > bankrollStore.weeklyLimit) DashBad else null
+            )
+        } else {
+            Text(
+                "A keret nincs beállítva. A Szelvény fülön megadhatod az induló keretet és a tétkorlátokat.",
+                color = colors.secondaryText,
+                fontSize = 12.sp
+            )
+        }
+        if (slipStats.settled > 0) {
+            Spacer(Modifier.height(6.dp))
+            KeyValueRow("Lezárt szelvények", "${slipStats.wins}/${slipStats.settled} nyert")
+            KeyValueRow(
+                "Eredmény (ROI)",
+                signedMoney(slipStats.profit) + "  (" +
+                    (if (slipStats.roiPercent >= 0) "+" else "") +
+                    String.format(Locale.US, "%.1f", slipStats.roiPercent) + "%)",
+                if (slipStats.profit >= 0) DashGood else DashBad
+            )
+        }
+    }
+}
+
+@Composable
+private fun OpenSlipsCard(
+    allSlips: List<com.example.tippscores.data.local.Slip>,
+    navigate: (String) -> Unit
+) {
+    val colors = LocalAppColors.current
+    val openSlips = allSlips.filter { it.status == SlipStatus.OPEN }
+
+    DashCard(title = "🎟 Nyitott szelvények", onClick = { navigate(MainSection.SLIP) }) {
+        if (openSlips.isEmpty()) {
+            Text(
+                "Nincs nyitott szelvényed. Az Értékes tippekből vagy a meccsek Szorzók füléről összeállíthatsz egyet.",
+                color = colors.secondaryText,
+                fontSize = 12.sp
+            )
+        } else {
+            openSlips.take(4).forEach { slip ->
+                val won = slip.legs.count { it.won == true }
+                val lost = slip.legs.count { it.won == false }
+                val waiting = slip.legs.count { it.won == null }
+                val kind = slip.system ?: if (slip.legs.size == 1) "Egyes" else "${slip.legs.size} tipp"
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 3.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        "$kind • tét ${money(slip.stake.toDouble())}",
+                        color = colors.primaryText,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        "✅ $won  ❌ $lost  ⏳ $waiting",
+                        color = if (lost > 0 && !slip.isSystem) DashBad else colors.secondaryText,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+            if (openSlips.size > 4) {
+                Text(
+                    "+${openSlips.size - 4} további nyitott szelvény",
+                    color = colors.tertiaryText,
+                    fontSize = 11.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LiveCard(matches: List<Match>, navigate: (String) -> Unit, openMatch: (String) -> Unit) {
+    val colors = LocalAppColors.current
+    val liveSorted = matches.filter { it.isLive }.sortedByDescending { isFavoriteMatch(it) }
+
+    DashCard(title = "🔴 Élő meccsek", onClick = { navigate(MainSection.LIVE) }) {
+        if (liveSorted.isEmpty()) {
+            Text("Most nincs élő meccs.", color = colors.secondaryText, fontSize = 12.sp)
+        } else {
+            liveSorted.take(6).forEach { m ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { openMatch(m.id) }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        (if (isFavoriteMatch(m)) "★ " else "") + "${m.homeTeam} – ${m.awayTeam}",
+                        modifier = Modifier.weight(1f),
+                        color = colors.primaryText,
+                        fontSize = 12.sp,
+                        maxLines = 1
+                    )
+                    Text(
+                        "${m.homeScore ?: 0}–${m.awayScore ?: 0}  ${m.status}",
+                        color = DashBad,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+            if (liveSorted.size > 6) {
+                Text(
+                    "+${liveSorted.size - 6} további élő meccs",
+                    color = colors.tertiaryText,
+                    fontSize = 11.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun UpcomingCard(matches: List<Match>, openMatch: (String) -> Unit) {
+    val colors = LocalAppColors.current
+    val upcoming = matches
+        .filter { isFavoriteMatch(it) && !it.isLive && TIME_REGEX.matches(it.status.trim()) }
+        .sortedBy { it.status.trim().padStart(5, '0') }
+
+    DashCard(title = "★ Következő kedvenc meccseid") {
+        if (upcoming.isEmpty()) {
+            Text(
+                "Nincs még el nem kezdődött kedvenc meccsed ma. A csillaggal jelölhetsz meccset vagy csapatot.",
+                color = colors.secondaryText,
+                fontSize = 12.sp
+            )
+        } else {
+            upcoming.take(4).forEach { m ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { openMatch(m.id) }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "${m.homeTeam} – ${m.awayTeam}",
+                        modifier = Modifier.weight(1f),
+                        color = colors.primaryText,
+                        fontSize = 12.sp,
+                        maxLines = 1
+                    )
+                    Text(
+                        m.status,
+                        color = colors.secondaryText,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ValueTipsCard(
+    scan: ValueScan?,
+    slipStore: SlipStore,
+    dataVersion: Int,
+    onChanged: () -> Unit,
+    navigate: (String) -> Unit
+) {
+    val colors = LocalAppColors.current
+    val context = LocalContext.current
+    val tips = scan?.tips.orEmpty().take(3)
+
+    var stake by remember { mutableIntStateOf(QuickStake.last(context)) }
+    val draftKeys = remember(dataVersion) {
+        slipStore.draft().map { "${it.matchId}|${it.market}|${it.outcome}" }.toSet()
+    }
+
+    DashCard(title = "💎 A nap legjobb értékes tippjei", onClick = { navigate(MainSection.TIPS) }) {
+        if (scan == null) {
+            Text(
+                "Még nem futott le a keresés ehhez a naphoz. Koppints ide, és a Tippek fülön elindíthatod.",
+                color = colors.secondaryText,
+                fontSize = 12.sp
+            )
+        } else if (tips.isEmpty()) {
+            Text(
+                "Most nincs olyan meccs, ahol a modell megbízható értéket látna.",
+                color = colors.secondaryText,
+                fontSize = 12.sp
+            )
+        } else {
+            tips.forEach { tip ->
+                val onSlip = "${tip.matchId}|${tip.market}|${tip.outcome}" in draftKeys
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "${tip.homeTeam} – ${tip.awayTeam}",
+                            color = colors.primaryText,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            maxLines = 1
+                        )
+                        Text(
+                            "${tip.outcome} @ ${String.format(Locale.US, "%.2f", tip.odd)}" +
+                                "  •  érték ${(tip.edge * 100).roundToInt()}%" +
+                                "  •  megbízhatóság ${tip.confidence}",
+                            color = DashGood,
+                            fontSize = 11.sp
+                        )
+                    }
+                    Surface(
+                        modifier = Modifier.clickable {
+                            if (onSlip) slipStore.removeFromDraft(tip.matchId)
+                            else slipStore.addToDraft(tip.toSlipLeg())
+                            onChanged()
+                        },
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (onSlip) colors.statusChipBackground else ThemeSettings.accent
+                    ) {
+                        Text(
+                            if (onSlip) "✓ Szelvényen" else "+ Szelvényre",
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                            color = if (onSlip) colors.primaryText else Color.White,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+            Text("Tét a gyors szelvényhez", color = colors.tertiaryText, fontSize = 10.sp)
+            Row(modifier = Modifier.fillMaxWidth()) {
+                QuickStake.CHOICES.forEachIndexed { index, value ->
+                    val chosen = stake == value
                     Surface(
                         modifier = Modifier
                             .weight(1f)
-                            .clickable { navigate(target) },
-                        shape = RoundedCornerShape(12.dp),
-                        color = ThemeSettings.accent
+                            .padding(end = if (index < QuickStake.CHOICES.lastIndex) 6.dp else 0.dp, top = 4.dp)
+                            .clickable { stake = value },
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (chosen) ThemeSettings.accent else colors.chipBackground
                     ) {
                         Text(
-                            title,
+                            money(value.toDouble()),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 12.dp),
-                            color = Color.White,
+                                .padding(vertical = 7.dp),
+                            color = if (chosen) Color.White else colors.primaryText,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp,
-                            textAlign = TextAlign.Center
+                            fontSize = 10.sp,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1
                         )
                     }
                 }
+            }
+
+            Spacer(Modifier.height(8.dp))
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        tips.forEach { slipStore.addToDraft(it.toSlipLeg()) }
+                        QuickStake.setPending(context, stake)
+                        onChanged()
+                        navigate(MainSection.SLIP)
+                    },
+                shape = RoundedCornerShape(10.dp),
+                color = ThemeSettings.accent
+            ) {
+                Text(
+                    "➕ Mind a ${tips.size} szelvényre, tét ${money(stake.toDouble())}",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 10.dp),
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                    textAlign = TextAlign.Center
+                )
+            }
+            Text(
+                "A leadás előtt a Szelvény fülön még ellenőrizheted és megerősítheted.",
+                modifier = Modifier.padding(top = 4.dp),
+                color = colors.tertiaryText,
+                fontSize = 10.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun OwnTipsCard(tipStats: com.example.tippscores.data.local.TipStats, navigate: (String) -> Unit) {
+    val colors = LocalAppColors.current
+    DashCard(title = "🎯 Saját tippjáték", onClick = { navigate(MainSection.TIPS) }) {
+        if (tipStats.total == 0) {
+            Text(
+                "Még nincs tipped. Egy meccs megnyitása után a Tipp fülön leadhatod az elsőt.",
+                color = colors.secondaryText,
+                fontSize = 12.sp
+            )
+        } else {
+            KeyValueRow("Pont", tipStats.points.toString())
+            KeyValueRow("Találati arány", "${tipStats.hitRatePercent}%")
+            KeyValueRow(
+                "Nyerő széria",
+                tipStats.currentStreak.toString(),
+                if (tipStats.currentStreak >= 3) DashWarn else null
+            )
+        }
+    }
+}
+
+@Composable
+private fun ShortcutsCard(navigate: (String) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        listOf(
+            "📈 Statisztika" to MainSection.STATS,
+            "📅 Meccslista" to MainSection.LIST
+        ).forEach { (title, target) ->
+            Surface(
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable { navigate(target) },
+                shape = RoundedCornerShape(12.dp),
+                color = ThemeSettings.accent
+            ) {
+                Text(
+                    title,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 12.dp),
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp,
+                    textAlign = TextAlign.Center
+                )
             }
         }
     }

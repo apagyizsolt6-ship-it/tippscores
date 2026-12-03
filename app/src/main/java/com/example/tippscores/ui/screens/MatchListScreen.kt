@@ -183,6 +183,8 @@ fun MatchListScreen(
             mutableStateOf(BottomTab.ALL)
         }
 
+    val saveableStateHolder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+
     // Jelvények az alsó sávon: a szelvény-piszkozat tippjei + nyitott szelvények, és az élő meccsek száma.
     val badgeContext = androidx.compose.ui.platform.LocalContext.current
     val slipBadge =
@@ -707,6 +709,10 @@ fun MatchListScreen(
 
     ) { paddingValues ->
 
+        // Fülváltáskor minden fül megőrzi a görgetését és a kiválasztott almenüit
+        saveableStateHolder.SaveableStateProvider(
+            key = if (selectedTab.isSection()) selectedTab.sectionKey() else "list"
+        ) {
         if (selectedTab.isSection()) {
             Box(
                 modifier = Modifier
@@ -1618,7 +1624,8 @@ fun MatchListScreen(
             }
         }
     }
-}
+    }
+    }
 
 // ============================================================
 // CSONTVÁZ-EFFEKT BETÖLTÉSKOR
