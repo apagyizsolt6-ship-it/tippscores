@@ -70,6 +70,15 @@ import java.util.concurrent.TimeUnit
 
 class MainActivity : ComponentActivity() {
 
+    /** A widgetről érkezett kérés: melyik Tippek-fület nyissa meg (-1 = nincs). */
+    private var widgetTab by androidx.compose.runtime.mutableStateOf(-1)
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        widgetTab = intent.getIntExtra(com.example.tippscores.widget.TipsWidgetProvider.EXTRA_TIPS_TAB, -1)
+    }
+
     private val apiPreferences by lazy {
         ApiPreferences(this)
     }
@@ -253,6 +262,8 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        widgetTab = intent?.getIntExtra(com.example.tippscores.widget.TipsWidgetProvider.EXTRA_TIPS_TAB, -1) ?: -1
+
         setContent {
 
             val matches by
@@ -399,6 +410,20 @@ class MainActivity : ComponentActivity() {
                 remember {
                     mutableStateOf(false)
                 }
+
+            var tipsInitialTab by
+                remember {
+                    mutableStateOf(0)
+                }
+
+            // Widget koppintás: közvetlenül a megfelelő Tippek-fület nyitja meg
+            androidx.compose.runtime.LaunchedEffect(widgetTab) {
+                if (widgetTab >= 0) {
+                    tipsInitialTab = widgetTab
+                    showTips = true
+                    widgetTab = -1
+                }
+            }
 
             var showCalendar by
                 remember {
@@ -600,6 +625,7 @@ class MainActivity : ComponentActivity() {
                             },
 
                             onOpenTips = {
+                                tipsInitialTab = 0
                                 showTips = true
                             },
 
@@ -659,8 +685,10 @@ class MainActivity : ComponentActivity() {
                             tipStore = tipStore,
                             onBack = {
                                 showTips = false
+                                tipsInitialTab = 0
                             },
-                            matches = matches
+                            matches = matches,
+                            initialTab = tipsInitialTab
                         )
 
                     }
