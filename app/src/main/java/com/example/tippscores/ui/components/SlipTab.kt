@@ -48,6 +48,7 @@ import com.example.tippscores.data.util.CardRow
 import com.example.tippscores.data.util.ShareCard
 import com.example.tippscores.domain.LegLive
 import com.example.tippscores.domain.SlipAnalyzer
+import com.example.tippscores.domain.SlipChecker
 import com.example.tippscores.domain.SlipLive
 import com.example.tippscores.ui.theme.AppColorScheme
 import com.example.tippscores.ui.theme.LocalAppColors
@@ -196,6 +197,40 @@ fun SlipTab(
                                 color = colors.tertiaryText,
                                 fontSize = 10.sp
                             )
+                        }
+
+                        val check = SlipChecker.check(draft)
+                        if (draft.size >= 2) {
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                "🛡 Szelvény-ellenőr",
+                                color = colors.primaryText,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp
+                            )
+                            Text(
+                                "Esély függetlenséget feltételezve: ${pct(check.independentChance)} • óvatos becslés " +
+                                    "a lábak közti függőséggel: ${pct(check.cautiousChance)}",
+                                color = colors.secondaryText,
+                                fontSize = 10.sp
+                            )
+                            if (check.hasWarnings) {
+                                check.warnings.forEach { w ->
+                                    Text(
+                                        w,
+                                        modifier = Modifier.padding(top = 3.dp),
+                                        color = if (w.startsWith("⚠")) Bad else colors.secondaryText,
+                                        fontSize = 10.sp
+                                    )
+                                }
+                            } else {
+                                Text(
+                                    "✓ Nem találtam függőséget a lábak között.",
+                                    modifier = Modifier.padding(top = 3.dp),
+                                    color = Good,
+                                    fontSize = 10.sp
+                                )
+                            }
                         }
 
                         val analysis = SlipAnalyzer.analyze(draft)
