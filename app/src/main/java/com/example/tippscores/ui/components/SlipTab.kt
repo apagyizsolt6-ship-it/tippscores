@@ -93,6 +93,12 @@ fun SlipTab(
     var confirmPlace by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var selectedSystem by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     var historyFilter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
+    var expandedRaw by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var toolsOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var tagFilter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var deletedSlip by remember { mutableStateOf<Slip?>(null) }
+    var celebrateSlip by remember { mutableStateOf<Slip?>(null) }
+    var editingSlip by remember { mutableStateOf<Slip?>(null) }
 
     // Az Áttekintőn előválasztott tét (egyszer) átvétele
     LaunchedEffect(Unit) {
@@ -165,14 +171,57 @@ fun SlipTab(
         if (draft.size >= SystemBets.MIN_LEGS) SlipAssistant.systemHint(draft) else null
     }
 
-    // Előzmények szűrése
-    val shownSlips = when (historyFilter) {
-        1 -> slips.filter { it.status == SlipStatus.OPEN }
-        2 -> slips.filter { it.status == SlipStatus.WON }
-        3 -> slips.filter { it.status == SlipStatus.LOST }
-        else -> slips
+    // Címkék, nyitott és lezárt szelvények (a címke-szűrő mindkettőre vonatkozik)
+    val allTags = remember(slips) { slips.flatMap { it.tags }.distinct().sorted() }
+    val tagged = slips.filter { tagFilter.isEmpty() || tagFilter in it.tags }
+
+    // A nyitott szelvények sorrendje: előbb az élők, utána a leghamarabb kezdődők
+    val openSlips = remember(slips, matches, tagFilter) {
+        tagged.filter { it.status == SlipStatus.OPEN }
+            .map { it to nextEvent(it, matches) }
+            .sortedWith(
+                compareBy({ if (it.second.liveCount > 0) 0 else 1 }, { it.second.nextMinutes ?: Int.MAX_VALUE })
+            )
+            .map { it.first }
+    }
+    val settledAll = tagged.filter { it.status != SlipStatus.OPEN }
+    val settledShown = when (historyFilter) {
+        1 -> settledAll.filter { it.status == SlipStatus.WON }
+        2 -> settledAll.filter { it.status == SlipStatus.LOST }
+        else -> settledAll
     }
 
+    val expandedIds = remember(expandedRaw) { expandedRaw.split(",").filter { it.isNotEmpty() }.toSet() }
+    fun toggleExpanded(id: String) {
+        expandedRaw = (if (id in expandedIds) expandedIds - id else expandedIds + id).joinToString(",")
+    }
+
+    // Törlés visszavonása: 6 másodpercig látszik a sáv
+    LaunchedEffect(deletedSlip) {
+        if (deletedSlip != null) {
+            kotlinx.coroutines.delay(6000)
+            deletedSlip = null
+        }
+    }
+
+    // Győztes pillanat: ha egy szelvény újonnan nyert, egyszer megünnepeljük
+    LaunchedEffect(slips) {
+        val prefs = context.getSharedPreferences("tippscores_slip_ui", android.content.Context.MODE_PRIVATE)
+        val wonIds = slips.filter { it.status == SlipStatus.WON }.map { it.id }
+        val seen = prefs.getStringSet("celebrated", null)
+        if (seen == null) {
+            // Első indulás: a már korábban nyert szelvényeket nem ünnepeljük újra
+            prefs.edit().putStringSet("celebrated", wonIds.toSet()).apply()
+        } else {
+            val fresh = slips.firstOrNull { it.status == SlipStatus.WON && it.id !in seen }
+            if (fresh != null) {
+                celebrateSlip = fresh
+                prefs.edit().putStringSet("celebrated", seen + wonIds).apply()
+            }
+        }
+    }
+
+    androidx.compose.foundation.layout.Box(modifier = Modifier.fillMaxSize()) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(14.dp),
@@ -556,8 +605,73 @@ fun SlipTab(
             }
         }
 
+        // ---- Üzenet ----
+        if (infoMessage != null) {
+            item {
+                Text(infoMessage.orEmpty(), color = colors.secondaryText, fontSize = 11.sp)
+            }
+        }
+
+        // ---- Nyitott szelvények (legfelül, kompakt kártyákkal) ----
+        if (openSlips.isNotEmpty()) {
+            item {
+                Text(
+                    "🟢 Nyitott szelvények (${openSlips.size})",
+                    color = colors.primaryText,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 14.sp
+                )
+            }
+            items(openSlips, key = { "open-" + it.id }) { slip ->
+                PlacedSlipCard(
+                    slip = slip,
+                    matches = matches,
+                    colors = colors,
+                    expanded = slip.id in expandedIds,
+                    onToggle = { toggleExpanded(slip.id) },
+                    onEdit = { editingSlip = slip },
+                    onDelete = {
+                        deletedSlip = slip
+                        store.delete(slip.id)
+                        changed()
+                    },
+                    onCopy = { loadLegs(slip.legs) }
+                )
+            }
+        }
+
+        // ---- Eszközök (összecsukható) ----
+        item {
+            CollapsibleTools(
+                expanded = toolsOpen,
+                onToggle = { toolsOpen = !toolsOpen },
+                colors = colors
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SlipTrackerCard(
+                        openCount = slips.count { it.status == SlipStatus.OPEN },
+                        colors = colors
+                    )
+                    SlipCompareCard(
+                        slips = slips,
+                        draft = if (draft.isNotEmpty()) {
+                            Slip(
+                                id = com.example.tippscores.domain.SlipComparer.DRAFT_ID,
+                                createdAt = System.currentTimeMillis(),
+                                stake = stake,
+                                legs = draft,
+                                system = activeSystem?.name,
+                                systemSizes = activeSystem?.sizes.orEmpty()
+                            )
+                        } else null,
+                        colors = colors
+                    )
+                }
+            }
+        }
+
         // ---- Összesítés ----
-        if (stats.placed > 0) {
+        if (stats.settled > 0) {
             item {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -593,12 +707,7 @@ fun SlipTab(
             }
         }
 
-        // ---- Üzenet és sablonok ----
-        if (infoMessage != null) {
-            item {
-                Text(infoMessage.orEmpty(), color = colors.secondaryText, fontSize = 11.sp)
-            }
-        }
+        // ---- Sablonok ----
         if (templates.isNotEmpty()) {
             item {
                 Surface(
@@ -638,59 +747,94 @@ fun SlipTab(
             }
         }
 
-        // ---- Élő követés és összehasonlítás ----
-        item {
-            SlipTrackerCard(
-                openCount = slips.count { it.status == SlipStatus.OPEN },
-                colors = colors
-            )
-        }
 
-        item {
-            SlipCompareCard(
-                slips = slips,
-                draft = if (draft.isNotEmpty()) {
-                    Slip(
-                        id = com.example.tippscores.domain.SlipComparer.DRAFT_ID,
-                        createdAt = System.currentTimeMillis(),
-                        stake = stake,
-                        legs = draft,
-                        system = activeSystem?.name,
-                        systemSizes = activeSystem?.sizes.orEmpty()
-                    )
-                } else null,
-                colors = colors
-            )
-        }
-
-        // ---- Leadott szelvények ----
-        if (slips.isNotEmpty()) {
+        // ---- Előzmények (lezárt szelvények) ----
+        if (settledAll.isNotEmpty() || allTags.isNotEmpty()) {
             item {
-                SlipHistoryFilterRow(
-                    selected = historyFilter,
-                    counts = listOf(
-                        slips.size,
-                        slips.count { it.status == SlipStatus.OPEN },
-                        slips.count { it.status == SlipStatus.WON },
-                        slips.count { it.status == SlipStatus.LOST }
-                    ),
-                    colors = colors,
-                    onSelect = { historyFilter = it }
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "📜 Előzmények",
+                        color = colors.primaryText,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 14.sp
+                    )
+                    SlipTagFilterRow(
+                        tags = allTags,
+                        selected = tagFilter,
+                        colors = colors,
+                        onSelect = { tagFilter = it }
+                    )
+                    if (settledAll.isNotEmpty()) {
+                        SlipHistoryFilterRow(
+                            selected = historyFilter,
+                            counts = listOf(
+                                settledAll.size,
+                                settledAll.count { it.status == SlipStatus.WON },
+                                settledAll.count { it.status == SlipStatus.LOST }
+                            ),
+                            colors = colors,
+                            onSelect = { historyFilter = it }
+                        )
+                    }
+                }
             }
         }
-        items(shownSlips, key = { it.id }) { slip ->
+        items(settledShown, key = { "done-" + it.id }) { slip ->
             PlacedSlipCard(
                 slip = slip,
                 matches = matches,
                 colors = colors,
+                expanded = slip.id in expandedIds,
+                onToggle = { toggleExpanded(slip.id) },
+                onEdit = { editingSlip = slip },
                 onDelete = {
+                    deletedSlip = slip
                     store.delete(slip.id)
                     changed()
                 },
                 onCopy = { loadLegs(slip.legs) }
             )
         }
+    }
+
+    // Visszavonás sáv a lista alján
+    deletedSlip?.let { gone ->
+        UndoBar(
+            message = "Szelvény törölve",
+            onUndo = {
+                store.restore(gone)
+                deletedSlip = null
+                changed()
+            },
+            modifier = Modifier.align(Alignment.BottomCenter)
+        )
+    }
+
+    // Név és címkék szerkesztése
+    editingSlip?.let { target ->
+        SlipMetaDialog(
+            slip = target,
+            knownTags = allTags,
+            colors = colors,
+            onSave = { newName, newTags ->
+                store.setMeta(target.id, newName, newTags)
+                editingSlip = null
+                changed()
+            },
+            onDismiss = { editingSlip = null }
+        )
+    }
+
+    // Győztes pillanat
+    celebrateSlip?.let { won ->
+        CelebrationDialog(
+            slip = won,
+            onShare = {
+                shareSlip(context, won.legs, won.stake, "Nyertes szelvény: +" + money(won.profit ?: 0.0))
+            },
+            onDismiss = { celebrateSlip = null }
+        )
+    }
     }
 }
 
@@ -757,15 +901,17 @@ private fun PlacedSlipCard(
     slip: Slip,
     matches: List<Match>,
     colors: AppColorScheme,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    onEdit: () -> Unit,
     onDelete: () -> Unit,
     onCopy: () -> Unit
 ) {
     val status = slip.status
-    val accent = when (status) {
-        SlipStatus.OPEN -> Pending
-        SlipStatus.WON -> Good
-        SlipStatus.LOST -> Bad
-    }
+    val states = remember(slip, matches) { legNowStates(slip, matches) }
+    val now = remember(slip, states) { com.example.tippscores.domain.SlipNow.evaluate(slip, states) }
+    val next = remember(slip, matches) { nextEvent(slip, matches) }
+    val accent = moodColor(now.mood)
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -773,7 +919,7 @@ private fun PlacedSlipCard(
         color = colors.cardBackground
     ) {
         Column {
-            // Színes fejléc: az állapot színe (nyitott / nyertes / vesztes)
+            // Színes jegyfej: a szelvény hangulata (jó állás / vegyes / veszélyben / vár / nyert / vesztes)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -783,124 +929,131 @@ private fun PlacedSlipCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        "SZELVÉNY #" + slip.id.takeLast(5).uppercase(),
+                        slip.name ?: ("SZELVÉNY #" + slip.id.takeLast(5).uppercase()),
                         color = Color.White,
                         fontWeight = FontWeight.ExtraBold,
-                        fontSize = 12.sp,
-                        letterSpacing = 1.5.sp
+                        fontSize = 13.sp,
+                        letterSpacing = if (slip.name == null) 1.5.sp else 0.sp,
+                        maxLines = 1
                     )
                     Text(
-                        SimpleDateFormat("yyyy.MM.dd. HH:mm", Locale.getDefault()).format(Date(slip.createdAt)),
+                        SimpleDateFormat("yyyy.MM.dd. HH:mm", Locale.getDefault()).format(Date(slip.createdAt)) +
+                            (if (slip.name != null) "  •  #" + slip.id.takeLast(5).uppercase() else "") +
+                            slip.tags.joinToString("") { "  #$it" },
                         color = Color.White.copy(alpha = 0.85f),
-                        fontSize = 10.sp
+                        fontSize = 10.sp,
+                        maxLines = 1
                     )
                 }
                 Text(
-                    when (status) {
-                        SlipStatus.OPEN -> "NYITOTT"
-                        SlipStatus.WON -> "NYERT"
-                        SlipStatus.LOST -> "VESZTES"
-                    },
+                    now.mood.label,
                     color = Color.White,
                     fontWeight = FontWeight.ExtraBold,
-                    fontSize = 13.sp
+                    fontSize = 12.sp
                 )
             }
 
             Column(modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 20.dp)) {
-                SegmentedLegBar(slip.legs, matches, Modifier.padding(top = 4.dp, bottom = 6.dp))
-                slip.legs.forEachIndexed { index, leg ->
-                    TicketLegRow(index = index + 1, leg = leg, matches = matches, colors = colors, onRemove = null)
-                    if (leg.won == null) {
-                        val m = matches.firstOrNull { it.id == leg.matchId }
-                        val h = m?.homeScore
-                        val a = m?.awayScore
-                        if (m != null && h != null && a != null && (m.isLive || com.example.tippscores.data.local.TipStore.isFinishedStatus(m.status))) {
-                            val st = SlipLive.state(
-                                leg.market, leg.outcome, h, a,
-                                com.example.tippscores.data.local.TipStore.isFinishedStatus(m.status)
-                            )
-                            Text(
-                                "⚡ $h–$a (${m.status})" + (st?.let { " • ${it.label}" } ?: ""),
-                                modifier = Modifier.padding(start = 24.dp, top = 2.dp, bottom = 2.dp),
-                                color = when (st) {
-                                    LegLive.WON, LegLive.WINNING -> Good
-                                    LegLive.LOST, LegLive.LOSING -> Bad
-                                    else -> colors.secondaryText
-                                },
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
+                SlipSummaryBlock(slip = slip, matches = matches, now = now, next = next, colors = colors)
+
+                if (expanded) {
+                    Spacer(Modifier.height(6.dp))
+                    slip.legs.forEachIndexed { index, leg ->
+                        TicketLegRow(index = index + 1, leg = leg, matches = matches, colors = colors, onRemove = null)
+                        if (leg.won == null) {
+                            val m = matches.firstOrNull { it.id == leg.matchId }
+                            val h = m?.homeScore
+                            val a = m?.awayScore
+                            if (m != null && h != null && a != null && (m.isLive || com.example.tippscores.data.local.TipStore.isFinishedStatus(m.status))) {
+                                val st = SlipLive.state(
+                                    leg.market, leg.outcome, h, a,
+                                    com.example.tippscores.data.local.TipStore.isFinishedStatus(m.status)
+                                )
+                                Text(
+                                    "⚡ $h–$a (${m.status})" + (st?.let { " • ${it.label}" } ?: ""),
+                                    modifier = Modifier.padding(start = 24.dp, top = 2.dp, bottom = 2.dp),
+                                    color = when (st) {
+                                        LegLive.WON, LegLive.WINNING -> Good
+                                        LegLive.LOST, LegLive.LOSING -> Bad
+                                        else -> colors.secondaryText
+                                    },
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
                         }
                     }
-                }
 
-                if (slip.isSystem && status == SlipStatus.OPEN) {
-                    val alive = com.example.tippscores.domain.SystemBets.aliveBets(
-                        slip.legs.map { it.won == false }, slip.systemSizes
-                    )
-                    Text(
-                        "Életben lévő fogadások: $alive / ${slip.betCount}",
-                        modifier = Modifier.padding(top = 4.dp),
-                        color = if (alive > 0) Good else Bad,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold
+                    TicketTotals(
+                        combinedOdd = slip.combinedOdd,
+                        stake = slip.stake,
+                        legCount = slip.legs.size,
+                        bindingLabel = if (slip.isSystem) "${slip.system} (${slip.betCount} fogadás × ${money(slip.unitStake)})" else null,
+                        colors = colors,
+                        possibleLabel = when (status) {
+                            SlipStatus.OPEN -> "Lehetséges nyeremény"
+                            SlipStatus.WON -> "Nyeremény"
+                            SlipStatus.LOST -> "Veszteség"
+                        },
+                        possibleValue = when (status) {
+                            SlipStatus.OPEN -> money(slip.stake * slip.combinedOdd)
+                            SlipStatus.WON -> "+" + money(slip.profit ?: 0.0)
+                            SlipStatus.LOST -> "−" + money(slip.stake.toDouble())
+                        }
                     )
                 }
-
-                TicketTotals(
-                    combinedOdd = slip.combinedOdd,
-                    stake = slip.stake,
-                    legCount = slip.legs.size,
-                    bindingLabel = if (slip.isSystem) "${slip.system} (${slip.betCount} fogadás × ${money(slip.unitStake)})" else null,
-                    colors = colors,
-                    possibleLabel = when (status) {
-                        SlipStatus.OPEN -> "Lehetséges nyeremény"
-                        SlipStatus.WON -> "Nyeremény"
-                        SlipStatus.LOST -> "Veszteség"
-                    },
-                    possibleValue = when (status) {
-                        SlipStatus.OPEN -> money(slip.stake * slip.combinedOdd)
-                        SlipStatus.WON -> "+" + money(slip.profit ?: 0.0)
-                        SlipStatus.LOST -> "−" + money(slip.stake.toDouble())
-                    }
-                )
 
                 Spacer(Modifier.height(10.dp))
                 val context = LocalContext.current
-                Row {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "📤 Megosztás",
+                        if (expanded) "▴ Kevesebb" else "▾ Részletek",
                         color = Accent,
-                        fontSize = 10.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.clickable {
-                            shareSlip(
-                                context,
-                                slip.legs,
-                                slip.stake,
-                                when (status) {
-                                    SlipStatus.OPEN -> "Nyitott szelvény"
-                                    SlipStatus.WON -> "Nyertes szelvény: +" + money(slip.profit ?: 0.0)
-                                    SlipStatus.LOST -> "Vesztes szelvény"
-                                }
-                            )
-                        }
+                        modifier = Modifier.clickable(onClick = onToggle).padding(vertical = 4.dp)
                     )
-                    Spacer(Modifier.width(16.dp))
+                    Spacer(Modifier.width(14.dp))
+                    Text(
+                        "✎ Név",
+                        color = Accent,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable(onClick = onEdit).padding(vertical = 4.dp)
+                    )
+                    Spacer(Modifier.width(14.dp))
+                    Text(
+                        "📤",
+                        fontSize = 12.sp,
+                        modifier = Modifier
+                            .clickable {
+                                shareSlip(
+                                    context,
+                                    slip.legs,
+                                    slip.stake,
+                                    when (status) {
+                                        SlipStatus.OPEN -> "Nyitott szelvény"
+                                        SlipStatus.WON -> "Nyertes szelvény: +" + money(slip.profit ?: 0.0)
+                                        SlipStatus.LOST -> "Vesztes szelvény"
+                                    }
+                                )
+                            }
+                            .padding(vertical = 4.dp)
+                    )
+                    Spacer(Modifier.width(14.dp))
                     Text(
                         "🔁 Újra",
                         color = Accent,
-                        fontSize = 10.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.clickable(onClick = onCopy)
+                        modifier = Modifier.clickable(onClick = onCopy).padding(vertical = 4.dp)
                     )
-                    Spacer(Modifier.width(16.dp))
+                    Spacer(Modifier.weight(1f))
                     Text(
                         "Törlés",
                         color = Bad,
-                        fontSize = 10.sp,
-                        modifier = Modifier.clickable(onClick = onDelete)
+                        fontSize = 11.sp,
+                        modifier = Modifier.clickable(onClick = onDelete).padding(vertical = 4.dp)
                     )
                 }
             }

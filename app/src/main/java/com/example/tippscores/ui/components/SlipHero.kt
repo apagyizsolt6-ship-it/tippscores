@@ -552,7 +552,7 @@ fun SlipResultDots(slips: List<Slip>, colors: AppColorScheme) {
     }
 }
 
-/** Szűrősáv az előzményekhez: Mind / Nyitott / Nyert / Vesztes (darabszámmal). */
+/** Szűrősáv a lezárt szelvényekhez: Mind / Nyert / Vesztes (darabszámmal). */
 @Composable
 fun SlipHistoryFilterRow(
     selected: Int,
@@ -560,7 +560,7 @@ fun SlipHistoryFilterRow(
     colors: AppColorScheme,
     onSelect: (Int) -> Unit
 ) {
-    val labels = listOf("Mind", "Nyitott", "Nyert", "Vesztes")
+    val labels = listOf("Mind", "Nyert", "Vesztes")
     Row(modifier = Modifier.fillMaxWidth()) {
         labels.forEachIndexed { index, label ->
             val chosen = selected == index

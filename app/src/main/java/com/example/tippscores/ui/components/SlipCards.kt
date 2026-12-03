@@ -1,0 +1,463 @@
+package com.example.tippscores.ui.components
+
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.tippscores.data.local.Slip
+import com.example.tippscores.data.local.SlipStatus
+import com.example.tippscores.data.model.Match
+import com.example.tippscores.domain.SlipMood
+import com.example.tippscores.domain.SlipNowResult
+import com.example.tippscores.domain.SystemBets
+import com.example.tippscores.ui.theme.AppColorScheme
+import com.example.tippscores.ui.theme.ThemeSettings
+import java.util.Locale
+
+private val CGood = Color(0xFF16A34A)
+private val CBad = Color(0xFFDC2626)
+private val CWarn = Color(0xFFD97706)
+private val CWait = Color(0xFF6B7280)
+
+private fun cMoney(v: Double): String =
+    String.format(Locale("hu", "HU"), "%,.0f", v) + " Ft"
+
+/** A szelvény hangulatának színe (a jegyfej háttere). */
+fun moodColor(mood: SlipMood): Color = when (mood) {
+    SlipMood.SAFE, SlipMood.WON -> CGood
+    SlipMood.MIXED -> CWarn
+    SlipMood.DANGER, SlipMood.LOST -> CBad
+    SlipMood.WAITING -> CWait
+}
+
+/** Az előre elkészített címkék a szelvény elnevezéséhez. */
+val PRESET_TAGS = listOf("Hétvégi", "Biztonságos", "Bomba", "Rendszer", "Élő")
+
+// ============================================================
+// Kompakt összegzés a leadott szelvény kártyáján
+// ============================================================
+
+@Composable
+fun SlipSummaryBlock(
+    slip: Slip,
+    matches: List<Match>,
+    now: SlipNowResult,
+    next: NextEvent,
+    colors: AppColorScheme
+) {
+    val status = slip.status
+
+    SegmentedLegBar(slip.legs, matches, Modifier.padding(top = 4.dp, bottom = 6.dp))
+
+    // Lábak állapota röviden: csak a nem nulla darabszámok
+    val parts = buildList {
+        if (now.won > 0) add("✅ ${now.won}")
+        if (now.winning > 0) add("🟢 ${now.winning}")
+        if (now.losing > 0) add("🔴 ${now.losing}")
+        if (now.lost > 0) add("❌ ${now.lost}")
+        if (now.pending > 0) add("⏳ ${now.pending}")
+    }
+    Text(
+        parts.joinToString("   ") + "   •   ${slip.legs.size} tipp" +
+            if (slip.isSystem) "   •   ${slip.system}" else "",
+        color = colors.primaryText,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 12.sp
+    )
+
+    if (status == SlipStatus.OPEN) {
+        if (next.liveCount > 0) {
+            Text(
+                "🔴 ${next.liveCount} láb élőben",
+                modifier = Modifier.padding(top = 3.dp),
+                color = CBad,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 11.sp
+            )
+        }
+        next.nextText?.let {
+            Text("⏱ $it", modifier = Modifier.padding(top = 2.dp), color = colors.secondaryText, fontSize = 11.sp)
+        }
+        next.endText?.let {
+            Text("🏁 $it", modifier = Modifier.padding(top = 2.dp), color = colors.secondaryText, fontSize = 11.sp)
+        }
+
+        if (slip.isSystem) {
+            val alive = SystemBets.aliveBets(slip.legs.map { it.won == false }, slip.systemSizes)
+            Text(
+                "Életben lévő fogadások: $alive / ${slip.betCount}",
+                modifier = Modifier.padding(top = 2.dp),
+                color = if (alive > 0) CGood else CBad,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+    }
+
+    Spacer(Modifier.height(8.dp))
+
+    // Pénz: tét, lehetséges nyeremény, és az élő „ha most lenne vége” érték
+    Surface(shape = RoundedCornerShape(12.dp), color = colors.statusChipBackground) {
+        Column(modifier = Modifier.fillMaxWidth().padding(10.dp)) {
+            MoneyLine("Tét", cMoney(slip.stake.toDouble()), colors)
+            when (status) {
+                SlipStatus.OPEN -> {
+                    MoneyLine("Lehetséges nyeremény", cMoney(slip.stake * slip.combinedOdd), colors, bold = true)
+                    if (now.started) {
+                        MoneyLine(
+                            "Jelenlegi állás szerint",
+                            cMoney(now.current),
+                            colors,
+                            valueColor = when {
+                                now.current >= slip.stake - 0.5 -> CGood
+                                now.current > 0.0 -> CWarn
+                                else -> CBad
+                            }
+                        )
+                        MoneyLine("Még elérhető legtöbb", cMoney(now.best), colors)
+                        Text(
+                            "A jelenlegi állás azt mutatja, mennyit fizetne a szelvény, ha most lenne vége: " +
+                                "a nyerésre álló lábak nyernek, a vesztésre állók és a még nem kezdődöttek buknak. " +
+                                "Becslés, nem iroda által adott ajánlat.",
+                            modifier = Modifier.padding(top = 4.dp),
+                            color = colors.tertiaryText,
+                            fontSize = 9.sp
+                        )
+                    }
+                }
+                SlipStatus.WON -> MoneyLine(
+                    "Nyeremény", "+" + cMoney(slip.profit ?: 0.0), colors, valueColor = CGood, bold = true
+                )
+                SlipStatus.LOST -> MoneyLine(
+                    "Veszteség", "−" + cMoney(-(slip.profit ?: -slip.stake.toDouble())), colors, valueColor = CBad, bold = true
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MoneyLine(
+    label: String,
+    value: String,
+    colors: AppColorScheme,
+    valueColor: Color? = null,
+    bold: Boolean = false
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(label, color = colors.secondaryText, fontSize = 12.sp)
+        Text(
+            value,
+            color = valueColor ?: colors.primaryText,
+            fontWeight = if (bold) FontWeight.ExtraBold else FontWeight.Bold,
+            fontSize = if (bold) 14.sp else 12.sp
+        )
+    }
+}
+
+// ============================================================
+// Eszközök sáv (összecsukható)
+// ============================================================
+
+@Composable
+fun CollapsibleTools(
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    colors: AppColorScheme,
+    content: @Composable () -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onToggle),
+            shape = RoundedCornerShape(14.dp),
+            color = colors.cardBackground
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "🛠 Eszközök",
+                    modifier = Modifier.weight(1f),
+                    color = colors.primaryText,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp
+                )
+                Text(
+                    "Élő követés, összehasonlítás",
+                    color = colors.tertiaryText,
+                    fontSize = 10.sp
+                )
+                Text(
+                    if (expanded) "  ▴" else "  ▾",
+                    color = colors.secondaryText,
+                    fontSize = 14.sp
+                )
+            }
+        }
+        if (expanded) {
+            Spacer(Modifier.height(10.dp))
+            content()
+        }
+    }
+}
+
+// ============================================================
+// Címke-szűrő
+// ============================================================
+
+@Composable
+fun SlipTagFilterRow(
+    tags: List<String>,
+    selected: String,
+    colors: AppColorScheme,
+    onSelect: (String) -> Unit
+) {
+    if (tags.isEmpty()) return
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text("Címke:", color = colors.tertiaryText, fontSize = 11.sp, modifier = Modifier.padding(end = 8.dp))
+        (listOf("") + tags).forEach { tag ->
+            val chosen = selected == tag
+            Surface(
+                modifier = Modifier
+                    .padding(end = 6.dp)
+                    .clickable { onSelect(tag) },
+                shape = RoundedCornerShape(10.dp),
+                color = if (chosen) ThemeSettings.accent else colors.cardBackground
+            ) {
+                Text(
+                    if (tag.isEmpty()) "Mind" else "#$tag",
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    color = if (chosen) Color.White else colors.primaryText,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+// ============================================================
+// Név és címkék szerkesztése
+// ============================================================
+
+@Composable
+fun SlipMetaDialog(
+    slip: Slip,
+    knownTags: List<String>,
+    colors: AppColorScheme,
+    onSave: (String?, List<String>) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var name by remember(slip.id) { mutableStateOf(slip.name.orEmpty()) }
+    var tags by remember(slip.id) { mutableStateOf(slip.tags) }
+    var custom by remember(slip.id) { mutableStateOf("") }
+
+    val choices = (PRESET_TAGS + knownTags + slip.tags).distinct()
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Név és címkék", fontWeight = FontWeight.ExtraBold) },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it.take(40) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Név (pl. Hétvégi Canadian)", fontSize = 11.sp) }
+                )
+                Spacer(Modifier.height(10.dp))
+                Text("Címkék", color = colors.secondaryText, fontSize = 11.sp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp)
+                        .horizontalScroll(rememberScrollState())
+                ) {
+                    choices.forEach { tag ->
+                        val on = tag in tags
+                        Surface(
+                            modifier = Modifier
+                                .padding(end = 6.dp)
+                                .clickable { tags = if (on) tags - tag else tags + tag },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (on) ThemeSettings.accent else colors.chipBackground
+                        ) {
+                            Text(
+                                "#$tag",
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                color = if (on) Color.White else colors.primaryText,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = custom,
+                        onValueChange = { custom = it.filter { c -> c.isLetterOrDigit() }.take(16) },
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                        label = { Text("Új címke", fontSize = 11.sp) }
+                    )
+                    TextButton(
+                        onClick = {
+                            val t = custom.trim()
+                            if (t.isNotEmpty() && t !in tags) tags = tags + t
+                            custom = ""
+                        }
+                    ) { Text("Hozzáad") }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(name.trim().ifEmpty { null }, tags) }) {
+                Text("Mentés", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Mégse") }
+        }
+    )
+}
+
+// ============================================================
+// Visszavonás sáv
+// ============================================================
+
+@Composable
+fun UndoBar(message: String, onUndo: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(14.dp),
+        shape = RoundedCornerShape(14.dp),
+        color = Color(0xFF1F2937),
+        shadowElevation = 6.dp
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(message, modifier = Modifier.weight(1f), color = Color.White, fontSize = 12.sp)
+            Text(
+                "VISSZAVONÁS",
+                modifier = Modifier
+                    .clickable(onClick = onUndo)
+                    .padding(start = 12.dp, top = 4.dp, bottom = 4.dp),
+                color = Color(0xFF93C5FD),
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 12.sp
+            )
+        }
+    }
+}
+
+// ============================================================
+// Győztes pillanat
+// ============================================================
+
+@Composable
+fun CelebrationDialog(
+    slip: Slip,
+    onShare: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val transition = rememberInfiniteTransition(label = "celebrate")
+    val scale by transition.animateFloat(
+        initialValue = 0.92f,
+        targetValue = 1.18f,
+        animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse),
+        label = "trophy"
+    )
+    val profit = slip.profit ?: 0.0
+    val title = slip.name ?: ("Szelvény #" + slip.id.takeLast(5).uppercase())
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = null,
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text("🎉   ✨   🎊", fontSize = 22.sp)
+                Box(
+                    modifier = Modifier
+                        .padding(vertical = 10.dp)
+                        .graphicsLayer(scaleX = scale, scaleY = scale)
+                ) {
+                    Text("🏆", fontSize = 56.sp)
+                }
+                Text("NYERT!", color = CGood, fontWeight = FontWeight.ExtraBold, fontSize = 26.sp)
+                Text(
+                    "+" + cMoney(profit),
+                    color = CGood,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 22.sp,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    "$title • ${slip.legs.size} tipp • szorzó ${String.format(Locale.US, "%.2f", slip.combinedOdd)}",
+                    modifier = Modifier.padding(top = 6.dp),
+                    fontSize = 11.sp,
+                    textAlign = TextAlign.Center
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onShare) { Text("📤 Megosztás", fontWeight = FontWeight.Bold) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Rendben") }
+        }
+    )
+}
