@@ -18,6 +18,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -80,6 +82,7 @@ fun SlipTab(
 
     var localVersion by remember { mutableStateOf(0) }
     var stakeText by remember { mutableStateOf("1000") }
+    var confirmPlace by remember { mutableStateOf(false) }
 
     // Megnyitáskor a már lezárult meccsek kiértékelése
     LaunchedEffect(matches) {
@@ -425,6 +428,59 @@ fun SlipTab(
 
                         Spacer(Modifier.height(8.dp))
 
+                        if (confirmPlace) {
+                            AlertDialog(
+                                onDismissRequest = { confirmPlace = false },
+                                title = { Text("Szelvény leadása", fontWeight = FontWeight.ExtraBold) },
+                                text = {
+                                    Column {
+                                        draft.forEachIndexed { index, leg ->
+                                            Text(
+                                                "${index + 1}. ${leg.homeTeam} – ${leg.awayTeam}",
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 12.sp
+                                            )
+                                            Text(
+                                                leg.label + " @" + fmt(leg.odd),
+                                                color = colors.secondaryText,
+                                                fontSize = 11.sp,
+                                                modifier = Modifier.padding(bottom = 4.dp)
+                                            )
+                                        }
+                                        HorizontalDivider(color = colors.divider)
+                                        TicketTotals(
+                                            combinedOdd = combinedOdd,
+                                            stake = stake,
+                                            colors = colors,
+                                            legCount = draft.size,
+                                            possibleValue = money(stake * combinedOdd)
+                                        )
+                                        Text(
+                                            "Ez csak a saját nyilvántartásod: az app nem köt valódi fogadást.",
+                                            modifier = Modifier.padding(top = 8.dp),
+                                            color = colors.tertiaryText,
+                                            fontSize = 10.sp
+                                        )
+                                    }
+                                },
+                                confirmButton = {
+                                    TextButton(onClick = {
+                                        confirmPlace = false
+                                        val placed = store.place(stake)
+                                        com.example.tippscores.notifications.OddsAlertChecker.ensureScheduled(context)
+                                        if (placed != null) {
+                                            infoMessage = "Szelvény rögzítve (#" + placed.id.takeLast(5).uppercase() +
+                                                "), lehetséges nyeremény: " + money(placed.stake * placed.combinedOdd)
+                                        }
+                                        changed()
+                                    }) { Text("Rögzítem", fontWeight = FontWeight.Bold) }
+                                },
+                                dismissButton = {
+                                    TextButton(onClick = { confirmPlace = false }) { Text("Mégse") }
+                                }
+                            )
+                        }
+
                         Row(modifier = Modifier.fillMaxWidth()) {
                             Surface(
                                 modifier = Modifier
@@ -455,9 +511,7 @@ fun SlipTab(
                                         if (needConfirm && !overrideLimit) {
                                             overrideLimit = true
                                         } else {
-                                            store.place(stake)
-                                            com.example.tippscores.notifications.OddsAlertChecker.ensureScheduled(context)
-                                            changed()
+                                            confirmPlace = true
                                         }
                                     },
                                 shape = RoundedCornerShape(10.dp),
