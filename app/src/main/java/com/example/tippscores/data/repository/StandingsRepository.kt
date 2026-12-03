@@ -28,6 +28,13 @@ class StandingsRepository(
         cache.get(id, CACHE_MS)?.let { return it }
 
         val ctx = NetworkModule.appContext
+
+        // Tartós gyorsítótár: a háttérfutások és az újraindítás után sem kérjük le újra 8 órán belül.
+        com.example.tippscores.data.local.StandingsDiskCache.get(ctx, id)?.let { cached ->
+            cache.put(id, cached)
+            ctx?.let { com.example.tippscores.data.local.TeamFormStore.record(it, cached) }
+            return cached
+        }
         if (com.example.tippscores.data.local.LeagueCooldown.isPaused(
                 ctx, com.example.tippscores.data.local.LeagueCooldown.STANDINGS, id
             )
@@ -46,6 +53,7 @@ class StandingsRepository(
             )
             if (rows.isNotEmpty()) {
                 cache.put(id, rows)
+                com.example.tippscores.data.local.StandingsDiskCache.put(ctx, id, rows)
                 NetworkModule.appContext?.let { com.example.tippscores.data.local.TeamFormStore.record(it, rows) }
             }
             rows
