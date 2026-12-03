@@ -750,7 +750,8 @@ fun MatchDetailScreen(
                                 PrematchOddsSection(
                                     odds = preview?.odds,
                                     loading = previewLoading,
-                                    finished = TipStore.isFinishedStatus(match.status)
+                                    finished = TipStore.isFinishedStatus(match.status),
+                                    match = match
                                 )
 
                                 if (!TipStore.isFinishedStatus(match.status)) {
