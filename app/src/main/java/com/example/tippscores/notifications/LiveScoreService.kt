@@ -19,6 +19,8 @@ import com.example.tippscores.data.local.PinnedMatchStore
 import com.example.tippscores.data.remote.NetworkModule
 import com.example.tippscores.data.remote.StatpalMatchItem
 import com.example.tippscores.data.util.JsonX
+import com.example.tippscores.ui.theme.ThemeSettings
+import androidx.compose.ui.graphics.toArgb
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -140,7 +142,9 @@ class LiveScoreService : Service() {
         val headline: String,
         val detail: String,
         val finished: Boolean,
-        val started: Boolean
+        val started: Boolean,
+        /** Az aktuális játékperc (0..90 közé vágva a folyamatjelzőhöz); null, ha nem fut. */
+        val minute: Int? = null
     )
 
     private fun describe(match: StatpalMatchItem, pin: PinnedMatch): Line {
@@ -162,6 +166,7 @@ class LiveScoreService : Service() {
             else -> "Kezdés: ${localKickoff(match.time)}"
         }
 
+        val minuteNumber = if (minute) Regex("^\\d+").find(status)?.value?.toIntOrNull() else null
         val score = if (started && hs != null && aws != null) "$hs – $aws" else "–"
         val lastEvent = lastEvent(match)
 
@@ -169,7 +174,8 @@ class LiveScoreService : Service() {
             headline = "$home  $score  $away",
             detail = statusText + (lastEvent?.let { "  •  $it" } ?: ""),
             finished = finished,
-            started = started
+            started = started,
+            minute = minuteNumber
         )
     }
 
@@ -216,7 +222,7 @@ class LiveScoreService : Service() {
         val notification =
             if (lines.size == 1) {
                 val l = lines.first()
-                buildNotification(title = l.headline, text = l.detail, bigText = null)
+                buildNotification(title = l.headline, text = l.detail, bigText = null, minute = l.minute)
             } else {
                 val big = lines.joinToString("\n") { "${it.headline}\n   ${it.detail}" }
                 buildNotification(
@@ -245,7 +251,7 @@ class LiveScoreService : Service() {
         }
     }
 
-    private fun buildNotification(title: String, text: String, bigText: String?): Notification {
+    private fun buildNotification(title: String, text: String, bigText: String?, minute: Int? = null): Notification {
 
         ensureChannel(this)
 
@@ -278,6 +284,11 @@ class LiveScoreService : Service() {
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setContentIntent(openPending)
+            .setColor(ThemeSettings.accent.toArgb())
+            .apply {
+                // Egy futó meccsnél folyamatjelző mutatja, hol tart a játék (90 percig)
+                if (minute != null) setProgress(90, minute.coerceIn(0, 90), false)
+            }
             .addAction(0, "Leállítás", stopPending)
             .build()
     }

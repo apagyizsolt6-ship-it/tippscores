@@ -5,11 +5,74 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import com.example.tippscores.data.local.ApiPreferences
+
+/** Az esemény fajtája: mindegyikhez külön hang/rezgés profil állítható. */
+enum class EventKind(val label: String, val pattern: LongArray) {
+    GOAL("Gól", GoalFeedback.PATTERN),
+    RED("Piros lap", longArrayOf(0, 500, 150, 500)),
+    INFO("Kezdés, félidő, vége", longArrayOf(0, 200))
+}
 
 object NotificationHelper {
+
+    /** Hang/rezgés profilok: 0 = néma, 1 = rezgés, 2 = hang + rezgés, 3 = csak hang. */
+    val SOUND_PROFILES = listOf("🔕 Néma", "📳 Rezgés", "🔔 Hang + rezgés", "🔊 Csak hang")
+
+    /** Az értesítés címéből találja ki az esemény fajtáját (a hívóhelyek változtatása nélkül). */
+    fun kindFromTitle(title: String): EventKind = when {
+        title.contains("🟥") -> EventKind.RED
+        title.contains("⚽") -> EventKind.GOAL
+        else -> EventKind.INFO
+    }
+
+    fun profileFor(context: Context, kind: EventKind): Int {
+        val prefs = ApiPreferences(context.applicationContext)
+        return when (kind) {
+            EventKind.GOAL -> prefs.goalSoundProfile
+            EventKind.RED -> prefs.redCardSoundProfile
+            EventKind.INFO -> prefs.infoSoundProfile
+        }.coerceIn(0, 3)
+    }
+
+    private fun eventChannelId(kind: EventKind, profile: Int) = "ev_${kind.name.lowercase()}_$profile"
+
+    /** A profilhoz tartozó csatorna (az Android csatornát utólag nem módosíthat, ezért profilonként külön van). */
+    private fun ensureEventChannel(context: Context, kind: EventKind, profile: Int): String {
+        val id = eventChannelId(kind, profile)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (manager.getNotificationChannel(id) == null) {
+                val importance =
+                    if (profile == 0) NotificationManager.IMPORTANCE_LOW else NotificationManager.IMPORTANCE_HIGH
+                val channel = NotificationChannel(id, kind.label + " – " + SOUND_PROFILES[profile], importance).apply {
+                    description = "Hang és rezgés: " + SOUND_PROFILES[profile]
+                    val vibrate = profile == 1 || profile == 2
+                    val sound = profile == 2 || profile == 3
+                    enableVibration(vibrate)
+                    if (vibrate) vibrationPattern = kind.pattern
+                    if (sound) {
+                        setSound(
+                            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
+                            AudioAttributes.Builder()
+                                .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                                .build()
+                        )
+                    } else {
+                        setSound(null, null)
+                    }
+                }
+                manager.createNotificationChannel(channel)
+            }
+        }
+        return id
+    }
 
     // Új csatorna-azonosító: a rezgésminta egy már létező csatornán utólag nem módosítható.
     const val CHANNEL_ID = "goal_alerts_v2"
@@ -60,9 +123,18 @@ object NotificationHelper {
         context: Context,
         notificationId: Int,
         title: String,
-        text: String
+        text: String,
+        kind: EventKind = kindFromTitle(title)
     ) {
-        show(context, CHANNEL_ID, notificationId, title, text, vibrate = true)
+        val profile = profileFor(context, kind)
+        val channelId = ensureEventChannel(context, kind, profile)
+        show(
+            context, channelId, notificationId, title, text,
+            vibrate = profile == 1 || profile == 2,
+            pattern = kind.pattern,
+            sound = profile == 2 || profile == 3,
+            silent = profile == 0
+        )
     }
 
     fun showReminderNotification(
@@ -111,7 +183,10 @@ object NotificationHelper {
         notificationId: Int,
         title: String,
         text: String,
-        vibrate: Boolean
+        vibrate: Boolean,
+        pattern: LongArray = GoalFeedback.PATTERN,
+        sound: Boolean = false,
+        silent: Boolean = false
     ) {
 
         ensureChannel(context)
@@ -139,8 +214,11 @@ object NotificationHelper {
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))
                 .setSmallIcon(android.R.drawable.ic_dialog_info)
                 .setPriority(
-                    if (vibrate) NotificationCompat.PRIORITY_HIGH
-                    else NotificationCompat.PRIORITY_DEFAULT
+                    when {
+                        silent -> NotificationCompat.PRIORITY_LOW
+                        vibrate || sound -> NotificationCompat.PRIORITY_HIGH
+                        else -> NotificationCompat.PRIORITY_DEFAULT
+                    }
                 )
                 .setCategory(
                     if (vibrate) NotificationCompat.CATEGORY_EVENT
@@ -150,7 +228,10 @@ object NotificationHelper {
                 .setAutoCancel(true)
 
         if (vibrate) {
-            builder.setVibrate(GoalFeedback.PATTERN)
+            builder.setVibrate(pattern)
+        }
+        if (sound) {
+            builder.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION))
         }
 
         try {
