@@ -74,6 +74,37 @@ object NotificationHelper {
         show(context, REMINDER_CHANNEL_ID, notificationId, title, text, vibrate = false)
     }
 
+    /** Értesítés, amelynek koppintása a megadott Intentet indítja (pl. megosztási ablakot). */
+    fun showWithIntent(
+        context: Context,
+        notificationId: Int,
+        title: String,
+        text: String,
+        intent: Intent
+    ) {
+        ensureChannel(context)
+        val pending = PendingIntent.getActivity(
+            context,
+            notificationId,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val builder = NotificationCompat.Builder(context, REMINDER_CHANNEL_ID)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setContentIntent(pending)
+            .setAutoCancel(true)
+        try {
+            NotificationManagerCompat.from(context).notify(notificationId, builder.build())
+        } catch (e: SecurityException) {
+            // Nincs értesítési engedély: csendben kihagyjuk.
+        }
+    }
+
     private fun show(
         context: Context,
         channelId: String,
