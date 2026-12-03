@@ -774,20 +774,29 @@ fun MatchDetailScreen(
 
                     9 -> {
                         item {
-                            val prediction = remember(standings, details?.form, details?.headToHead, match.id) {
+                            val explainContext = androidx.compose.ui.platform.LocalContext.current
+                            val predictionInput = remember(standings, details?.form, details?.headToHead, match.id) {
                                 standings?.let { rows ->
-                                    MatchPredictor.predict(
-                                        PredictionInput(
-                                            homeTeam = match.homeTeam,
-                                            awayTeam = match.awayTeam,
-                                            homeTeamId = match.homeTeamId,
-                                            awayTeamId = match.awayTeamId,
-                                            standings = rows,
-                                            form = details?.form,
-                                            headToHead = details?.headToHead.orEmpty()
-                                        )
+                                    val leagueFactors = try {
+                                        com.example.tippscores.data.local.CalibrationLogStore(explainContext)
+                                            .leagueProfiles().lookup(match.leagueId)
+                                    } catch (_: Exception) {
+                                        null
+                                    }
+                                    PredictionInput(
+                                        homeTeam = match.homeTeam,
+                                        awayTeam = match.awayTeam,
+                                        homeTeamId = match.homeTeamId,
+                                        awayTeamId = match.awayTeamId,
+                                        standings = rows,
+                                        form = details?.form,
+                                        headToHead = details?.headToHead.orEmpty(),
+                                        leagueFactors = leagueFactors
                                     )
                                 }
+                            }
+                            val prediction = remember(predictionInput) {
+                                predictionInput?.let { MatchPredictor.predict(it) }
                             }
 
                             PredictionSection(
@@ -799,6 +808,18 @@ fun MatchDetailScreen(
                             )
 
                             Spacer(Modifier.height(10.dp))
+
+                            if (prediction != null && predictionInput != null) {
+                                val explanation = remember(prediction) {
+                                    com.example.tippscores.domain.ModelExplainer.explain(predictionInput, prediction)
+                                }
+                                com.example.tippscores.ui.components.ModelExplainCard(
+                                    explanation = explanation,
+                                    homeTeam = match.homeTeam,
+                                    awayTeam = match.awayTeam
+                                )
+                                Spacer(Modifier.height(10.dp))
+                            }
 
                             // A jóslat naplózása (csak kezdés előtt) + a lezárt meccs kiértékelése
                             val logContext = androidx.compose.ui.platform.LocalContext.current

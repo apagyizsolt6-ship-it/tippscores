@@ -337,6 +337,31 @@ fun MatchListScreen(
     fun isLeagueFeatured(key: String, presetOrder: Int): Boolean =
         (presetOrder >= 0 && key !in featuredRemovals) || (key in featuredAdditions)
 
+    // A kedvenc (kiemelt) bajnokságok tabelláinak előtöltése: így a forma-pöttyök azonnal látszanak.
+    // Csak a ma látható meccsek bajnokságai, legfeljebb 10, 1 mp-es közökkel. A tartós gyorsítótár és
+    // a bajnoki szünet miatt a legtöbb esetben nem jár tényleges API-hívással.
+    val prefetchIds = matches
+        .filter { it.status.isBlank() || !com.example.tippscores.data.local.TipStore.isFinishedStatus(it.status) }
+        .filter { isLeagueFeatured(groupKey(it), it.presetOrder) }
+        .mapNotNull { it.leagueId?.takeIf { id -> id.isNotBlank() } }
+        .distinct()
+        .take(10)
+
+    LaunchedEffect(prefetchIds.joinToString(","), standingsRepository) {
+        val repo = standingsRepository ?: return@LaunchedEffect
+        for (id in prefetchIds) {
+            try {
+                com.example.tippscores.data.local.ApiCallBreakdown.tag("Tabella előtöltés (kedvencek)") {
+                    repo.fetchStandings(id)
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+            kotlinx.coroutines.delay(1000)
+        }
+    }
+
     fun featuredSortBucket(key: String, presetOrder: Int): Int =
         when {
             isLeagueFeatured(key, presetOrder) && presetOrder >= 0 -> presetOrder
