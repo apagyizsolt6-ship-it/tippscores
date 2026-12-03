@@ -251,6 +251,14 @@ fun ValueTipsTab(
                         onSlipChanged = onSlipChanged
                     )
                 }
+                item {
+                    WeekendPlannerCard(
+                        tips = shown,
+                        slipVersion = slipVersion,
+                        slipStore = slipStore,
+                        onSlipChanged = onSlipChanged
+                    )
+                }
             }
 
             if (current.tips.isEmpty()) {

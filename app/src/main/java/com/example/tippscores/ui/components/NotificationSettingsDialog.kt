@@ -91,6 +91,7 @@ fun NotificationSettingsDialog(
     var dropNotify by remember { mutableStateOf(prefs.oddsDropNotify) }
     var summaryNotify by remember { mutableStateOf(prefs.dailySummaryNotify) }
     var liveValueNotify by remember { mutableStateOf(prefs.liveValueNotify) }
+    var goalRecalcNotify by remember { mutableStateOf(prefs.goalRecalcNotify) }
     var weeklyBackup by remember { mutableStateOf(prefs.weeklyBackupNotify) }
 
     var reminder by remember { mutableStateOf(prefs.reminderEnabled) }
@@ -297,6 +298,20 @@ fun NotificationSettingsDialog(
                     if (it) {
                         askNotificationPermission()
                         OddsAlertChecker.ensureScheduled(context)
+                    }
+                }
+
+                TypeRow(
+                    "📊 Gól után újraszámolás",
+                    "Ha gól esik egy követett meccsen, lekéri az élő szorzókat, és egy értesítésben megmutatja " +
+                        "az újraszámolt 1X2 esélyeket és a legjobb értékű szorzót. Naponta legfeljebb 8 értesítés " +
+                        "(gólonként egy élő szorzó-lekérés, API-keretet fogyaszt)",
+                    goalRecalcNotify
+                ) {
+                    goalRecalcNotify = it
+                    prefs.goalRecalcNotify = it
+                    if (it) {
+                        askNotificationPermission()
                     }
                 }
 
