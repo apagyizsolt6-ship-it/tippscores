@@ -51,6 +51,8 @@ import com.example.tippscores.data.util.ShareCard
 import com.example.tippscores.domain.LegLive
 import com.example.tippscores.domain.SlipAnalyzer
 import com.example.tippscores.domain.SlipChecker
+import com.example.tippscores.data.local.ApiPreferences
+import com.example.tippscores.domain.SystemBets
 import com.example.tippscores.domain.SlipLive
 import com.example.tippscores.ui.theme.AppColorScheme
 import com.example.tippscores.ui.theme.LocalAppColors
@@ -83,6 +85,7 @@ fun SlipTab(
     var localVersion by remember { mutableStateOf(0) }
     var stakeText by remember { mutableStateOf("1000") }
     var confirmPlace by remember { mutableStateOf(false) }
+    var selectedSystem by remember { mutableStateOf<String?>(null) }
 
     // Megnyitáskor a már lezárult meccsek kiértékelése
     LaunchedEffect(matches) {
@@ -126,6 +129,10 @@ fun SlipTab(
     }
 
     val stake = stakeText.filter { it.isDigit() }.toIntOrNull() ?: 0
+
+    // A kiválasztott rendszerszelvény (ha a tippszámhoz még érvényes) és a számítása
+    val activeSystem = SystemBets.available(draft.size).firstOrNull { it.name == selectedSystem }
+    val sysCalc = activeSystem?.let { SystemBets.calc(draft, it.sizes, stake.toDouble()) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -322,6 +329,17 @@ fun SlipTab(
                             }
                         }
 
+                        if (draft.size >= SystemBets.MIN_LEGS) {
+                            SystemBetsCard(
+                                legs = draft,
+                                totalStake = stake,
+                                selected = activeSystem?.name,
+                                colors = colors,
+                                onSelect = { selectedSystem = it }
+                            )
+                            Spacer(Modifier.height(8.dp))
+                        }
+
                         // Gyors tét: egy koppintással beállítható összegek
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
@@ -449,11 +467,12 @@ fun SlipTab(
                                         }
                                         HorizontalDivider(color = colors.divider)
                                         TicketTotals(
-                                            combinedOdd = combinedOdd,
+                                            combinedOdd = if (sysCalc != null && stake > 0) sysCalc.maxReturn / stake else combinedOdd,
                                             stake = stake,
                                             colors = colors,
                                             legCount = draft.size,
-                                            possibleValue = money(stake * combinedOdd)
+                                            possibleValue = money(sysCalc?.maxReturn ?: (stake * combinedOdd)),
+                                            bindingLabel = activeSystem?.let { "${it.name} (${it.betCount} fogadás)" }
                                         )
                                         Text(
                                             "Ez csak a saját nyilvántartásod: az app nem köt valódi fogadást.",
@@ -466,8 +485,15 @@ fun SlipTab(
                                 confirmButton = {
                                     TextButton(onClick = {
                                         confirmPlace = false
-                                        val placed = store.place(stake)
+                                        val placed = store.place(stake, activeSystem?.name, activeSystem?.sizes.orEmpty())
                                         com.example.tippscores.notifications.OddsAlertChecker.ensureScheduled(context)
+                                        if (placed != null && ApiPreferences(context).slipTrackerOn) {
+                                            try {
+                                                com.example.tippscores.notifications.LiveScoreService.start(context)
+                                            } catch (_: Exception) {
+                                            }
+                                        }
+                                        selectedSystem = null
                                         if (placed != null) {
                                             infoMessage = "Szelvény rögzítve (#" + placed.id.takeLast(5).uppercase() +
                                                 "), lehetséges nyeremény: " + money(placed.stake * placed.combinedOdd)
@@ -647,6 +673,31 @@ fun SlipTab(
             }
         }
 
+        // ---- Élő követés és összehasonlítás ----
+        item {
+            SlipTrackerCard(
+                openCount = slips.count { it.status == SlipStatus.OPEN },
+                colors = colors
+            )
+        }
+
+        item {
+            SlipCompareCard(
+                slips = slips,
+                draft = if (draft.isNotEmpty()) {
+                    Slip(
+                        id = com.example.tippscores.domain.SlipComparer.DRAFT_ID,
+                        createdAt = System.currentTimeMillis(),
+                        stake = stake,
+                        legs = draft,
+                        system = activeSystem?.name,
+                        systemSizes = activeSystem?.sizes.orEmpty()
+                    )
+                } else null,
+                colors = colors
+            )
+        }
+
         // ---- Leadott szelvények ----
         items(slips, key = { it.id }) { slip ->
             PlacedSlipCard(
@@ -803,10 +854,24 @@ private fun PlacedSlipCard(
                     }
                 }
 
+                if (slip.isSystem && status == SlipStatus.OPEN) {
+                    val alive = com.example.tippscores.domain.SystemBets.aliveBets(
+                        slip.legs.map { it.won == false }, slip.systemSizes
+                    )
+                    Text(
+                        "Életben lévő fogadások: $alive / ${slip.betCount}",
+                        modifier = Modifier.padding(top = 4.dp),
+                        color = if (alive > 0) Good else Bad,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+
                 TicketTotals(
                     combinedOdd = slip.combinedOdd,
                     stake = slip.stake,
                     legCount = slip.legs.size,
+                    bindingLabel = if (slip.isSystem) "${slip.system} (${slip.betCount} fogadás × ${money(slip.unitStake)})" else null,
                     colors = colors,
                     possibleLabel = when (status) {
                         SlipStatus.OPEN -> "Lehetséges nyeremény"

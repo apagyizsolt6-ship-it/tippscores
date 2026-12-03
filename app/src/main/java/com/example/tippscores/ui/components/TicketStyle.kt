@@ -273,10 +273,14 @@ fun TicketTotals(
     colors: AppColorScheme,
     possibleLabel: String = "Lehetséges nyeremény",
     possibleValue: String,
-    legCount: Int = 0
+    legCount: Int = 0,
+    /** Rendszerszelvénynél a kötés neve (pl. "Trixie (4 fogadás)"); felülírja a kombi / egyes feliratot. */
+    bindingLabel: String? = null
 ) {
     Column(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-        if (legCount > 0) {
+        if (bindingLabel != null) {
+            TotalLine("Kötés", bindingLabel, colors)
+        } else if (legCount > 0) {
             TotalLine("Kötés", if (legCount > 1) "Kombi ($legCount esemény)" else "Egyes", colors)
         }
         TotalLine("Összes szorzó", fmtOdd(combinedOdd), colors)
