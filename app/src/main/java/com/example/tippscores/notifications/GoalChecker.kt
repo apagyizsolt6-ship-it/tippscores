@@ -168,6 +168,18 @@ object GoalChecker {
                         )
                     }
 
+                    if ((homeGoal || awayGoal) && prefs.goalRecalcNotify && !finished) {
+                        GoalRecalcNotifier.afterGoal(
+                            context = appContext,
+                            leagueId = league.id,
+                            matchId = mainId,
+                            homeName = homeName,
+                            awayName = awayName,
+                            homeTeamId = match.home?.id,
+                            awayTeamId = match.away?.id
+                        )
+                    }
+
                     // --- Piros lap ---
                     val reds = redCards(match, homeName, awayName)
                     val redsBefore = state.getInt("reds:$localId", -1)
