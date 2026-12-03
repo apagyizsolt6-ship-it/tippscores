@@ -74,9 +74,14 @@ object ValueScanService {
             runInternal(context, matches)
         }
 
-    private suspend fun runInternal(context: Context, matches: List<Match>): ValueScan {
+    private suspend fun runInternal(context: Context, requested: List<Match>): ValueScan {
         ensureConfigured(context)
         val appContext = context.applicationContext
+        // A tartósan kizárt bajnokságokat a háttérkeresés kihagyja (Diagnosztika → Kizárt bajnokságok)
+        val blocked = com.example.tippscores.data.local.LeagueBlocklist.ids(appContext)
+        val matches = if (blocked.isEmpty()) requested else requested.filter { m ->
+            m.leagueId.isNullOrBlank() || m.leagueId !in blocked
+        }
         val logStore = PredictionLogStore(appContext)
         val config = com.example.tippscores.data.local.ValueScanConfig(appContext)
 
@@ -174,7 +179,7 @@ object ValueScanService {
         } catch (_: Exception) {
         }
 
-        cachedKey = keyOf(matches)
+        cachedKey = keyOf(requested)
         cachedAt = System.currentTimeMillis()
         cachedScan = scan
 
