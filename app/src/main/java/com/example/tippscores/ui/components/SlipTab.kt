@@ -39,6 +39,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.tippscores.data.local.BankrollStore
+import com.example.tippscores.data.repository.ValueScanService
+import com.example.tippscores.domain.SlipAssistant
+import com.example.tippscores.domain.toSlipLeg
 import com.example.tippscores.domain.RiskGuard
 import com.example.tippscores.data.local.Slip
 import com.example.tippscores.data.local.SlipLeg
@@ -89,6 +92,7 @@ fun SlipTab(
     }
     var confirmPlace by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var selectedSystem by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    var historyFilter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
 
     // Az Áttekintőn előválasztott tét (egyszer) átvétele
     LaunchedEffect(Unit) {
@@ -142,6 +146,33 @@ fun SlipTab(
     val activeSystem = SystemBets.available(draft.size).firstOrNull { it.name == selectedSystem }
     val sysCalc = activeSystem?.let { SystemBets.calc(draft, it.sizes, stake.toDouble()) }
 
+    // A készülő szelvény fő számai (a hero kártya, a javasolt tét és a rendszerek is ezt használják)
+    val combinedOdd = draft.fold(1.0) { acc, leg -> acc * leg.odd }
+    val modelJoint = draft.fold(1.0) { acc, leg -> acc * leg.modelProb }
+    val marketJoint = draft.fold(1.0) { acc, leg -> acc * leg.marketProb }
+    val blendedJoint = draft.fold(1.0) { acc, leg -> acc * leg.blendedProb }
+    val expected = blendedJoint * combinedOdd - 1.0
+    val check = SlipChecker.check(draft)
+    val analysis = SlipAnalyzer.analyze(draft)
+
+    // Okos asszisztens: észrevételek, ajánlott kiegészítések (a már lefutott keresés eredményéből), rendszerjavaslat
+    val scanTips = remember(matches, slipVersion, localVersion) {
+        ValueScanService.cached(matches)?.tips.orEmpty()
+    }
+    val assistantAdvice = remember(draft) { SlipAssistant.advise(draft, check, analysis) }
+    val assistantAdditions = remember(draft, scanTips) { SlipAssistant.suggestAdditions(draft, scanTips) }
+    val assistantSystemHint = remember(draft) {
+        if (draft.size >= SystemBets.MIN_LEGS) SlipAssistant.systemHint(draft) else null
+    }
+
+    // Előzmények szűrése
+    val shownSlips = when (historyFilter) {
+        1 -> slips.filter { it.status == SlipStatus.OPEN }
+        2 -> slips.filter { it.status == SlipStatus.WON }
+        3 -> slips.filter { it.status == SlipStatus.LOST }
+        else -> slips
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(14.dp),
@@ -154,6 +185,22 @@ fun SlipTab(
                 version = bankrollVersion,
                 onChanged = { bankrollVersion++ }
             )
+        }
+
+        // ---- Hero kártya: a készülő szelvény fő számai ----
+        if (draft.isNotEmpty()) {
+            item {
+                SlipHeroCard(
+                    combinedOdd = combinedOdd,
+                    blendedChance = blendedJoint,
+                    modelChance = modelJoint,
+                    marketChance = marketJoint,
+                    cautiousChance = check.cautiousChance,
+                    expected = expected,
+                    legCount = draft.size,
+                    stake = stake
+                )
+            }
         }
 
         // ---- Készülő szelvény ----
@@ -191,118 +238,26 @@ fun SlipTab(
                         HorizontalDivider(color = colors.divider)
                         Spacer(Modifier.height(8.dp))
 
-                        val combinedOdd = draft.fold(1.0) { acc, leg -> acc * leg.odd }
-                        val modelJoint = draft.fold(1.0) { acc, leg -> acc * leg.modelProb }
-                        val marketJoint = draft.fold(1.0) { acc, leg -> acc * leg.marketProb }
-                        val blendedJoint = draft.fold(1.0) { acc, leg -> acc * leg.blendedProb }
-                        val expected = blendedJoint * combinedOdd - 1.0
+                        // Lábankénti esély-sávok és az okos asszisztens (a fő számok a fenti hero kártyán vannak)
+                        LegChanceStrip(draft, colors)
 
-                        SummaryLine("Kombinált szorzó", fmt(combinedOdd), colors)
-                        SummaryLine("Modell szerinti esély", pct(modelJoint), colors)
-                        SummaryLine("Piac szerinti esély", pct(marketJoint), colors)
-                        SummaryLine(
-                            "Várható hozam 1 egységre",
-                            (if (expected >= 0) "+" else "") + "${(expected * 100).roundToInt()}%",
-                            colors,
-                            valueColor = if (expected >= 0) Good else Bad
+                        Spacer(Modifier.height(10.dp))
+
+                        SlipAssistantPanel(
+                            advice = assistantAdvice,
+                            additions = assistantAdditions,
+                            systemHint = assistantSystemHint,
+                            colors = colors,
+                            onRemoveLeg = { matchId ->
+                                store.removeFromDraft(matchId)
+                                changed()
+                            },
+                            onAddTip = { add ->
+                                store.addToDraft(add.tip.toSlipLeg())
+                                changed()
+                            },
+                            onTrySystem = { name -> selectedSystem = name }
                         )
-
-                        if (draft.size > 4) {
-                            Text(
-                                "Sok tipp van a szelvényen: minden meccs hibája szorzódik, az esély gyorsan csökken.",
-                                modifier = Modifier.padding(top = 6.dp),
-                                color = colors.tertiaryText,
-                                fontSize = 10.sp
-                            )
-                        }
-
-                        val check = SlipChecker.check(draft)
-                        if (draft.size >= 2) {
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                "🛡 Szelvény-ellenőr",
-                                color = colors.primaryText,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp
-                            )
-                            Text(
-                                "Esély függetlenséget feltételezve: ${pct(check.independentChance)} • óvatos becslés " +
-                                    "a lábak közti függőséggel: ${pct(check.cautiousChance)}",
-                                color = colors.secondaryText,
-                                fontSize = 10.sp
-                            )
-                            if (check.hasWarnings) {
-                                check.warnings.forEach { w ->
-                                    Text(
-                                        w,
-                                        modifier = Modifier.padding(top = 3.dp),
-                                        color = if (w.startsWith("⚠")) Bad else colors.secondaryText,
-                                        fontSize = 10.sp
-                                    )
-                                }
-                            } else {
-                                Text(
-                                    "✓ Nem találtam függőséget a lábak között.",
-                                    modifier = Modifier.padding(top = 3.dp),
-                                    color = Good,
-                                    fontSize = 10.sp
-                                )
-                            }
-                        }
-
-                        val analysis = SlipAnalyzer.analyze(draft)
-                        if (analysis != null) {
-                            Spacer(Modifier.height(10.dp))
-                            HorizontalDivider(color = colors.divider)
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                "🔍 Mi történne, ha kihagynád?",
-                                color = colors.primaryText,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp
-                            )
-                            analysis.impacts.forEach { impact ->
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(top = 6.dp)
-                                ) {
-                                    Text(
-                                        (if (impact.isWeakest) "⚠ " else "") + impact.leg.label +
-                                            if (impact.isWeakest) "  (leggyengébb láb)" else "",
-                                        color = if (impact.isWeakest) Bad else colors.primaryText,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 11.sp
-                                    )
-                                    Text(
-                                        "Nélküle: szorzó ${fmt(impact.oddWithout)}, esély ${pct(impact.chanceWithout)} " +
-                                            "(${if (impact.chanceGainPoints >= 0) "+" else ""}" +
-                                            "${impact.chanceGainPoints.roundToInt()} pont), várható hozam " +
-                                            "${if (impact.edgeWithout >= 0) "+" else ""}${(impact.edgeWithout * 100).roundToInt()}%",
-                                        color = colors.secondaryText,
-                                        fontSize = 10.sp
-                                    )
-                                }
-                            }
-
-                            val best = analysis.impacts.maxByOrNull { it.edgeWithout }
-                            if (best != null && best.edgeWithout > analysis.edge + 0.02) {
-                                Text(
-                                    "Tipp: a(z) „${best.leg.label}” kihagyásával javulna a várható hozam " +
-                                        "(${(analysis.edge * 100).roundToInt()}% → ${(best.edgeWithout * 100).roundToInt()}%).",
-                                    modifier = Modifier.padding(top = 8.dp),
-                                    color = Good,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                            Text(
-                                "Az esély a modell és a piac átlagával számolt, nem garantált érték.",
-                                modifier = Modifier.padding(top = 4.dp),
-                                color = colors.tertiaryText,
-                                fontSize = 9.sp
-                            )
-                        }
 
                         Spacer(Modifier.height(10.dp))
 
@@ -631,6 +586,8 @@ fun SlipTab(
                             colors,
                             valueColor = if (stats.roiPercent >= 0) Good else Bad
                         )
+                        Spacer(Modifier.height(10.dp))
+                        SlipResultDots(slips, colors)
                     }
                 }
             }
@@ -707,7 +664,22 @@ fun SlipTab(
         }
 
         // ---- Leadott szelvények ----
-        items(slips, key = { it.id }) { slip ->
+        if (slips.isNotEmpty()) {
+            item {
+                SlipHistoryFilterRow(
+                    selected = historyFilter,
+                    counts = listOf(
+                        slips.size,
+                        slips.count { it.status == SlipStatus.OPEN },
+                        slips.count { it.status == SlipStatus.WON },
+                        slips.count { it.status == SlipStatus.LOST }
+                    ),
+                    colors = colors,
+                    onSelect = { historyFilter = it }
+                )
+            }
+        }
+        items(shownSlips, key = { it.id }) { slip ->
             PlacedSlipCard(
                 slip = slip,
                 matches = matches,
@@ -836,6 +808,7 @@ private fun PlacedSlipCard(
             }
 
             Column(modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 20.dp)) {
+                SegmentedLegBar(slip.legs, matches, Modifier.padding(top = 4.dp, bottom = 6.dp))
                 slip.legs.forEachIndexed { index, leg ->
                     TicketLegRow(index = index + 1, leg = leg, matches = matches, colors = colors, onRemove = null)
                     if (leg.won == null) {
