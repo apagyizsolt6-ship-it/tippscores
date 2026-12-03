@@ -52,11 +52,12 @@ private val Pending = Color(0xFF6B7280)
 fun TipsScreen(
     tipStore: TipStore,
     onBack: () -> Unit,
-    matches: List<Match> = emptyList()
+    matches: List<Match> = emptyList(),
+    initialTab: Int = 0
 ) {
     val colors = LocalAppColors.current
 
-    var tab by remember { mutableIntStateOf(0) }
+    var tab by remember { mutableIntStateOf(initialTab.coerceIn(0, 3)) }
     var slipVersion by remember { mutableIntStateOf(0) }
 
     var tips by remember { mutableStateOf(tipStore.all()) }

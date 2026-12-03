@@ -714,11 +714,35 @@ fun MatchDetailScreen(
                     6 -> {
                         item {
                             if (match.isLive && previewRepository != null) {
-                                // Élő meccs: élő (in-play) szorzók
+                                // Élő meccs: élő (in-play) szorzók + élő értékkereső
+                                var liveOddsNow by remember(match.id) {
+                                    mutableStateOf<com.example.tippscores.data.model.LiveOdds?>(null)
+                                }
+                                val liveBase = remember(standings, details?.form, details?.headToHead, match.id) {
+                                    standings?.let { rows ->
+                                        MatchPredictor.predict(
+                                            PredictionInput(
+                                                homeTeam = match.homeTeam,
+                                                awayTeam = match.awayTeam,
+                                                homeTeamId = match.homeTeamId,
+                                                awayTeamId = match.awayTeamId,
+                                                standings = rows,
+                                                form = details?.form,
+                                                headToHead = details?.headToHead.orEmpty()
+                                            )
+                                        )
+                                    }
+                                }
                                 LiveOddsSection(
                                     matchId = match.id,
                                     active = !TipStore.isFinishedStatus(match.status),
-                                    fetch = { id -> previewRepository.fetchLiveOdds(id) }
+                                    fetch = { id -> previewRepository.fetchLiveOdds(id) },
+                                    onOdds = { liveOddsNow = it }
+                                )
+                                Spacer(Modifier.height(10.dp))
+                                com.example.tippscores.ui.components.LiveValueCard(
+                                    prediction = liveBase,
+                                    odds = liveOddsNow
                                 )
                             } else {
                                 // Kezdés előtt (és a meccs után): meccs előtti szorzók
@@ -798,6 +822,11 @@ fun MatchDetailScreen(
                             val prediction = remember(predictionInput) {
                                 predictionInput?.let { MatchPredictor.predict(it) }
                             }
+
+                            com.example.tippscores.ui.components.StandingsWarning(
+                                leagueId = match.leagueId,
+                                standings = standings
+                            )
 
                             PredictionSection(
                                 prediction = prediction,
