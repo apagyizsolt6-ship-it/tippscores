@@ -16,6 +16,11 @@ import androidx.core.content.ContextCompat
 import com.example.tippscores.data.local.ApiPreferences
 import com.example.tippscores.data.local.PinnedMatch
 import com.example.tippscores.data.local.PinnedMatchStore
+import com.example.tippscores.domain.SlipLiveView
+import com.example.tippscores.domain.SlipLiveSummary
+import com.example.tippscores.domain.LiveScore
+import com.example.tippscores.data.local.SlipStore
+import com.example.tippscores.data.local.SlipStatus
 import com.example.tippscores.data.remote.NetworkModule
 import com.example.tippscores.data.remote.StatpalMatchItem
 import com.example.tippscores.data.util.JsonX
@@ -52,6 +57,7 @@ class LiveScoreService : Service() {
 
         if (intent?.action == ACTION_STOP) {
             PinnedMatchStore(applicationContext).clear()
+            ApiPreferences(applicationContext).slipTrackerOn = false
             stopSelf()
             return START_NOT_STICKY
         }
@@ -77,7 +83,16 @@ class LiveScoreService : Service() {
         while (scope.isActive) {
 
             val pinned = store.all()
-            if (pinned.isEmpty()) {
+            val slipMode = ApiPreferences(applicationContext).slipTrackerOn
+            val openSlips = if (slipMode) {
+                try {
+                    SlipStore(applicationContext).slips().filter { it.status == SlipStatus.OPEN }
+                } catch (_: Exception) {
+                    emptyList()
+                }
+            } else emptyList()
+
+            if (pinned.isEmpty() && openSlips.isEmpty()) {
                 stopSelf()
                 return
             }
@@ -123,8 +138,28 @@ class LiveScoreService : Service() {
                     }
                 }
 
-                allQuiet = lines.none { it.started && !it.finished }
-                updateNotification(lines)
+                // Nyitott szelvények élő állása (ha a szelvénykövetés be van kapcsolva)
+                val scores = HashMap<String, LiveScore>()
+                openSlips.forEach { slip ->
+                    slip.legs.forEach { leg ->
+                        val m = byId[leg.matchId] ?: return@forEach
+                        val h = m.home?.goals?.toIntOrNull() ?: return@forEach
+                        val a = m.away?.goals?.toIntOrNull() ?: return@forEach
+                        val status = (m.status ?: "").trim().uppercase()
+                        val isMinute = Regex("^\\d+(\\+\\d+)?$").matches(status)
+                        scores[leg.matchId] = LiveScore(
+                            home = h,
+                            away = a,
+                            finished = status in FINISHED,
+                            status = status,
+                            live = isMinute || status in HALF_TIME
+                        )
+                    }
+                }
+                val slipViews = openSlips.map { SlipLiveSummary.build(it, scores) }
+
+                allQuiet = lines.none { it.started && !it.finished } && slipViews.none { it.anyLive }
+                updateNotification(lines, slipViews)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -218,9 +253,25 @@ class LiveScoreService : Service() {
 
     // ------------------------------------------------------------
 
-    private fun updateNotification(lines: List<Line>) {
+    private fun updateNotification(lines: List<Line>, slipViews: List<SlipLiveView> = emptyList()) {
         val notification =
-            if (lines.size == 1) {
+            if (slipViews.isNotEmpty()) {
+                val big = StringBuilder()
+                slipViews.forEachIndexed { i, v ->
+                    if (i > 0) big.append("\n\n")
+                    big.append(v.title).append('\n').append(v.headline)
+                    v.lines.forEach { big.append('\n').append(it) }
+                }
+                if (lines.isNotEmpty()) {
+                    big.append("\n\n📌 Rögzített meccsek")
+                    lines.forEach { big.append('\n').append(it.headline).append("  ").append(it.detail) }
+                }
+                buildNotification(
+                    title = if (slipViews.size == 1) slipViews.first().title else "🧾 Nyitott szelvények (${slipViews.size})",
+                    text = slipViews.first().headline,
+                    bigText = big.toString()
+                )
+            } else if (lines.size == 1) {
                 val l = lines.first()
                 buildNotification(title = l.headline, text = l.detail, bigText = null, minute = l.minute)
             } else {
