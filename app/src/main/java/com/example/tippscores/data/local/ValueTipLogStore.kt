@@ -29,7 +29,9 @@ data class LoggedValueTip(
     /** Hányszor látta a keresés ezt a tippet. */
     val seen: Int = 1,
     /** Az utolsó látás ideje. */
-    val updatedAt: Long = 0L
+    val updatedAt: Long = 0L,
+    /** A legjobb szorzót adó fogadóiroda a naplózáskor (null = régi bejegyzés). */
+    val bookmaker: String? = null
 ) {
     /**
      * A szorzó mozgása az első látás óta: firstOdd / legutóbbi szorzó − 1.
@@ -140,7 +142,8 @@ class ValueTipLogStore(context: Context) {
                 conf = tip.confidence,
                 firstOdd = old?.firstOdd?.takeIf { it > 0.0 } ?: old?.odd ?: tip.odd,
                 seen = (old?.seen ?: 0) + 1,
-                updatedAt = now
+                updatedAt = now,
+                bookmaker = tip.bookmaker ?: old?.bookmaker
             )
         }
 

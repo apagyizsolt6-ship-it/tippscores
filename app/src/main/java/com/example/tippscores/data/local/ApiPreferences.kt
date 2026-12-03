@@ -168,6 +168,11 @@ class ApiPreferences(context: Context) {
         get() = prefs.getBoolean("live_value_notify", false)
         set(value) = prefs.edit().putBoolean("live_value_notify", value).apply()
 
+    /** Gól után újraszámolt élő esélyek és szorzók értesítése a követett meccseken. */
+    var goalRecalcNotify: Boolean
+        get() = prefs.getBoolean("goal_recalc_notify", false)
+        set(value) = prefs.edit().putBoolean("goal_recalc_notify", value).apply()
+
     /** Heti mentési emlékeztető: a mentésfájl a megosztás menüből menthető (pl. felhőbe). */
     var weeklyBackupNotify: Boolean
         get() = prefs.getBoolean("weekly_backup_notify", false)
