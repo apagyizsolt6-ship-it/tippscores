@@ -163,6 +163,20 @@ class ApiPreferences(context: Context) {
         get() = prefs.getBoolean("odds_drop_notify", true)
         set(value) = prefs.edit().putBoolean("odds_drop_notify", value).apply()
 
+    /** Értesítés, ha egy követett élő meccsen (kitűzött / szelvényen lévő) értékes az élő szorzó. */
+    var liveValueNotify: Boolean
+        get() = prefs.getBoolean("live_value_notify", false)
+        set(value) = prefs.edit().putBoolean("live_value_notify", value).apply()
+
+    /** Heti mentési emlékeztető: a mentésfájl a megosztás menüből menthető (pl. felhőbe). */
+    var weeklyBackupNotify: Boolean
+        get() = prefs.getBoolean("weekly_backup_notify", false)
+        set(value) = prefs.edit().putBoolean("weekly_backup_notify", value).apply()
+
+    var lastWeeklyBackupAt: Long
+        get() = prefs.getLong("last_weekly_backup_at", 0L)
+        set(value) = prefs.edit().putLong("last_weekly_backup_at", value).apply()
+
     /** Esti napi összefoglaló értesítés (a nap tippjei és szelvényei). */
     var dailySummaryNotify: Boolean
         get() = prefs.getBoolean("daily_summary_notify", true)
