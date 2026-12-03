@@ -1,5 +1,9 @@
 package com.example.tippscores.ui.components
 
+import com.example.tippscores.domain.ValueTipFinder
+import com.example.tippscores.domain.PredictionInput
+import com.example.tippscores.domain.MatchPredictor
+import com.example.tippscores.data.local.StandingsDiskCache
 import com.example.tippscores.data.model.OddsOutcome
 import com.example.tippscores.data.model.Match
 import com.example.tippscores.data.local.SlipStore
@@ -133,6 +137,25 @@ fun PrematchOddsSection(
                                 if (selected) {
                                     slipStore.removeFromDraft(m.id)
                                 } else {
+                                    // A modell becslése a már letöltött (gyorsítótárazott) tabellából, új API-hívás nélkül
+                                    val modelEstimate = try {
+                                        m.leagueId?.let { id -> StandingsDiskCache.get(context, id) }?.let { rows ->
+                                            val prediction = MatchPredictor.predict(
+                                                PredictionInput(
+                                                    homeTeam = m.homeTeam,
+                                                    awayTeam = m.awayTeam,
+                                                    homeTeamId = m.homeTeamId,
+                                                    awayTeamId = m.awayTeamId,
+                                                    standings = rows
+                                                )
+                                            )
+                                            if (prediction.usedStandings) {
+                                                ValueTipFinder.modelProbability(market.title, outcome.label, prediction)
+                                            } else null
+                                        }
+                                    } catch (_: Exception) {
+                                        null
+                                    }
                                     slipStore.addToDraft(
                                         SlipLeg(
                                             matchId = m.id,
@@ -142,13 +165,13 @@ fun PrematchOddsSection(
                                             market = market.title,
                                             outcome = outcome.label,
                                             odd = outcome.best,
-                                            // Kézi tipp: a modell nem értékelte, ezért a piac valószínűségét használjuk
-                                            modelProb = outcome.probability,
+                                            // Ha nincs letöltött tabella, a piac valószínűségét használjuk (kézi tipp)
+                                            modelProb = modelEstimate ?: outcome.probability,
                                             marketProb = outcome.probability,
                                             allOdds = market.outcomes.joinToString(";") {
                                                 it.label + "=" + String.format(Locale.US, "%.2f", it.best)
                                             },
-                                            manual = true
+                                            manual = modelEstimate == null
                                         )
                                     )
                                 }

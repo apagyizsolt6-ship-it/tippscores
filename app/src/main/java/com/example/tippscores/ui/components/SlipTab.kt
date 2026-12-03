@@ -319,6 +319,30 @@ fun SlipTab(
                             }
                         }
 
+                        // Gyors tét: egy koppintással beállítható összegek
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            listOf(500, 1000, 2000, 5000, 10000).forEach { amount ->
+                                val selectedAmount = stake == amount
+                                Surface(
+                                    modifier = Modifier.weight(1f).clickable { stakeText = amount.toString() },
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = if (selectedAmount) Accent else colors.statusChipBackground
+                                ) {
+                                    Text(
+                                        if (amount >= 1000) "${amount / 1000}e" else "$amount",
+                                        modifier = Modifier.padding(vertical = 7.dp),
+                                        color = if (selectedAmount) Color.White else colors.primaryText,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.sp,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                    )
+                                }
+                            }
+                        }
+
                         OutlinedTextField(
                             value = stakeText,
                             onValueChange = { stakeText = it.filter { c -> c.isDigit() }.take(7) },
