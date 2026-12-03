@@ -54,6 +54,11 @@
             android:name=".notifications.ReminderReceiver"
             android:exported="false" />
 
+        <!-- Értékes tipp értesítés „Szelvényre” gombja -->
+        <receiver
+            android:name=".notifications.SlipDraftReceiver"
+            android:exported="false" />
+
         <!-- Kezdőképernyő widget: a mai legjobb értékes tippek -->
         <receiver
             android:name=".widget.TipsWidgetProvider"
