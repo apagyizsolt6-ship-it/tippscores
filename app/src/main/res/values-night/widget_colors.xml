@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_bg_color">#F01E293B</color>
+    <color name="widget_title_color">#FFFFFF</color>
+    <color name="widget_text_color">#E2E8F0</color>
+    <color name="widget_sub_color">#94A3B8</color>
+</resources>
