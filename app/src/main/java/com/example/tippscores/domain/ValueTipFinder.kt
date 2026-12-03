@@ -61,6 +61,8 @@ data class ValueTip(
     val leagueId: String? = null,
     /** Rövid összefoglaló a hiányzókról (üres = nincs adat / nincs hiányzó). */
     val absenceNote: String? = null,
+    /** A piac összes kimenetelének legjobb szorzója: "Hazai=2.10;Döntetlen=3.40;Vendég=3.20" (a szelvényhez). */
+    val marketOdds: String? = null,
     /** A tippelt csapat hiányzóinak terhelése (döntetlen és gólpiac esetén 0). */
     val backedAbsence: Double = 0.0
 ) {
@@ -522,7 +524,10 @@ object ValueTipFinder {
                     marketGoals = marketGoals,
                     marketMove = move,
                     leagueId = match.leagueId,
-                    absenceNote = absenceNote
+                    absenceNote = absenceNote,
+                    marketOdds = market.outcomes.joinToString(";") {
+                        it.label + "=" + String.format(java.util.Locale.US, "%.2f", it.best)
+                    }
                 )
                 if (base.edge < MIN_EDGE) return@forEach
 
