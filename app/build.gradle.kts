@@ -50,6 +50,11 @@ android {
     composeOptions {
         kotlinCompilerExtensionVersion = "1.5.8"
     }
+
+    // Egységtesztek: az Android-osztályok hívásai alapértékkel térnek vissza (nem dobnak hibát).
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 dependencies {
@@ -79,5 +84,8 @@ dependencies {
     implementation("androidx.room:room-runtime:2.6.1")
     implementation("androidx.room:room-ktx:2.6.1")
     ksp("androidx.room:room-compiler:2.6.1")
+
+    // Egységtesztek
+    testImplementation("junit:junit:4.13.2")
 }
  
