@@ -75,6 +75,13 @@ object ModelExplainer {
                 input.copy(homeRestDays = null, awayRestDays = null)
             )
         }
+        if (full.usedHistory) {
+            factor(
+                "📚", "Szezon-adatok",
+                "az előző szezon(ok) meccsei: a bajnokság gólátlaga, hazai előnye és a csapatok hosszú távú erőssége",
+                input.copy(useHistory = false)
+            )
+        }
         input.leagueFactors?.let { lf ->
             factor("🌍", "Liga-profil", lf.describe(), input.copy(leagueFactors = null))
         }

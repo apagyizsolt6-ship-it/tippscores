@@ -24,7 +24,9 @@ data class PredictionInput(
     val homeRestDays: Int? = null,
     val awayRestDays: Int? = null,
     /** Az adott bajnokság tanult korrekciója a globális hangoláshoz képest. */
-    val leagueFactors: LeagueFactors? = null
+    val leagueFactors: LeagueFactors? = null,
+    /** Hamis: a modell nem használja az előző szezonok összesítését (a magyarázó „mi lenne nélküle” számításához). */
+    val useHistory: Boolean = true
 )
 
 /**
@@ -74,7 +76,9 @@ data class ModelPrediction(
     val absenceGoalsAway: Double = 0.0,
     /** A pihenőnapok, amelyekkel a modell számolt (null = nem ismert). */
     val restHome: Int? = null,
-    val restAway: Int? = null
+    val restAway: Int? = null,
+    /** Igaz, ha a becslés az előző szezonok összesítését (bajnokság gólátlag, hazai előny, csapaterősség) is használta. */
+    val usedHistory: Boolean = false
 ) {
     /** 0..4: hány adatforrás állt rendelkezésre. */
     val dataScore: Int
@@ -125,17 +129,37 @@ object MatchPredictor {
     private const val W_FORM = 0.25
     private const val W_VENUE = 0.30
 
+    /** Az előző szezonok csapaterősségének súlya a többi forráshoz képest. */
+    private const val W_HISTORY = 0.20
+
+    /** Ennyi csapat-meccsnyi „előzetes” a szezon-átlagból húzza a mostani tabella gólátlagát. */
+    private const val HISTORY_AVG_PRIOR_GAMES = 120.0
+
     fun predict(input: PredictionInput): ModelPrediction {
 
         val rows = input.standings.filter { it.played > 0 }
 
-        val leagueAvg =
+        val hist = if (input.useHistory) HistoryPriors.lookup(input.homeTeam, input.awayTeam) else null
+
+        val currentAvg =
             if (rows.size >= 4) {
                 (rows.sumOf { it.goalsFor }.toDouble() / rows.sumOf { it.played })
                     .coerceIn(0.8, 2.2)
             } else {
-                DEFAULT_LEAGUE_AVG
+                null
             }
+        val leagueAvg = when {
+            hist != null && hist.avgGoals > 0.0 && currentAvg != null -> {
+                val played = rows.sumOf { it.played }.toDouble()
+                val w = played / (played + HISTORY_AVG_PRIOR_GAMES)
+                (w * currentAvg + (1.0 - w) * hist.avgGoals).coerceIn(0.8, 2.2)
+            }
+            hist != null && hist.avgGoals > 0.0 -> hist.avgGoals.coerceIn(0.8, 2.2)
+            currentAvg != null -> currentAvg
+            else -> DEFAULT_LEAGUE_AVG
+        }
+        val homeHist = hist?.strength(input.homeTeam, input.homeTeamId)
+        val awayHist = hist?.strength(input.awayTeam, input.awayTeamId)
 
         val homeRow = rows.firstOrNull { sameTeam(it, input.homeTeam, input.homeTeamId) }
         val awayRow = rows.firstOrNull { sameTeam(it, input.awayTeam, input.awayTeamId) }
@@ -151,13 +175,16 @@ object MatchPredictor {
         val homeVenue = formStrength(form?.home?.venue.orEmpty(), leagueAvg)
         val awayVenue = formStrength(form?.away?.venue.orEmpty(), leagueAvg)
 
-        val homeAttack = blend(homeStand?.first to W_STANDINGS, homeOverall?.first to W_FORM, homeVenue?.first to W_VENUE)
-        val homeDefense = blend(homeStand?.second to W_STANDINGS, homeOverall?.second to W_FORM, homeVenue?.second to W_VENUE)
-        val awayAttack = blend(awayStand?.first to W_STANDINGS, awayOverall?.first to W_FORM, awayVenue?.first to W_VENUE)
-        val awayDefense = blend(awayStand?.second to W_STANDINGS, awayOverall?.second to W_FORM, awayVenue?.second to W_VENUE)
+        val homeAttack = blend(homeStand?.first to W_STANDINGS, homeOverall?.first to W_FORM, homeVenue?.first to W_VENUE, homeHist?.first to W_HISTORY)
+        val homeDefense = blend(homeStand?.second to W_STANDINGS, homeOverall?.second to W_FORM, homeVenue?.second to W_VENUE, homeHist?.second to W_HISTORY)
+        val awayAttack = blend(awayStand?.first to W_STANDINGS, awayOverall?.first to W_FORM, awayVenue?.first to W_VENUE, awayHist?.first to W_HISTORY)
+        val awayDefense = blend(awayStand?.second to W_STANDINGS, awayOverall?.second to W_FORM, awayVenue?.second to W_VENUE, awayHist?.second to W_HISTORY)
 
-        var homeLambda = leagueAvg * HOME_ADVANTAGE * homeAttack * awayDefense
-        var awayLambda = leagueAvg * AWAY_FACTOR * awayAttack * homeDefense
+        val homeAdvantage = hist?.homeAdvantage ?: HOME_ADVANTAGE
+        val awayFactor = hist?.awayFactor ?: AWAY_FACTOR
+
+        var homeLambda = leagueAvg * homeAdvantage * homeAttack * awayDefense
+        var awayLambda = leagueAvg * awayFactor * awayAttack * homeDefense
 
         // Hiányzók: minden hiányzó kissé gyengíti a csapat támadását és védekezését
         // (a játékosok súlyát nem ismerjük, ezért mérsékelt, plafonozott hatás).
@@ -212,7 +239,8 @@ object MatchPredictor {
             absenceGoalsHome = absenceGoalsHome,
             absenceGoalsAway = absenceGoalsAway,
             restHome = input.homeRestDays,
-            restAway = input.awayRestDays
+            restAway = input.awayRestDays,
+            usedHistory = hist != null
         )
     }
 
