@@ -99,6 +99,9 @@ fun ReportTab(slipVersion: Int) {
             }
         }
 
+        item { BotCard(slipVersion) }
+        item { StrategyLabCard(slipVersion) }
+
         if (report.isEmpty) {
             item {
                 Surface(
