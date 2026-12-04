@@ -101,6 +101,7 @@ fun ReportTab(slipVersion: Int) {
 
         item { BotCard(slipVersion) }
         item { StrategyLabCard(slipVersion) }
+        item { SeasonDataCard(slipVersion) }
 
         if (report.isEmpty) {
             item {
