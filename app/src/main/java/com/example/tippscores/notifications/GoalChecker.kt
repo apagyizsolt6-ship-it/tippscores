@@ -54,6 +54,8 @@ object GoalChecker {
 
             // Kedvenc (követett) játékosok eseményei - függetlenül attól, hogy a meccs kedvenc-e.
             val followedPlayers = FollowStore(appContext).all().associateBy { it.id }
+            // Azok a bajnokságok, amelyeknek minden meccséről értesítést kértél (liga-hub csengő).
+            val alertLeagues = com.example.tippscores.data.local.LeagueAlertStore(appContext).all()
             val seenPlayerEvents = HashSet(
                 state.getStringSet("player_events_seen", emptySet()).orEmpty()
             )
@@ -93,7 +95,8 @@ object GoalChecker {
                     }
 
                     val isRelevant =
-                        (mainId != null && mainId.isNotBlank() && favoriteMatchIds.contains(mainId)) ||
+                        (!league.id.isNullOrBlank() && league.id in alertLeagues) ||
+                            (mainId != null && mainId.isNotBlank() && favoriteMatchIds.contains(mainId)) ||
                             favoriteTeamNames.contains(homeName) ||
                             favoriteTeamNames.contains(awayName)
 
