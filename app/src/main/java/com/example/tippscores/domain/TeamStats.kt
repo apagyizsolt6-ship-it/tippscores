@@ -28,7 +28,11 @@ data class MatchStatRecord(
 data class LeagueStatRecords(
     val leagueId: String,
     val records: List<MatchStatRecord>,
-    val updatedAt: Long
+    val updatedAt: Long,
+    /** A már letöltött napok (DD.MM.YYYY): a végpont naponként adja a meccseket. A Gson null-t is betölthet. */
+    val doneDates: List<String>? = null,
+    /** Igaz, ha a bajnokságnak nincs statisztikája (a végpont nem ad adatot). */
+    val unavailable: Boolean = false
 )
 
 /** Várható érték és a mintanagyság a szöglet- / lappiachoz. */
@@ -203,8 +207,8 @@ class TeamStatIndex(val league: LeagueStatRecords) {
     }
 
     companion object {
-        const val MIN_LEAGUE_MATCHES = 40
-        const val MIN_TEAM_GAMES = 6
+        const val MIN_LEAGUE_MATCHES = 24
+        const val MIN_TEAM_GAMES = 4
         const val PRIOR_GAMES = 8.0
     }
 }
