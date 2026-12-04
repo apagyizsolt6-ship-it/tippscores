@@ -10,6 +10,12 @@ import com.example.tippscores.data.repository.MatchSidelined
 import com.example.tippscores.data.repository.PreviewRepository
 import com.example.tippscores.data.repository.StandingsRepository
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -64,7 +70,9 @@ data class ValueTip(
     /** A piac összes kimenetelének legjobb szorzója: "Hazai=2.10;Döntetlen=3.40;Vendég=3.20" (a szelvényhez). */
     val marketOdds: String? = null,
     /** A tippelt csapat hiányzóinak terhelése (döntetlen és gólpiac esetén 0). */
-    val backedAbsence: Double = 0.0
+    val backedAbsence: Double = 0.0,
+    /** A bajnokság országa (a szűrőhöz). */
+    val country: String = ""
 ) {
     /** A korrigált modell és a piac súlyozott átlaga: ezzel számolunk (a szelvény is ezt használja). */
     val blendedProb: Double get() = 0.7 * modelProb + 0.3 * marketProb
@@ -143,6 +151,9 @@ object ValueTipFinder {
 
     private const val MAX_LEAGUES = 1000
     private const val ENRICH_TOP = 8
+
+    /** Ennyi bajnokság lekérdezése futhat egyszerre. */
+    private const val PARALLEL_LEAGUES = 4
     private const val MIN_EDGE = 0.04
     private const val MIN_PROB_GAP = 0.03
     private const val MIN_ODD = 1.30
@@ -163,6 +174,14 @@ object ValueTipFinder {
     private const val MAX_TIPS_PER_MATCH = 2
     private const val MAX_TIPS = 120
     private const val MAX_SUSPICIOUS = 15
+
+    private class LeagueOutcome(
+        val candidates: List<Candidate>,
+        val noStandings: Int,
+        val noOdds: Int,
+        val noModel: Int,
+        val errors: Int
+    )
 
     private class Candidate(
         val match: Match,
@@ -197,7 +216,9 @@ object ValueTipFinder {
         /** A meccs hiányzói (sérültek, eltiltottak); null = nincs adat. */
         sidelinedLookup: suspend (Match) -> MatchSidelined? = { null },
         /** A bajnokság tanult korrekciója (bajnokság-azonosító alapján); null = nincs elég minta. */
-        leagueFactorsLookup: (String?) -> LeagueFactors? = { null }
+        leagueFactorsLookup: (String?) -> LeagueFactors? = { null },
+        /** Haladás: (kész bajnokságok, összes bajnokság). Háttérszálról hívódik. */
+        onProgress: (Int, Int) -> Unit = { _, _ -> }
     ): ValueScan {
         com.example.tippscores.data.remote.OddsFeedStatus.reset()
 
@@ -226,8 +247,11 @@ object ValueTipFinder {
         var noModel = 0
         var errors = 0
 
-        // Bajnokságonként egymás után: a szorzók bajnokságonként töltődnek le egyszer.
-        for ((leagueId, leagueMatches) in chosen) {
+        // Egy bajnokság feldolgozása. Önálló: a közös számlálókat a végén összegezzük.
+        suspend fun scanLeague(leagueId: String, leagueMatches: List<Match>): LeagueOutcome {
+            val found = mutableListOf<Candidate>()
+            var leagueNoOdds = 0
+            var leagueNoModel = 0
             try {
                 // Előbb a szorzók: ha a bajnokságban egyetlen meccsnek sincs, a tabellát sem kérjük le
                 // (az API-keret védelmére).
@@ -237,18 +261,15 @@ object ValueTipFinder {
                         match.id, leagueId, match.homeTeam, match.awayTeam
                     )
                     if (odds == null) {
-                        noOdds++
+                        leagueNoOdds++
                     } else if (!odds.isLive) {
                         oddsList += match to odds
                     }
                 }
-                if (oddsList.isEmpty()) continue
+                if (oddsList.isEmpty()) return LeagueOutcome(found, 0, leagueNoOdds, leagueNoModel, 0)
 
                 val standings = standingsRepository.fetchStandings(leagueId)
-                if (standings.isEmpty()) {
-                    noStandings++
-                    continue
-                }
+                if (standings.isEmpty()) return LeagueOutcome(found, 1, leagueNoOdds, leagueNoModel, 0)
 
                 for ((match, odds) in oddsList) {
 
@@ -276,11 +297,11 @@ object ValueTipFinder {
                         )
                     )
                     if (!prediction.usedStandings) {
-                        noModel++
+                        leagueNoModel++
                         continue
                     }
 
-                    candidates += Candidate(
+                    found += Candidate(
                         match = match,
                         odds = odds,
                         standings = standings,
@@ -292,12 +313,43 @@ object ValueTipFinder {
                         leagueFactors = factors
                     )
                 }
+                return LeagueOutcome(found, 0, leagueNoOdds, leagueNoModel, 0)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 // Egy bajnokság hibája nem akaszthatja meg a többit.
-                errors++
+                return LeagueOutcome(found, 0, leagueNoOdds, leagueNoModel, 1)
             }
+        }
+
+        // Bajnokságok párhuzamosan (egyszerre legfeljebb PARALLEL_LEAGUES), de EGYETLEN szálon: a hálózati
+        // várakozások átfedik egymást, a repositorykban és a naplózó visszahívásokban lévő közös
+        // állapotot viszont mindig csak ez az egy szál módosítja, így nincs adatverseny.
+        val executor = java.util.concurrent.Executors.newSingleThreadExecutor()
+        try {
+            val results = withContext(executor.asCoroutineDispatcher()) {
+                val gate = Semaphore(PARALLEL_LEAGUES)
+                var finished = 0
+                chosen.map { (leagueId, leagueMatches) ->
+                    async {
+                        gate.withPermit {
+                            val outcome = scanLeague(leagueId, leagueMatches)
+                            finished++
+                            onProgress(finished, chosen.size)
+                            outcome
+                        }
+                    }
+                }.awaitAll()
+            }
+            results.forEach { r ->
+                candidates += r.candidates
+                noStandings += r.noStandings
+                noOdds += r.noOdds
+                noModel += r.noModel
+                errors += r.errors
+            }
+        } finally {
+            executor.shutdown()
         }
 
         // --- Pontosítás: a legjobb jelölteknél forma + egymás elleni ---
@@ -507,6 +559,7 @@ object ValueTipFinder {
                 val base = ValueTip(
                     matchId = match.id,
                     leagueName = match.leagueName,
+                    country = match.leagueCountry,
                     homeTeam = match.homeTeam,
                     awayTeam = match.awayTeam,
                     kickoff = match.status,
