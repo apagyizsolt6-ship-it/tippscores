@@ -325,7 +325,7 @@ class MatchDetailsRepository(
     /** A kezdőcsapat-figyelőnek: a két csapat összeállítása egyetlen lekéréssel (gyorsítótár nélkül); null, ha nincs adat. */
     suspend fun fetchLineupPair(matchId: String, homeTeam: String, awayTeam: String): Pair<MatchLineup, MatchLineup>? {
         val json = fetchLineups(matchId) ?: return null
-        return parseLineup(json, homeTeam, true) to parseLineup(json, awayTeam, false)
+        return MatchDetailsParser.parseLineup(json, homeTeam, true) to MatchDetailsParser.parseLineup(json, awayTeam, false)
     }
 
     private fun hasLineupData(json: JsonObject): Boolean {
@@ -1323,7 +1323,7 @@ private object MatchDetailsParser {
         return result.values.sortedBy { minuteSort(it.minute) }
     }
 
-    private fun parseLineup(root: JsonObject?, teamName: String, preferHome: Boolean): MatchLineup {
+    fun parseLineup(root: JsonObject?, teamName: String, preferHome: Boolean): MatchLineup {
         if (root == null) return MatchLineup()
         val obj = findTeamObject(root, teamName, preferHome) ?: root
         val starters = mutableListOf<LineupPlayer>()
