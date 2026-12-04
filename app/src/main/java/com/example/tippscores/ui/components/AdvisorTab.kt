@@ -154,9 +154,9 @@ fun AdvisorTab(
             // Több körben, hogy a statisztika nélküli bajnokságok után a következők is sorra kerüljenek.
             var anyUpdated = false
             var pass = 0
-            while (pass < 4) {
+            while (pass < 3) {
                 pass++
-                if (TeamStatsService.refreshIfDue(context, orderedLeagueIds, maxLeagues = 3) > 0) anyUpdated = true
+                if (TeamStatsService.refreshIfDue(context, orderedLeagueIds, maxCalls = 10) > 0) anyUpdated = true
             }
             if (anyUpdated) {
                 val r2 = AdvisorService.run(context, matches, force = true)
@@ -442,13 +442,13 @@ fun AdvisorTab(
                         statsMessage = null
                         scope.launch {
                             val n = try {
-                                TeamStatsService.refreshIfDue(context, orderedLeagueIds, maxLeagues = 5, force = true)
+                                TeamStatsService.refreshIfDue(context, orderedLeagueIds, maxCalls = 14, force = true)
                             } catch (e: kotlinx.coroutines.CancellationException) {
                                 throw e
                             } catch (_: Exception) {
                                 -1
                             }
-                            statsMessage = (if (n > 0) "$n bajnokság frissítve. " else "Nem frissült semmi. ") +
+                            statsMessage = (if (n > 0) "$n bajnokságnál új adat érkezett. " else "Most nem érkezett új adat. ") +
                                 TeamStatsService.lastInfo
                             statsRunning = false
                             tick++
@@ -742,7 +742,7 @@ private fun CountDataCard(
         Text("📡 Szöglet- és lapadatok", color = colors.primaryText, fontWeight = FontWeight.Bold, fontSize = 14.sp)
         Text(
             "A szöglet- és lap tippek a bajnokságok lejátszott meccseinek statisztikájából számolnak. " +
-                "Az adatot az app a ligákra egyenként tölti le (a top 5 előre), és minden frissítéssel bővül.",
+                "Az adatot az app napokra bontva, visszafelé tölti le (a top 5 előre), ezért néhány megnyitás alatt épül fel.",
             color = colors.tertiaryText,
             fontSize = 10.sp
         )
