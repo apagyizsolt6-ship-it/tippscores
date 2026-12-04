@@ -63,6 +63,9 @@ object ValueScanService {
         details = MatchDetailsRepository(keyProvider)
     }
 
+    /** A legutóbbi keresés tippjei (a kora nem számít), a Bot kézi javaslatához. */
+    fun lastTips(): List<com.example.tippscores.domain.ValueTip> = cachedScan?.tips.orEmpty()
+
     /** A legutóbbi (még friss) eredmény ugyanarra a meccslistára, vagy null. */
     fun cached(matches: List<Match>): ValueScan? {
         val key = keyOf(matches)
