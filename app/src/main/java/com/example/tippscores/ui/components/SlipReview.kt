@@ -18,7 +18,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.tippscores.domain.LeagueStat
-import com.example.tippscores.domain.WhatIfResult
+import com.example.tippscores.domain.LostLegWhatIf
 import com.example.tippscores.ui.theme.AppColorScheme
 import java.util.Locale
 import kotlin.math.abs
@@ -32,7 +32,7 @@ private fun rMoney(v: Double): String =
 
 /** „Mi lett volna, ha”: a vesztes kombi egyetlen elbukott lába nélkül. */
 @Composable
-fun WhatIfNote(result: WhatIfResult, colors: AppColorScheme) {
+fun WhatIfNote(result: LostLegWhatIf, colors: AppColorScheme) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
