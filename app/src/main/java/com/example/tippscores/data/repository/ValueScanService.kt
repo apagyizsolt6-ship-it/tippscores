@@ -69,12 +69,20 @@ object ValueScanService {
         return if (key == cachedKey && System.currentTimeMillis() - cachedAt < CACHE_MS) cachedScan else null
     }
 
-    suspend fun run(context: Context, matches: List<Match>): ValueScan =
+    suspend fun run(
+        context: Context,
+        matches: List<Match>,
+        onProgress: (Int, Int) -> Unit = { _, _ -> }
+    ): ValueScan =
         com.example.tippscores.data.local.ApiCallBreakdown.tagIfDefault("Értékes tippek keresése (kézi)") {
-            runInternal(context, matches)
+            runInternal(context, matches, onProgress)
         }
 
-    private suspend fun runInternal(context: Context, requested: List<Match>): ValueScan {
+    private suspend fun runInternal(
+        context: Context,
+        requested: List<Match>,
+        onProgress: (Int, Int) -> Unit
+    ): ValueScan {
         ensureConfigured(context)
         val appContext = context.applicationContext
         // A tartósan kizárt bajnokságokat a háttérkeresés kihagyja (Diagnosztika → Kizárt bajnokságok)
@@ -145,7 +153,8 @@ object ValueScanService {
                     null
                 }
             },
-            leagueFactorsLookup = { id -> leagueProfiles.lookup(id) }
+            leagueFactorsLookup = { id -> leagueProfiles.lookup(id) },
+            onProgress = onProgress
         )
 
         try {
