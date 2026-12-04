@@ -193,7 +193,6 @@ fun MatchListScreen(
     var marksVersion by remember { mutableStateOf(0) }
     var showOdds by remember { mutableStateOf(com.example.tippscores.data.local.ListViewPrefs.showOdds(viewContext)) }
     var compactRows by remember { mutableStateOf(com.example.tippscores.data.local.ListViewPrefs.compact(viewContext)) }
-    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val oddsVersion = com.example.tippscores.data.repository.ListOddsService.version
 
     // Jelvények az alsó sávon: a szelvény-piszkozat tippjei + nyitott szelvények, és az élő meccsek száma.
@@ -1647,6 +1646,9 @@ fun MatchListScreen(
                                     .groupBy { groupKey(it) }
                                     .toList()
                             )
+
+                        // Fülenként saját görgetési állapot (a SaveableStateProvider őrzi)
+                        val listState = androidx.compose.foundation.lazy.rememberLazyListState()
 
                         // Az Élő fülön a Liga-rendezés marad csoportosítva, a többi egyetlen lapos lista
                         val liveFlat =
