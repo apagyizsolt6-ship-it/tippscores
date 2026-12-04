@@ -308,11 +308,14 @@ object GoalChecker {
             SpeechCommentator.speakIfEnabled(context, "$title. $text", background = true)
         }
 
+        // „Nálam” meccs (szelvényen vagy kitűzve): a szöveg jelzi, mit jelent a szelvényednek
+        val mine = MyMatches.note(context, "$title $text")
+
         NotificationHelper.showGoalNotification(
             context = context,
             notificationId = notificationId,
-            title = title,
-            text = text
+            title = if (mine != null && mine.startsWith("🎟")) "🎟 $title" else title,
+            text = if (mine != null) "$text\n$mine" else text
         )
     }
 
