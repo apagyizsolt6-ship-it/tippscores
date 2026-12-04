@@ -1,6 +1,8 @@
 package com.example.tippscores.domain
 
+import com.example.tippscores.data.local.OddsPoint
 import com.example.tippscores.data.local.Slip
+import com.example.tippscores.data.local.SlipLeg
 import com.example.tippscores.data.model.Match
 import java.util.Calendar
 
@@ -12,9 +14,13 @@ data class RowMarks(
     val onSlip: Boolean = false,
     val valueTip: Boolean = false,
     val pinned: Boolean = false,
-    val legStates: List<LegLive> = emptyList()
+    val legStates: List<LegLive> = emptyList(),
+    /** A meccs nyitott szelvény-lábai (a jelvényre koppintva látszanak). */
+    val legs: List<SlipLeg> = emptyList(),
+    /** A szelvény-lábak zárószorzó-értéke (csak elkezdődött meccsnél): kapott / záró − 1. */
+    val clv: Double? = null
 ) {
-    val any: Boolean get() = onSlip || valueTip || pinned
+    val any: Boolean get() = onSlip || valueTip || pinned || clv != null
 
     val legTone: LegTone
         get() = when {
@@ -32,9 +38,14 @@ object ListMarks {
         matches: List<Match>,
         openSlips: List<Slip>,
         valueMatchIds: Set<String>,
-        pinnedIds: Set<String>
+        pinnedIds: Set<String>,
+        /** A szorzótörténet (meccs-azonosító szerint): a CLV-hez. */
+        history: Map<String, List<OddsPoint>> = emptyMap(),
+        /** Az összes szelvény (a CLV-hez a lezártak is számítanak). */
+        allSlips: List<Slip> = openSlips
     ): Map<String, RowMarks> {
         val legsByMatch = openSlips.flatMap { slip -> slip.legs.filter { it.won == null } }.groupBy { it.matchId }
+        val allLegsByMatch = allSlips.flatMap { it.legs }.groupBy { it.matchId }
         val out = HashMap<String, RowMarks>()
         matches.forEach { m ->
             val legs = legsByMatch[m.id].orEmpty()
@@ -45,11 +56,19 @@ object ListMarks {
             } else {
                 emptyList()
             }
+            val started = m.isLive || ListFilter.isFinished(m)
+            val clv = if (started) {
+                LegClv.average(allLegsByMatch[m.id].orEmpty(), history[m.id].orEmpty())
+            } else {
+                null
+            }
             val marks = RowMarks(
                 onSlip = legs.isNotEmpty(),
                 valueTip = m.id in valueMatchIds,
                 pinned = m.id in pinnedIds,
-                legStates = states
+                legStates = states,
+                legs = legs,
+                clv = clv
             )
             if (marks.any) out[m.id] = marks
         }
