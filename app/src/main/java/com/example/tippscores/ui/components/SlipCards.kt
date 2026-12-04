@@ -78,6 +78,9 @@ fun SlipSummaryBlock(
     colors: AppColorScheme
 ) {
     val status = slip.status
+    val cash = if (status == SlipStatus.OPEN) {
+        com.example.tippscores.domain.CashOut.estimate(slip, legNowStates(slip, matches))
+    } else null
 
     SegmentedLegBar(slip.legs, matches, Modifier.padding(top = 4.dp, bottom = 6.dp))
 
@@ -152,6 +155,16 @@ fun SlipSummaryBlock(
                                 "a nyerésre álló lábak nyernek, a vesztésre állók és a még nem kezdődöttek buknak. " +
                                 "Becslés, nem iroda által adott ajánlat.",
                             modifier = Modifier.padding(top = 4.dp),
+                            color = colors.tertiaryText,
+                            fontSize = 9.sp
+                        )
+                    }
+                    if (cash != null) {
+                        MoneyLine("Becsült cash-out", cMoney(cash), colors, valueColor = CWarn, bold = true)
+                        Text(
+                            "Az esélyekből és az élő állásból számolt becslés iroda-szerű levonással; " +
+                                "az iroda tényleges ajánlata eltérhet.",
+                            modifier = Modifier.padding(top = 2.dp),
                             color = colors.tertiaryText,
                             fontSize = 9.sp
                         )
