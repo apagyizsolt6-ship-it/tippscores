@@ -517,6 +517,107 @@ class MatchDetailsRepository(
         }
     }
 
+    // ------------------------------------------------------------
+    // SZÖGLET- ÉS LAPADATOK: a bajnok összes lejátszott meccse egy hívásból (leagues/{id}/matches/stats)
+    // ------------------------------------------------------------
+
+    /** Az utolsó letöltés összegzése a diagnosztikához: meccs a válaszban / névvel azonosított / statisztikával. */
+    @Volatile var lastStatRecordInfo: String = ""
+
+    private fun statTeam(o: JsonObject, vararg keys: String): Pair<String, String>? {
+        for (k in keys) {
+            val child = o.entrySet().firstOrNull { normalize(it.key) == normalize(k) }?.value
+            if (child != null && child.isJsonObject) {
+                val co = child.asJsonObject
+                val name = firstString(co, "name", "team_name", "teamName")
+                if (name != null) return (firstString(co, "id", "team_id", "teamId") ?: "") to name
+            }
+        }
+        return null
+    }
+
+    private fun collectMatchObjects(el: JsonElement?, out: MutableList<JsonObject>) {
+        if (el == null || el.isJsonNull) return
+        if (el.isJsonArray) {
+            el.asJsonArray.forEach { collectMatchObjects(it, out) }
+            return
+        }
+        if (!el.isJsonObject) return
+        val o = el.asJsonObject
+        if (o.has("main_id")) {
+            out += o
+            return
+        }
+        o.entrySet().forEach { collectMatchObjects(it.value, out) }
+    }
+
+    /**
+     * A bajnokság lejátszott meccseinek szöglet- és lapadata. null: a hívás nem sikerült;
+     * üres lista: a válaszban nem volt feldolgozható statisztika.
+     */
+    suspend fun fetchLeagueStatRecords(leagueId: String): List<com.example.tippscores.domain.MatchStatRecord>? {
+        val key = statpalKeyProvider().trim()
+        val league = leagueId.trim()
+        if (key.isEmpty() || league.isEmpty()) return null
+        return try {
+            val root = NetworkModule.statpalMatchDetailsApi.getDetails(
+                url = "https://statpal.io/api/v2/soccer/leagues/$league/matches/stats",
+                accessKey = key
+            )
+            val objects = ArrayList<JsonObject>()
+            collectMatchObjects(root, objects)
+
+            var named = 0
+            val records = ArrayList<com.example.tippscores.domain.MatchStatRecord>()
+            for (o in objects) {
+                val status = firstString(o, "status")?.trim()?.uppercase().orEmpty()
+                if (status.isNotEmpty() && status !in setOf("FT", "AET", "PEN", "AP", "FINISHED")) continue
+
+                val home = statTeam(o, "home", "localteam", "hometeam", "home_team", "team_home")
+                val away = statTeam(o, "away", "visitorteam", "awayteam", "away_team", "team_away")
+                    ?: continue
+                if (home == null) continue
+                named++
+
+                val wrapped = JsonObject()
+                wrapped.add("match", o)
+                val stats = MatchDetailsParser.parseStatistics(wrapped)
+                fun stat(label: String) = stats.firstOrNull { it.label == label }
+                fun num(v: String?): Int? = v?.trim()?.toIntOrNull()
+
+                val corners = stat("Szögletek")
+                val yellow = stat("Sárga lapok")
+                val red = stat("Piros lapok")
+                val hc = num(corners?.home); val ac = num(corners?.away)
+                val hy = num(yellow?.home); val ay = num(yellow?.away)
+                if ((hc == null || ac == null) && (hy == null || ay == null)) continue
+
+                records += com.example.tippscores.domain.MatchStatRecord(
+                    matchId = firstString(o, "main_id") ?: continue,
+                    homeId = home.first, homeName = home.second,
+                    awayId = away.first, awayName = away.second,
+                    homeCorners = if (hc != null && ac != null) hc else null,
+                    awayCorners = if (hc != null && ac != null) ac else null,
+                    homeYellow = if (hy != null && ay != null) hy else null,
+                    awayYellow = if (hy != null && ay != null) ay else null,
+                    homeRed = if (hy != null && ay != null) (num(red?.home) ?: 0) else null,
+                    awayRed = if (hy != null && ay != null) (num(red?.away) ?: 0) else null
+                )
+            }
+            lastStatRecordInfo =
+                "liga=$league: ${objects.size} meccs a válaszban, $named csapatnévvel, ${records.size} használható statisztikával"
+            records
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: HttpException) {
+            lastStatRecordInfo = "liga=$league: HTTP ${e.code()}"
+            null
+        } catch (e: Exception) {
+            lastStatRecordInfo = "liga=$league: ${e.javaClass.simpleName}"
+            null
+        }
+    }
+
     @Volatile private var liveFeedCache: Pair<Long, JsonObject>? = null
 
     private suspend fun fetchLiveFeedMatch(
