@@ -38,6 +38,7 @@ object LiveValueNotifier {
         val app = context.applicationContext
         val prefs = ApiPreferences(app)
         if (!prefs.liveValueNotify) return
+        com.example.tippscores.data.local.SeasonHistoryStore.ensureLoaded(app)
 
         val key = prefs.statpalApiKey.trim()
         if (key.isEmpty() || ApiUsageStats.overBudget(app)) return

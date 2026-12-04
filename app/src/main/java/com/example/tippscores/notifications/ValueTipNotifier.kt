@@ -55,6 +55,17 @@ object ValueTipNotifier {
         val matches = loadTodayUpcoming(prefs.statpalApiKey.trim())
         if (matches.isEmpty()) return
 
+        // Szezon-adatok: a mai meccsek bajnokságaihoz (hívásonként néhány), a keresés előtt
+        try {
+            com.example.tippscores.data.local.SeasonHistoryStore.ensureLoaded(appContext)
+            com.example.tippscores.data.repository.SeasonHistoryService.refreshIfDue(
+                appContext, matches.mapNotNull { it.leagueId }.distinct(), maxLeagues = 3
+            )
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        }
+
         val scan = ValueScanService.run(appContext, matches)
 
         // Bot: napi javaslat (saját hibakezeléssel)

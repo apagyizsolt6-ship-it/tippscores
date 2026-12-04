@@ -40,6 +40,7 @@ object GoalRecalcNotifier {
         val prefs = ApiPreferences(app)
         if (!prefs.goalRecalcNotify) return
         if (matchId.isNullOrBlank() || leagueId.isNullOrBlank()) return
+        com.example.tippscores.data.local.SeasonHistoryStore.ensureLoaded(app)
         if (prefs.statpalApiKey.trim().isEmpty() || ApiUsageStats.overBudget(app)) return
         if (LeagueBlocklist.isBlocked(app, leagueId)) return
 
