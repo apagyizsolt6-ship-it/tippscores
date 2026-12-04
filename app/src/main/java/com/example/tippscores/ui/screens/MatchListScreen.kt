@@ -185,10 +185,21 @@ fun MatchListScreen(
 
     val saveableStateHolder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
 
+    // Lista-nézet állapotok: állapot-szűrő, Élő rendezés, ugrás, szorzók és kompakt nézet
+    val viewContext = androidx.compose.ui.platform.LocalContext.current
+    var statusFilter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(com.example.tippscores.domain.ListStatus.ALL) }
+    var liveSort by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(com.example.tippscores.domain.LiveSort.LEAGUE) }
+    var jumpTick by remember { mutableStateOf(0) }
+    var marksVersion by remember { mutableStateOf(0) }
+    var showOdds by remember { mutableStateOf(com.example.tippscores.data.local.ListViewPrefs.showOdds(viewContext)) }
+    var compactRows by remember { mutableStateOf(com.example.tippscores.data.local.ListViewPrefs.compact(viewContext)) }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val oddsVersion = com.example.tippscores.data.repository.ListOddsService.version
+
     // Jelvények az alsó sávon: a szelvény-piszkozat tippjei + nyitott szelvények, és az élő meccsek száma.
     val badgeContext = androidx.compose.ui.platform.LocalContext.current
     val slipBadge =
-        remember(matches, selectedTab, isCovered) {
+        remember(matches, selectedTab, isCovered, marksVersion) {
             try {
                 val store = com.example.tippscores.data.local.SlipStore(badgeContext)
                 store.draft().size +
@@ -198,6 +209,30 @@ fun MatchListScreen(
             }
         }
     val liveBadge = matches.count { it.isLive }
+
+    // A sorok jelzései: nyitott szelvényen, értékes tipp, kitűzött; és a nyitott szelvények az Élő összefoglalóhoz
+    val openSlipsForList = remember(matches, marksVersion) {
+        try {
+            com.example.tippscores.data.local.SlipStore(badgeContext).slips()
+                .filter { it.status == com.example.tippscores.data.local.SlipStatus.OPEN }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+    val marks = remember(matches, openSlipsForList, marksVersion) {
+        try {
+            com.example.tippscores.domain.ListMarks.compute(
+                matches = matches,
+                openSlips = openSlipsForList,
+                valueMatchIds = com.example.tippscores.data.repository.ValueScanService.cached(matches)
+                    ?.tips.orEmpty().map { it.matchId }.toSet(),
+                pinnedIds = com.example.tippscores.data.local.PinnedMatchStore(badgeContext).all().map { it.id }.toSet()
+            )
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+    val nowCal = remember(matches) { java.util.Calendar.getInstance() }
 
     var collapsedLeagues by
         remember {
@@ -355,7 +390,7 @@ fun MatchListScreen(
             tabFiltered.filter { groupKey(it) == filterKey }
         } ?: tabFiltered
 
-    val displayedMatches =
+    val baseDisplayed =
         if (onlyFeatured && leagueFilter == null && searchQuery.isBlank()) {
             leagueFiltered.filter {
                 val key = groupKey(it)
@@ -365,7 +400,19 @@ fun MatchListScreen(
             leagueFiltered
         }
 
-    val hiddenByFeatured = leagueFiltered.size - displayedMatches.size
+    val hiddenByFeatured = leagueFiltered.size - baseDisplayed.size
+
+    // Állapot-szűrő (Mind / Élő / Hamarosan / Befejezett / Nálam) az Összes és a Kedvencek nézetben
+    val statusFilterActive =
+        (selectedTab == BottomTab.ALL || selectedTab == BottomTab.FAVORITES) &&
+            statusFilter != com.example.tippscores.domain.ListStatus.ALL
+    val displayedMatches =
+        if (statusFilterActive) {
+            com.example.tippscores.domain.ListFilter.apply(baseDisplayed, statusFilter, marks, nowCal, selectedOffset == 0)
+        } else {
+            baseDisplayed
+        }
+    val statusCounts = com.example.tippscores.domain.ListFilter.counts(baseDisplayed, marks, nowCal, selectedOffset == 0)
 
     val visibleGroupKeys =
         displayedMatches.map { groupKey(it) }.toSet()
@@ -433,6 +480,84 @@ fun MatchListScreen(
                 featuredSortBucket(key, list.first().presetOrder)
             }.thenBy(hunComparator) { it.first }
         )
+
+    // 1 / X / 2 szorzók a sorokon: először a tárolt szorzótörténetből (nincs API-hívás), utána a
+    // hiányzó bajnokságok egyesével (a kiemeltek és a „nálam” lévők előre). Csak látható listánál.
+    val oddsKey = matches.joinToString(",") { it.id }.hashCode()
+    LaunchedEffect(oddsKey, showOdds, isCovered, selectedTab) {
+        if (showOdds && !isCovered && (selectedTab == BottomTab.ALL || selectedTab == BottomTab.FAVORITES)) {
+            com.example.tippscores.data.repository.ListOddsService.seed(viewContext, matches)
+            val ordered = matches.sortedByDescending {
+                marks.containsKey(it.id) || isLeagueFeatured(groupKey(it), it.presetOrder)
+            }
+            com.example.tippscores.data.repository.ListOddsService.load(viewContext, ordered)
+        }
+    }
+
+    // Egy meccssor kiegészítő adatai (jelvények, szorzók, visszaszámláló)
+    fun rowExtrasFor(match: Match, leagueLabel: String?): com.example.tippscores.ui.components.RowExtras =
+        com.example.tippscores.ui.components.RowExtras(
+            marks = marks[match.id] ?: com.example.tippscores.domain.RowMarks(),
+            odds = if (showOdds && oddsVersion >= 0) {
+                com.example.tippscores.data.repository.ListOddsService.get(match.id)
+            } else {
+                null
+            },
+            minutesToStart = com.example.tippscores.domain.ListFilter.minutesToStart(match, nowCal, selectedOffset == 0),
+            compact = compactRows,
+            leagueLabel = leagueLabel
+        )
+
+    // A hosszú nyomás menü műveletei: kitűzés és tipp a szelvényre a listán látott szorzóval
+    val rowActions = remember(viewContext) {
+        com.example.tippscores.ui.components.RowActions(
+            onTogglePin = { m ->
+                val pinStore = com.example.tippscores.data.local.PinnedMatchStore(viewContext)
+                val nowPinned = pinStore.toggle(m.id, m.homeTeam, m.awayTeam)
+                try {
+                    if (nowPinned) {
+                        com.example.tippscores.notifications.LiveScoreService.start(viewContext)
+                    } else if (pinStore.all().isEmpty()) {
+                        com.example.tippscores.notifications.LiveScoreService.stop(viewContext)
+                    }
+                } catch (_: Exception) {
+                }
+                marksVersion++
+            },
+            onAddLeg = { m, outcome, odd ->
+                val odds = com.example.tippscores.data.repository.ListOddsService.get(m.id)
+                if (odds != null) {
+                    val fair = odds.fairProbabilities()
+                    val p = when (outcome) {
+                        "Hazai" -> fair.first
+                        "Döntetlen" -> fair.second
+                        else -> fair.third
+                    }
+                    com.example.tippscores.data.local.SlipStore(viewContext).addToDraft(
+                        com.example.tippscores.data.local.SlipLeg(
+                            matchId = m.id,
+                            homeTeam = m.homeTeam,
+                            awayTeam = m.awayTeam,
+                            leagueName = m.leagueName,
+                            market = "Mérkőzés kimenetele (1X2)",
+                            outcome = outcome,
+                            odd = odd,
+                            modelProb = p,
+                            marketProb = p,
+                            allOdds = "Hazai=" + odds.home + ";Döntetlen=" + odds.draw + ";Vendég=" + odds.away,
+                            manual = true
+                        )
+                    )
+                    marksVersion++
+                    android.widget.Toast.makeText(
+                        viewContext,
+                        "Szelvényre került: ${m.homeTeam} – ${m.awayTeam}",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        )
+    }
 
     // ========================================================
     // FŐ KÉPERNYŐ
@@ -790,6 +915,31 @@ fun MatchListScreen(
                         }
                     }
                 }
+            }
+
+            // Állapot-szűrők, ugrás a következő meccsre, szorzók és kompakt nézet
+            if (selectedTab == BottomTab.ALL || selectedTab == BottomTab.FAVORITES) {
+                com.example.tippscores.ui.components.ListStatusChips(
+                    selected = statusFilter,
+                    counts = statusCounts,
+                    colors = colors,
+                    onSelect = { statusFilter = it },
+                    onJump = if (displayedMatches.isNotEmpty()) {
+                        { jumpTick++ }
+                    } else {
+                        null
+                    },
+                    showOdds = showOdds,
+                    compact = compactRows,
+                    onToggleOdds = {
+                        showOdds = !showOdds
+                        com.example.tippscores.data.local.ListViewPrefs.setShowOdds(viewContext, showOdds)
+                    },
+                    onToggleCompact = {
+                        compactRows = !compactRows
+                        com.example.tippscores.data.local.ListViewPrefs.setCompact(viewContext, compactRows)
+                    }
+                )
             }
 
             // =================================================
@@ -1428,6 +1578,10 @@ fun MatchListScreen(
                                     "Nincs találat erre: \"$searchQuery\"." to
                                         "Próbálj másik csapatnevet."
 
+                                statusFilterActive ->
+                                    "Nincs ilyen meccs: ${statusFilter.label}." to
+                                        "Válts a „Mind” szűrőre, vagy másik napra."
+
                                 else ->
                                     "Nincs mérkőzés ebben a szűrésben." to
                                         "Töröld a szűrőt, vagy válassz másik napot."
@@ -1494,7 +1648,44 @@ fun MatchListScreen(
                                     .toList()
                             )
 
+                        // Az Élő fülön a Liga-rendezés marad csoportosítva, a többi egyetlen lapos lista
+                        val liveFlat =
+                            selectedTab == BottomTab.LIVE && liveSort != com.example.tippscores.domain.LiveSort.LEAGUE
+                        val liveList =
+                            if (liveFlat) {
+                                com.example.tippscores.domain.LiveOverview.sort(displayedMatches, liveSort, marks)
+                            } else {
+                                displayedMatches
+                            }
+
+                        // „Következő” gomb: odagörget az első élő, vagy a legközelebb kezdődő meccshez
+                        LaunchedEffect(jumpTick) {
+                            if (jumpTick > 0 && !liveFlat) {
+                                val target = com.example.tippscores.domain.ListJump.target(
+                                    displayedMatches, java.util.Calendar.getInstance(), selectedOffset == 0
+                                )
+                                if (target != null) {
+                                    var idx = 0
+                                    if (selectedTab == BottomTab.FAVORITES && searchQuery.isBlank()) idx += 1
+                                    if (selectedTab == BottomTab.LIVE) idx += 1
+                                    var found = -1
+                                    for ((groupKeyName, group) in grouped) {
+                                        idx += 1
+                                        val pos = group.indexOfFirst { it.id == target.id }
+                                        if (found < 0 && pos >= 0) {
+                                            found = idx + pos
+                                            collapsedLeagues = collapsedLeagues - groupKeyName
+                                        }
+                                        idx += group.size
+                                    }
+                                    if (found >= 0) listState.animateScrollToItem(found)
+                                }
+                            }
+                        }
+
                         LazyColumn(
+
+                            state = listState,
 
                             modifier =
                                 Modifier.fillMaxSize(),
@@ -1504,6 +1695,43 @@ fun MatchListScreen(
                                     bottom = 10.dp
                                 )
                         ) {
+
+                            if (selectedTab == BottomTab.LIVE) {
+                                item(key = "live-overview") {
+                                    Column {
+                                        com.example.tippscores.ui.components.LiveSummaryBar(
+                                            summary = com.example.tippscores.domain.LiveOverview.summary(matches),
+                                            open = if (openSlipsForList.isNotEmpty()) {
+                                                com.example.tippscores.ui.components.summarizeOpen(openSlipsForList, matches)
+                                            } else {
+                                                null
+                                            },
+                                            colors = colors
+                                        )
+                                        com.example.tippscores.ui.components.LiveSortChips(
+                                            selected = liveSort,
+                                            colors = colors,
+                                            onSelect = { liveSort = it }
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (liveFlat) {
+                                items(items = liveList, key = { "flat-" + it.id }) { match ->
+                                    MatchRow(
+                                        match = match,
+                                        onMatchClick = onMatchClick,
+                                        onToggleFavorite = onToggleFavorite,
+                                        onToggleFollowTeam = onToggleFollowTeam,
+                                        extras = rowExtrasFor(
+                                            match,
+                                            match.leagueCountry + " • " + match.leagueName
+                                        ),
+                                        actions = rowActions
+                                    )
+                                }
+                            }
 
                             if (selectedTab == BottomTab.FAVORITES && searchQuery.isBlank()) {
                                 item {
@@ -1515,7 +1743,7 @@ fun MatchListScreen(
                                 }
                             }
 
-                            grouped.forEach {
+                            if (!liveFlat) grouped.forEach {
                                 (key, matchGroup) ->
 
                                 val leagueFeatured =
@@ -1613,7 +1841,13 @@ fun MatchListScreen(
                                                 onToggleFavorite,
 
                                             onToggleFollowTeam =
-                                                onToggleFollowTeam
+                                                onToggleFollowTeam,
+
+                                            extras =
+                                                rowExtrasFor(match, null),
+
+                                            actions =
+                                                rowActions
                                         )
                                     }
                                 }
