@@ -19,7 +19,7 @@ object WhatIf {
      * két láb van. Különben null.
      */
     fun forSlip(slip: Slip): LostLegWhatIf? {
-        if (slip.status != SlipStatus.LOST || slip.isSystem || slip.legs.size < 2 || slip.stake <= 0) return null
+        if (slip.status != SlipStatus.LOST || slip.isSystem || slip.isCashedOut || slip.legs.size < 2 || slip.stake <= 0) return null
         val lost = slip.legs.filter { it.won == false }
         if (lost.size != 1) return null
         val others = slip.legs.filter { it !== lost[0] }

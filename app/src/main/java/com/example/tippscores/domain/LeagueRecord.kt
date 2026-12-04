@@ -20,7 +20,7 @@ object LeagueRecord {
     /** Bajnokságonként az eldőlt lábak mérlege (legalább [minLegs] láb), a legnagyobb egységprofittól a legkisebbig. */
     fun from(slips: List<Slip>, minLegs: Int = 3): List<LeagueStat> =
         slips.flatMap { it.legs }
-            .filter { it.won != null && it.leagueName.isNotBlank() }
+            .filter { it.won != null && !it.voided && it.leagueName.isNotBlank() }
             .groupBy { it.leagueName }
             .map { (league, legs) ->
                 LeagueStat(
