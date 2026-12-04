@@ -190,6 +190,9 @@ fun SlipTab(
         2 -> settledAll.filter { it.status == SlipStatus.LOST }
         else -> settledAll
     }
+    val openSum = remember(openSlips, matches) { summarizeOpen(openSlips, matches) }
+    // Az előzmények időszakok szerint csoportosítva (a lista időrendben fordított, így a csoportok összefüggőek)
+    val settledGroups = settledShown.groupBy { historyGroupLabel(it.createdAt) }
 
     val expandedIds = remember(expandedRaw) { expandedRaw.split(",").filter { it.isNotEmpty() }.toSet() }
     fun toggleExpanded(id: String) {
@@ -267,12 +270,7 @@ fun SlipTab(
                     )
 
                     if (draft.isEmpty()) {
-                        Text(
-                            "Még üres. Az „Értékes tippek” fülön a „+ Szelvényhez” gombbal adhatsz hozzá tippeket.",
-                            modifier = Modifier.padding(top = 4.dp),
-                            color = colors.secondaryText,
-                            fontSize = 11.sp
-                        )
+                        EmptyDraftHint(colors)
                     } else {
                         Spacer(Modifier.height(8.dp))
 
@@ -615,12 +613,10 @@ fun SlipTab(
         // ---- Nyitott szelvények (legfelül, kompakt kártyákkal) ----
         if (openSlips.isNotEmpty()) {
             item {
-                Text(
-                    "🟢 Nyitott szelvények (${openSlips.size})",
-                    color = colors.primaryText,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 14.sp
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SlipSectionHeader("🟢 Nyitott szelvények", openSlips.size, null, colors)
+                    OpenSlipsStrip(openSum, colors)
+                }
             }
             items(openSlips, key = { "open-" + it.id }) { slip ->
                 PlacedSlipCard(
@@ -673,37 +669,7 @@ fun SlipTab(
         // ---- Összesítés ----
         if (stats.settled > 0) {
             item {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    color = colors.cardBackground
-                ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Text(
-                            (if (stats.profit >= 0) "+" else "") + money(stats.profit),
-                            color = if (stats.profit >= 0) Good else Bad,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 24.sp
-                        )
-                        Text(
-                            "${stats.settled} lezárt szelvény (${stats.wins} nyert) • " +
-                                "${stats.placed - stats.settled} nyitott",
-                            color = colors.secondaryText,
-                            fontSize = 11.sp
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        SummaryLine("Összes tét (lezárt)", money(stats.staked), colors)
-                        SummaryLine("Visszakapott", money(stats.returned), colors)
-                        SummaryLine(
-                            "Megtérülés (ROI)",
-                            (if (stats.roiPercent >= 0) "+" else "") + "${stats.roiPercent.roundToInt()}%",
-                            colors,
-                            valueColor = if (stats.roiPercent >= 0) Good else Bad
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        SlipResultDots(slips, colors)
-                    }
-                }
+                SlipPerformanceCard(slips = slips, stats = stats, colors = colors)
             }
         }
 
@@ -752,12 +718,7 @@ fun SlipTab(
         if (settledAll.isNotEmpty() || allTags.isNotEmpty()) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "📜 Előzmények",
-                        color = colors.primaryText,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 14.sp
-                    )
+                    SlipSectionHeader("📜 Előzmények", settledAll.size, null, colors)
                     SlipTagFilterRow(
                         tags = allTags,
                         selected = tagFilter,
@@ -779,21 +740,31 @@ fun SlipTab(
                 }
             }
         }
-        items(settledShown, key = { "done-" + it.id }) { slip ->
-            PlacedSlipCard(
-                slip = slip,
-                matches = matches,
-                colors = colors,
-                expanded = slip.id in expandedIds,
-                onToggle = { toggleExpanded(slip.id) },
-                onEdit = { editingSlip = slip },
-                onDelete = {
-                    deletedSlip = slip
-                    store.delete(slip.id)
-                    changed()
-                },
-                onCopy = { loadLegs(slip.legs) }
-            )
+        settledGroups.forEach { (groupLabel, groupSlips) ->
+            item(key = "grp-$groupLabel") {
+                HistoryGroupHeader(
+                    label = groupLabel,
+                    count = groupSlips.size,
+                    profit = groupSlips.sumOf { it.profit ?: 0.0 },
+                    colors = colors
+                )
+            }
+            items(groupSlips, key = { "done-" + it.id }) { slip ->
+                PlacedSlipCard(
+                    slip = slip,
+                    matches = matches,
+                    colors = colors,
+                    expanded = slip.id in expandedIds,
+                    onToggle = { toggleExpanded(slip.id) },
+                    onEdit = { editingSlip = slip },
+                    onDelete = {
+                        deletedSlip = slip
+                        store.delete(slip.id)
+                        changed()
+                    },
+                    onCopy = { loadLegs(slip.legs) }
+                )
+            }
         }
     }
 
@@ -945,12 +916,25 @@ private fun PlacedSlipCard(
                         maxLines = 1
                     )
                 }
-                Text(
-                    now.mood.label,
-                    color = Color.White,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 12.sp
-                )
+                // Lezárt szelvénynél az eredmény nagyban a fejben, alatta a felirat
+                Column(horizontalAlignment = Alignment.End) {
+                    if (status != SlipStatus.OPEN) {
+                        Text(
+                            signedFt(slip.profit ?: 0.0),
+                            color = Color.White,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 18.sp,
+                            maxLines = 1
+                        )
+                    }
+                    Text(
+                        now.mood.label,
+                        color = Color.White.copy(alpha = if (status == SlipStatus.OPEN) 1f else 0.85f),
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = if (status == SlipStatus.OPEN) 12.sp else 10.sp,
+                        letterSpacing = if (status == SlipStatus.OPEN) 0.sp else 1.sp
+                    )
+                }
             }
 
             Column(modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 20.dp)) {
@@ -1003,59 +987,27 @@ private fun PlacedSlipCard(
                     )
                 }
 
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(12.dp))
                 val context = LocalContext.current
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        if (expanded) "▴ Kevesebb" else "▾ Részletek",
-                        color = Accent,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.clickable(onClick = onToggle).padding(vertical = 4.dp)
-                    )
-                    Spacer(Modifier.width(14.dp))
-                    Text(
-                        "✎ Név",
-                        color = Accent,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.clickable(onClick = onEdit).padding(vertical = 4.dp)
-                    )
-                    Spacer(Modifier.width(14.dp))
-                    Text(
-                        "📤",
-                        fontSize = 12.sp,
-                        modifier = Modifier
-                            .clickable {
-                                shareSlip(
-                                    context,
-                                    slip.legs,
-                                    slip.stake,
-                                    when (status) {
-                                        SlipStatus.OPEN -> "Nyitott szelvény"
-                                        SlipStatus.WON -> "Nyertes szelvény: +" + money(slip.profit ?: 0.0)
-                                        SlipStatus.LOST -> "Vesztes szelvény"
-                                    }
-                                )
+                SlipActionRow(
+                    expanded = expanded,
+                    onToggle = onToggle,
+                    onCopy = onCopy,
+                    onEdit = onEdit,
+                    onShare = {
+                        shareSlip(
+                            context,
+                            slip.legs,
+                            slip.stake,
+                            when (status) {
+                                SlipStatus.OPEN -> "Nyitott szelvény"
+                                SlipStatus.WON -> "Nyertes szelvény: +" + money(slip.profit ?: 0.0)
+                                SlipStatus.LOST -> "Vesztes szelvény"
                             }
-                            .padding(vertical = 4.dp)
-                    )
-                    Spacer(Modifier.width(14.dp))
-                    Text(
-                        "🔁 Újra",
-                        color = Accent,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.clickable(onClick = onCopy).padding(vertical = 4.dp)
-                    )
-                    Spacer(Modifier.weight(1f))
-                    Text(
-                        "Törlés",
-                        color = Bad,
-                        fontSize = 11.sp,
-                        modifier = Modifier.clickable(onClick = onDelete).padding(vertical = 4.dp)
-                    )
-                }
+                        )
+                    },
+                    onDelete = onDelete
+                )
             }
         }
     }
