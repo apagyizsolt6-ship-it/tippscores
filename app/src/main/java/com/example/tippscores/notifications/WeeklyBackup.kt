@@ -22,6 +22,8 @@ object WeeklyBackup {
         val app = context.applicationContext
         val prefs = ApiPreferences(app)
         if (!prefs.weeklyBackupNotify) return
+        // Csendes órákban nem készül mentés: a következő futáskor pótolja
+        if (com.example.tippscores.data.local.QuietHours.mutes(app, goal = false)) return
 
         val now = System.currentTimeMillis()
         // Az első bekapcsolásnál rögtön készül egy mentés, utána hetente

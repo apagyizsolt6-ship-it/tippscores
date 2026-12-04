@@ -126,6 +126,7 @@ object NotificationHelper {
         text: String,
         kind: EventKind = kindFromTitle(title)
     ) {
+        if (com.example.tippscores.data.local.QuietHours.mutes(context, goal = true)) return
         val profile = profileFor(context, kind)
         val channelId = ensureEventChannel(context, kind, profile)
         show(
@@ -144,6 +145,7 @@ object NotificationHelper {
         text: String,
         action: NotificationCompat.Action? = null
     ) {
+        if (com.example.tippscores.data.local.QuietHours.mutes(context, goal = false)) return
         show(context, REMINDER_CHANNEL_ID, notificationId, title, text, vibrate = false, action = action)
     }
 
@@ -155,6 +157,7 @@ object NotificationHelper {
         text: String,
         intent: Intent
     ) {
+        if (com.example.tippscores.data.local.QuietHours.mutes(context, goal = false)) return
         ensureChannel(context)
         val pending = PendingIntent.getActivity(
             context,

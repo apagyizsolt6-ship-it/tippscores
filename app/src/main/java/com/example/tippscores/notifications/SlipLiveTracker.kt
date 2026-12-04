@@ -123,7 +123,7 @@ object SlipLiveTracker {
         }
         val before = open.map { it.id }.toSet()
         if (finishedMatches.isNotEmpty() && store.settleFrom(finishedMatches) && notifyOn) {
-            store.slips().filter { it.id in before && it.status != SlipStatus.OPEN }.forEach { slip ->
+            store.slips().filter { it.id in before && it.status != SlipStatus.OPEN && !it.isCashedOut }.forEach { slip ->
                 val k = "slip:${slip.id}:${slip.status.name}"
                 if (k in notified) return@forEach
                 notified.add(k)

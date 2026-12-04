@@ -104,7 +104,7 @@ object DailySummary {
         val slips = SlipStore(appContext).slips()
         val bankrollStore = BankrollStore(appContext)
         val bankroll =
-            if (bankrollStore.configured) BankrollStore.current(bankrollStore.initialBankroll, slips) else null
+            if (bankrollStore.configured) BankrollStore.current(bankrollStore.effectiveInitial, slips) else null
 
         val summary = build(dayStart(now), ValueTipLogStore(appContext).all(), slips, bankroll)
 
