@@ -2,7 +2,9 @@ package com.example.tippscores.data.repository
 
 import com.example.tippscores.data.model.LiveOdds
 import com.example.tippscores.data.model.LiveOddsLine
+import com.example.tippscores.data.model.LiveOddsBoardResult
 import com.example.tippscores.data.model.LiveOddsMarket
+import com.example.tippscores.data.model.LiveOddsMatch
 import com.example.tippscores.data.model.LiveOddsResult
 import com.example.tippscores.data.model.MatchPreview
 import com.example.tippscores.data.model.OddsInfo
@@ -89,46 +91,7 @@ class PreviewRepository(
                 ?: JsonX.objects(root.get("live_matches")).firstOrNull()
                 ?: return LiveOddsResult(null, null)
 
-            val info = JsonX.obj(match.get("match_info"))
-            val status = JsonX.obj(match.get("status"))
-
-            val markets = JsonX.objects(match.get("odds")).mapNotNull { m ->
-                val name = JsonX.text(m, "market_name", "name") ?: return@mapNotNull null
-                val lines = JsonX.objects(m.get("lines")).mapNotNull { l ->
-                    val label = JsonX.text(l, "name") ?: return@mapNotNull null
-                    LiveOddsLine(
-                        id = JsonX.text(l, "id") ?: label,
-                        name = label,
-                        odd = JsonX.toDouble(JsonX.text(l, "odd")),
-                        suspended = JsonX.text(l, "suspended") == "1",
-                        handicap = JsonX.text(l, "handicap"),
-                        isMain = JsonX.text(l, "is_main") == "1"
-                    )
-                }
-                if (lines.isEmpty()) {
-                    null
-                } else {
-                    LiveOddsMarket(
-                        id = JsonX.text(m, "market_id") ?: name,
-                        name = name,
-                        suspended = JsonX.text(m, "suspended") == "1",
-                        lines = lines
-                    )
-                }
-            }
-
-            LiveOddsResult(
-                odds = LiveOdds(
-                    minute = JsonX.text(info, "minute"),
-                    score = JsonX.text(info, "score"),
-                    period = JsonX.text(info, "period"),
-                    stateName = JsonX.text(info, "state_name"),
-                    stopped = JsonX.text(status, "stopped") == "1" || JsonX.text(status, "blocked") == "1",
-                    finished = JsonX.text(status, "finished") == "1",
-                    markets = markets
-                ),
-                error = null
-            )
+            LiveOddsResult(odds = parseLiveOdds(match), error = null)
         } catch (e: CancellationException) {
             throw e
         } catch (e: HttpException) {
@@ -137,6 +100,86 @@ class PreviewRepository(
             else LiveOddsResult(null, "A szorzók most nem érhetők el (HTTP ${e.code()}).")
         } catch (e: Exception) {
             LiveOddsResult(null, "A szorzók most nem érhetők el.")
+        }
+    }
+
+    /** Egy odds/live meccs-objektum értelmezése (egy meccsnél és az összes élő meccsnél is ez fut). */
+    private fun parseLiveOdds(match: JsonObject): LiveOdds {
+        val info = JsonX.obj(match.get("match_info"))
+        val status = JsonX.obj(match.get("status"))
+
+        val markets = JsonX.objects(match.get("odds")).mapNotNull { m ->
+            val name = JsonX.text(m, "market_name", "name") ?: return@mapNotNull null
+            val lines = JsonX.objects(m.get("lines")).mapNotNull { l ->
+                val label = JsonX.text(l, "name") ?: return@mapNotNull null
+                LiveOddsLine(
+                    id = JsonX.text(l, "id") ?: label,
+                    name = label,
+                    odd = JsonX.toDouble(JsonX.text(l, "odd")),
+                    suspended = JsonX.text(l, "suspended") == "1",
+                    handicap = JsonX.text(l, "handicap"),
+                    isMain = JsonX.text(l, "is_main") == "1"
+                )
+            }
+            if (lines.isEmpty()) {
+                null
+            } else {
+                LiveOddsMarket(
+                    id = JsonX.text(m, "market_id") ?: name,
+                    name = name,
+                    suspended = JsonX.text(m, "suspended") == "1",
+                    lines = lines
+                )
+            }
+        }
+
+        return LiveOdds(
+                minute = JsonX.text(info, "minute"),
+                score = JsonX.text(info, "score"),
+                period = JsonX.text(info, "period"),
+                stateName = JsonX.text(info, "state_name"),
+                stopped = JsonX.text(status, "stopped") == "1" || JsonX.text(status, "blocked") == "1",
+                finished = JsonX.text(status, "finished") == "1",
+                markets = markets
+        )
+    }
+
+    /**
+     * Az összes élő meccs szorzója egy hívásban (odds/live match_id nélkül). A hibát szöveg jelzi,
+     * a „nincs élő meccs” üres lista.
+     */
+    suspend fun fetchAllLiveOdds(): LiveOddsBoardResult {
+        val key = statpalKeyProvider().trim()
+        if (key.isEmpty()) return LiveOddsBoardResult(emptyList(), "Hiányzik a StatPal API-kulcs.", 0L)
+
+        return try {
+            val root = NetworkModule.statpalMatchDetailsApi.getDetails(
+                url = "$BASE/odds/live",
+                accessKey = key
+            )
+            val rows = JsonX.objects(root.get("live_matches")).mapNotNull { m ->
+                val info = JsonX.obj(m.get("match_info")) ?: return@mapNotNull null
+                val teams = JsonX.obj(m.get("team_info"))
+                val mainId = JsonX.text(info, "main_id") ?: return@mapNotNull null
+                val home = JsonX.text(JsonX.obj(teams?.get("home")), "name").orEmpty()
+                val away = JsonX.text(JsonX.obj(teams?.get("away")), "name").orEmpty()
+                LiveOddsMatch(
+                    mainId = mainId,
+                    home = home,
+                    away = away,
+                    leagueId = JsonX.text(info, "league_id"),
+                    league = JsonX.text(info, "league").orEmpty(),
+                    odds = parseLiveOdds(m)
+                )
+            }
+            LiveOddsBoardResult(rows, null, JsonX.text(root, "updated_ts")?.toLongOrNull() ?: System.currentTimeMillis())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: HttpException) {
+            if (e.code() == 404 || e.code() == 400) LiveOddsBoardResult(emptyList(), null, 0L)
+            else LiveOddsBoardResult(emptyList(), "Az élő szorzók most nem érhetők el (HTTP ${e.code()}).", 0L)
+        } catch (e: Exception) {
+            LiveOddsBoardResult(emptyList(), "Az élő szorzók most nem érhetők el.", 0L)
         }
     }
 
