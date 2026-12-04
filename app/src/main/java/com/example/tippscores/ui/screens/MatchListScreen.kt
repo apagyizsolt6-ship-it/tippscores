@@ -225,7 +225,9 @@ fun MatchListScreen(
                 openSlips = openSlipsForList,
                 valueMatchIds = com.example.tippscores.data.repository.ValueScanService.cached(matches)
                     ?.tips.orEmpty().map { it.matchId }.toSet(),
-                pinnedIds = com.example.tippscores.data.local.PinnedMatchStore(badgeContext).all().map { it.id }.toSet()
+                pinnedIds = com.example.tippscores.data.local.PinnedMatchStore(badgeContext).all().map { it.id }.toSet(),
+                history = com.example.tippscores.data.local.OddsHistoryStore.all(badgeContext),
+                allSlips = com.example.tippscores.data.local.SlipStore(badgeContext).slips()
             )
         } catch (_: Exception) {
             emptyMap()
@@ -242,6 +244,17 @@ fun MatchListScreen(
         remember {
             mutableStateOf<String?>(null)
         }
+
+    // Mentett Meccslista-nézetek (állapotszűrő + bajnokság)
+    var savedViews by remember {
+        mutableStateOf(
+            try {
+                com.example.tippscores.data.local.ListViewStore(viewContext).all()
+            } catch (_: Exception) {
+                emptyList()
+            }
+        )
+    }
 
     // Csak a kiemelt (★) bajnokságok látszanak; a beállítás megmarad az app újraindítása után is.
     val uiContext = androidx.compose.ui.platform.LocalContext.current
@@ -497,6 +510,11 @@ fun MatchListScreen(
     fun rowExtrasFor(match: Match, leagueLabel: String?): com.example.tippscores.ui.components.RowExtras =
         com.example.tippscores.ui.components.RowExtras(
             marks = marks[match.id] ?: com.example.tippscores.domain.RowMarks(),
+            oddsMove = if (showOdds && oddsVersion >= 0) {
+                com.example.tippscores.data.repository.ListOddsService.move(match.id)
+            } else {
+                null
+            },
             odds = if (showOdds && oddsVersion >= 0) {
                 com.example.tippscores.data.repository.ListOddsService.get(match.id)
             } else {
@@ -937,6 +955,37 @@ fun MatchListScreen(
                     onToggleCompact = {
                         compactRows = !compactRows
                         com.example.tippscores.data.local.ListViewPrefs.setCompact(viewContext, compactRows)
+                    }
+                )
+            }
+
+            if (selectedTab == BottomTab.ALL || selectedTab == BottomTab.FAVORITES) {
+                com.example.tippscores.ui.components.SavedListViewsRow(
+                    views = savedViews,
+                    colors = colors,
+                    canSave = statusFilter != com.example.tippscores.domain.ListStatus.ALL || leagueFilter != null,
+                    onSaveCurrent = {
+                        val leagueName = leagueFilter?.substringAfter('|')
+                        val name = (statusFilter.label + (leagueName?.let { " • $it" } ?: "")).take(32)
+                        val store = com.example.tippscores.data.local.ListViewStore(viewContext)
+                        store.save(
+                            com.example.tippscores.data.local.SavedListView(name, statusFilter.name, leagueFilter)
+                        )
+                        savedViews = store.all()
+                    },
+                    onApply = { view ->
+                        selectedTab = BottomTab.ALL
+                        statusFilter = try {
+                            com.example.tippscores.domain.ListStatus.valueOf(view.status)
+                        } catch (_: Exception) {
+                            com.example.tippscores.domain.ListStatus.ALL
+                        }
+                        leagueFilter = view.leagueKey
+                    },
+                    onDelete = { view ->
+                        val store = com.example.tippscores.data.local.ListViewStore(viewContext)
+                        store.delete(view.name)
+                        savedViews = store.all()
                     }
                 )
             }
