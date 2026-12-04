@@ -240,6 +240,7 @@ class MainActivity : ComponentActivity() {
         com.example.tippscores.data.remote.NetworkModule.init(this)
         com.example.tippscores.ui.theme.ThemeSettings.init(this)
         com.example.tippscores.data.local.ModelCalibrationStore.apply(this)
+        com.example.tippscores.data.local.SeasonHistoryStore.ensureLoaded(this)
 
         StatpalImages.keyProvider = { apiPreferences.statpalApiKey }
 
