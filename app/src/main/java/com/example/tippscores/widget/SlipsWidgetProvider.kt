@@ -70,8 +70,8 @@ class SlipsWidgetProvider : AppWidgetProvider() {
                 val bankroll = BankrollStore(app)
                 if (bankroll.configured) {
                     footer += "Keret: " +
-                        String.format(Locale.US, "%.0f", BankrollStore.current(bankroll.initialBankroll, slips)) + " Ft"
-                    val risk = RiskGuard.snapshot(slips, bankroll.initialBankroll)
+                        String.format(Locale.US, "%.0f", BankrollStore.current(bankroll.effectiveInitial, slips)) + " Ft"
+                    val risk = RiskGuard.snapshot(slips, bankroll.effectiveInitial)
                     risk.exposureShare?.let {
                         footer += " · kitettség " + String.format(Locale.US, "%.0f%%", it * 100)
                     }

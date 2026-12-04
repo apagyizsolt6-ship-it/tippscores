@@ -123,7 +123,7 @@ class TipsWidgetProvider : AppWidgetProvider() {
                 val bankroll = BankrollStore(app)
                 if (bankroll.configured) {
                     footer += " · Keret: " +
-                        String.format(Locale.US, "%.0f", BankrollStore.current(bankroll.initialBankroll, slips)) + " Ft"
+                        String.format(Locale.US, "%.0f", BankrollStore.current(bankroll.effectiveInitial, slips)) + " Ft"
                 }
             } catch (_: Exception) {
             }
