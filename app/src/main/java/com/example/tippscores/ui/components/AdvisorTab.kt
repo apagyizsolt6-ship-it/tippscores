@@ -1,16 +1,22 @@
 package com.example.tippscores.ui.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -32,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -49,6 +56,10 @@ import com.example.tippscores.data.repository.TeamStatsService
 import com.example.tippscores.domain.AdvisorGroup
 import com.example.tippscores.domain.AdvisorPick
 import com.example.tippscores.domain.AdvisorStats
+import com.example.tippscores.domain.Conviction
+import com.example.tippscores.domain.LeagueTier
+import com.example.tippscores.domain.ListFilter
+import com.example.tippscores.domain.MatchAdvice
 import com.example.tippscores.domain.QualityTier
 import com.example.tippscores.domain.TipAdvisor
 import com.example.tippscores.ui.theme.AppColorScheme
@@ -61,9 +72,22 @@ private val AdvGood = Color(0xFF16A34A)
 private val AdvWarn = Color(0xFFD97706)
 private val AdvBad = Color(0xFFDC2626)
 
+private val AdvInfo = Color(0xFF2563EB)
+
 private val MIN_PROBS = listOf(0.55, 0.60, 0.65, 0.70)
+private val SORTS = listOf("Ajánlott", "Idő", "Esély")
 
 private fun advPct(p: Double): String = String.format(Locale.US, "%.0f%%", p * 100)
+
+private fun advOdds(v: Double): String = String.format(Locale.US, "%.2f", v).replace('.', ',')
+
+private fun advDecimal(v: Double): String = String.format(Locale.US, "%.1f", v).replace('.', ',')
+
+private fun advConvictionColor(c: Conviction): Color = when (c) {
+    Conviction.STRONG -> AdvGood
+    Conviction.SOLID -> AdvInfo
+    Conviction.LEAN -> AdvWarn
+}
 
 private fun advTierColor(t: QualityTier, colors: AppColorScheme): Color = when (t) {
     QualityTier.GOOD -> AdvGood
@@ -90,21 +114,24 @@ fun AdvisorTab(
     var tick by remember { mutableIntStateOf(0) }
 
     var scopeTop5 by rememberSaveable { mutableStateOf(false) }
+    var showMinor by rememberSaveable { mutableStateOf(false) }
+    var sortIndex by rememberSaveable { mutableStateOf(0) }
     var groupIndex by rememberSaveable { mutableStateOf(0) }
     var probIndex by rememberSaveable { mutableStateOf(1) }
     var goodOnly by rememberSaveable { mutableStateOf(false) }
     var expanded by remember { mutableStateOf(setOf<String>()) }
+    var moreOpen by remember { mutableStateOf(setOf<String>()) }
     var slipTarget by remember { mutableStateOf<AdvisorPick?>(null) }
     var statsMessage by remember { mutableStateOf<String?>(null) }
     var statsRunning by remember { mutableStateOf(false) }
 
-    // Leagues ordered: top 5 first, then the rest by match count
+    // Bajnokságok sorrendje a szöglet-/lapadat letöltéséhez: top 5, rangosak, a többi; azon belül a meccsek száma szerint
     val orderedLeagueIds = remember(matches) {
-        matches.filter { !it.leagueId.isNullOrBlank() }
+        matches.filter { !it.leagueId.isNullOrBlank() && ListFilter.isUpcoming(it) }
             .groupBy { it.leagueId!! }
             .entries
             .sortedWith(
-                compareByDescending<Map.Entry<String, List<Match>>> { e -> e.value.any { it.presetOrder >= 0 } }
+                compareBy<Map.Entry<String, List<Match>>> { e -> e.value.minOf { LeagueTier.of(it).ordinal } }
                     .thenByDescending { it.value.size }
             )
             .map { it.key }
@@ -115,7 +142,7 @@ fun AdvisorTab(
         loading = true
         val logStore = AdvisorLogStore(context)
         try {
-            var r = AdvisorService.run(context, matches, force = reload > 0) { done, total ->
+            val r = AdvisorService.run(context, matches, force = reload > 0) { done, total ->
                 progress = "$done / $total bajnokság"
             }
             result = r
@@ -123,12 +150,18 @@ fun AdvisorTab(
             logStore.settle(matches)
             tick++
 
-            // A szöglet- és lapadatokat a megjelenítés után töltjük, így a lista nem várakozik rájuk
-            val updated = TeamStatsService.refreshIfDue(context, orderedLeagueIds, maxLeagues = 3)
-            if (updated > 0) {
-                r = AdvisorService.run(context, matches, force = true)
-                result = r
-                logStore.logNew(r.picks)
+            // A szöglet- és lapadatokat a megjelenítés után töltjük, így a lista nem várakozik rájuk.
+            // Több körben, hogy a statisztika nélküli bajnokságok után a következők is sorra kerüljenek.
+            var anyUpdated = false
+            var pass = 0
+            while (pass < 4) {
+                pass++
+                if (TeamStatsService.refreshIfDue(context, orderedLeagueIds, maxLeagues = 3) > 0) anyUpdated = true
+            }
+            if (anyUpdated) {
+                val r2 = AdvisorService.run(context, matches, force = true)
+                result = r2
+                logStore.logNew(r2.picks)
                 logStore.settle(matches)
                 tick++
             }
@@ -142,8 +175,11 @@ fun AdvisorTab(
 
     val groupFilter: AdvisorGroup? = if (groupIndex == 0) null else AdvisorGroup.values()[groupIndex - 1]
 
-    val scoped = remember(result, scopeTop5) {
-        result?.picks.orEmpty().filter { !scopeTop5 || it.top5 }
+    val scoped = remember(result, scopeTop5, showMinor) {
+        result?.picks.orEmpty().filter { (!scopeTop5 || it.top5) && (showMinor || it.leagueTier != LeagueTier.MINOR) }
+    }
+    val hiddenMinor = remember(result, scopeTop5, showMinor) {
+        if (showMinor) 0 else result?.picks.orEmpty().filter { it.leagueTier == LeagueTier.MINOR }.map { it.matchId }.toSet().size
     }
     val filtered = remember(scoped, groupIndex, probIndex, goodOnly) {
         scoped.filter { p ->
@@ -153,54 +189,61 @@ fun AdvisorTab(
         }
     }
     val top = remember(scoped) { TipAdvisor.top(scoped) }
-    val byMatch = remember(filtered) {
-        filtered.groupBy { it.matchId }.values
-            .sortedWith(
-                compareByDescending<List<AdvisorPick>> { l -> l.any { it.top5 } }
-                    .thenByDescending { l -> l.maxOf { it.score } }
-            )
+    val combo = remember(scoped) { TipAdvisor.safeCombo(scoped) }
+    val advices = remember(filtered, sortIndex) {
+        val list = TipAdvisor.advice(filtered)
+        when (sortIndex) {
+            1 -> list.sortedWith(compareBy<MatchAdvice> { it.headline.status }.thenByDescending { it.headline.rank })
+            2 -> list.sortedByDescending { it.headline.prob }
+            else -> list.sortedByDescending { it.headline.rank }
+        }
     }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
             AdvCard(colors) {
-                Text("🎯 Esélyes tippek", color = colors.primaryText, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
-                Text(
-                    "A szorzótól függetlenül: mi a legvalószínűbb kimenetel, és mennyire megalapozott a becslés. " +
-                        "A legvalószínűbb nem mindig a megéri: a szorzót te nézd meg. Statisztikai becslés, nem biztos kimenet.",
-                    color = colors.tertiaryText,
-                    fontSize = 10.sp
-                )
-                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("🎯 Esélyes tippek", color = colors.primaryText, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+                        Text(
+                            "Szorzótól független, kalibrált esélyek. Statisztikai becslés, nem biztos kimenet.",
+                            color = colors.tertiaryText,
+                            fontSize = 10.sp
+                        )
+                    }
+                    Surface(
+                        modifier = Modifier.clickable { if (!loading) reload++ },
+                        shape = RoundedCornerShape(50),
+                        color = colors.chipBackground
+                    ) {
+                        Text(
+                            if (loading) "…" else "🔄",
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            color = colors.primaryText,
+                            fontSize = 13.sp
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
                 val r = result
                 when {
                     matches.isEmpty() -> Text("Nincs meccs a kiválasztott napon.", color = colors.secondaryText, fontSize = 11.sp)
                     loading && r == null -> Text("Tippek készítése… $progress", color = colors.secondaryText, fontSize = 11.sp)
                     r == null -> Text("Nem sikerült a tippek elkészítése.", color = AdvBad, fontSize = 11.sp)
-                    else -> Text(
-                        "${r.upcoming} még nem kezdődött meccs • ${r.modelled} meccsre van modell • ${filtered.size} tipp a szűrőkkel" +
-                            if (r.leaguesSkipped > 0) " • ${r.leaguesSkipped} bajnokság kimaradt (nincs tabella vagy keret)" else "",
-                        color = colors.secondaryText,
-                        fontSize = 11.sp
-                    )
-                }
-                Spacer(Modifier.height(6.dp))
-                Surface(
-                    modifier = Modifier.clickable { if (!loading) reload++ },
-                    shape = RoundedCornerShape(50),
-                    color = colors.chipBackground
-                ) {
-                    Text(
-                        if (loading) "Frissítés…" else "🔄 Újraszámolás",
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        color = colors.primaryText,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 11.sp
-                    )
+                    else -> {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            AdvStat("${r.upcoming}", "meccs előtt", colors, Modifier.weight(1f))
+                            AdvStat("${r.modelled}", "modellezve", colors, Modifier.weight(1f))
+                            AdvStat("${advices.size}", "ajánlat", colors, Modifier.weight(1f))
+                        }
+                        if (loading) {
+                            Text("Szöglet- és lapadatok frissítése…", color = colors.tertiaryText, fontSize = 10.sp, modifier = Modifier.padding(top = 6.dp))
+                        }
+                    }
                 }
             }
         }
@@ -215,6 +258,7 @@ fun AdvisorTab(
                     AdvChip("Minden liga", !scopeTop5, colors) { scopeTop5 = false }
                     AdvChip("⭐ Top 5 liga", scopeTop5, colors) { scopeTop5 = true }
                     AdvChip("Jó adat", goodOnly, colors) { goodOnly = !goodOnly }
+                    AdvChip("Alsóbb ligák is", showMinor, colors) { showMinor = !showMinor }
                 }
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -232,6 +276,10 @@ fun AdvisorTab(
                     MIN_PROBS.forEachIndexed { i, p ->
                         AdvChip(advPct(p), probIndex == i, colors) { probIndex = i }
                     }
+                    Text("  Sorrend:", color = colors.tertiaryText, fontSize = 11.sp)
+                    SORTS.forEachIndexed { i, name ->
+                        AdvChip(name, sortIndex == i, colors) { sortIndex = i }
+                    }
                 }
             }
         }
@@ -239,27 +287,68 @@ fun AdvisorTab(
         if (top.isNotEmpty()) {
             item {
                 AdvCard(colors) {
-                    Text("🏅 A nap legjobb tippjei", color = colors.primaryText, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text("🏅 A nap legjobb tippjei", color = colors.primaryText, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
                     Text(
-                        "Meccsenként a legjobb, jó adatból készült, 62% feletti tipp.",
+                        "Meccsenként egy: a legerősebb, jó adatból és kalibrált esélyből. A „reális szorzó” alatt nem éri meg megtenni.",
                         color = colors.tertiaryText,
                         fontSize = 10.sp
                     )
-                    Spacer(Modifier.height(4.dp))
-                    top.forEach { p ->
-                        Row(modifier = Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(p.label, color = colors.primaryText, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                                Text("${p.home} – ${p.away}", color = colors.tertiaryText, fontSize = 10.sp, maxLines = 1)
+                    top.forEachIndexed { i, p ->
+                        Row(modifier = Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(advConvictionColor(p.conviction)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("${i + 1}", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 11.sp)
                             }
-                            Text(advPct(p.prob), color = advTierColor(p.tier, colors), fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+                            Spacer(Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(p.label, color = colors.primaryText, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 2)
+                                Text(
+                                    (if (p.top5) "⭐ " else "") + "${p.home} – ${p.away}",
+                                    color = colors.tertiaryText, fontSize = 10.sp, maxLines = 1
+                                )
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(advPct(p.prob), color = advConvictionColor(p.conviction), fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+                                Text("≥ " + advOdds(p.fairOdds), color = colors.tertiaryText, fontSize = 9.sp)
+                            }
                         }
                     }
                 }
             }
         }
 
-        if (!loading && result != null && byMatch.isEmpty()) {
+        combo?.let { c ->
+            item {
+                AdvCard(colors) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("🛡️ Biztonságos hármas", color = colors.primaryText, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                        AdvPill(advPct(c.prob) + " együtt", AdvGood.copy(alpha = 0.15f), AdvGood)
+                    }
+                    Text(
+                        "Három különböző meccs legbiztosabb tippje. Az együttes esély a meccsek függetlenségét feltételezi; " +
+                            "ennek reális szorzója ${advOdds(c.fairOdds)}: csak efölött éri meg.",
+                        color = colors.tertiaryText,
+                        fontSize = 10.sp
+                    )
+                    c.legs.forEach { p ->
+                        Row(modifier = Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(p.label, color = colors.primaryText, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 2)
+                                Text("${p.home} – ${p.away}", color = colors.tertiaryText, fontSize = 10.sp, maxLines = 1)
+                            }
+                            Text(advPct(p.prob), color = AdvGood, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+                        }
+                    }
+                }
+            }
+        }
+
+        if (!loading && result != null && advices.isEmpty()) {
             item {
                 AdvCard(colors) {
                     Text(
@@ -271,64 +360,70 @@ fun AdvisorTab(
             }
         }
 
-        items(byMatch, key = { it.first().matchId }) { list ->
-            val first = list.first()
-            AdvCard(colors) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        (if (first.top5) "⭐ " else "") + first.leagueLabel,
-                        modifier = Modifier.weight(1f),
-                        color = colors.tertiaryText,
-                        fontSize = 10.sp,
-                        maxLines = 1
-                    )
-                    Text(first.status, color = colors.tertiaryText, fontSize = 10.sp)
-                }
-                Text("${first.home} – ${first.away}", color = colors.primaryText, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                list.sortedByDescending { it.score }.forEach { p ->
-                    val open = p.fullKey in expanded
-                    Spacer(Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { expanded = if (open) expanded - p.fullKey else expanded + p.fullKey },
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(p.label, color = colors.primaryText, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+        items(advices, key = { it.matchId }) { advice ->
+            val head = advice.headline
+            val accent = advConvictionColor(head.conviction)
+            val moreKey = head.matchId
+            Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = colors.cardBackground) {
+                Row(modifier = Modifier.height(IntrinsicSize.Min)) {
+                    Box(modifier = Modifier.width(4.dp).fillMaxHeight().background(accent))
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                p.group.label + " • " + p.tier.label,
-                                color = advTierColor(p.tier, colors),
-                                fontSize = 9.sp
+                                (if (head.top5) "⭐ " else "") + head.leagueLabel,
+                                modifier = Modifier.weight(1f),
+                                color = colors.tertiaryText,
+                                fontSize = 10.sp,
+                                maxLines = 1
+                            )
+                            Text(head.status, color = colors.secondaryText, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
+                        }
+                        Text("${head.home} – ${head.away}", color = colors.primaryText, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        if (advice.expHome > 0.0 && advice.expAway > 0.0) {
+                            Text(
+                                "⚽ Várható gólok: ${advDecimal(advice.expHome)} – ${advDecimal(advice.expAway)}",
+                                color = colors.tertiaryText, fontSize = 10.sp
                             )
                         }
-                        Text(advPct(p.prob), color = advTierColor(p.tier, colors), fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
-                        Text(if (open) "  ▲" else "  ▼", color = colors.tertiaryText, fontSize = 10.sp)
-                    }
-                    if (open) {
-                        Column(modifier = Modifier.padding(start = 6.dp, top = 2.dp)) {
-                            p.detail?.let { Text(it, color = colors.secondaryText, fontSize = 10.sp) }
-                            p.reasons.forEach { Text("• $it", color = colors.secondaryText, fontSize = 10.sp) }
-                            Text("Adatminőség: ${p.quality}/100", color = colors.tertiaryText, fontSize = 10.sp)
-                            if (p.slipMarket != null) {
-                                Spacer(Modifier.height(4.dp))
-                                Surface(
-                                    modifier = Modifier.clickable { slipTarget = p },
-                                    shape = RoundedCornerShape(50),
-                                    color = ThemeSettings.accent
-                                ) {
-                                    Text(
-                                        "➕ Szelvényre",
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                        color = Color.White,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 11.sp
-                                    )
+
+                        Spacer(Modifier.height(10.dp))
+                        PickRow(head, true, head.fullKey in expanded, colors) {
+                            expanded = if (head.fullKey in expanded) expanded - head.fullKey else expanded + head.fullKey
+                        }
+                        if (head.fullKey in expanded) PickDetail(head, colors) { slipTarget = head }
+
+                        if (advice.others.isNotEmpty()) {
+                            val open = moreKey in moreOpen
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                if (open) "Kevesebb ▲" else "További tippek (${advice.others.size}) ▼",
+                                modifier = Modifier.clickable { moreOpen = if (open) moreOpen - moreKey else moreOpen + moreKey },
+                                color = ThemeSettings.accent,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp
+                            )
+                            if (open) {
+                                advice.others.forEach { p ->
+                                    Spacer(Modifier.height(8.dp))
+                                    PickRow(p, false, p.fullKey in expanded, colors) {
+                                        expanded = if (p.fullKey in expanded) expanded - p.fullKey else expanded + p.fullKey
+                                    }
+                                    if (p.fullKey in expanded) PickDetail(p, colors) { slipTarget = p }
                                 }
                             }
                         }
                     }
                 }
+            }
+        }
+
+        if (hiddenMinor > 0 && !loading) {
+            item {
+                Text(
+                    "$hiddenMinor alsóbb ligás vagy utánpótlás-meccs rejtve (kevésbé megbízható adat). Az „Alsóbb ligák is” szűrővel előhozhatod.",
+                    color = colors.tertiaryText,
+                    fontSize = 10.sp
+                )
             }
         }
 
@@ -427,6 +522,109 @@ fun AdvisorTab(
 }
 
 @Composable
+private fun AdvStat(value: String, label: String, colors: AppColorScheme, modifier: Modifier) {
+    Surface(modifier = modifier, shape = RoundedCornerShape(12.dp), color = colors.chipBackground) {
+        Column(modifier = Modifier.padding(vertical = 8.dp, horizontal = 10.dp)) {
+            Text(value, color = colors.primaryText, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
+            Text(label, color = colors.tertiaryText, fontSize = 10.sp)
+        }
+    }
+}
+
+@Composable
+private fun AdvPill(text: String, bg: Color, fg: Color) {
+    Surface(shape = RoundedCornerShape(50), color = bg) {
+        Text(
+            text,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            color = fg,
+            fontWeight = FontWeight.Bold,
+            fontSize = 9.sp,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun AdvBar(frac: Double, color: Color, colors: AppColorScheme) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(6.dp)
+            .clip(RoundedCornerShape(50))
+            .background(colors.chipBackground)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(frac.coerceIn(0.02, 1.0).toFloat())
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(50))
+                .background(color)
+        )
+    }
+}
+
+/** Egy tipp sora: név, esély, valószínűségi sáv, súly és reális szorzó. [big]: a meccs fő tippje. */
+@Composable
+private fun PickRow(p: AdvisorPick, big: Boolean, open: Boolean, colors: AppColorScheme, onClick: () -> Unit) {
+    val tone = advConvictionColor(p.conviction)
+    Column(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    p.label,
+                    color = colors.primaryText,
+                    fontWeight = if (big) FontWeight.ExtraBold else FontWeight.SemiBold,
+                    fontSize = if (big) 14.sp else 12.sp
+                )
+                Text(p.group.label, color = colors.tertiaryText, fontSize = 10.sp)
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text(advPct(p.prob), color = tone, fontWeight = FontWeight.ExtraBold, fontSize = if (big) 22.sp else 15.sp)
+                if (big) Text("reális szorzó ≥ " + advOdds(p.fairOdds), color = colors.tertiaryText, fontSize = 9.sp)
+            }
+            Text(if (open) "  ▲" else "  ▼", color = colors.tertiaryText, fontSize = 10.sp)
+        }
+        Spacer(Modifier.height(5.dp))
+        AdvBar(p.prob, tone, colors)
+        Row(modifier = Modifier.padding(top = 5.dp), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+            AdvPill(p.conviction.stars + " " + p.conviction.label, tone.copy(alpha = 0.15f), tone)
+            AdvPill(p.tier.label, advTierColor(p.tier, colors).copy(alpha = 0.15f), advTierColor(p.tier, colors))
+            if (!big) Text("≥ " + advOdds(p.fairOdds), color = colors.tertiaryText, fontSize = 9.sp)
+        }
+    }
+}
+
+@Composable
+private fun PickDetail(p: AdvisorPick, colors: AppColorScheme, onSlip: () -> Unit) {
+    Column(modifier = Modifier.padding(start = 4.dp, top = 6.dp)) {
+        p.detail?.let { Text(it, color = colors.secondaryText, fontSize = 10.sp) }
+        p.reasons.forEach { Text("• $it", color = colors.secondaryText, fontSize = 10.sp) }
+        Text("Adatminőség: ${p.quality}/100 • bizalom: ${p.confidence}/100", color = colors.tertiaryText, fontSize = 10.sp)
+        Text(
+            "A reális szorzó " + advOdds(p.fairOdds) + ": ha az irodánál ennél magasabbat látsz, a modell szerint megéri.",
+            color = colors.tertiaryText, fontSize = 10.sp
+        )
+        if (p.slipMarket != null) {
+            Spacer(Modifier.height(6.dp))
+            Surface(
+                modifier = Modifier.clickable(onClick = onSlip),
+                shape = RoundedCornerShape(50),
+                color = ThemeSettings.accent
+            ) {
+                Text(
+                    "➕ Szelvényre",
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun AdvGroupChips(selected: Int, colors: AppColorScheme, onSelect: (Int) -> Unit) {
     AdvisorGroup.values().forEachIndexed { i, g ->
         AdvChip(g.label, selected == i + 1, colors) { onSelect(i + 1) }
@@ -435,7 +633,7 @@ private fun AdvGroupChips(selected: Int, colors: AppColorScheme, onSelect: (Int)
 
 @Composable
 private fun AdvCard(colors: AppColorScheme, content: @Composable () -> Unit) {
-    Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = colors.cardBackground) {
+    Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = colors.cardBackground) {
         Column(modifier = Modifier.padding(14.dp)) { content() }
     }
 }
@@ -589,6 +787,11 @@ private fun CountDataCard(
         }
         message?.let {
             Text(it, modifier = Modifier.padding(top = 6.dp), color = colors.secondaryText, fontSize = 10.sp)
+        }
+        if (summary.isEmpty() || message != null) {
+            TeamStatsService.recentInfo.forEach {
+                Text("• $it", modifier = Modifier.padding(top = 2.dp), color = colors.tertiaryText, fontSize = 9.sp)
+            }
         }
     }
 }
