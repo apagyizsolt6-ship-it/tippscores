@@ -355,6 +355,7 @@ private fun DashboardSection(
             when (id) {
                 DashboardPrefs.COUNTS -> CountsCard(matches, allSlips)
                 DashboardPrefs.BANKROLL -> BankrollCard(allSlips, slipStats, navigate)
+                DashboardPrefs.MONTHLY_GOAL -> com.example.tippscores.ui.components.MonthlyGoalCard(allSlips, colors)
                 DashboardPrefs.OPEN_SLIPS -> OpenSlipsCard(allSlips, navigate)
                 DashboardPrefs.LIVE -> LiveCard(matches, navigate, openMatch)
                 DashboardPrefs.UPCOMING -> UpcomingCard(matches, openMatch)
@@ -536,8 +537,8 @@ private fun BankrollCard(
 
     DashCard(title = "💰 Keret és eredmény", onClick = { navigate(MainSection.SLIP) }) {
         if (bankrollStore.configured) {
-            val current = BankrollStore.current(bankrollStore.initialBankroll, allSlips)
-            val diff = current - bankrollStore.initialBankroll
+            val current = BankrollStore.current(bankrollStore.effectiveInitial, allSlips)
+            val diff = current - bankrollStore.effectiveInitial
             KeyValueRow("Aktuális keret", money(current))
             KeyValueRow(
                 "Induló kerethez képest",
