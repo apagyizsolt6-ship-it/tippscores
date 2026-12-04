@@ -10,6 +10,8 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,6 +34,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -46,15 +50,23 @@ import com.example.tippscores.data.model.Match
 import com.example.tippscores.ui.theme.LocalAppColors
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MatchRow(
     match: Match,
     onMatchClick: (String) -> Unit,
     onToggleFavorite: (String) -> Unit,
-    onToggleFollowTeam: (String) -> Unit
+    onToggleFollowTeam: (String) -> Unit,
+    extras: RowExtras = RowExtras(),
+    actions: RowActions = RowActions()
 ) {
 
     val colors = LocalAppColors.current
+    var menuOpen by remember { mutableStateOf(false) }
+    val compact = extras.compact
+    val finishedNow = !match.isLive && match.status.trim().uppercase() in setOf("FT", "AET", "PEN", "AP", "FINISHED")
+    val showOdds = extras.odds != null && !match.isLive && !finishedNow
+    val hasIcons = match.hasVideoHighlight || (match.tipPrediction != null && match.tipConfidence != null)
 
     val status =
         translateStatus(
@@ -82,11 +94,10 @@ fun MatchRow(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .clickable {
-                    onMatchClick(
-                        match.id
-                    )
-                },
+                .combinedClickable(
+                    onClick = { onMatchClick(match.id) },
+                    onLongClick = { menuOpen = true }
+                ),
 
         color =
             if (match.isLive)
@@ -103,7 +114,7 @@ fun MatchRow(
                         .fillMaxWidth()
                         .padding(
                             horizontal = 12.dp,
-                            vertical = 8.dp
+                            vertical = if (compact) 3.dp else 8.dp
                         ),
 
                 verticalAlignment =
@@ -214,6 +225,14 @@ fun MatchRow(
                                 )
                         )
                     }
+
+                    extras.minutesToStart?.let { minutes ->
+                        RowCountdown(minutes, colors)
+                    }
+                    if (extras.marks.any && !compact) {
+                        Spacer(modifier = Modifier.height(2.dp))
+                        RowBadges(extras.marks)
+                    }
                 }
 
                 Spacer(
@@ -229,6 +248,15 @@ fun MatchRow(
                     modifier =
                         Modifier.weight(1f)
                 ) {
+
+                    extras.leagueLabel?.let { label ->
+                        Text(
+                            text = label,
+                            color = colors.tertiaryText,
+                            fontSize = 9.sp,
+                            maxLines = 1
+                        )
+                    }
 
                     TeamItem(
                         name =
@@ -249,6 +277,8 @@ fun MatchRow(
                         isFollowed =
                             match.isHomeTeamFollowed,
 
+                        showForm = !compact,
+
                         textColor =
                             colors.primaryText,
 
@@ -259,7 +289,7 @@ fun MatchRow(
 
                     Spacer(
                         modifier =
-                            Modifier.height(5.dp)
+                            Modifier.height(if (compact) 2.dp else 5.dp)
                     )
 
                     TeamItem(
@@ -280,6 +310,8 @@ fun MatchRow(
 
                         isFollowed =
                             match.isAwayTeamFollowed,
+
+                        showForm = !compact,
 
                         textColor =
                             colors.primaryText,
@@ -349,6 +381,12 @@ fun MatchRow(
                     )
                 }
 
+                if (showOdds) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    extras.odds?.let { RowOddsCells(it, colors) }
+                }
+
+                if (hasIcons) {
                 Spacer(
                     modifier =
                         Modifier.width(10.dp)
@@ -425,7 +463,18 @@ fun MatchRow(
                         }
                     }
                 }
+                }
             }
+
+            MatchQuickMenu(
+                expanded = menuOpen,
+                onDismiss = { menuOpen = false },
+                match = match,
+                extras = extras,
+                actions = actions,
+                onOpen = { onMatchClick(match.id) },
+                onToggleFavorite = { onToggleFavorite(match.id) }
+            )
 
             HorizontalDivider(
                 modifier =
@@ -482,6 +531,7 @@ private fun TeamItem(
     textColor: Color,
     justScored: Boolean = false,
     isFollowed: Boolean = false,
+    showForm: Boolean = true,
     onToggleFollow: () -> Unit = {}
 ) {
 
@@ -523,7 +573,9 @@ private fun TeamItem(
             maxLines = 1
         )
 
-        FormDots(name)
+        if (showForm) {
+            FormDots(name)
+        }
 
         if (justScored) {
 
