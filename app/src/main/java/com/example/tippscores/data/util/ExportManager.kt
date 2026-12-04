@@ -110,7 +110,7 @@ object ExportManager {
         lines += "Legnagyobb visszaesés: " + num(slipEquity.maxDrawdown, 0) + " Ft"
         if (initialBankroll > 0) {
             lines += "Keret: " + num(BankrollStore.current(initialBankroll, slips), 0) +
-                " Ft (induló: $initialBankroll Ft)"
+                " Ft (induló keret befizetésekkel: $initialBankroll Ft)"
         }
         lines += ""
 
@@ -157,7 +157,7 @@ object ExportManager {
 
     fun shareReportPdf(context: Context) {
         val slips = SlipStore(context).slips()
-        val lines = reportLines(slips, ValueTipLogStore(context).all(), BankrollStore(context).initialBankroll)
+        val lines = reportLines(slips, ValueTipLogStore(context).all(), BankrollStore(context).effectiveInitial)
         val file = File(sharedDir(context), "tippscores-riport-${stamp()}.pdf")
         writePdf(lines, file)
         share(context, file, "application/pdf")

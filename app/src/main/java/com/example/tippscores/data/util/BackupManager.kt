@@ -2,9 +2,14 @@ package com.example.tippscores.data.util
 
 import android.content.Context
 import android.net.Uri
+import com.example.tippscores.data.local.Slip
+import com.example.tippscores.data.local.SlipStatus
+import com.google.gson.Gson
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import com.google.gson.reflect.TypeToken
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -34,7 +39,13 @@ object BackupManager {
         "tippscores_calibration_log",
         "tippscores_suggestion_log",
         "tippscores_slip_templates",
-        "tippscores_league_blocklist"
+        "tippscores_league_blocklist",
+        "tippscores_match_notes",
+        "tippscores_value_filter_views",
+        "tippscores_bankroll_tx",
+        "tippscores_monthly_goal",
+        "tippscores_quiet_hours",
+        "tippscores_bookmaker"
     )
 
     /** Az API-kulcs és a gépfüggő állapotok kimaradnak. */
@@ -45,9 +56,8 @@ object BackupManager {
     fun suggestedFileName(): String =
         "tippscores-mentes-" + SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date()) + ".json"
 
-    /** @return a mentett bejegyzések száma */
-    fun export(context: Context, uri: Uri): Int {
-        val app = context.applicationContext
+    /** A mentés tartalma JSON-ban és a bejegyzések száma. */
+    private fun buildJson(app: Context): Pair<JsonObject, Int> {
         val root = JsonObject()
         root.addProperty("app", "tippscores")
         root.addProperty("version", VERSION)
@@ -82,25 +92,153 @@ object BackupManager {
             prefsObj.add(name, fileObj)
         }
         root.add("prefs", prefsObj)
+        return root to count
+    }
 
+    /** @return a mentett bejegyzések száma */
+    fun export(context: Context, uri: Uri): Int {
+        val app = context.applicationContext
+        val (root, count) = buildJson(app)
         val stream = app.contentResolver.openOutputStream(uri)
             ?: throw IllegalStateException("A fájl nem írható")
         stream.use { it.write(root.toString().toByteArray(Charsets.UTF_8)) }
         return count
     }
 
-    /** @return a visszaállított bejegyzések száma; kivételt dob, ha a fájl nem megfelelő */
+    // ------------------------------------------------------------------
+    // Visszaállítás előnézete
+    // ------------------------------------------------------------------
+
+    /** Egy mentés (vagy a mostani állapot) tartalmának összefoglalója. */
+    data class BackupPreview(
+        val exportedAt: Long,
+        val entries: Int,
+        val slips: Int,
+        val openSlips: Int,
+        val tips: Int,
+        val valueLogEntries: Int,
+        val bankrollTx: Int
+    )
+
+    private fun parseRoot(text: String): JsonObject {
+        val root: JsonObject = JsonParser().parse(text).asJsonObject
+        if (root.get("app")?.asString != "tippscores") {
+            throw IllegalArgumentException("Ez nem Tippscores mentés")
+        }
+        return root
+    }
+
+    private fun prefsOf(root: JsonObject): JsonObject =
+        root.get("prefs")?.takeIf { it.isJsonObject }?.asJsonObject
+            ?: throw IllegalArgumentException("Hiányzó adatok a fájlban")
+
+    /** Egy mentett SharedPreferences-fájlból a megadott String-kulcs értéke. */
+    private fun storedString(prefsObj: JsonObject, file: String, key: String): String? =
+        prefsObj.get(file)?.takeIf { it.isJsonObject }?.asJsonObject
+            ?.get(key)?.takeIf { it.isJsonObject }?.asJsonObject
+            ?.get("v")?.takeIf { it.isJsonPrimitive }?.asString
+
+    private fun arraySize(json: String?): Int =
+        try {
+            if (json == null) 0 else JsonParser().parse(json).asJsonArray.size()
+        } catch (_: Exception) {
+            0
+        }
+
+    private fun slipCounts(json: String?): Pair<Int, Int> =
+        try {
+            if (json == null) {
+                0 to 0
+            } else {
+                val list: List<Slip?>? = Gson().fromJson(json, object : TypeToken<List<Slip?>>() {}.type)
+                val slips = list.orEmpty().filterNotNull()
+                // A régi mentésekből hiányozhatnak mezők: a hibás szelvényt nyitottnak nem számoljuk
+                slips.size to slips.count { s ->
+                    try {
+                        s.status == SlipStatus.OPEN
+                    } catch (_: Exception) {
+                        false
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            0 to 0
+        }
+
+    private fun previewOf(root: JsonObject): BackupPreview {
+        val prefsObj = prefsOf(root)
+        var entries = 0
+        PREF_FILES.forEach { name ->
+            prefsObj.get(name)?.takeIf { it.isJsonObject }?.asJsonObject?.let { entries += it.entrySet().size }
+        }
+        val (slipCount, openCount) = slipCounts(storedString(prefsObj, "tippscores_slips", "slips"))
+        return BackupPreview(
+            exportedAt = root.get("exportedAt")?.takeIf { it.isJsonPrimitive }?.asLong ?: 0L,
+            entries = entries,
+            slips = slipCount,
+            openSlips = openCount,
+            tips = arraySize(storedString(prefsObj, "tippscores_tips", "tips")),
+            valueLogEntries = arraySize(storedString(prefsObj, "tippscores_value_log", "entries")),
+            bankrollTx = arraySize(storedString(prefsObj, "tippscores_bankroll_tx", "tx"))
+        )
+    }
+
+    /** A kiválasztott fájl tartalma, semmi nem íródik át. Kivételt dob, ha a fájl nem megfelelő. */
+    fun preview(context: Context, uri: Uri): BackupPreview {
+        val text = context.applicationContext.contentResolver.openInputStream(uri)
+            ?.use { String(it.readBytes(), Charsets.UTF_8) }
+            ?: throw IllegalStateException("A fájl nem olvasható")
+        return previewOf(parseRoot(text))
+    }
+
+    /** A telefonon most lévő adatok összefoglalója (az összehasonlításhoz). */
+    fun previewCurrent(context: Context): BackupPreview = previewOf(buildJson(context.applicationContext).first)
+
+    // ------------------------------------------------------------------
+    // Pillanatkép a visszaállítás előtt és visszavonás
+    // ------------------------------------------------------------------
+
+    private fun snapshotFile(app: Context) = File(app.filesDir, "pre-restore-snapshot.json")
+
+    /** Mikor készült a legutóbbi pillanatkép; null, ha nincs. */
+    fun snapshotTime(context: Context): Long? {
+        val f = snapshotFile(context.applicationContext)
+        return if (f.exists() && f.length() > 0) f.lastModified() else null
+    }
+
+    private fun writeSnapshot(app: Context) {
+        val (root, _) = buildJson(app)
+        snapshotFile(app).writeText(root.toString(), Charsets.UTF_8)
+    }
+
+    /** Visszaállítja a legutóbbi visszaállítás előtti állapotot. @return a visszaállított bejegyzések száma */
+    fun undoLastRestore(context: Context): Int {
+        val app = context.applicationContext
+        val f = snapshotFile(app)
+        if (!f.exists() || f.length() == 0L) throw IllegalStateException("Nincs visszaállítható pillanatkép")
+        val count = applyJson(app, parseRoot(f.readText(Charsets.UTF_8)))
+        f.delete()
+        return count
+    }
+
+    /**
+     * Visszaállítás a fájlból. Előtte automatikusan pillanatkép készül a mostani adatokról,
+     * amelyhez az [undoLastRestore] visszatér.
+     * @return a visszaállított bejegyzések száma; kivételt dob, ha a fájl nem megfelelő
+     */
     fun import(context: Context, uri: Uri): Int {
         val app = context.applicationContext
         val text = app.contentResolver.openInputStream(uri)?.use { String(it.readBytes(), Charsets.UTF_8) }
             ?: throw IllegalStateException("A fájl nem olvasható")
 
-        val root: JsonObject = JsonParser().parse(text).asJsonObject
-        if (root.get("app")?.asString != "tippscores") {
-            throw IllegalArgumentException("Ez nem Tippscores mentés")
-        }
-        val prefsObj: JsonObject = root.get("prefs")?.takeIf { it.isJsonObject }?.asJsonObject
-            ?: throw IllegalArgumentException("Hiányzó adatok a fájlban")
+        val root = parseRoot(text)
+        prefsOf(root) // érvényesség ellenőrzése még a pillanatkép előtt
+        writeSnapshot(app)
+        return applyJson(app, root)
+    }
+
+    private fun applyJson(app: Context, root: JsonObject): Int {
+        val prefsObj = prefsOf(root)
 
         var count = 0
         for (name in PREF_FILES) {
