@@ -241,6 +241,14 @@ class MainActivity : ComponentActivity() {
         com.example.tippscores.ui.theme.ThemeSettings.init(this)
         com.example.tippscores.data.local.ModelCalibrationStore.apply(this)
         com.example.tippscores.data.local.SeasonHistoryStore.ensureLoaded(this)
+        // A Compose-állapotot tartalmazó objektumot az első felépítés ELŐTT kell létrehozni: ha a hálózati szál hozná létre
+        // közben, a felület régebbi pillanatképe „később létrejött állapotot” olvasna, és az app kilép.
+        listOf<Any>(
+            com.example.tippscores.data.remote.OfflineState.offline,
+            com.example.tippscores.data.remote.FeedStatus.updatedAtMillis,
+            com.example.tippscores.data.repository.ListOddsService.version,
+            com.example.tippscores.data.local.TeamFormStore.version
+        )
 
         StatpalImages.keyProvider = { apiPreferences.statpalApiKey }
 
