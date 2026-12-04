@@ -297,9 +297,12 @@ private fun DashboardSection(
         dashPrefs.save(list)
     }
 
+    var quickOpen by rememberSaveable { mutableStateOf(false) }
+
+    androidx.compose.foundation.layout.Box(modifier = Modifier.fillMaxSize()) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(14.dp),
+        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 84.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
@@ -366,6 +369,61 @@ private fun DashboardSection(
                 DashboardPrefs.SHORTCUTS -> ShortcutsCard(navigate)
             }
         }
+    }
+
+    // Lebegő „+ Szelvény” gomb: gyors szelvény-sablonok vagy az üres szelvény megnyitása
+    Surface(
+        modifier = Modifier
+            .align(Alignment.BottomEnd)
+            .padding(end = 16.dp, bottom = 16.dp)
+            .clickable { quickOpen = true },
+        shape = RoundedCornerShape(28.dp),
+        color = ThemeSettings.accent,
+        shadowElevation = 6.dp
+    ) {
+        Text(
+            "＋ Szelvény",
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+            color = Color.White,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 14.sp
+        )
+    }
+    }
+
+    if (quickOpen) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { quickOpen = false },
+            title = { Text("Gyors szelvény", fontWeight = FontWeight.ExtraBold) },
+            text = {
+                Column {
+                    Text(
+                        "Válassz egy sablont a mai értékes tippekből, vagy nyisd meg az üres szelvényt.",
+                        color = colors.secondaryText,
+                        fontSize = 11.sp
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    com.example.tippscores.ui.components.PresetList(
+                        tips = scan?.tips.orEmpty(),
+                        colors = colors
+                    ) { preview ->
+                        preview.legs.forEach { slipStore.addToDraft(it) }
+                        dataVersion++
+                        quickOpen = false
+                        navigate(MainSection.SLIP)
+                    }
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    quickOpen = false
+                    navigate(MainSection.SLIP)
+                }) { Text("Üres szelvény", fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { quickOpen = false }) { Text("Mégse") }
+            }
+        )
     }
 }
 
