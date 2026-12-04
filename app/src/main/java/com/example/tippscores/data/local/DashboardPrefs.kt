@@ -41,6 +41,7 @@ class DashboardPrefs(context: Context) {
 
         const val COUNTS = "counts"
         const val BANKROLL = "bankroll"
+        const val MONTHLY_GOAL = "monthly_goal"
         const val OPEN_SLIPS = "open_slips"
         const val LIVE = "live"
         const val UPCOMING = "upcoming"
@@ -49,12 +50,13 @@ class DashboardPrefs(context: Context) {
         const val SHORTCUTS = "shortcuts"
 
         val DEFAULT_ORDER = listOf(
-            COUNTS, BANKROLL, OPEN_SLIPS, LIVE, UPCOMING, VALUE_TIPS, OWN_TIPS, SHORTCUTS
+            COUNTS, BANKROLL, MONTHLY_GOAL, OPEN_SLIPS, LIVE, UPCOMING, VALUE_TIPS, OWN_TIPS, SHORTCUTS
         )
 
         fun title(id: String): String = when (id) {
             COUNTS -> "📊 Számok egy pillantásra"
             BANKROLL -> "💰 Keret és eredmény"
+            MONTHLY_GOAL -> "🎯 Havi cél"
             OPEN_SLIPS -> "🎟 Nyitott szelvények"
             LIVE -> "🔴 Élő meccsek"
             UPCOMING -> "★ Következő kedvenc meccsek"

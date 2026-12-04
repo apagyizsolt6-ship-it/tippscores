@@ -7,7 +7,9 @@ import kotlin.math.min
 /** Bankroll-szabályok: induló keret, napi/heti tétkorlát, Kelly-szorzó. 0 = nincs beállítva. */
 class BankrollStore(context: Context) {
 
-    private val prefs = context.applicationContext
+    private val appContext = context.applicationContext
+
+    private val prefs = appContext
         .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     var initialBankroll: Int
@@ -28,6 +30,10 @@ class BankrollStore(context: Context) {
         set(v) = prefs.edit().putFloat("kelly", v).apply()
 
     val configured: Boolean get() = initialBankroll > 0
+
+    /** Az induló keret a befizetésekkel és kivétekkel módosítva (ezzel kell a Keretet számolni). */
+    val effectiveInitial: Int
+        get() = if (initialBankroll > 0) initialBankroll + BankrollTxStore.net(appContext) else 0
 
     companion object {
         const val PREFS = "tippscores_bankroll"

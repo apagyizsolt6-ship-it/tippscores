@@ -25,7 +25,11 @@ data class SlipLeg(
     /** A piac összes kimenetelének szorzója a tipp idején: "Hazai=2.10;Döntetlen=3.40;Vendég=3.20". */
     val allOdds: String? = null,
     /** Kézzel felvett tipp, amelyet a modell nem tudott értékelni (nincs letöltött tabella): az esély a piacé. */
-    val manual: Boolean = false
+    val manual: Boolean = false,
+    /** Érvénytelen (elhalasztott, törölt) meccs: a szorzó 1,00-ra áll, a láb „nyertnek” számít. */
+    val voided: Boolean = false,
+    /** Az érvénytelenítés előtti szorzó, hogy a művelet visszavonható legyen. */
+    val originalOdd: Double? = null
 ) {
     /** A piac kimenetelei és szorzói a megjelenítéshez (üres, ha nincs adat). */
     val marketOutcomes: List<Pair<String, Double>>
@@ -62,8 +66,14 @@ data class Slip(
     /** A felhasználó által adott név (pl. "Hétvégi Canadian"); null = nincs. */
     val name: String? = null,
     /** Címkék (pl. "Hétvégi", "Bomba"). */
-    val tags: List<String> = emptyList()
+    val tags: List<String> = emptyList(),
+    /** Az iroda neve, ahol a szelvényt feladtad; null = nincs megadva. */
+    val bookmaker: String? = null,
+    /** Ha az irodánál idő előtt kiszálltál (cash-out), az ott kapott összeg; null = nem szálltál ki. */
+    val cashOut: Double? = null
 ) {
+    val isCashedOut: Boolean get() = cashOut != null
+
     val isSystem: Boolean get() = system != null && systemSizes.isNotEmpty()
 
     /** Hány fogadásból áll (hagyományos szelvénynél 1). */
@@ -88,7 +98,9 @@ data class Slip(
         }
 
     val status: SlipStatus
-        get() = if (isSystem) {
+        get() = if (cashOut != null) {
+            if (cashOut >= stake - 0.5) SlipStatus.WON else SlipStatus.LOST
+        } else if (isSystem) {
             when {
                 legs.isEmpty() || legs.any { it.won == null } -> SlipStatus.OPEN
                 systemReturn(false) >= stake - 0.5 -> SlipStatus.WON
@@ -104,7 +116,9 @@ data class Slip(
 
     /** Visszakapott összeg: hagyományosnál csak nyertes szelvénynél; rendszernél a lezárás után a nyertes fogadások összege. */
     val payout: Double
-        get() = if (isSystem) {
+        get() = if (cashOut != null) {
+            cashOut
+        } else if (isSystem) {
             if (status == SlipStatus.OPEN) 0.0 else systemReturn(false)
         } else {
             if (status == SlipStatus.WON) stake * combinedOdd else 0.0
@@ -112,7 +126,7 @@ data class Slip(
 
     /** Nyereség / veszteség; null, amíg nyitott. */
     val profit: Double?
-        get() = when (status) {
+        get() = if (cashOut != null) cashOut - stake else when (status) {
             SlipStatus.WON -> payout - stake
             SlipStatus.LOST -> if (isSystem) payout - stake else -stake.toDouble()
             SlipStatus.OPEN -> null
@@ -163,7 +177,12 @@ class SlipStore(context: Context) {
     }
 
     /** A piszkozatot leadott szelvénnyé alakítja. */
-    fun place(stake: Int, systemName: String? = null, systemSizes: List<Int> = emptyList()): Slip? {
+    fun place(
+        stake: Int,
+        systemName: String? = null,
+        systemSizes: List<Int> = emptyList(),
+        bookmaker: String? = null
+    ): Slip? {
         val legs = draft()
         if (legs.isEmpty() || stake <= 0) return null
 
@@ -173,7 +192,8 @@ class SlipStore(context: Context) {
             stake = stake,
             legs = legs,
             system = systemName?.takeIf { systemSizes.isNotEmpty() },
-            systemSizes = if (systemName != null) systemSizes else emptyList()
+            systemSizes = if (systemName != null) systemSizes else emptyList(),
+            bookmaker = bookmaker?.trim()?.takeIf { it.isNotEmpty() }
         )
         writeSlips(listOf(slip) + slips())
         clearDraft()
@@ -203,7 +223,9 @@ class SlipStore(context: Context) {
                 system = if (sizes.isEmpty()) null else s.system,
                 systemSizes = sizes,
                 name = s.name,
-                tags = tags
+                tags = tags,
+                bookmaker = s.bookmaker,
+                cashOut = s.cashOut
             )
         }
     }
@@ -225,6 +247,40 @@ class SlipStore(context: Context) {
             slips().map {
                 if (it.id == id) it.copy(name = name?.trim()?.takeIf { n -> n.isNotEmpty() }, tags = tags.distinct())
                 else it
+            }
+        )
+    }
+
+    /** Az iroda neve a szelvényen (null vagy üres = törlés). */
+    fun setBookmaker(id: String, bookmaker: String?) {
+        val clean = bookmaker?.trim()?.take(24)?.takeIf { it.isNotEmpty() }
+        writeSlips(slips().map { if (it.id == id) it.copy(bookmaker = clean) else it })
+    }
+
+    /** A kiszállás rögzítése: a kapott összeg (0 is lehet); null = visszavonás, a szelvény újra nyitott. */
+    fun setCashOut(id: String, amount: Double?) {
+        val clean = amount?.takeIf { it >= 0.0 }
+        writeSlips(slips().map { if (it.id == id) it.copy(cashOut = clean) else it })
+    }
+
+    /**
+     * Egy láb érvénytelenítése (1,00 szorzóval nyertnek számít), vagy visszaállítása a rögzített
+     * szorzóra és „még nincs eldöntve” állapotra.
+     */
+    fun setLegVoid(id: String, matchId: String, voided: Boolean) {
+        writeSlips(
+            slips().map { slip ->
+                if (slip.id != id) return@map slip
+                slip.copy(
+                    legs = slip.legs.map { leg ->
+                        if (leg.matchId != matchId) return@map leg
+                        if (voided && !leg.voided) {
+                            leg.copy(voided = true, won = true, originalOdd = leg.odd, odd = 1.0)
+                        } else if (!voided && leg.voided) {
+                            leg.copy(voided = false, won = null, odd = leg.originalOdd ?: leg.odd, originalOdd = null)
+                        } else leg
+                    }
+                )
             }
         )
     }
