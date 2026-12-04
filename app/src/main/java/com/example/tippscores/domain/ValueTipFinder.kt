@@ -141,7 +141,7 @@ data class ValueScan(
  */
 object ValueTipFinder {
 
-    private const val MAX_LEAGUES = 40
+    private const val MAX_LEAGUES = 1000
     private const val ENRICH_TOP = 8
     private const val MIN_EDGE = 0.04
     private const val MIN_PROB_GAP = 0.03
@@ -161,7 +161,7 @@ object ValueTipFinder {
     /** A blendedProb a modellt 0,7 súllyal veszi figyelembe: a hatékony súly ennek a szorzata. */
     private const val BLEND_MODEL_WEIGHT = 0.7
     private const val MAX_TIPS_PER_MATCH = 2
-    private const val MAX_TIPS = 40
+    private const val MAX_TIPS = 120
     private const val MAX_SUSPICIOUS = 15
 
     private class Candidate(
