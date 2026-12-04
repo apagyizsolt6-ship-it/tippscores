@@ -32,7 +32,12 @@ object ValueTipNotifier {
         val auto = prefs.autoPredictionLog
         val strong = prefs.strongTipNotify
         val drop = prefs.oddsDropNotify
-        if (!notify && !auto && !strong && !drop) return
+        val bot = try {
+            com.example.tippscores.data.local.BotStore(appContext).config().enabled
+        } catch (_: Exception) {
+            false
+        }
+        if (!notify && !auto && !strong && !drop && !bot) return
         if (prefs.statpalApiKey.trim().isEmpty()) return
 
         if (com.example.tippscores.data.local.ApiUsageStats.overBudget(appContext)) return
@@ -51,6 +56,12 @@ object ValueTipNotifier {
         if (matches.isEmpty()) return
 
         val scan = ValueScanService.run(appContext, matches)
+
+        // Bot: napi javaslat (saját hibakezeléssel)
+        try {
+            BotRunner.run(appContext, scan.tips)
+        } catch (_: Exception) {
+        }
 
         if (strong) {
             try {

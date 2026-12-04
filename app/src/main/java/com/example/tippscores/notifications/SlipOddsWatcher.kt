@@ -49,7 +49,12 @@ object SlipOddsWatcher {
         val needSettle = logStore.all().any {
             !it.isSettled && System.currentTimeMillis() - it.createdAt > 2 * 60 * 60 * 1000L
         }
-        if (openSlips.isEmpty() && !needSettle) return
+        val paperStale = try {
+            com.example.tippscores.data.local.PaperStore(app).hasStale()
+        } catch (_: Exception) {
+            false
+        }
+        if (openSlips.isEmpty() && !needSettle && !paperStale) return
 
         state.edit().putLong("last_run", System.currentTimeMillis()).apply()
 
@@ -66,7 +71,7 @@ object SlipOddsWatcher {
         }
         if (leagues.isEmpty()) return
 
-        if (needSettle) settleValueLog(app, leagues, logStore)
+        if (needSettle || paperStale) settleValueLog(app, leagues, logStore)
         if (openSlips.isNotEmpty() && prefs.slipOddsNotify) watchOdds(app, leagues, openSlips, state)
     }
 
@@ -107,6 +112,11 @@ object SlipOddsWatcher {
             }
         }
         if (finished.isNotEmpty()) store.settleFrom(finished)
+        // A Bot papír-szelvényei (a hosszú ideje eredmény nélküli lábak érvénytelenek lesznek)
+        try {
+            com.example.tippscores.data.local.PaperStore(context).settleFrom(finished)
+        } catch (_: Exception) {
+        }
     }
 
     // ----------------------------------------------------------
