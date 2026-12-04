@@ -57,7 +57,7 @@ fun TipsScreen(
 ) {
     val colors = LocalAppColors.current
 
-    var tab by remember { mutableIntStateOf(initialTab.coerceIn(0, 3)) }
+    var tab by remember { mutableIntStateOf(initialTab.coerceIn(0, 4)) }
     var slipVersion by remember { mutableIntStateOf(0) }
 
     Scaffold(
@@ -93,16 +93,19 @@ fun TipsScreen(
                 .fillMaxSize()
                 .padding(paddingValues)
         ) {
+            // A fülek kijelzett sorrendje (a „Esélyes” a második helyre kerül); a belső indexek nem változnak
+            val tabOrder = listOf(0, 1, 4, 2, 3)
+            val tabTitles = listOf("Tippjáték", "Értékes", "Esélyes", "Szelvény", "Riport")
             TabRow(
-                selectedTabIndex = tab,
+                selectedTabIndex = tabOrder.indexOf(tab).coerceAtLeast(0),
                 containerColor = colors.cardBackground,
                 contentColor = Color(0xFF2563EB)
             ) {
-                listOf("Tippjáték", "Értékes tippek", "Szelvény", "Riport").forEachIndexed { index, title ->
+                tabOrder.forEachIndexed { position, logical ->
                     Tab(
-                        selected = tab == index,
-                        onClick = { tab = index },
-                        text = { Text(title, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+                        selected = tab == logical,
+                        onClick = { tab = logical },
+                        text = { Text(tabTitles[position], fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
                     )
                 }
             }
@@ -122,6 +125,14 @@ fun TipsScreen(
 
                 3 -> {
                     ReportTab(slipVersion = slipVersion)
+                }
+
+                4 -> {
+                    com.example.tippscores.ui.components.AdvisorTab(
+                        matches = matches,
+                        slipVersion = slipVersion,
+                        onSlipChanged = { slipVersion++ }
+                    )
                 }
 
                 else -> {
