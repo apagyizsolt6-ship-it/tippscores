@@ -47,6 +47,7 @@ import com.example.tippscores.data.model.Match
 import com.example.tippscores.data.model.StandingRow
 import com.example.tippscores.data.repository.StandingsRepository
 import com.example.tippscores.data.repository.TeamProfileRepository
+import com.example.tippscores.ui.components.LeagueHubContent
 import com.example.tippscores.ui.components.SimulationSection
 import com.example.tippscores.ui.components.rememberHu
 import com.example.tippscores.ui.theme.AppColorScheme
@@ -86,7 +87,7 @@ fun LeagueScreen(
     }
 
     LaunchedEffect(leagueId, tab) {
-        if ((tab == 1 || tab == 2) && stats == null) {
+        if ((tab == 2 || tab == 3) && stats == null) {
             statsLoading = true
             stats = try {
                 teamRepository.fetchLeagueStats(leagueId)
@@ -148,7 +149,7 @@ fun LeagueScreen(
                 contentColor = Accent,
                 edgePadding = 8.dp
             ) {
-                listOf("Tabella", "Gólkirályok", "Gólpasszok", "Mai meccsek", "Szimuláció").forEachIndexed { index, title ->
+                listOf("Profil", "Tabella", "Gólkirályok", "Gólpasszok", "Mai meccsek", "Szimuláció").forEachIndexed { index, title ->
                     Tab(
                         selected = tab == index,
                         onClick = { tab = index },
@@ -164,6 +165,17 @@ fun LeagueScreen(
             ) {
                 when (tab) {
                     0 -> {
+                        item {
+                            LeagueHubContent(
+                                leagueId = leagueId,
+                                leagueName = leagueName,
+                                standings = standings,
+                                leagueMatches = leagueMatches
+                            )
+                        }
+                    }
+
+                    1 -> {
                         val rows = standings
                         when {
                             rows == null -> item { LoadingCard(colors) }
@@ -182,7 +194,7 @@ fun LeagueScreen(
                         }
                     }
 
-                    1, 2 -> {
+                    2, 3 -> {
                         val data = stats
                         when {
                             data == null && (statsLoading || !statsTried) -> item { LoadingCard(colors) }
@@ -190,7 +202,7 @@ fun LeagueScreen(
                                 InfoCard("A játékos-statisztika nem érhető el.", colors)
                             }
                             else -> {
-                                val goals = tab == 1
+                                val goals = tab == 2
                                 val ranked = data.players
                                     .filter { (if (goals) it.goals else it.assists) > 0 }
                                     .sortedWith(
@@ -230,7 +242,7 @@ fun LeagueScreen(
                         }
                     }
 
-                    4 -> {
+                    5 -> {
                         item {
                             SimulationSection(
                                 leagueId = leagueId,
