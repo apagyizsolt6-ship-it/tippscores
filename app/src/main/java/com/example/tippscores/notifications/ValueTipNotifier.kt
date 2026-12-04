@@ -63,8 +63,11 @@ object ValueTipNotifier {
         if (notifyDue) {
             val tipsAll = com.example.tippscores.data.local.ValueFilterStore(appContext).load().apply(scan.tips)
             if (tipsAll.isNotEmpty()) {
-                val top = tipsAll.take(3)
-                val lines = top.joinToString("\n") { tip ->
+                val safe = com.example.tippscores.domain.SlipPresets.build(
+                    com.example.tippscores.domain.SlipPreset.SAFE, tipsAll
+                )
+                val top = tipsAll.take(5)
+                val lines = top.withIndex().joinToString("\n") { (index, tip) ->
                     val pick = when {
                         tip.market.contains("1X2") -> when (tip.outcome) {
                             "Hazai" -> "${tip.homeTeam} nyer"
@@ -73,16 +76,22 @@ object ValueTipNotifier {
                         }
                         else -> tip.outcome
                     }
-                    "• ${tip.homeTeam} – ${tip.awayTeam}: $pick @ " +
+                    "${index + 1}. ${tip.homeTeam} – ${tip.awayTeam}: $pick @ " +
                         String.format(Locale.US, "%.2f", tip.odd)
                 }
 
                 NotificationHelper.showReminderNotification(
                     context = appContext,
                     notificationId = NOTIFICATION_ID,
-                    title = "💎 Ma ${tipsAll.size} értékes tipp",
+                    title = "💎 Ma ${tipsAll.size} értékes tipp – a Top ${top.size}",
                     text = lines,
-                    action = SlipDraftReceiver.action(appContext, NOTIFICATION_ID, top)
+                    action = if (safe.isNotEmpty()) {
+                        SlipDraftReceiver.action(
+                            appContext, NOTIFICATION_ID, safe, "🛡 Biztonságos ${safe.size}-as szelvényre"
+                        )
+                    } else {
+                        SlipDraftReceiver.action(appContext, NOTIFICATION_ID, top.take(3))
+                    }
                 )
                 prefs.lastValueNotifyDay = today
             } else if (hour >= 18) {

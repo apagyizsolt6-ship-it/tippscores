@@ -52,7 +52,12 @@ class SlipDraftReceiver : BroadcastReceiver() {
         private const val EXTRA_NOTIFICATION_ID = "notification_id"
 
         /** A „Szelvényre” gomb művelete a megadott tippekhez; null, ha nincs tipp. */
-        fun action(context: Context, notificationId: Int, tips: List<ValueTip>): NotificationCompat.Action? {
+        fun action(
+            context: Context,
+            notificationId: Int,
+            tips: List<ValueTip>,
+            labelOverride: String? = null
+        ): NotificationCompat.Action? {
             if (tips.isEmpty()) return null
             val app = context.applicationContext
             val intent = Intent(app, SlipDraftReceiver::class.java).apply {
@@ -65,7 +70,8 @@ class SlipDraftReceiver : BroadcastReceiver() {
                 intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            val label = if (tips.size == 1) "➕ Szelvényre" else "➕ Mind a ${tips.size} szelvényre"
+            val label = labelOverride
+                ?: if (tips.size == 1) "➕ Szelvényre" else "➕ Mind a ${tips.size} szelvényre"
             return NotificationCompat.Action.Builder(android.R.drawable.ic_input_add, label, pending).build()
         }
     }
