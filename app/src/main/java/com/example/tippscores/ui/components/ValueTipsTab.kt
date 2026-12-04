@@ -1016,7 +1016,7 @@ private fun StakeHint(tip: ValueTip) {
             } else {
                 val slips = SlipStore(context).slips()
                 val bankroll = com.example.tippscores.data.local.BankrollStore.current(
-                    bankrollStore.initialBankroll, slips
+                    bankrollStore.effectiveInitial, slips
                 )
                 var stake = com.example.tippscores.data.local.BankrollStore.suggestedStake(
                     bankroll, tip.odd, tip.blendedProb, bankrollStore.kellyFraction
@@ -1163,7 +1163,7 @@ private fun SuggestionsCard(
     if (suggestions.isEmpty()) return
 
     val currentBank = remember(slipVersion) {
-        if (bankroll.configured) BankrollStore.current(bankroll.initialBankroll, slipStore.slips()) else 0.0
+        if (bankroll.configured) BankrollStore.current(bankroll.effectiveInitial, slipStore.slips()) else 0.0
     }
 
     Surface(

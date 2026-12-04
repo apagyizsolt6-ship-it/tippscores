@@ -135,6 +135,9 @@ fun SlipSummaryBlock(
     Surface(shape = RoundedCornerShape(12.dp), color = colors.statusChipBackground) {
         Column(modifier = Modifier.fillMaxWidth().padding(10.dp)) {
             MoneyLine("Tét", cMoney(slip.stake.toDouble()), colors)
+            if (slip.isCashedOut) {
+                MoneyLine("Kiszálláskor kifizetve", cMoney(slip.cashOut ?: 0.0), colors, bold = true)
+            }
             when (status) {
                 SlipStatus.OPEN -> {
                     MoneyLine("Lehetséges nyeremény", cMoney(slip.stake * slip.combinedOdd), colors, bold = true)
@@ -304,10 +307,12 @@ fun SlipMetaDialog(
     slip: Slip,
     knownTags: List<String>,
     colors: AppColorScheme,
-    onSave: (String?, List<String>) -> Unit,
-    onDismiss: () -> Unit
+    onSave: (String?, List<String>, String) -> Unit,
+    onDismiss: () -> Unit,
+    bookmakers: List<String> = emptyList()
 ) {
     var name by remember(slip.id) { mutableStateOf(slip.name.orEmpty()) }
+    var bookmaker by remember(slip.id) { mutableStateOf(slip.bookmaker.orEmpty()) }
     var tags by remember(slip.id) { mutableStateOf(slip.tags) }
     var custom by remember(slip.id) { mutableStateOf("") }
 
@@ -315,7 +320,7 @@ fun SlipMetaDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Név és címkék", fontWeight = FontWeight.ExtraBold) },
+        title = { Text("Név, iroda és címkék", fontWeight = FontWeight.ExtraBold) },
         text = {
             Column {
                 OutlinedTextField(
@@ -324,6 +329,21 @@ fun SlipMetaDialog(
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     label = { Text("Név (pl. Hétvégi Canadian)", fontSize = 11.sp) }
+                )
+                Spacer(Modifier.height(10.dp))
+                Text("Iroda (hol adtad fel)", color = colors.secondaryText, fontSize = 11.sp)
+                BookmakerChipRow(
+                    selected = bookmaker,
+                    choices = (bookmakers + slip.bookmaker.orEmpty()).filter { it.isNotBlank() }.distinct(),
+                    colors = colors,
+                    onSelect = { bookmaker = it }
+                )
+                OutlinedTextField(
+                    value = bookmaker,
+                    onValueChange = { bookmaker = it.take(24) },
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                    singleLine = true,
+                    label = { Text("Más iroda neve", fontSize = 11.sp) }
                 )
                 Spacer(Modifier.height(10.dp))
                 Text("Címkék", color = colors.secondaryText, fontSize = 11.sp)
@@ -372,7 +392,7 @@ fun SlipMetaDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(name.trim().ifEmpty { null }, tags) }) {
+            TextButton(onClick = { onSave(name.trim().ifEmpty { null }, tags, bookmaker.trim()) }) {
                 Text("Mentés", fontWeight = FontWeight.Bold)
             }
         },

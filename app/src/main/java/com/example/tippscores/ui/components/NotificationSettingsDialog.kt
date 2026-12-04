@@ -338,6 +338,11 @@ fun NotificationSettingsDialog(
                     }
                 }
 
+                QuietHoursSection()
+                Spacer(Modifier.height(6.dp))
+                HorizontalDivider()
+                Spacer(Modifier.height(6.dp))
+
                 TypeRow(
                     "💾 Heti mentés",
                     "Hetente egyszer elkészíti az adatmentés fájlt (tippek, szelvények, napló, beállítások, az " +

@@ -1,0 +1,426 @@
+package com.example.tippscores.ui.components
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.tippscores.data.local.BankrollTx
+import com.example.tippscores.data.local.BankrollTxStore
+import com.example.tippscores.data.local.Slip
+import com.example.tippscores.data.local.SlipLeg
+import com.example.tippscores.domain.SlipBookmakerStat
+import com.example.tippscores.ui.theme.AppColorScheme
+import com.example.tippscores.ui.theme.ThemeSettings
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+private val MoneyGood = Color(0xFF16A34A)
+private val MoneyBad = Color(0xFFDC2626)
+
+private fun moneyText(v: Double): String =
+    String.format(Locale.US, "%,d", abs(v).roundToInt()).replace(',', ' ') + " Ft"
+
+// ============================================================
+// Kiszállás (cash-out) és érvénytelen láb
+// ============================================================
+
+/** A tényleges kiszállás rögzítése: az iroda által kifizetett összeg. */
+@Composable
+fun CashOutDialog(
+    slip: Slip,
+    estimate: Double?,
+    colors: AppColorScheme,
+    onConfirm: (Double) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var text by remember(slip.id) {
+        mutableStateOf(estimate?.let { ((it / 10.0).roundToInt() * 10).toString() }.orEmpty())
+    }
+    val amount = text.toIntOrNull()
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("💰 Kiszálltam", fontWeight = FontWeight.ExtraBold) },
+        text = {
+            Column {
+                Text(
+                    "Mennyit fizetett ki az iroda a szelvényért?",
+                    color = colors.secondaryText,
+                    fontSize = 12.sp
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it.filter { c -> c.isDigit() }.take(9) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    label = { Text("Kapott összeg (Ft)", fontSize = 11.sp) }
+                )
+                if (amount != null) {
+                    val diff = (amount - slip.stake).toDouble()
+                    Text(
+                        "Eredmény: " + signedFt(diff),
+                        modifier = Modifier.padding(top = 8.dp),
+                        color = if (diff >= 0) MoneyGood else MoneyBad,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 14.sp
+                    )
+                }
+                if (estimate != null) {
+                    Text(
+                        "Az app becslése: " + moneyText(estimate) + " (az iroda tényleges ajánlata eltérhet).",
+                        modifier = Modifier.padding(top = 6.dp),
+                        color = colors.tertiaryText,
+                        fontSize = 10.sp
+                    )
+                }
+                Text(
+                    "A szelvény lezárul, és a kapott összeggel számolódik a profitban, a ROI-ban és a keretben. " +
+                        "Később visszavonhatod.",
+                    modifier = Modifier.padding(top = 6.dp),
+                    color = colors.tertiaryText,
+                    fontSize = 10.sp
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = amount != null, onClick = { amount?.let { onConfirm(it.toDouble()) } }) {
+                Text("Rögzítem", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Mégse") } }
+    )
+}
+
+/** Megerősítés: a láb érvénytelen (elhalasztott vagy törölt meccs). */
+@Composable
+fun VoidLegDialog(
+    leg: SlipLeg,
+    colors: AppColorScheme,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("↩ Érvénytelen láb", fontWeight = FontWeight.ExtraBold) },
+        text = {
+            Column {
+                Text(
+                    "${leg.homeTeam} – ${leg.awayTeam}",
+                    color = colors.primaryText,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp
+                )
+                Text(
+                    "Ha a meccset elhalasztották vagy törölték, az iroda a lábat 1,00 szorzóval nyertnek számolja. " +
+                        "A szelvény a többi lábbal számolódik tovább. Később visszavonhatod.",
+                    modifier = Modifier.padding(top = 6.dp),
+                    color = colors.secondaryText,
+                    fontSize = 11.sp
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) { Text("Érvénytelen", fontWeight = FontWeight.Bold) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Mégse") } }
+    )
+}
+
+// ============================================================
+// Iroda
+// ============================================================
+
+/** Irodaválasztó chipek; a kiválasztott újra megkoppintva törlődik. */
+@Composable
+fun BookmakerChipRow(
+    selected: String,
+    choices: List<String>,
+    colors: AppColorScheme,
+    onSelect: (String) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp)
+            .horizontalScroll(rememberScrollState())
+    ) {
+        choices.forEach { name ->
+            val on = name.equals(selected, ignoreCase = true)
+            Surface(
+                modifier = Modifier
+                    .padding(end = 6.dp)
+                    .clickable { onSelect(if (on) "" else name) },
+                shape = RoundedCornerShape(10.dp),
+                color = if (on) ThemeSettings.accent else colors.chipBackground
+            ) {
+                Text(
+                    name,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    color = if (on) Color.White else colors.primaryText,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp
+                )
+            }
+        }
+    }
+}
+
+/** A rögzített szelvények valódi eredménye irodánként. */
+@Composable
+fun SlipBookmakerCard(stats: List<SlipBookmakerStat>, missing: Int, colors: AppColorScheme) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = colors.cardBackground
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Text(
+                "IRODÁK SZERINT",
+                color = colors.tertiaryText,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.5.sp
+            )
+            Text(
+                "A rögzített szelvényeid tényleges eredménye (kiszállással együtt).",
+                modifier = Modifier.padding(top = 2.dp),
+                color = colors.tertiaryText,
+                fontSize = 9.sp
+            )
+            stats.take(6).forEach { b ->
+                val tone = if (b.profit >= 0) MoneyGood else MoneyBad
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(b.name, color = colors.primaryText, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 1)
+                        Text(
+                            "${b.slips} szelvény • ${b.hitRatePercent.roundToInt()}% nyert • tét ${moneyText(b.staked)}",
+                            color = colors.secondaryText,
+                            fontSize = 10.sp
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(signedFt(b.profit), color = tone, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
+                        Text(
+                            "ROI " + (if (b.roiPercent >= 0) "+" else "") + b.roiPercent.roundToInt() + "%",
+                            color = tone,
+                            fontSize = 10.sp
+                        )
+                    }
+                }
+            }
+            if (missing > 0) {
+                Text(
+                    "$missing lezárt szelvényhez nincs iroda megadva (✎ gomb a szelvényen).",
+                    modifier = Modifier.padding(top = 8.dp),
+                    color = colors.tertiaryText,
+                    fontSize = 10.sp
+                )
+            }
+        }
+    }
+}
+
+// ============================================================
+// Befizetések és kivétek
+// ============================================================
+
+/** A Bankroll kártya része: befizetések és kivétek naplója. */
+@Composable
+fun BankrollTxSection(colors: AppColorScheme, onChanged: () -> Unit) {
+    val context = LocalContext.current
+    var version by remember { mutableStateOf(0) }
+    val list = remember(version) { BankrollTxStore.all(context) }
+    var dialogDeposit by remember { mutableStateOf<Boolean?>(null) }
+    var removed by remember { mutableStateOf<BankrollTx?>(null) }
+
+    val deposits = BankrollTxStore.deposits(list)
+    val withdrawals = BankrollTxStore.withdrawals(list)
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text("Befizetések és kivétek", color = colors.primaryText, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+        Text(
+            if (list.isEmpty()) {
+                "Ha pénzt teszel be az irodánál vagy kiveszel, itt rögzítsd: így a keret és a tétjavaslat a valós pénzzel számol."
+            } else {
+                "Befizetve: ${moneyText(deposits.toDouble())} • Kivéve: ${moneyText(withdrawals.toDouble())}"
+            },
+            color = colors.secondaryText,
+            fontSize = 10.sp
+        )
+        Spacer(Modifier.height(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            SlipPill("＋ Befizetés", MoneyGood, Modifier.weight(1f)) { dialogDeposit = true }
+            SlipPill("− Kivét", MoneyBad, Modifier.weight(1f)) { dialogDeposit = false }
+        }
+
+        val df = SimpleDateFormat("yyyy.MM.dd.", Locale.getDefault())
+        list.take(4).forEach { tx ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        if (tx.isDeposit) "Befizetés" else "Kivét",
+                        color = colors.primaryText,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        df.format(Date(tx.at)) + if (tx.note.isNotEmpty()) "  •  ${tx.note}" else "",
+                        color = colors.tertiaryText,
+                        fontSize = 9.sp,
+                        maxLines = 1
+                    )
+                }
+                Text(
+                    signedFt(tx.amount.toDouble()),
+                    color = if (tx.isDeposit) MoneyGood else MoneyBad,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 12.sp
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    "✕",
+                    modifier = Modifier.clickable {
+                        BankrollTxStore.remove(context, tx.id)
+                        removed = tx
+                        version++
+                        onChanged()
+                    },
+                    color = colors.tertiaryText,
+                    fontSize = 12.sp
+                )
+            }
+        }
+        if (list.size > 4) {
+            Text(
+                "… és még ${list.size - 4} korábbi mozgás",
+                modifier = Modifier.padding(top = 4.dp),
+                color = colors.tertiaryText,
+                fontSize = 9.sp
+            )
+        }
+        removed?.let { gone ->
+            Row(modifier = Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Mozgás törölve.", color = colors.secondaryText, fontSize = 10.sp)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "Visszavonás",
+                    modifier = Modifier.clickable {
+                        BankrollTxStore.restore(context, gone)
+                        removed = null
+                        version++
+                        onChanged()
+                    },
+                    color = ThemeSettings.accent,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 10.sp
+                )
+            }
+        }
+    }
+
+    dialogDeposit?.let { deposit ->
+        BankrollTxDialog(
+            deposit = deposit,
+            colors = colors,
+            onConfirm = { amount, note ->
+                BankrollTxStore.add(context, if (deposit) amount else -amount, note)
+                removed = null
+                dialogDeposit = null
+                version++
+                onChanged()
+            },
+            onDismiss = { dialogDeposit = null }
+        )
+    }
+}
+
+@Composable
+private fun BankrollTxDialog(
+    deposit: Boolean,
+    colors: AppColorScheme,
+    onConfirm: (Int, String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var amountText by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    val amount = amountText.toIntOrNull() ?: 0
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (deposit) "＋ Befizetés" else "− Kivét", fontWeight = FontWeight.ExtraBold) },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = amountText,
+                    onValueChange = { amountText = it.filter { c -> c.isDigit() }.take(9) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    label = { Text("Összeg (Ft)", fontSize = 11.sp) }
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = { note = it.take(40) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Megjegyzés (nem kötelező)", fontSize = 11.sp) }
+                )
+                Text(
+                    if (deposit) "A keret ezzel az összeggel nő." else "A keret ezzel az összeggel csökken.",
+                    modifier = Modifier.padding(top = 6.dp),
+                    color = colors.tertiaryText,
+                    fontSize = 10.sp
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = amount > 0, onClick = { onConfirm(amount, note) }) {
+                Text("Mentés", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Mégse") } }
+    )
+}

@@ -46,7 +46,7 @@ fun WeekendPlannerCard(
     val plan = remember(tips, slipVersion, planned) {
         if (!planned) null else {
             val slips = slipStore.slips()
-            val bank = if (bankroll.configured) BankrollStore.current(bankroll.initialBankroll, slips) else 0.0
+            val bank = if (bankroll.configured) BankrollStore.current(bankroll.effectiveInitial, slips) else 0.0
             val open = slips.filter { it.status == com.example.tippscores.data.local.SlipStatus.OPEN }.sumOf { it.stake }
             WeekendPlanner.plan(
                 suggestions = SlipSuggester.suggest(tips),

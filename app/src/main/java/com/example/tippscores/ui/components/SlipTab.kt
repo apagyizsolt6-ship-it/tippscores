@@ -99,6 +99,9 @@ fun SlipTab(
     var deletedSlip by remember { mutableStateOf<Slip?>(null) }
     var celebrateSlip by remember { mutableStateOf<Slip?>(null) }
     var editingSlip by remember { mutableStateOf<Slip?>(null) }
+    var cashOutTarget by remember { mutableStateOf<Slip?>(null) }
+    var voidTarget by remember { mutableStateOf<Pair<Slip, SlipLeg>?>(null) }
+    var placeBookmaker by remember { mutableStateOf(com.example.tippscores.data.local.BookmakerStore.last(context)) }
 
     // Meccsjegyzetek (meccs-azonosító alapján)
     val noteStore = remember { com.example.tippscores.data.local.MatchNoteStore(context) }
@@ -140,7 +143,8 @@ fun SlipTab(
             val playable = m != null && !m.isLive &&
                 !com.example.tippscores.data.local.TipStore.isFinishedStatus(m.status)
             if (playable) {
-                store.addToDraft(leg.copy(won = null))
+                // Az érvénytelenített láb újra a rögzített szorzójával kerül a piszkozatra
+                store.addToDraft(leg.copy(won = null, voided = false, odd = leg.originalOdd ?: leg.odd, originalOdd = null))
                 added++
             }
         }
@@ -331,7 +335,7 @@ fun SlipTab(
                         Spacer(Modifier.height(10.dp))
 
                         val bankroll = remember(bankrollVersion, slipVersion, localVersion) {
-                            BankrollStore.current(bankrollStore.initialBankroll, store.slips())
+                            BankrollStore.current(bankrollStore.effectiveInitial, store.slips())
                         }
                         if (bankrollStore.configured) {
                             val suggested = BankrollStore.suggestedStake(
@@ -507,6 +511,18 @@ fun SlipTab(
                                             bindingLabel = activeSystem?.let { "${it.name} (${it.betCount} fogadás)" }
                                         )
                                         Text(
+                                            "Iroda (nem kötelező)",
+                                            modifier = Modifier.padding(top = 8.dp),
+                                            color = colors.secondaryText,
+                                            fontSize = 11.sp
+                                        )
+                                        BookmakerChipRow(
+                                            selected = placeBookmaker,
+                                            choices = com.example.tippscores.data.local.BookmakerStore.choices(slips),
+                                            colors = colors,
+                                            onSelect = { placeBookmaker = it }
+                                        )
+                                        Text(
                                             "Ez csak a saját nyilvántartásod: az app nem köt valódi fogadást.",
                                             modifier = Modifier.padding(top = 8.dp),
                                             color = colors.tertiaryText,
@@ -517,7 +533,13 @@ fun SlipTab(
                                 confirmButton = {
                                     TextButton(onClick = {
                                         confirmPlace = false
-                                        val placed = store.place(stake, activeSystem?.name, activeSystem?.sizes.orEmpty())
+                                        val placed = store.place(
+                                            stake,
+                                            activeSystem?.name,
+                                            activeSystem?.sizes.orEmpty(),
+                                            placeBookmaker
+                                        )
+                                        com.example.tippscores.data.local.BookmakerStore.setLast(context, placeBookmaker)
                                         com.example.tippscores.notifications.OddsAlertChecker.ensureScheduled(context)
                                         if (placed != null && ApiPreferences(context).slipTrackerOn) {
                                             try {
@@ -656,7 +678,20 @@ fun SlipTab(
                         store.delete(slip.id)
                         changed()
                     },
-                    onCopy = { loadLegs(slip.legs) }
+                    onCopy = { loadLegs(slip.legs) },
+                    onCashOut = { cashOutTarget = slip },
+                    onUndoCashOut = {
+                        store.setCashOut(slip.id, null)
+                        changed()
+                    },
+                    onVoidLeg = { leg, makeVoid ->
+                        if (makeVoid) {
+                            voidTarget = slip to leg
+                        } else {
+                            store.setLegVoid(slip.id, leg.matchId, false)
+                            changed()
+                        }
+                    }
                 )
             }
         }
@@ -690,7 +725,7 @@ fun SlipTab(
                     SeasonSimCard(
                         slips = slips,
                         bankroll = if (bankrollStore.configured) {
-                            BankrollStore.current(bankrollStore.initialBankroll, slips)
+                            BankrollStore.current(bankrollStore.effectiveInitial, slips)
                         } else 0.0,
                         bankrollConfigured = bankrollStore.configured,
                         colors = colors
@@ -704,6 +739,19 @@ fun SlipTab(
             item {
                 SlipPerformanceCard(slips = slips, stats = stats, colors = colors)
             }
+            item {
+                ProfitCalendarCard(slips = slips, colors = colors)
+            }
+            val bookmakerStats = com.example.tippscores.domain.SlipBookmakers.from(slips)
+            if (bookmakerStats.isNotEmpty()) {
+                item {
+                    SlipBookmakerCard(
+                        stats = bookmakerStats,
+                        missing = com.example.tippscores.domain.SlipBookmakers.missing(slips),
+                        colors = colors
+                    )
+                }
+            }
             val tagStats = com.example.tippscores.domain.SlipTagStats.from(slips)
             if (tagStats.isNotEmpty()) {
                 item {
@@ -714,6 +762,12 @@ fun SlipTab(
             if (leagueStats.any { it.units != 0.0 }) {
                 item {
                     LeagueRecordCard(stats = leagueStats, colors = colors)
+                }
+            }
+            val teamStats = com.example.tippscores.domain.TeamRecord.from(slips)
+            if (teamStats.any { it.units != 0.0 }) {
+                item {
+                    TeamRecordCard(stats = teamStats, colors = colors)
                 }
             }
         }
@@ -810,7 +864,20 @@ fun SlipTab(
                         store.delete(slip.id)
                         changed()
                     },
-                    onCopy = { loadLegs(slip.legs) }
+                    onCopy = { loadLegs(slip.legs) },
+                    onCashOut = { cashOutTarget = slip },
+                    onUndoCashOut = {
+                        store.setCashOut(slip.id, null)
+                        changed()
+                    },
+                    onVoidLeg = { leg, makeVoid ->
+                        if (makeVoid) {
+                            voidTarget = slip to leg
+                        } else {
+                            store.setLegVoid(slip.id, leg.matchId, false)
+                            changed()
+                        }
+                    }
                 )
             }
         }
@@ -835,12 +902,46 @@ fun SlipTab(
             slip = target,
             knownTags = allTags,
             colors = colors,
-            onSave = { newName, newTags ->
+            onSave = { newName, newTags, newBookmaker ->
                 store.setMeta(target.id, newName, newTags)
+                store.setBookmaker(target.id, newBookmaker)
+                if (newBookmaker.isNotBlank()) {
+                    com.example.tippscores.data.local.BookmakerStore.setLast(context, newBookmaker)
+                }
                 editingSlip = null
                 changed()
             },
-            onDismiss = { editingSlip = null }
+            onDismiss = { editingSlip = null },
+            bookmakers = com.example.tippscores.data.local.BookmakerStore.choices(slips)
+        )
+    }
+
+    // Kiszállás rögzítése
+    cashOutTarget?.let { target ->
+        CashOutDialog(
+            slip = target,
+            estimate = com.example.tippscores.domain.CashOut.estimate(target, legNowStates(target, matches)),
+            colors = colors,
+            onConfirm = { amount ->
+                store.setCashOut(target.id, amount)
+                cashOutTarget = null
+                changed()
+            },
+            onDismiss = { cashOutTarget = null }
+        )
+    }
+
+    // Érvénytelen láb megerősítése
+    voidTarget?.let { (voidSlip, voidLeg) ->
+        VoidLegDialog(
+            leg = voidLeg,
+            colors = colors,
+            onConfirm = {
+                store.setLegVoid(voidSlip.id, voidLeg.matchId, true)
+                voidTarget = null
+                changed()
+            },
+            onDismiss = { voidTarget = null }
         )
     }
 
@@ -946,7 +1047,10 @@ private fun PlacedSlipCard(
     onToggle: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
-    onCopy: () -> Unit
+    onCopy: () -> Unit,
+    onCashOut: () -> Unit,
+    onUndoCashOut: () -> Unit,
+    onVoidLeg: (SlipLeg, Boolean) -> Unit
 ) {
     val status = slip.status
     val states = remember(slip, matches) { legNowStates(slip, matches) }
@@ -980,6 +1084,7 @@ private fun PlacedSlipCard(
                     Text(
                         SimpleDateFormat("yyyy.MM.dd. HH:mm", Locale.getDefault()).format(Date(slip.createdAt)) +
                             (if (slip.name != null) "  •  #" + slip.id.takeLast(5).uppercase() else "") +
+                            (slip.bookmaker?.let { "  •  $it" } ?: "") +
                             slip.tags.joinToString("") { "  #$it" },
                         color = Color.White.copy(alpha = 0.85f),
                         fontSize = 10.sp,
@@ -998,7 +1103,7 @@ private fun PlacedSlipCard(
                         )
                     }
                     Text(
-                        now.mood.label,
+                        if (slip.isCashedOut) "KISZÁLLT" else now.mood.label,
                         color = Color.White.copy(alpha = if (status == SlipStatus.OPEN) 1f else 0.85f),
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = if (status == SlipStatus.OPEN) 12.sp else 10.sp,
@@ -1019,6 +1124,38 @@ private fun PlacedSlipCard(
                     slip.legs.forEachIndexed { index, leg ->
                         TicketLegRow(index = index + 1, leg = leg, matches = matches, colors = colors, onRemove = null)
                         LegNoteLine(notes[leg.matchId], colors, onInfo = { onInfo(leg) }) { onNote(leg) }
+                        if (leg.voided) {
+                            Row(
+                                modifier = Modifier.padding(start = 24.dp, top = 2.dp, bottom = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    "↩ Érvénytelen láb (1,00)",
+                                    color = colors.secondaryText,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                if (!slip.isCashedOut) {
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(
+                                        "Visszavonás",
+                                        modifier = Modifier.clickable { onVoidLeg(leg, false) },
+                                        color = Accent,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        } else if (leg.won == null && status == SlipStatus.OPEN) {
+                            Text(
+                                "↩ Érvénytelen a meccs?",
+                                modifier = Modifier
+                                    .padding(start = 24.dp, top = 2.dp, bottom = 2.dp)
+                                    .clickable { onVoidLeg(leg, true) },
+                                color = colors.tertiaryText,
+                                fontSize = 10.sp
+                            )
+                        }
                         if (leg.won == null) {
                             val m = matches.firstOrNull { it.id == leg.matchId }
                             val h = m?.homeScore
@@ -1084,6 +1221,13 @@ private fun PlacedSlipCard(
                     },
                     onDelete = onDelete
                 )
+                if (status == SlipStatus.OPEN) {
+                    Spacer(Modifier.height(6.dp))
+                    SlipPill("💰 Kiszálltam az irodánál", Color(0xFFD97706), Modifier.fillMaxWidth(), onCashOut)
+                } else if (slip.isCashedOut) {
+                    Spacer(Modifier.height(6.dp))
+                    SlipPill("↩ Kiszállás visszavonása", Color(0xFFD97706), Modifier.fillMaxWidth(), onUndoCashOut)
+                }
             }
         }
     }
@@ -1099,7 +1243,7 @@ private fun BankrollCard(
     val colors = LocalAppColors.current
     var expanded by remember { mutableStateOf(false) }
 
-    val bankroll = remember(version, slips) { BankrollStore.current(store.initialBankroll, slips) }
+    val bankroll = remember(version, slips) { BankrollStore.current(store.effectiveInitial, slips) }
     val dayStaked = BankrollStore.staked(slips, 1)
     val weekStaked = BankrollStore.staked(slips, 7)
 
@@ -1157,7 +1301,12 @@ private fun BankrollCard(
                     onChanged()
                 }
 
+                Spacer(Modifier.height(10.dp))
+                HorizontalDivider(color = colors.divider)
                 Spacer(Modifier.height(8.dp))
+                BankrollTxSection(colors = colors, onChanged = onChanged)
+
+                Spacer(Modifier.height(10.dp))
                 Text("Tétjavaslat szorzója", color = colors.secondaryText, fontSize = 11.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(0.25f to "Negyed Kelly (óvatos)", 0.5f to "Fél Kelly").forEach { (v, label) ->

@@ -28,7 +28,7 @@ fun RiskCard(version: Int = 0) {
     val colors = LocalAppColors.current
     val context = LocalContext.current
     val snapshot = remember(version) {
-        RiskGuard.snapshot(SlipStore(context).slips(), BankrollStore(context).initialBankroll)
+        RiskGuard.snapshot(SlipStore(context).slips(), BankrollStore(context).effectiveInitial)
     }
 
     Surface(

@@ -523,6 +523,11 @@ private fun ApiUsageSection() {
 private fun BackupSection() {
     val context = LocalContext.current
     var message by remember { mutableStateOf<String?>(null) }
+    var pendingUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    var preview by remember { mutableStateOf<BackupManager.BackupPreview?>(null) }
+    var current by remember { mutableStateOf<BackupManager.BackupPreview?>(null) }
+    var snapshotAt by remember { mutableStateOf(BackupManager.snapshotTime(context)) }
+    val dateFmt = remember { java.text.SimpleDateFormat("yyyy.MM.dd. HH:mm", java.util.Locale.getDefault()) }
 
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
@@ -541,11 +546,14 @@ private fun BackupSection() {
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
-            message = try {
-                val n = BackupManager.import(context, uri)
-                "Visszaállítva ($n adat). Indítsd újra az appot, hogy minden frissüljön."
+            // Először csak az előnézet: semmi nem íródik át, amíg meg nem erősíted
+            try {
+                preview = BackupManager.preview(context, uri)
+                current = BackupManager.previewCurrent(context)
+                pendingUri = uri
+                message = null
             } catch (e: Exception) {
-                "A visszaállítás nem sikerült: ${e.message}"
+                message = "A fájl nem olvasható mentésként: ${e.message}"
             }
         }
     }
@@ -553,7 +561,8 @@ private fun BackupSection() {
     Text("💾 Adatmentés", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
     Text(
         "Tippek, szelvények, jóslat-napló, kalibráció, szűrők és beállítások egy fájlba, " +
-            "új telefonra átvitelhez. A visszaállítás felülírja a mostani adatokat.",
+            "új telefonra átvitelhez. Visszaállítás előtt előnézetet látsz, és a mostani adatokról " +
+            "automatikus pillanatkép készül, amit visszavonhatsz.",
         fontSize = 11.sp
     )
     Row(modifier = Modifier.fillMaxWidth()) {
@@ -564,7 +573,75 @@ private fun BackupSection() {
             Text("Visszaállítás")
         }
     }
+    snapshotAt?.let { at ->
+        TextButton(onClick = {
+            message = try {
+                val n = BackupManager.undoLastRestore(context)
+                snapshotAt = BackupManager.snapshotTime(context)
+                "Visszavonva ($n adat): a visszaállítás előtti állapot visszakerült. Indítsd újra az appot."
+            } catch (e: Exception) {
+                "A visszavonás nem sikerült: ${e.message}"
+            }
+        }) {
+            Text("↩ Utolsó visszaállítás visszavonása (pillanatkép: ${dateFmt.format(java.util.Date(at))})", fontSize = 12.sp)
+        }
+    }
     message?.let { Text(it, fontSize = 11.sp, color = ThemeSettings.accent) }
+
+    val p = preview
+    val c = current
+    val uri = pendingUri
+    if (p != null && c != null && uri != null) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { preview = null; pendingUri = null },
+            title = { Text("Visszaállítás előnézete", fontWeight = FontWeight.ExtraBold) },
+            text = {
+                Column {
+                    Text(
+                        if (p.exportedAt > 0) "A mentés ideje: " + dateFmt.format(java.util.Date(p.exportedAt)) else "A mentés ideje ismeretlen.",
+                        fontSize = 12.sp
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    PreviewLine("Szelvény", "${p.slips} (nyitott: ${p.openSlips})", "${c.slips} (nyitott: ${c.openSlips})")
+                    PreviewLine("Tipp a naplóban", "${p.tips}", "${c.tips}")
+                    PreviewLine("Értékes tipp napló", "${p.valueLogEntries}", "${c.valueLogEntries}")
+                    PreviewLine("Befizetés / kivét", "${p.bankrollTx}", "${c.bankrollTx}")
+                    PreviewLine("Beállítás és adat", "${p.entries}", "${c.entries}")
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "A visszaállítás felülírja a mostani adatokat. Előtte automatikus pillanatkép készül, " +
+                            "amelyhez a „Visszavonás” gombbal visszatérhetsz. Az API-kulcsod megmarad.",
+                        fontSize = 11.sp
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    message = try {
+                        val n = BackupManager.import(context, uri)
+                        snapshotAt = BackupManager.snapshotTime(context)
+                        "Visszaállítva ($n adat). Indítsd újra az appot, hogy minden frissüljön."
+                    } catch (e: Exception) {
+                        "A visszaállítás nem sikerült: ${e.message}"
+                    }
+                    preview = null
+                    pendingUri = null
+                }) { Text("Visszaállítás", fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { preview = null; pendingUri = null }) { Text("Mégse") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun PreviewLine(label: String, fromFile: String, now: String) {
+    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+        Text(label, modifier = Modifier.weight(1.2f), fontSize = 12.sp)
+        Text("fájl: $fromFile", modifier = Modifier.weight(1.4f), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Text("most: $now", modifier = Modifier.weight(1.4f), fontSize = 11.sp)
+    }
 }
 
 @Composable
