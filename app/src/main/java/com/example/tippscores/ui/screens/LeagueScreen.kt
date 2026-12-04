@@ -41,6 +41,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
+import com.example.tippscores.data.local.LeagueAlertStore
 import com.example.tippscores.data.model.LeaguePlayerStat
 import com.example.tippscores.data.model.LeagueStats
 import com.example.tippscores.data.model.Match
@@ -67,9 +69,14 @@ fun LeagueScreen(
     leagueMatches: List<Match>,
     onMatchClick: (String) -> Unit,
     onBack: () -> Unit,
-    onPlayerClick: (String, String) -> Unit = { _, _ -> }
+    onPlayerClick: (String, String) -> Unit = { _, _ -> },
+    featured: Boolean = false,
+    onToggleFeatured: (() -> Unit)? = null
 ) {
     val colors = LocalAppColors.current
+    val context = LocalContext.current
+    val alertStore = remember { LeagueAlertStore(context) }
+    var alertOn by remember(leagueId) { mutableStateOf(alertStore.isOn(leagueId)) }
 
     var tab by remember { mutableIntStateOf(0) }
 
@@ -120,12 +127,38 @@ fun LeagueScreen(
                 )
                 Text(
                     (flag.ifBlank { "🏆" }) + " " + leagueName,
+                    modifier = Modifier.weight(1f),
                     color = Color.White,
                     fontWeight = FontWeight.Bold,
                     fontSize = 16.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                Text(
+                    if (alertOn) "🔔" else "🔕",
+                    fontSize = 20.sp,
+                    modifier = Modifier
+                        .padding(start = 10.dp)
+                        .clickable {
+                            alertOn = alertStore.toggle(leagueId)
+                            android.widget.Toast.makeText(
+                                context,
+                                if (alertOn) "Értesítés: ennek a bajnokságnak minden meccséről (gól, kezdés, félidő, vége)"
+                                else "A bajnokság értesítései kikapcsolva",
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                )
+                if (onToggleFeatured != null) {
+                    Text(
+                        if (featured) "⭐" else "☆",
+                        fontSize = 22.sp,
+                        color = Color.White,
+                        modifier = Modifier
+                            .padding(start = 10.dp)
+                            .clickable { onToggleFeatured() }
+                    )
+                }
             }
         }
     ) { paddingValues ->
