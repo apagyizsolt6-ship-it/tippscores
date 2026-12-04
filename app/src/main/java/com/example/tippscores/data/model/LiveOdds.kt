@@ -33,3 +33,20 @@ data class LiveOddsResult(
     val odds: LiveOdds?,
     val error: String? = null
 )
+
+/** Egy élő meccs szorzói az áttekintő (összes élő meccs) nézethez. */
+data class LiveOddsMatch(
+    /** A StatPal fő azonosítója (megegyezik a meccslista azonosítójával). */
+    val mainId: String,
+    val home: String,
+    val away: String,
+    val leagueId: String?,
+    val league: String,
+    val odds: LiveOdds
+)
+
+data class LiveOddsBoardResult(
+    val matches: List<LiveOddsMatch>,
+    val error: String?,
+    val updatedTs: Long
+)
