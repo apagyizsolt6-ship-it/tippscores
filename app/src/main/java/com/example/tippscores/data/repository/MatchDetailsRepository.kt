@@ -322,6 +322,12 @@ class MatchDetailsRepository(
         return null
     }
 
+    /** A kezdőcsapat-figyelőnek: a két csapat összeállítása egyetlen lekéréssel (gyorsítótár nélkül); null, ha nincs adat. */
+    suspend fun fetchLineupPair(matchId: String, homeTeam: String, awayTeam: String): Pair<MatchLineup, MatchLineup>? {
+        val json = fetchLineups(matchId) ?: return null
+        return parseLineup(json, homeTeam, true) to parseLineup(json, awayTeam, false)
+    }
+
     private fun hasLineupData(json: JsonObject): Boolean {
         val text = json.toString().lowercase()
         return text.contains("starting_xi") ||
