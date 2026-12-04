@@ -78,19 +78,28 @@ fun ValueTipsTab(
     val slipStore = remember { SlipStore(context) }
     val filterStore = remember { ValueFilterStore(context) }
     var filter by remember { mutableStateOf(filterStore.load()) }
+    val viewStore = remember { com.example.tippscores.data.local.ValueFilterViews(context) }
+    var views by remember { mutableStateOf(viewStore.all()) }
 
     val cacheKey = remember(matches) { matches.map { it.id }.sorted().joinToString(",") }
 
     var scan by remember(cacheKey) { mutableStateOf(ValueScanService.cached(matches)) }
     var loading by remember(cacheKey) { mutableStateOf(false) }
+    var progressDone by remember(cacheKey) { mutableIntStateOf(0) }
+    var progressTotal by remember(cacheKey) { mutableIntStateOf(0) }
     var reload by remember(cacheKey) { mutableIntStateOf(0) }
     var showSuspicious by remember(cacheKey) { mutableStateOf(false) }
 
     LaunchedEffect(cacheKey, reload) {
         if (matches.isNotEmpty() && (scan == null || reload > 0)) {
             loading = true
+            progressDone = 0
+            progressTotal = 0
             scan = try {
-                ValueScanService.run(context, matches)
+                ValueScanService.run(context, matches) { done, total ->
+                    progressDone = done
+                    progressTotal = total
+                }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -168,7 +177,12 @@ fun ValueTipsTab(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     CircularProgressIndicator(modifier = Modifier.width(18.dp).height(18.dp), strokeWidth = 2.dp)
-                    Text("  Tabellák és szorzók lekérdezése…", color = colors.secondaryText, fontSize = 12.sp)
+                    Text(
+                        if (progressTotal > 0) "  Bajnokságok lekérdezése: $progressDone / $progressTotal"
+                        else "  Tabellák és szorzók lekérdezése…",
+                        color = colors.secondaryText,
+                        fontSize = 12.sp
+                    )
                 }
             }
         }
@@ -215,6 +229,7 @@ fun ValueTipsTab(
             item {
                 PresetRow(
                     filter = filter,
+                    views = views,
                     onChange = {
                         filter = it
                         filterStore.save(it)
@@ -226,6 +241,16 @@ fun ValueTipsTab(
                 FilterCard(
                     filter = filter,
                     allLeagues = current.tips.map { it.leagueName }.distinct().sorted(),
+                    allCountries = current.tips.map { it.country }.filter { it.isNotBlank() }.distinct().sorted(),
+                    views = views,
+                    onSaveView = { name ->
+                        viewStore.save(name, filter)
+                        views = viewStore.all()
+                    },
+                    onDeleteView = { name ->
+                        viewStore.delete(name)
+                        views = viewStore.all()
+                    },
                     onChange = {
                         filter = it
                         filterStore.save(it)
@@ -524,10 +549,16 @@ private fun FilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
 private fun FilterCard(
     filter: ValueFilter,
     allLeagues: List<String>,
+    allCountries: List<String>,
+    views: List<com.example.tippscores.data.local.SavedFilterView>,
+    onSaveView: (String) -> Unit,
+    onDeleteView: (String) -> Unit,
     onChange: (ValueFilter) -> Unit
 ) {
     val colors = LocalAppColors.current
     var expanded by remember { mutableStateOf(false) }
+    var naming by remember { mutableStateOf(false) }
+    var viewName by remember { mutableStateOf("") }
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -593,6 +624,36 @@ private fun FilterCard(
                     }
                 }
 
+                Spacer(Modifier.height(8.dp))
+                Text("Kezdés ideje", color = colors.secondaryText, fontSize = 11.sp)
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(
+                        0 to "Bármikor", 1 to "Délelőtt (6–12)", 2 to "Délután (12–18)",
+                        3 to "Este (18–23)", 4 to "Éjjel (23–6)"
+                    ).forEach { (v, label) ->
+                        FilterChip(label, filter.timeSlot == v) { onChange(filter.copy(timeSlot = v)) }
+                    }
+                }
+
+                if (allCountries.isNotEmpty() || filter.countries.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text("Ország", color = colors.secondaryText, fontSize = 11.sp)
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        (allCountries + filter.countries).distinct().sorted().forEach { country ->
+                            FilterChip(country, country in filter.countries) {
+                                val next = if (country in filter.countries) filter.countries - country else filter.countries + country
+                                onChange(filter.copy(countries = next))
+                            }
+                        }
+                    }
+                }
+
                 if (allLeagues.isNotEmpty() || filter.leagues.isNotEmpty()) {
                     Spacer(Modifier.height(8.dp))
                     Text("Bajnokság (a mostani találatokból)", color = colors.secondaryText, fontSize = 11.sp)
@@ -607,10 +668,49 @@ private fun FilterCard(
 
                 if (filter.isActive) {
                     Spacer(Modifier.height(10.dp))
-                    FilterChip("Szűrők törlése", false) { onChange(ValueFilter()) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip("💾 Nézet mentése", false) { naming = true }
+                        FilterChip("Szűrők törlése", false) { onChange(ValueFilter()) }
+                    }
+                }
+
+                if (views.isNotEmpty()) {
+                    Spacer(Modifier.height(10.dp))
+                    Text("Mentett nézetek törlése", color = colors.secondaryText, fontSize = 11.sp)
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        views.forEach { v -> FilterChip("🗑 ${v.name}", false) { onDeleteView(v.name) } }
+                    }
                 }
             }
         }
+    }
+
+    if (naming) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { naming = false },
+            title = { Text("Nézet mentése", fontWeight = FontWeight.ExtraBold) },
+            text = {
+                androidx.compose.material3.OutlinedTextField(
+                    value = viewName,
+                    onValueChange = { viewName = it.take(24) },
+                    singleLine = true,
+                    label = { Text("Név (pl. Esti gólpiac)", fontSize = 11.sp) }
+                )
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    if (viewName.isNotBlank()) onSaveView(viewName)
+                    viewName = ""
+                    naming = false
+                }) { Text("Mentés", fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { naming = false }) { Text("Mégse") }
+            }
+        )
     }
 }
 
@@ -958,7 +1058,11 @@ private fun signedPct(value: Double): String =
 
 /** Gyors szűrő-előbeállítások egy vízszintesen görgethető sorban. */
 @Composable
-private fun PresetRow(filter: ValueFilter, onChange: (ValueFilter) -> Unit) {
+private fun PresetRow(
+    filter: ValueFilter,
+    views: List<com.example.tippscores.data.local.SavedFilterView>,
+    onChange: (ValueFilter) -> Unit
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -968,6 +1072,9 @@ private fun PresetRow(filter: ValueFilter, onChange: (ValueFilter) -> Unit) {
         FilterChip("Mind", !filter.isActive) { onChange(ValueFilter()) }
         ValueFilter.PRESETS.forEach { (label, preset) ->
             FilterChip(label, filter == preset) { onChange(preset) }
+        }
+        views.forEach { v ->
+            FilterChip("📌 ${v.name}", filter == v.filter) { onChange(v.filter) }
         }
     }
 }

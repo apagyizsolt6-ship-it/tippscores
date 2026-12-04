@@ -64,30 +64,46 @@ private fun iMoney(v: Double): String =
 
 /** A láb alatti jegyzet-sor: a jegyzet szövege, vagy egy halvány „+ jegyzet” gomb. Koppintásra szerkeszthető. */
 @Composable
-fun LegNoteLine(note: String?, colors: AppColorScheme, onClick: () -> Unit) {
-    if (note.isNullOrBlank()) {
-        Text(
-            "＋ jegyzet",
-            modifier = Modifier
-                .padding(start = 24.dp, top = 2.dp, bottom = 2.dp)
-                .clickable(onClick = onClick),
-            color = colors.tertiaryText,
-            fontSize = 10.sp
-        )
-    } else {
-        Surface(
-            modifier = Modifier
-                .padding(start = 24.dp, top = 4.dp, bottom = 2.dp)
-                .clickable(onClick = onClick),
-            shape = RoundedCornerShape(8.dp),
-            color = Color(0xFFFEF3C7)
-        ) {
+fun LegNoteLine(
+    note: String?,
+    colors: AppColorScheme,
+    onInfo: (() -> Unit)? = null,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier.padding(start = 24.dp, top = 3.dp, bottom = 3.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (note.isNullOrBlank()) {
             Text(
-                "📝 $note",
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                color = Color(0xFF92400E),
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold
+                "＋ jegyzet",
+                modifier = Modifier.clickable(onClick = onClick),
+                color = colors.tertiaryText,
+                fontSize = 10.sp
+            )
+        } else {
+            Surface(
+                modifier = Modifier.clickable(onClick = onClick),
+                shape = RoundedCornerShape(8.dp),
+                color = Color(0xFFFEF3C7)
+            ) {
+                Text(
+                    "📝 $note",
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    color = Color(0xFF92400E),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+        if (onInfo != null) {
+            Spacer(Modifier.width(14.dp))
+            Text(
+                "ⓘ elemzés",
+                modifier = Modifier.clickable(onClick = onInfo),
+                color = ThemeSettings.accent,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold
             )
         }
     }

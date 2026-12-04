@@ -105,6 +105,7 @@ fun SlipTab(
     var noteVersion by remember { mutableStateOf(0) }
     val notes = remember(noteVersion) { noteStore.all() }
     var noteTarget by remember { mutableStateOf<SlipLeg?>(null) }
+    var infoTarget by remember { mutableStateOf<SlipLeg?>(null) }
 
     // Az Áttekintőn előválasztott tét (egyszer) átvétele
     LaunchedEffect(Unit) {
@@ -299,7 +300,7 @@ fun SlipTab(
                                 store.removeFromDraft(leg.matchId)
                                 changed()
                             })
-                            LegNoteLine(notes[leg.matchId], colors) { noteTarget = leg }
+                            LegNoteLine(notes[leg.matchId], colors, onInfo = { infoTarget = leg }) { noteTarget = leg }
                         }
 
                         Spacer(Modifier.height(8.dp))
@@ -647,6 +648,7 @@ fun SlipTab(
                     expanded = slip.id in expandedIds,
                     notes = notes,
                     onNote = { noteTarget = it },
+                    onInfo = { infoTarget = it },
                     onToggle = { toggleExpanded(slip.id) },
                     onEdit = { editingSlip = slip },
                     onDelete = {
@@ -706,6 +708,12 @@ fun SlipTab(
             if (tagStats.isNotEmpty()) {
                 item {
                     SlipTagStatsCard(stats = tagStats, colors = colors)
+                }
+            }
+            val leagueStats = com.example.tippscores.domain.LeagueRecord.from(slips)
+            if (leagueStats.any { it.units != 0.0 }) {
+                item {
+                    LeagueRecordCard(stats = leagueStats, colors = colors)
                 }
             }
         }
@@ -794,6 +802,7 @@ fun SlipTab(
                     expanded = slip.id in expandedIds,
                     notes = notes,
                     onNote = { noteTarget = it },
+                    onInfo = { infoTarget = it },
                     onToggle = { toggleExpanded(slip.id) },
                     onEdit = { editingSlip = slip },
                     onDelete = {
@@ -833,6 +842,11 @@ fun SlipTab(
             },
             onDismiss = { editingSlip = null }
         )
+    }
+
+    // Meccs mini kártya
+    infoTarget?.let { leg ->
+        LegInfoDialog(leg = leg, matches = matches, colors = colors, onDismiss = { infoTarget = null })
     }
 
     // Meccsjegyzet szerkesztése
@@ -928,6 +942,7 @@ private fun PlacedSlipCard(
     expanded: Boolean,
     notes: Map<String, String>,
     onNote: (SlipLeg) -> Unit,
+    onInfo: (SlipLeg) -> Unit,
     onToggle: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
@@ -994,12 +1009,16 @@ private fun PlacedSlipCard(
 
             Column(modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 20.dp)) {
                 SlipSummaryBlock(slip = slip, matches = matches, now = now, next = next, colors = colors)
+                com.example.tippscores.domain.WhatIf.forSlip(slip)?.let {
+                    Spacer(Modifier.height(8.dp))
+                    WhatIfNote(it, colors)
+                }
 
                 if (expanded) {
                     Spacer(Modifier.height(6.dp))
                     slip.legs.forEachIndexed { index, leg ->
                         TicketLegRow(index = index + 1, leg = leg, matches = matches, colors = colors, onRemove = null)
-                        LegNoteLine(notes[leg.matchId], colors) { onNote(leg) }
+                        LegNoteLine(notes[leg.matchId], colors, onInfo = { onInfo(leg) }) { onNote(leg) }
                         if (leg.won == null) {
                             val m = matches.firstOrNull { it.id == leg.matchId }
                             val h = m?.homeScore
@@ -1059,7 +1078,8 @@ private fun PlacedSlipCard(
                                 SlipStatus.OPEN -> "Nyitott szelvény"
                                 SlipStatus.WON -> "Nyertes szelvény: +" + money(slip.profit ?: 0.0)
                                 SlipStatus.LOST -> "Vesztes szelvény"
-                            }
+                            },
+                            slip.name?.let { "🧾 $it" } ?: "🧾 Szelvényem"
                         )
                     },
                     onDelete = onDelete
@@ -1214,7 +1234,13 @@ private fun money(value: Double): String =
     String.format(Locale.US, "%,d", value.roundToInt()).replace(',', ' ') + " Ft"
 
 /** A szelvényt képként megosztja (készülő és leadott szelvény is). */
-private fun shareSlip(context: android.content.Context, legs: List<SlipLeg>, stake: Int, status: String?) {
+private fun shareSlip(
+    context: android.content.Context,
+    legs: List<SlipLeg>,
+    stake: Int,
+    status: String?,
+    title: String = "🧾 Szelvényem"
+) {
     val odd = legs.fold(1.0) { acc, leg -> acc * leg.odd }
 
     val rows = mutableListOf<CardRow>()
@@ -1238,7 +1264,7 @@ private fun shareSlip(context: android.content.Context, legs: List<SlipLeg>, sta
 
     ShareCard.share(
         context = context,
-        title = "🧾 Szelvényem",
+        title = title,
         subtitle = status ?: "${legs.size} tipp",
         rows = rows
     )
