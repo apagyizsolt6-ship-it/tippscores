@@ -133,12 +133,13 @@ private fun TipsSection(
                 .fillMaxWidth()
                 .padding(start = 14.dp, end = 14.dp, top = 10.dp)
         ) {
-            listOf("💎 Értékes tippek", "🎯 Saját tippjáték").forEachIndexed { index, title ->
+            // A belső módok: 0 = értékes, 1 = saját tippjáték, 2 = esélyes (a kijelzett sorrend más)
+            listOf(0 to "💎 Értékes", 2 to "🎯 Esélyes", 1 to "📝 Saját tippjáték").forEachIndexed { position, (index, title) ->
                 val selected = mode == index
                 Surface(
                     modifier = Modifier
                         .weight(1f)
-                        .padding(end = if (index == 0) 6.dp else 0.dp)
+                        .padding(end = if (position < 2) 6.dp else 0.dp)
                         .clickable { mode = index },
                     shape = RoundedCornerShape(10.dp),
                     color = if (selected) ThemeSettings.accent else colors.cardBackground
@@ -150,8 +151,9 @@ private fun TipsSection(
                             .padding(vertical = 9.dp),
                         color = if (selected) Color.White else colors.primaryText,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp,
-                        textAlign = TextAlign.Center
+                        fontSize = 11.sp,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1
                     )
                 }
             }
@@ -160,6 +162,12 @@ private fun TipsSection(
         Box(modifier = Modifier.weight(1f)) {
             if (mode == 0) {
                 ValueTipsTab(
+                    matches = matches,
+                    slipVersion = slipVersion,
+                    onSlipChanged = onSlipChanged
+                )
+            } else if (mode == 2) {
+                com.example.tippscores.ui.components.AdvisorTab(
                     matches = matches,
                     slipVersion = slipVersion,
                     onSlipChanged = onSlipChanged
