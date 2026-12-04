@@ -129,6 +129,9 @@ fun ReportTab(slipVersion: Int) {
             item { BookmakerCard(slipVersion) }
             item { EquityCard(slipVersion) }
             item { RiskCard(slipVersion) }
+            item { TiltCard(slipVersion) }
+            item { YearlyReportCard(slipVersion) }
+            item { LeagueAccuracyCard(slipVersion) }
             item { SuggestionHistoryCard(slipVersion) }
             item { SourceCard(slipVersion) }
             item { LeagueProfilesCard(slipVersion) }

@@ -7,15 +7,18 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -24,11 +27,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.tippscores.data.local.SavedListView
 import com.example.tippscores.data.model.Match
 import com.example.tippscores.data.repository.ListOdds
+import com.example.tippscores.domain.LegLive
 import com.example.tippscores.domain.LegTone
 import com.example.tippscores.domain.ListStatus
 import com.example.tippscores.domain.LiveSort
+import com.example.tippscores.domain.OddsMove
+import com.example.tippscores.domain.SlipLive
 import com.example.tippscores.domain.LiveSummary
 import com.example.tippscores.domain.RowMarks
 import com.example.tippscores.ui.theme.AppColorScheme
@@ -43,6 +50,8 @@ private val RowWarn = Color(0xFFD97706)
 data class RowExtras(
     val marks: RowMarks = RowMarks(),
     val odds: ListOdds? = null,
+    /** A szorzók mozgása az első látott értékhez képest (▲ / ▼ jelzés). */
+    val oddsMove: OddsMove? = null,
     /** Hány perc a kezdésig (csak a mai, még nem kezdődött meccsnél). */
     val minutesToStart: Int? = null,
     val compact: Boolean = false,
@@ -63,7 +72,7 @@ data class RowActions(
 
 /** Apró jelvények: szelvényen van (élőben színezve az állás szerint), értékes tipp, kitűzött. */
 @Composable
-fun RowBadges(marks: RowMarks) {
+fun RowBadges(marks: RowMarks, onSlipClick: (() -> Unit)? = null) {
     Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
         if (marks.onSlip) {
             val tint = when (marks.legTone) {
@@ -76,12 +85,21 @@ fun RowBadges(marks: RowMarks) {
                 "🎟",
                 modifier = Modifier
                     .background(tint?.copy(alpha = 0.22f) ?: Color.Transparent, RoundedCornerShape(4.dp))
+                    .then(if (onSlipClick != null) Modifier.clickable { onSlipClick() } else Modifier)
                     .padding(horizontal = 2.dp),
                 fontSize = 10.sp
             )
         }
         if (marks.valueTip) Text("💎", fontSize = 10.sp)
         if (marks.pinned) Text("📌", fontSize = 10.sp)
+        marks.clv?.let { clv ->
+            Text(
+                "CLV " + (if (clv >= 0) "+" else "") + String.format(Locale.US, "%.1f", clv * 100.0) + "%",
+                color = if (clv >= 0) RowGood else RowBad,
+                fontSize = 8.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
     }
 }
 
@@ -90,7 +108,7 @@ private fun oddText(v: Double): String =
 
 /** Az 1 / X / 2 szorzók három kis cellában, a favorit kiemelve. */
 @Composable
-fun RowOddsCells(odds: ListOdds, colors: AppColorScheme) {
+fun RowOddsCells(odds: ListOdds, colors: AppColorScheme, move: OddsMove? = null) {
     val values = listOf("1" to odds.home, "X" to odds.draw, "2" to odds.away)
     Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         values.forEachIndexed { index, (label, value) ->
@@ -99,7 +117,17 @@ fun RowOddsCells(odds: ListOdds, colors: AppColorScheme) {
                 modifier = Modifier.width(32.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text(label, color = colors.tertiaryText, fontSize = 8.sp)
+                val dir = move?.at(index) ?: 0
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(label, color = colors.tertiaryText, fontSize = 8.sp)
+                    if (dir != 0) {
+                        Text(
+                            if (dir > 0) "▲" else "▼",
+                            color = if (dir > 0) RowGood else RowBad,
+                            fontSize = 7.sp
+                        )
+                    }
+                }
                 Text(
                     oddText(value),
                     color = if (fav) ThemeSettings.accent else colors.primaryText,
@@ -296,5 +324,89 @@ private fun SummaryCell(label: String, value: String, valueColor: Color, colors:
             fontSize = 14.sp,
             maxLines = 1
         )
+    }
+}
+
+/** A meccs szelvény-lábai és azok élő állása (a 🎟 jelvényre koppintva). */
+@Composable
+fun RowSlipDialog(match: Match, marks: RowMarks, colors: AppColorScheme, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text("🎟 ${match.homeTeam} – ${match.awayTeam}", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
+        },
+        text = {
+            Column {
+                val h = match.homeScore
+                val a = match.awayScore
+                if (match.isLive && h != null && a != null) {
+                    Text("Állás: $h–$a", color = colors.secondaryText, fontSize = 12.sp)
+                    Spacer(Modifier.height(6.dp))
+                }
+                marks.legs.forEach { leg ->
+                    val state = if (match.isLive && h != null && a != null) {
+                        SlipLive.state(leg.market, leg.outcome, h, a, false)
+                    } else {
+                        null
+                    }
+                    Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                        Text(
+                            leg.outcome + " @" + oddText(leg.odd),
+                            color = colors.primaryText,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp
+                        )
+                        Text(leg.market, color = colors.tertiaryText, fontSize = 10.sp)
+                        Text(
+                            state?.label ?: "A meccs még nem kezdődött el, vagy nincs élő állás.",
+                            color = when (state) {
+                                LegLive.WON, LegLive.WINNING -> RowGood
+                                LegLive.LOST, LegLive.LOSING -> RowBad
+                                null -> colors.secondaryText
+                            },
+                            fontSize = 11.sp
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Bezár") } }
+    )
+}
+
+/** Mentett nézetek: egy koppintással előhívható állapotszűrő + bajnokság; a 💾 az aktuálisat menti. */
+@Composable
+fun SavedListViewsRow(
+    views: List<SavedListView>,
+    colors: AppColorScheme,
+    canSave: Boolean,
+    onSaveCurrent: () -> Unit,
+    onApply: (SavedListView) -> Unit,
+    onDelete: (SavedListView) -> Unit
+) {
+    if (views.isNotEmpty() || canSave) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 10.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (canSave) RowChip(text = "💾 Nézet mentése", selected = false, colors = colors, onClick = onSaveCurrent)
+            views.forEach { view ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    RowChip(text = view.name, selected = false, colors = colors, onClick = { onApply(view) })
+                    Text(
+                        "✕",
+                        modifier = Modifier
+                            .clickable { onDelete(view) }
+                            .padding(horizontal = 4.dp, vertical = 4.dp),
+                        color = colors.tertiaryText,
+                        fontSize = 11.sp
+                    )
+                }
+            }
+        }
     }
 }

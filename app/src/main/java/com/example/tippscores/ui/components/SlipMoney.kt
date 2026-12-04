@@ -74,7 +74,7 @@ fun CashOutDialog(
         text = {
             Column {
                 Text(
-                    "Mennyit fizetett ki az iroda a szelvényért?",
+                    "Mennyit ajánl (vagy fizetett ki) az iroda a szelvényért? A beírt összeget összevetjük a becsléssel.",
                     color = colors.secondaryText,
                     fontSize = 12.sp
                 )
@@ -96,6 +96,25 @@ fun CashOutDialog(
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 14.sp
                     )
+                }
+                if (amount != null) {
+                    val advice = com.example.tippscores.domain.CashOutAdvice.evaluate(amount.toDouble(), estimate)
+                    if (advice != null) {
+                        val tone = when (advice.verdict) {
+                            com.example.tippscores.domain.CashOutVerdict.TAKE -> MoneyGood
+                            com.example.tippscores.domain.CashOutVerdict.HOLD -> MoneyBad
+                            com.example.tippscores.domain.CashOutVerdict.FAIR -> colors.secondaryText
+                        }
+                        Text(
+                            "Ajánlat-értékelés: " + advice.verdict.label + " (" +
+                                (if (advice.diff >= 0) "+" else "") + advice.diffPercent.roundToInt() +
+                                "% a becsülthöz képest)",
+                            modifier = Modifier.padding(top = 6.dp),
+                            color = tone,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp
+                        )
+                    }
                 }
                 if (estimate != null) {
                     Text(

@@ -63,6 +63,7 @@ fun MatchRow(
 
     val colors = LocalAppColors.current
     var menuOpen by remember { mutableStateOf(false) }
+    var slipOpen by remember { mutableStateOf(false) }
     val compact = extras.compact
     val finishedNow = !match.isLive && match.status.trim().uppercase() in setOf("FT", "AET", "PEN", "AP", "FINISHED")
     val showOdds = extras.odds != null && !match.isLive && !finishedNow
@@ -231,7 +232,14 @@ fun MatchRow(
                     }
                     if (extras.marks.any && !compact) {
                         Spacer(modifier = Modifier.height(2.dp))
-                        RowBadges(extras.marks)
+                        RowBadges(
+                            extras.marks,
+                            onSlipClick = if (extras.marks.legs.isNotEmpty()) {
+                                { slipOpen = true }
+                            } else {
+                                null
+                            }
+                        )
                     }
                 }
 
@@ -383,7 +391,7 @@ fun MatchRow(
 
                 if (showOdds) {
                     Spacer(modifier = Modifier.width(8.dp))
-                    extras.odds?.let { RowOddsCells(it, colors) }
+                    extras.odds?.let { RowOddsCells(it, colors, extras.oddsMove) }
                 }
 
                 if (hasIcons) {
@@ -464,6 +472,15 @@ fun MatchRow(
                     }
                 }
                 }
+            }
+
+            if (slipOpen) {
+                RowSlipDialog(
+                    match = match,
+                    marks = extras.marks,
+                    colors = colors,
+                    onDismiss = { slipOpen = false }
+                )
             }
 
             MatchQuickMenu(
