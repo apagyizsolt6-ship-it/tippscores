@@ -368,7 +368,7 @@ private fun ScanConfigCard(
             ) {
                 Text(
                     "🏆 Bajnokságok a keresésben: " +
-                        if (selected.isEmpty()) "automatikus (legfeljebb $maxLeagues)" else "kézi (${selected.size})",
+                        if (selected.isEmpty()) (if (maxLeagues >= com.example.tippscores.data.local.ValueScanConfig.ALL_LEAGUES) "automatikus (az összes)" else "automatikus (legfeljebb $maxLeagues)") else "kézi (${selected.size})",
                     modifier = Modifier.weight(1f),
                     color = colors.primaryText,
                     fontWeight = FontWeight.Bold,
@@ -387,8 +387,8 @@ private fun ScanConfigCard(
                 Spacer(Modifier.height(6.dp))
                 Text("Legfeljebb ennyi bajnokság", color = colors.secondaryText, fontSize = 11.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(20, 40, 60).forEach { n ->
-                        FilterChip("$n", maxLeagues == n) {
+                    listOf(20, 40, 60, com.example.tippscores.data.local.ValueScanConfig.ALL_LEAGUES).forEach { n ->
+                        FilterChip(if (n >= com.example.tippscores.data.local.ValueScanConfig.ALL_LEAGUES) "Mind" else "$n", maxLeagues == n) {
                             maxLeagues = n
                             config.maxLeagues = n
                             onChanged()

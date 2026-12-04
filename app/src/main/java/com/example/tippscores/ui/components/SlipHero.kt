@@ -508,12 +508,6 @@ fun SlipResultDots(slips: List<Slip>, colors: AppColorScheme) {
     val settled = slips.filter { it.status != SlipStatus.OPEN }.take(12)
     if (settled.isEmpty()) return
 
-    var streak = 0
-    val first = settled.first().status
-    for (s in settled) {
-        if (s.status == first) streak++ else break
-    }
-
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
             "Utolsó ${settled.size} lezárt szelvény",
@@ -542,13 +536,6 @@ fun SlipResultDots(slips: List<Slip>, colors: AppColorScheme) {
                 }
             }
         }
-        Text(
-            "Aktuális széria: $streak ${if (first == SlipStatus.WON) "nyerő" else "vesztes"}",
-            modifier = Modifier.padding(top = 4.dp),
-            color = if (first == SlipStatus.WON) HGood else HBad,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 11.sp
-        )
     }
 }
 

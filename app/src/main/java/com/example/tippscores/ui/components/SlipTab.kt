@@ -100,6 +100,12 @@ fun SlipTab(
     var celebrateSlip by remember { mutableStateOf<Slip?>(null) }
     var editingSlip by remember { mutableStateOf<Slip?>(null) }
 
+    // Meccsjegyzetek (meccs-azonosító alapján)
+    val noteStore = remember { com.example.tippscores.data.local.MatchNoteStore(context) }
+    var noteVersion by remember { mutableStateOf(0) }
+    val notes = remember(noteVersion) { noteStore.all() }
+    var noteTarget by remember { mutableStateOf<SlipLeg?>(null) }
+
     // Az Áttekintőn előválasztott tét (egyszer) átvétele
     LaunchedEffect(Unit) {
         com.example.tippscores.data.local.QuickStake.takePending(context)?.let { stakeText = it.toString() }
@@ -271,6 +277,20 @@ fun SlipTab(
 
                     if (draft.isEmpty()) {
                         EmptyDraftHint(colors)
+                        Spacer(Modifier.height(14.dp))
+                        Text(
+                            "⚡ Gyors szelvény a mai értékes tippekből",
+                            color = colors.primaryText,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 12.sp
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        PresetList(tips = scanTips, colors = colors) { preview ->
+                            preview.legs.forEach { store.addToDraft(it) }
+                            infoMessage = "${preview.preset.title}: ${preview.tips.size} tipp a piszkozatra került. " +
+                                "A szorzók a keresés idejéből valók, rögzítés előtt érdemes ellenőrizni."
+                            changed()
+                        }
                     } else {
                         Spacer(Modifier.height(8.dp))
 
@@ -279,6 +299,7 @@ fun SlipTab(
                                 store.removeFromDraft(leg.matchId)
                                 changed()
                             })
+                            LegNoteLine(notes[leg.matchId], colors) { noteTarget = leg }
                         }
 
                         Spacer(Modifier.height(8.dp))
@@ -624,6 +645,8 @@ fun SlipTab(
                     matches = matches,
                     colors = colors,
                     expanded = slip.id in expandedIds,
+                    notes = notes,
+                    onNote = { noteTarget = it },
                     onToggle = { toggleExpanded(slip.id) },
                     onEdit = { editingSlip = slip },
                     onDelete = {
@@ -662,6 +685,14 @@ fun SlipTab(
                         } else null,
                         colors = colors
                     )
+                    SeasonSimCard(
+                        slips = slips,
+                        bankroll = if (bankrollStore.configured) {
+                            BankrollStore.current(bankrollStore.initialBankroll, slips)
+                        } else 0.0,
+                        bankrollConfigured = bankrollStore.configured,
+                        colors = colors
+                    )
                 }
             }
         }
@@ -670,6 +701,12 @@ fun SlipTab(
         if (stats.settled > 0) {
             item {
                 SlipPerformanceCard(slips = slips, stats = stats, colors = colors)
+            }
+            val tagStats = com.example.tippscores.domain.SlipTagStats.from(slips)
+            if (tagStats.isNotEmpty()) {
+                item {
+                    SlipTagStatsCard(stats = tagStats, colors = colors)
+                }
             }
         }
 
@@ -755,6 +792,8 @@ fun SlipTab(
                     matches = matches,
                     colors = colors,
                     expanded = slip.id in expandedIds,
+                    notes = notes,
+                    onNote = { noteTarget = it },
                     onToggle = { toggleExpanded(slip.id) },
                     onEdit = { editingSlip = slip },
                     onDelete = {
@@ -793,6 +832,20 @@ fun SlipTab(
                 changed()
             },
             onDismiss = { editingSlip = null }
+        )
+    }
+
+    // Meccsjegyzet szerkesztése
+    noteTarget?.let { leg ->
+        NoteDialog(
+            title = "${leg.homeTeam} – ${leg.awayTeam}",
+            initial = notes[leg.matchId].orEmpty(),
+            onSave = { text ->
+                noteStore.set(leg.matchId, text)
+                noteVersion++
+                noteTarget = null
+            },
+            onDismiss = { noteTarget = null }
         )
     }
 
@@ -873,6 +926,8 @@ private fun PlacedSlipCard(
     matches: List<Match>,
     colors: AppColorScheme,
     expanded: Boolean,
+    notes: Map<String, String>,
+    onNote: (SlipLeg) -> Unit,
     onToggle: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
@@ -944,6 +999,7 @@ private fun PlacedSlipCard(
                     Spacer(Modifier.height(6.dp))
                     slip.legs.forEachIndexed { index, leg ->
                         TicketLegRow(index = index + 1, leg = leg, matches = matches, colors = colors, onRemove = null)
+                        LegNoteLine(notes[leg.matchId], colors) { onNote(leg) }
                         if (leg.won == null) {
                             val m = matches.firstOrNull { it.id == leg.matchId }
                             val h = m?.homeScore

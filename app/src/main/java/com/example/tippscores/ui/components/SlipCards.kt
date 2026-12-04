@@ -236,7 +236,7 @@ fun CollapsibleTools(
                     fontSize = 13.sp
                 )
                 Text(
-                    "Élő követés, összehasonlítás",
+                    "Élő követés, összehasonlítás, szimulátor",
                     color = colors.tertiaryText,
                     fontSize = 10.sp
                 )
