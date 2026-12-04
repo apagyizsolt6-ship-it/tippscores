@@ -25,6 +25,7 @@ object BackupManager {
         "api_settings",
         "tippscores_tips",
         "tippscores_follow",
+        "tippscores_league_alerts",
         "tippscores_slips",
         "tippscores_prediction_log",
         "tippscores_model_calibration",
