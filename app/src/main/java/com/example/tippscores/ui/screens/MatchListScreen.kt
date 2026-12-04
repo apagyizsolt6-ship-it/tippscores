@@ -506,6 +506,23 @@ fun MatchListScreen(
         }
     }
 
+    // Előző szezonok letöltése a látható bajnokságokhoz (kiemeltek előre, hívásonként néhány): a modell előzetese
+    LaunchedEffect(oddsKey) {
+        if (!isCovered && matches.isNotEmpty()) {
+            try {
+                com.example.tippscores.data.local.SeasonHistoryStore.ensureLoaded(viewContext)
+                val ids = matches
+                    .sortedByDescending { isLeagueFeatured(groupKey(it), it.presetOrder) }
+                    .mapNotNull { it.leagueId }
+                    .distinct()
+                com.example.tippscores.data.repository.SeasonHistoryService.refreshIfDue(viewContext, ids, maxLeagues = 3)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+        }
+    }
+
     // Egy meccssor kiegészítő adatai (jelvények, szorzók, visszaszámláló)
     fun rowExtrasFor(match: Match, leagueLabel: String?): com.example.tippscores.ui.components.RowExtras =
         com.example.tippscores.ui.components.RowExtras(
