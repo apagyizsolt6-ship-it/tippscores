@@ -12,25 +12,34 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
 
 /**
- * A bajnokságok lejátszott meccseinek szöglet- és lapadata (leagues/{id}/matches/stats), csapatonként
- * összesítve. A tippajánló szöglet- és lappiacai ebből számolnak. Az újabb meccsek a korábbiakhoz adódnak.
+ * A bajnokságok lejátszott meccseinek szöglet- és lapadata. A StatPal „Get Match Details By League”
+ * végpontja (leagues/{id}/matches/stats?date=DD.MM.YYYY) naponként adja a meccseket, ezért az app a
+ * múlt napokat egyenként, visszafelé tölti le, és bővülő nyilvántartást vezet (melyik napot töltötte már le).
  */
 object TeamStatsService {
 
-    private const val TTL_MS = 2L * 24 * 60 * 60 * 1000
+    /** Ennyi napra visszamenőleg tölti fel az adatot. */
+    private const val BACKFILL_DAYS = 35
+
+    /** Egy bajnokságból egy futásban legfeljebb ennyi napot kér. */
+    private const val DATES_PER_LEAGUE_RUN = 7
+    private const val UNAVAILABLE_TTL_MS = 7L * 24 * 60 * 60 * 1000
     private const val MAX_RECORDS_PER_LEAGUE = 900
 
     @Volatile
     private var running = false
 
-    /** Az utolsó letöltés összegzése (a kártyán látszik, hogy a válasz feldolgozható volt-e). */
+    /** Az utolsó futás összegzése. */
     @Volatile
     var lastInfo: String = ""
         private set
 
-    /** Az utolsó futás ligánkénti összegzései (legfeljebb 6). */
+    /** Az utolsó futás ligánkénti és naponkénti összegzései (legfeljebb 6). */
     @Volatile
     var recentInfo: List<String> = emptyList()
         private set
@@ -40,14 +49,20 @@ object TeamStatsService {
 
     val isRunning: Boolean get() = running
 
+    private fun dateString(daysAgo: Int): String {
+        val c = Calendar.getInstance()
+        c.add(Calendar.DAY_OF_YEAR, -daysAgo)
+        return SimpleDateFormat("dd.MM.yyyy", Locale.US).format(c.time)
+    }
+
     /**
-     * A hiányzó vagy 2 napnál régebbi bajnokságok frissítése, legfeljebb [maxLeagues] bajnokság hívásonként.
-     * @return a frissített bajnokságok száma
+     * A hiányzó napok letöltése a megadott sorrendű bajnokságokra, összesen legfeljebb [maxCalls] hívással.
+     * @return azoknak a hívásoknak a száma, amelyek új statisztikát hoztak
      */
     suspend fun refreshIfDue(
         context: Context,
         leagueIds: List<String>,
-        maxLeagues: Int = 3,
+        maxCalls: Int = 10,
         force: Boolean = false
     ): Int {
         if (running) return 0
@@ -57,62 +72,89 @@ object TeamStatsService {
 
         running = true
         try {
-            return withContext(Dispatchers.IO) { refresh(app, leagueIds, maxLeagues, force) }
+            return withContext(Dispatchers.IO) { refresh(app, leagueIds, maxCalls, force) }
         } finally {
             running = false
         }
     }
 
-    private suspend fun refresh(app: Context, leagueIds: List<String>, maxLeagues: Int, force: Boolean): Int {
+    private suspend fun refresh(app: Context, leagueIds: List<String>, maxCalls: Int, force: Boolean): Int {
         TeamStatsStore.ensureLoaded(app)
         val stored = TeamStatsStore.load(app).associateBy { it.leagueId }.toMutableMap()
         val now = System.currentTimeMillis()
-
-        val due = leagueIds.filter { it.isNotBlank() }.distinct()
-            .filter { force || (now - (stored[it]?.updatedAt ?: 0L) > TTL_MS && it !in failedThisSession) }
-            .take(maxLeagues)
-        if (due.isEmpty()) return 0
+        val dates = (1..BACKFILL_DAYS).map { dateString(it) }
 
         val prefs = ApiPreferences(app)
         val repo = MatchDetailsRepository { prefs.statpalApiKey }
-        var updated = 0
         val infos = ArrayList<String>()
-        for (leagueId in due) {
-            if (ApiUsageStats.overBudget(app)) break
-            val fresh = try {
-                ApiCallBreakdown.tag("Szöglet- és lapadatok") { repo.fetchLeagueStatRecords(leagueId) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                null
-            }
-            infos += repo.lastStatRecordInfo
-            if (fresh == null) {
-                val http = repo.lastStatRecordHttp
-                if (http == 404 || http == 403 || http == 400) {
-                    // Ehhez a bajnoksághoz nincs statisztika: üres bejegyzéssel jelöljük, hogy ne ezt kérjük újra és újra
-                    stored[leagueId] = LeagueStatRecords(leagueId, stored[leagueId]?.records.orEmpty(), now)
-                } else {
-                    failedThisSession += leagueId
-                }
-                delay(300)
-                continue
-            }
+        var calls = 0
+        var gained = 0
+        var changed = false
+
+        for (leagueId in leagueIds.filter { it.isNotBlank() }.distinct()) {
+            if (calls >= maxCalls || ApiUsageStats.overBudget(app)) break
+            val state = stored[leagueId] ?: LeagueStatRecords(leagueId, emptyList(), 0L)
+            if (state.unavailable && !force && now - state.updatedAt < UNAVAILABLE_TTL_MS) continue
+            if (leagueId in failedThisSession && !force) continue
+
+            val done = state.doneDates.orEmpty().toMutableSet()
+            var todo = dates.filter { it !in done }.take(DATES_PER_LEAGUE_RUN)
+            if (todo.isEmpty() && force) todo = dates.take(2)
+            if (todo.isEmpty()) continue
 
             val merged = LinkedHashMap<String, MatchStatRecord>()
-            stored[leagueId]?.records.orEmpty().forEach { merged[it.matchId] = it }
-            fresh.forEach { merged[it.matchId] = it }
-            val records = merged.values.toList().takeLast(MAX_RECORDS_PER_LEAGUE)
-            stored[leagueId] = LeagueStatRecords(leagueId, records, now)
-            if (fresh.isNotEmpty()) updated++
-            delay(300)
+            state.records.forEach { merged[it.matchId] = it }
+            var okCalls = 0
+            var notFound = 0
+            var gainedHere = false
+
+            for (d in todo) {
+                if (calls >= maxCalls || ApiUsageStats.overBudget(app)) break
+                calls++
+                val fresh = try {
+                    ApiCallBreakdown.tag("Szöglet- és lapadatok") { repo.fetchLeagueStatRecords(leagueId, d) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+                infos += "$d " + repo.lastStatRecordInfo
+                val http = repo.lastStatRecordHttp
+                if (fresh != null) {
+                    okCalls++
+                    done += d
+                    if (fresh.isNotEmpty()) gainedHere = true
+                    fresh.forEach { merged[it.matchId] = it }
+                } else if (http == 404) {
+                    // Vagy nincs aznap meccs, vagy a bajnokságnak nincs statisztikája: a napot késznek vesszük
+                    notFound++
+                    done += d
+                } else {
+                    failedThisSession += leagueId
+                    break
+                }
+                delay(250)
+            }
+
+            val unavailable = okCalls == 0 && notFound >= 3 && merged.isEmpty()
+            stored[leagueId] = LeagueStatRecords(
+                leagueId = leagueId,
+                records = merged.values.toList().takeLast(MAX_RECORDS_PER_LEAGUE),
+                updatedAt = now,
+                doneDates = if (unavailable) emptyList() else done.toList(),
+                unavailable = unavailable
+            )
+            changed = true
+            if (gainedHere) gained++
         }
 
-        lastInfo = infos.joinToString(" | ")
+        lastInfo = infos.takeLast(6).joinToString(" | ")
         recentInfo = infos.takeLast(6)
-        TeamStatsStore.save(app, stored.values)
-        TeamStatPriors.set(stored.values)
-        return updated
+        if (changed) {
+            TeamStatsStore.save(app, stored.values)
+            TeamStatPriors.set(stored.values)
+        }
+        return gained
     }
 
     /** Az összes tárolt bajnokság azonosítója. */

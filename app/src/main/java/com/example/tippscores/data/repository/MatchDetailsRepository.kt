@@ -591,6 +591,36 @@ class MatchDetailsRepository(
         )
     }
 
+    private fun childObject(o: JsonObject?, key: String): JsonObject? {
+        val v = o?.entrySet()?.firstOrNull { normalize(it.key) == normalize(key) }?.value
+        return if (v != null && v.isJsonObject) v.asJsonObject else null
+    }
+
+    /** team_stats.{side}.{stat}.total egész számként. */
+    private fun teamStatTotal(o: JsonObject, side: String, stat: String): Int? {
+        val node = childObject(childObject(childObject(o, "team_stats"), side), stat) ?: return null
+        return firstString(node, "total")?.trim()?.toDoubleOrNull()?.toInt()
+    }
+
+    /** event_summary.{side}.{kind}.event: az események száma (tömb vagy egyetlen objektum; üres szöveg: nincs). */
+    private fun cardEventCount(o: JsonObject, side: String, kind: String): Int? {
+        val sideObj = childObject(childObject(o, "event_summary"), side) ?: return null
+        val el = sideObj.entrySet().firstOrNull { normalize(it.key) == normalize(kind) }?.value ?: return 0
+        return when {
+            el.isJsonArray -> el.asJsonArray.size()
+            el.isJsonObject -> {
+                val ev = el.asJsonObject.get("event")
+                when {
+                    ev == null || ev.isJsonNull -> 0
+                    ev.isJsonArray -> ev.asJsonArray.size()
+                    ev.isJsonObject -> 1
+                    else -> 0
+                }
+            }
+            else -> 0
+        }
+    }
+
     private fun collectMatchObjects(el: JsonElement?, out: MutableList<JsonObject>) {
         if (el == null || el.isJsonNull) return
         if (el.isJsonArray) {
@@ -610,14 +640,15 @@ class MatchDetailsRepository(
      * A bajnokság lejátszott meccseinek szöglet- és lapadata. null: a hívás nem sikerült;
      * üres lista: a válaszban nem volt feldolgozható statisztika.
      */
-    suspend fun fetchLeagueStatRecords(leagueId: String): List<com.example.tippscores.domain.MatchStatRecord>? {
+    suspend fun fetchLeagueStatRecords(leagueId: String, date: String? = null): List<com.example.tippscores.domain.MatchStatRecord>? {
         val key = statpalKeyProvider().trim()
         val league = leagueId.trim()
         lastStatRecordHttp = 0
         if (key.isEmpty() || league.isEmpty()) return null
         return try {
             val root = NetworkModule.statpalMatchDetailsApi.getDetails(
-                url = "https://statpal.io/api/v2/soccer/leagues/$league/matches/stats",
+                url = "https://statpal.io/api/v2/soccer/leagues/$league/matches/stats" +
+                    (if (date.isNullOrBlank()) "" else "?date=$date"),
                 accessKey = key
             )
             val objects = ArrayList<JsonObject>()
@@ -638,16 +669,20 @@ class MatchDetailsRepository(
                 val (home, away) = teams
                 named++
 
-                val wrapped = JsonObject()
-                wrapped.add("match", o)
-                val stats = MatchDetailsParser.parseStatistics(wrapped)
-                fun stat(label: String) = stats.firstOrNull { it.label == label }
-
-                val corners = stat("Szögletek")
-                val yellow = stat("Sárga lapok")
-                val red = stat("Piros lapok")
-                val hc = num(corners?.home); val ac = num(corners?.away)
-                val hy = num(yellow?.home); val ay = num(yellow?.away)
+                // Szögletek: team_stats.{home|away}.corners.total
+                var hc = teamStatTotal(o, "home", "corners")
+                var ac = teamStatTotal(o, "away", "corners")
+                if (hc == null || ac == null) {
+                    val wrapped = JsonObject()
+                    wrapped.add("match", o)
+                    val corners = MatchDetailsParser.parseStatistics(wrapped).firstOrNull { it.label == "Szögletek" }
+                    hc = num(corners?.home); ac = num(corners?.away)
+                }
+                // Lapok: az event_summary eseményeinek száma csapatonként (a team_stats nem tartalmazza)
+                val hy = cardEventCount(o, "home", "yellowcards")
+                val ay = cardEventCount(o, "away", "yellowcards")
+                val hr = cardEventCount(o, "home", "redcards")
+                val ar = cardEventCount(o, "away", "redcards")
                 if ((hc == null || ac == null) && (hy == null || ay == null)) continue
 
                 records += com.example.tippscores.domain.MatchStatRecord(
@@ -658,8 +693,8 @@ class MatchDetailsRepository(
                     awayCorners = if (hc != null && ac != null) ac else null,
                     homeYellow = if (hy != null && ay != null) hy else null,
                     awayYellow = if (hy != null && ay != null) ay else null,
-                    homeRed = if (hy != null && ay != null) (num(red?.home) ?: 0) else null,
-                    awayRed = if (hy != null && ay != null) (num(red?.away) ?: 0) else null
+                    homeRed = if (hy != null && ay != null) (hr ?: 0) else null,
+                    awayRed = if (hy != null && ay != null) (ar ?: 0) else null
                 )
             }
             val sample = when {
