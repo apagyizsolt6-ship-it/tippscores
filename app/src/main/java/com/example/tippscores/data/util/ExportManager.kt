@@ -143,7 +143,48 @@ object ExportManager {
         return lines
     }
 
+    /** Az éves riport PDF sorai. */
+    fun yearlyLines(report: com.example.tippscores.domain.YearlyReport, now: Long = System.currentTimeMillis()): List<String> {
+        val lines = mutableListOf<String>()
+        lines += "TippScores éves riport ${report.year}"
+        lines += "Készült: " + dateTime(now)
+        lines += ""
+        lines += "ÖSSZEGZÉS"
+        lines += "Lezárt szelvény: ${report.slips}, nyert: ${report.wins} (" + num(report.hitRatePercent, 0) + "%)"
+        lines += "Feltett tét: " + num(report.staked, 0) + " Ft"
+        lines += "Eredmény: " + signed(report.profit, 0) + " Ft (ROI " + signed(report.roiPercent, 1) + "%)"
+        lines += ""
+        lines += "HÓNAPOK"
+        report.months.filter { it.slips > 0 }.forEach { m ->
+            lines += "${m.month}. hó: ${m.slips} szelvény, tét " + num(m.staked, 0) + " Ft, eredmény " +
+                signed(m.profit, 0) + " Ft (ROI " + signed(m.roiPercent, 1) + "%)"
+        }
+        if (report.bookmakers.isNotEmpty()) {
+            lines += ""
+            lines += "IRODÁK"
+            report.bookmakers.forEach { b ->
+                lines += b.name + ": " + b.slips + " szelvény, eredmény " + signed(b.profit, 0) +
+                    " Ft (ROI " + signed(b.roiPercent, 1) + "%)"
+            }
+        }
+        if (report.leagues.isNotEmpty()) {
+            lines += ""
+            lines += "BAJNOKSÁGOK"
+            report.leagues.forEach { l ->
+                lines += l.league + ": " + l.legs + " láb, " + signed(l.units, 1) + " egység"
+            }
+        }
+        return lines
+    }
+
     // ---- Fájlok és megosztás ----
+
+    fun shareYearlyPdf(context: Context, year: Int) {
+        val report = com.example.tippscores.domain.YearlyReport.build(SlipStore(context).slips(), year)
+        val file = File(sharedDir(context), "tippscores-eves-riport-$year.pdf")
+        writePdf(yearlyLines(report), file)
+        share(context, file, "application/pdf")
+    }
 
     fun shareSlipsCsv(context: Context) {
         val text = slipsCsv(SlipStore(context).slips())

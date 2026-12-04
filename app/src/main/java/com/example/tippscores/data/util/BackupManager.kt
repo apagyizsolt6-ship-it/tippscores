@@ -46,7 +46,8 @@ object BackupManager {
         "tippscores_monthly_goal",
         "tippscores_quiet_hours",
         "tippscores_bookmaker",
-        "tippscores_list_view"
+        "tippscores_list_view",
+        "tippscores_list_views"
     )
 
     /** Az API-kulcs és a gépfüggő állapotok kimaradnak. */
