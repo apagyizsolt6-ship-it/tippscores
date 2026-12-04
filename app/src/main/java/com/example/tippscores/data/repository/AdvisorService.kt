@@ -10,6 +10,7 @@ import com.example.tippscores.data.local.SeasonHistoryStore
 import com.example.tippscores.data.local.TeamStatsStore
 import com.example.tippscores.data.model.Match
 import com.example.tippscores.domain.AdvisorPick
+import com.example.tippscores.domain.LeagueTier
 import com.example.tippscores.domain.ListFilter
 import com.example.tippscores.domain.MatchPredictor
 import com.example.tippscores.domain.PredictionInput
@@ -76,7 +77,7 @@ object AdvisorService {
         val byLeague = upcoming.groupBy { it.leagueId!! }
         val ordered = byLeague.entries
             .sortedWith(
-                compareByDescending<Map.Entry<String, List<Match>>> { e -> e.value.any { it.presetOrder >= 0 } }
+                compareBy<Map.Entry<String, List<Match>>> { e -> e.value.minOf { LeagueTier.of(it).ordinal } }
                     .thenByDescending { it.value.size }
             )
         val taken = ordered.take(maxLeagues)

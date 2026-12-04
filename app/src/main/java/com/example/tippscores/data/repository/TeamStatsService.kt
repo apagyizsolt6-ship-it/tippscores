@@ -30,6 +30,14 @@ object TeamStatsService {
     var lastInfo: String = ""
         private set
 
+    /** Az utolsó futás ligánkénti összegzései (legfeljebb 6). */
+    @Volatile
+    var recentInfo: List<String> = emptyList()
+        private set
+
+    /** Azok a bajnokságok, amelyeknél ebben a munkamenetben hálózati hiba volt (nem próbáljuk újra azonnal). */
+    private val failedThisSession = HashSet<String>()
+
     val isRunning: Boolean get() = running
 
     /**
@@ -61,13 +69,14 @@ object TeamStatsService {
         val now = System.currentTimeMillis()
 
         val due = leagueIds.filter { it.isNotBlank() }.distinct()
-            .filter { force || now - (stored[it]?.updatedAt ?: 0L) > TTL_MS }
+            .filter { force || (now - (stored[it]?.updatedAt ?: 0L) > TTL_MS && it !in failedThisSession) }
             .take(maxLeagues)
         if (due.isEmpty()) return 0
 
         val prefs = ApiPreferences(app)
         val repo = MatchDetailsRepository { prefs.statpalApiKey }
         var updated = 0
+        val infos = ArrayList<String>()
         for (leagueId in due) {
             if (ApiUsageStats.overBudget(app)) break
             val fresh = try {
@@ -77,9 +86,15 @@ object TeamStatsService {
             } catch (_: Exception) {
                 null
             }
-            lastInfo = repo.lastStatRecordInfo
-            // Hálózati hiba után nem jelöljük késznek: a következő futás újra próbálja
+            infos += repo.lastStatRecordInfo
             if (fresh == null) {
+                val http = repo.lastStatRecordHttp
+                if (http == 404 || http == 403 || http == 400) {
+                    // Ehhez a bajnoksághoz nincs statisztika: üres bejegyzéssel jelöljük, hogy ne ezt kérjük újra és újra
+                    stored[leagueId] = LeagueStatRecords(leagueId, stored[leagueId]?.records.orEmpty(), now)
+                } else {
+                    failedThisSession += leagueId
+                }
                 delay(300)
                 continue
             }
@@ -89,10 +104,12 @@ object TeamStatsService {
             fresh.forEach { merged[it.matchId] = it }
             val records = merged.values.toList().takeLast(MAX_RECORDS_PER_LEAGUE)
             stored[leagueId] = LeagueStatRecords(leagueId, records, now)
-            updated++
+            if (fresh.isNotEmpty()) updated++
             delay(300)
         }
 
+        lastInfo = infos.joinToString(" | ")
+        recentInfo = infos.takeLast(6)
         TeamStatsStore.save(app, stored.values)
         TeamStatPriors.set(stored.values)
         return updated

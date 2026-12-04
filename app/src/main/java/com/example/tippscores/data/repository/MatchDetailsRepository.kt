@@ -524,16 +524,71 @@ class MatchDetailsRepository(
     /** Az utolsó letöltés összegzése a diagnosztikához: meccs a válaszban / névvel azonosított / statisztikával. */
     @Volatile var lastStatRecordInfo: String = ""
 
+    /** Az utolsó letöltés HTTP-hibakódja (0: nem HTTP-hiba volt, vagy sikerült). */
+    @Volatile var lastStatRecordHttp: Int = 0
+
+    private fun isPlainName(s: String?): Boolean =
+        !s.isNullOrBlank() && s.trim().toDoubleOrNull() == null
+
     private fun statTeam(o: JsonObject, vararg keys: String): Pair<String, String>? {
         for (k in keys) {
-            val child = o.entrySet().firstOrNull { normalize(it.key) == normalize(k) }?.value
-            if (child != null && child.isJsonObject) {
+            val child = o.entrySet().firstOrNull { normalize(it.key) == normalize(k) }?.value ?: continue
+            if (child.isJsonObject) {
                 val co = child.asJsonObject
-                val name = firstString(co, "name", "team_name", "teamName")
-                if (name != null) return (firstString(co, "id", "team_id", "teamId") ?: "") to name
+                val name = firstString(co, "name", "team_name", "teamName", "title", "short_name")
+                if (isPlainName(name)) return (firstString(co, "id", "team_id", "teamId") ?: "") to name!!.trim()
+            } else if (child.isJsonPrimitive) {
+                val name = child.asString
+                if (isPlainName(name)) return "" to name.trim()
             }
         }
         return null
+    }
+
+    /** A meccs két csapata: közvetlenül, vagy egy szinttel lejjebb (team_info, teams…), név- vagy objektum-alakban. */
+    private fun statTeams(o: JsonObject): Pair<Pair<String, String>, Pair<String, String>>? {
+        fun fromContainer(c: JsonObject): Pair<Pair<String, String>, Pair<String, String>>? {
+            val h = statTeam(c, "home", "localteam", "hometeam", "home_team", "team_home", "team1", "hostteam")
+            val a = statTeam(c, "away", "visitorteam", "awayteam", "away_team", "team_away", "team2", "guestteam")
+            if (h != null && a != null) return h to a
+            val hn = firstString(c, "home_name", "hometeam_name", "localteam_name", "team1_name", "home_team_name", "host_name")
+            val an = firstString(c, "away_name", "awayteam_name", "visitorteam_name", "team2_name", "away_team_name", "guest_name")
+            if (isPlainName(hn) && isPlainName(an)) {
+                val hi = firstString(c, "home_id", "hometeam_id", "localteam_id", "team1_id", "home_team_id") ?: ""
+                val ai = firstString(c, "away_id", "awayteam_id", "visitorteam_id", "team2_id", "away_team_id") ?: ""
+                return (hi to hn!!.trim()) to (ai to an!!.trim())
+            }
+            return null
+        }
+        fromContainer(o)?.let { return it }
+        for ((k, v) in o.entrySet()) {
+            if (!v.isJsonObject) continue
+            val n = normalize(k)
+            if (n.contains("stat")) continue
+            if (n.contains("team") || n.contains("info") || n == "match" || n == "teams") {
+                fromContainer(v.asJsonObject)?.let { return it }
+            }
+        }
+        return null
+    }
+
+    /** Rövid leírás egy meccs-objektum szerkezetéről (kulcsok és egy szint), a diagnosztikához. */
+    private fun shapeOf(o: JsonObject): String {
+        val parts = o.entrySet().take(14).map { (k, v) ->
+            if (v.isJsonObject) k + v.asJsonObject.keySet().take(5).joinToString(",", "{", "}") else k
+        }
+        return parts.joinToString(" ").take(260)
+    }
+
+    /** Befejezettnek számít-e a meccs (az élő vagy el nem kezdett meccs részadatai nem kellenek). */
+    private fun isFinishedStatus(status: String?): Boolean {
+        val s = status?.trim()?.uppercase().orEmpty()
+        if (s.isEmpty()) return true
+        if (s.first().isDigit()) return false
+        return s !in setOf(
+            "NS", "NOT STARTED", "SCHEDULED", "LIVE", "HT", "1H", "2H", "ET", "BT", "P",
+            "POSTPONED", "CANCELLED", "CANCELED", "ABANDONED", "SUSPENDED", "INT", "PST"
+        )
     }
 
     private fun collectMatchObjects(el: JsonElement?, out: MutableList<JsonObject>) {
@@ -558,6 +613,7 @@ class MatchDetailsRepository(
     suspend fun fetchLeagueStatRecords(leagueId: String): List<com.example.tippscores.domain.MatchStatRecord>? {
         val key = statpalKeyProvider().trim()
         val league = leagueId.trim()
+        lastStatRecordHttp = 0
         if (key.isEmpty() || league.isEmpty()) return null
         return try {
             val root = NetworkModule.statpalMatchDetailsApi.getDetails(
@@ -568,22 +624,24 @@ class MatchDetailsRepository(
             collectMatchObjects(root, objects)
 
             var named = 0
+            var firstUnnamed: JsonObject? = null
             val records = ArrayList<com.example.tippscores.domain.MatchStatRecord>()
+            fun num(v: String?): Int? = v?.trim()?.toDoubleOrNull()?.toInt()
             for (o in objects) {
-                val status = firstString(o, "status")?.trim()?.uppercase().orEmpty()
-                if (status.isNotEmpty() && status !in setOf("FT", "AET", "PEN", "AP", "FINISHED")) continue
+                if (!isFinishedStatus(firstString(o, "status"))) continue
 
-                val home = statTeam(o, "home", "localteam", "hometeam", "home_team", "team_home")
-                val away = statTeam(o, "away", "visitorteam", "awayteam", "away_team", "team_away")
-                    ?: continue
-                if (home == null) continue
+                val teams = statTeams(o)
+                if (teams == null) {
+                    if (firstUnnamed == null) firstUnnamed = o
+                    continue
+                }
+                val (home, away) = teams
                 named++
 
                 val wrapped = JsonObject()
                 wrapped.add("match", o)
                 val stats = MatchDetailsParser.parseStatistics(wrapped)
                 fun stat(label: String) = stats.firstOrNull { it.label == label }
-                fun num(v: String?): Int? = v?.trim()?.toIntOrNull()
 
                 val corners = stat("Szögletek")
                 val yellow = stat("Sárga lapok")
@@ -604,12 +662,19 @@ class MatchDetailsRepository(
                     awayRed = if (hy != null && ay != null) (num(red?.away) ?: 0) else null
                 )
             }
+            val sample = when {
+                records.isNotEmpty() -> ""
+                firstUnnamed != null -> " • csapatnév nem található: " + shapeOf(firstUnnamed)
+                objects.isNotEmpty() -> " • nincs szöglet/lap az adatban: " + shapeOf(objects.first())
+                else -> ""
+            }
             lastStatRecordInfo =
-                "liga=$league: ${objects.size} meccs a válaszban, $named csapatnévvel, ${records.size} használható statisztikával"
+                "liga=$league: ${objects.size} meccs, $named csapatnévvel, ${records.size} használható$sample"
             records
         } catch (e: CancellationException) {
             throw e
         } catch (e: HttpException) {
+            lastStatRecordHttp = e.code()
             lastStatRecordInfo = "liga=$league: HTTP ${e.code()}"
             null
         } catch (e: Exception) {
