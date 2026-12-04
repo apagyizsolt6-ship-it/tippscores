@@ -742,6 +742,17 @@ class MainActivity : ComponentActivity() {
 
                     if (currentLeagueId != null) {
 
+                        // Kiemelés: ugyanaz a kulcs és szabály, mint a meccslistában (ország|bajnokság)
+                        val hubMatch = matches.firstOrNull { it.leagueId == currentLeagueId }
+                        val hubKey = hubMatch?.let { "${it.leagueCountry}|${it.leagueName}" }
+                            ?: "$selectedLeagueCountry|$selectedLeagueName"
+                        val hubPreset = (hubMatch?.presetOrder
+                            ?: com.example.tippscores.data.localization.FeaturedLeagues.presetOrder(
+                                selectedLeagueCountry,
+                                selectedLeagueName
+                            )) >= 0
+                        val hubFeatured = (hubPreset && hubKey !in featuredRemovals) || hubKey in featuredAdditions
+
                         LeagueScreen(
                             leagueId = currentLeagueId,
                             leagueName = selectedLeagueName,
@@ -762,6 +773,10 @@ class MainActivity : ComponentActivity() {
                             },
                             onBack = {
                                 selectedLeagueId = null
+                            },
+                            featured = hubFeatured,
+                            onToggleFeatured = {
+                                viewModel.toggleFeaturedLeague(hubKey, hubPreset, hubFeatured)
                             }
                         )
 
