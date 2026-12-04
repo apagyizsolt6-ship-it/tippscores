@@ -710,7 +710,12 @@ class MatchDetailsRepository(
             throw e
         } catch (e: HttpException) {
             lastStatRecordHttp = e.code()
-            lastStatRecordInfo = "liga=$league: HTTP ${e.code()}"
+            val body = try {
+                e.response()?.errorBody()?.string()?.replace(Regex("\\s+"), " ")?.take(110).orEmpty()
+            } catch (_: Exception) {
+                ""
+            }
+            lastStatRecordInfo = "liga=$league: HTTP ${e.code()}" + (if (body.isNotBlank()) " – $body" else "")
             null
         } catch (e: Exception) {
             lastStatRecordInfo = "liga=$league: ${e.javaClass.simpleName}"

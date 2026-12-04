@@ -108,6 +108,34 @@ object TeamStatsService {
             var notFound = 0
             var gainedHere = false
 
+            // Első találkozás a bajnoksággal: egy dátum nélküli próba. A részletes statisztika csak egyes
+            // bajnokságokhoz érhető el; ha a próba 404, a bajnokságot egyetlen hívással kihagyjuk.
+            if (state.updatedAt == 0L && state.records.isEmpty()) {
+                calls++
+                val probe = try {
+                    ApiCallBreakdown.tag("Szöglet- és lapadatok") { repo.fetchLeagueStatRecords(leagueId, null) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+                infos += "ma " + repo.lastStatRecordInfo
+                if (probe == null) {
+                    val code = repo.lastStatRecordHttp
+                    if (code == 404 || code == 403 || code == 400) {
+                        stored[leagueId] = LeagueStatRecords(leagueId, emptyList(), now, emptyList(), true)
+                        changed = true
+                    } else {
+                        failedThisSession += leagueId
+                    }
+                    delay(250)
+                    continue
+                }
+                probe.forEach { merged[it.matchId] = it }
+                if (probe.isNotEmpty()) gainedHere = true
+                delay(250)
+            }
+
             for (d in todo) {
                 if (calls >= maxCalls || ApiUsageStats.overBudget(app)) break
                 calls++
