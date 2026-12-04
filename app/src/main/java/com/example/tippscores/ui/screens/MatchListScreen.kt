@@ -189,6 +189,8 @@ fun MatchListScreen(
     val viewContext = androidx.compose.ui.platform.LocalContext.current
     var statusFilter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(com.example.tippscores.domain.ListStatus.ALL) }
     var liveSort by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(com.example.tippscores.domain.LiveSort.LEAGUE) }
+    // Élő fül: igaz = az összes élő meccs szorzója egy áttekintőben (meccslista helyett)
+    var liveOddsMode by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var jumpTick by remember { mutableStateOf(0) }
     var marksVersion by remember { mutableStateOf(0) }
     var showOdds by remember { mutableStateOf(com.example.tippscores.data.local.ListViewPrefs.showOdds(viewContext)) }
@@ -1776,16 +1778,32 @@ fun MatchListScreen(
                                             },
                                             colors = colors
                                         )
-                                        com.example.tippscores.ui.components.LiveSortChips(
-                                            selected = liveSort,
+                                        com.example.tippscores.ui.components.LiveViewChips(
+                                            oddsMode = liveOddsMode,
                                             colors = colors,
-                                            onSelect = { liveSort = it }
+                                            onChange = { liveOddsMode = it }
+                                        )
+                                        if (!liveOddsMode) {
+                                            com.example.tippscores.ui.components.LiveSortChips(
+                                                selected = liveSort,
+                                                colors = colors,
+                                                onSelect = { liveSort = it }
+                                            )
+                                        }
+                                    }
+                                }
+                                if (liveOddsMode) {
+                                    item(key = "live-odds-board") {
+                                        com.example.tippscores.ui.components.LiveOddsBoardView(
+                                            matches = matches,
+                                            colors = colors,
+                                            onMatchClick = onMatchClick
                                         )
                                     }
                                 }
                             }
 
-                            if (liveFlat) {
+                            if (liveFlat && !liveOddsMode) {
                                 items(items = liveList, key = { "flat-" + it.id }) { match ->
                                     MatchRow(
                                         match = match,
@@ -1811,7 +1829,7 @@ fun MatchListScreen(
                                 }
                             }
 
-                            if (!liveFlat) grouped.forEach {
+                            if (!liveFlat && !(selectedTab == BottomTab.LIVE && liveOddsMode)) grouped.forEach {
                                 (key, matchGroup) ->
 
                                 val leagueFeatured =
