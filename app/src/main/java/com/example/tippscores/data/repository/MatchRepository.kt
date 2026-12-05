@@ -17,8 +17,10 @@ import com.example.tippscores.data.remote.NetworkModule
 import com.example.tippscores.data.remote.StatpalLeagueItem
 import com.example.tippscores.data.remote.StatpalMatchItem
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flowOn
 import retrofit2.HttpException
 import java.io.IOException
 import java.text.Normalizer
@@ -44,7 +46,7 @@ class MatchRepository(
                         .thenBy { it.id }
                 )
                 .map { it.toMatch() }
-        }
+        }.flowOn(Dispatchers.Default)
 
     // ========================================================
     // NAPI MÉRKŐZÉSEK
