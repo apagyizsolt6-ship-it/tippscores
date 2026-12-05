@@ -220,16 +220,23 @@ object TeamStatPriors {
     private var leagues: Map<String, TeamStatIndex> = emptyMap()
 
     @Volatile
+    private var recordIndex: Map<String, MatchStatRecord> = emptyMap()
+
+    @Volatile
     var loaded: Boolean = false
         private set
 
     fun set(list: Collection<LeagueStatRecords>) {
         leagues = list.map { TeamStatIndex(it) }.filter { it.isUsable }.associateBy { it.league.leagueId }
+        val index = HashMap<String, MatchStatRecord>()
+        for (l in leagues.values) for (r in l.league.records) index[r.matchId] = r
+        recordIndex = index
         loaded = true
     }
 
     fun clear() {
         leagues = emptyMap()
+        recordIndex = emptyMap()
         loaded = false
     }
 
@@ -239,9 +246,6 @@ object TeamStatPriors {
 
     /** Egy lejátszott meccs rekordja (az utólagos kiértékeléshez). */
     fun recordFor(matchId: String): MatchStatRecord? {
-        for (index in leagues.values) {
-            index.league.records.firstOrNull { it.matchId == matchId }?.let { return it }
-        }
-        return null
+        return recordIndex[matchId]
     }
 }
