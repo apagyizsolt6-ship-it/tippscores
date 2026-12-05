@@ -484,6 +484,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            // A nagy tárak feldolgozása háttérszálon, még a fülek megnyitása előtt
+            LaunchedEffect(Unit) {
+                com.example.tippscores.data.local.StoreWarmup.run(applicationContext)
+            }
+
             // Automatikus jóslat-naplózás megnyitáskor (legfeljebb óránként, ha be van kapcsolva)
             LaunchedEffect(matches) {
                 if (matches.isNotEmpty()) {
