@@ -1,5 +1,6 @@
 package com.example.tippscores.notifications
 
+import com.example.tippscores.data.localization.TeamNames
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -166,9 +167,9 @@ object NotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val builder = NotificationCompat.Builder(context, REMINDER_CHANNEL_ID)
-            .setContentTitle(title)
-            .setContentText(text)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentTitle(TeamNames.fix(title))
+            .setContentText(TeamNames.fix(text))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(TeamNames.fix(text)))
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
@@ -214,9 +215,9 @@ object NotificationHelper {
 
         val builder =
             NotificationCompat.Builder(context, channelId)
-                .setContentTitle(title)
-                .setContentText(text)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                .setContentTitle(TeamNames.fix(title))
+                .setContentText(TeamNames.fix(text))
+                .setStyle(NotificationCompat.BigTextStyle().bigText(TeamNames.fix(text)))
                 .setSmallIcon(android.R.drawable.ic_dialog_info)
                 .setPriority(
                     when {
