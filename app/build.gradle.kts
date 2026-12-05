@@ -34,13 +34,15 @@ android {
         getByName("debug") {
             signingConfig = signingConfigs.getByName("shared")
         }
-        // Gyors, nem debug build: ugyanaz az aláírás (a régi fölé települ), R8-zsugorítás nélkül
-        // (a Gson/Room/Retrofit tükrözés miatt nem kockáztatunk), de nem debuggable, így az ART optimalizál.
+        // Gyors, nem debug build: ugyanaz az aláírás (a régi fölé települ),
+        // nem debuggable, így az ART optimalizál.
         getByName("release") {
             signingConfig = signingConfigs.getByName("shared")
-            isMinifyEnabled = false
+            // R8: a külső könyvtárak (Compose is) zsugorítása és optimalizálása; a saját kód marad (proguard-rules.pro)
+            isMinifyEnabled = true
             isShrinkResources = false
             isDebuggable = false
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
 
