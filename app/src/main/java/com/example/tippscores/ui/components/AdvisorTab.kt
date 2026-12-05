@@ -111,11 +111,16 @@ fun AdvisorTab(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    val cacheKey = remember(matches) { matches.map { it.id }.sorted().joinToString(",") }
-    var result by remember(cacheKey) { mutableStateOf<AdvisorResult?>(null) }
-    var loading by remember(cacheKey) { mutableStateOf(false) }
-    var progress by remember(cacheKey) { mutableStateOf("") }
-    var reload by remember(cacheKey) { mutableIntStateOf(0) }
+    // Csak a még nem kezdődött meccsek azonosítói: az élő frissítés ne indítsa újra a számítást
+    val cacheKey = remember(matches) {
+        matches.filter { !it.leagueId.isNullOrBlank() && ListFilter.isUpcoming(it) }
+            .map { it.id }.sorted().joinToString(",")
+    }
+    // Az eredmény nem kulcsolt: kulcsváltáskor a régi lista látszik, amíg az új elkészül
+    var result by remember { mutableStateOf(AdvisorService.lastResult) }
+    var loading by remember { mutableStateOf(false) }
+    var progress by remember { mutableStateOf("") }
+    var reload by remember { mutableIntStateOf(0) }
     var tick by remember { mutableIntStateOf(0) }
 
     var scopeTop5 by rememberSaveable { mutableStateOf(false) }
