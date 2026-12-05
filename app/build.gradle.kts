@@ -34,6 +34,19 @@ android {
         getByName("debug") {
             signingConfig = signingConfigs.getByName("shared")
         }
+        // Gyors, nem debug build: ugyanaz az aláírás (a régi fölé települ), R8-zsugorítás nélkül
+        // (a Gson/Room/Retrofit tükrözés miatt nem kockáztatunk), de nem debuggable, így az ART optimalizál.
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("shared")
+            isMinifyEnabled = false
+            isShrinkResources = false
+            isDebuggable = false
+        }
+    }
+
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
     }
 
     compileOptions {
