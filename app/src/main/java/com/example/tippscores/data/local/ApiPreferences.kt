@@ -161,6 +161,16 @@ class ApiPreferences(context: Context) {
         get() = prefs.getBoolean("value_tip_notify", false)
         set(value) = prefs.edit().putBoolean("value_tip_notify", value).apply()
 
+    /** Reggeli értesítés a nap legerősebb Esélyes tippjeiről. */
+    var advisorMorningNotify: Boolean
+        get() = prefs.getBoolean("advisor_morning_notify", false)
+        set(value) = prefs.edit().putBoolean("advisor_morning_notify", value).apply()
+
+    /** Az Esélyes reggeli értesítés utolsó napja (éééé-hh-nn). */
+    var lastAdvisorNotifyDay: String
+        get() = prefs.getString("last_advisor_notify_day", "") ?: ""
+        set(value) = prefs.edit().putString("last_advisor_notify_day", value).apply()
+
     /** Az utolsó értesítés napja (éééé-hh-nn): naponta legfeljebb egyszer. */
     var lastValueNotifyDay: String
         get() = prefs.getString("last_value_notify_day", "") ?: ""
