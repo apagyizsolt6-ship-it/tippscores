@@ -42,9 +42,14 @@ object AdvisorService {
     private var cacheAt = 0L
     private var cache: AdvisorResult? = null
 
+    /** Az utolsó kiszámolt eredmény: a fül újranyitásakor azonnal látszik, nem kell újraszámolni. */
+    val lastResult: AdvisorResult? get() = cache
+
+    // Csak a még nem kezdődött meccsek számítanak: az élő frissítés vagy egy meccs kezdése ne ejtse ki a gyorsítótárat.
     private fun keyOf(matches: List<Match>): String {
         val stats = TeamStatPriors.all().sumOf { it.league.records.size }
-        return matches.map { it.id }.sorted().joinToString(",") + "#" + stats
+        return matches.filter { !it.leagueId.isNullOrBlank() && ListFilter.isUpcoming(it) }
+            .map { it.id }.sorted().joinToString(",") + "#" + stats
     }
 
     suspend fun run(
