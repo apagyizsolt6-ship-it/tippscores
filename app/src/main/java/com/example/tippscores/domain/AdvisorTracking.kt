@@ -83,7 +83,23 @@ data class GroupStat(val group: AdvisorGroup, val count: Int, val hits: Int) {
     val hitPercent: Double get() = if (count == 0) 0.0 else hits * 100.0 / count
 }
 
+/** Egy bajnokság mért találati aránya a lezárt tippekre. */
+data class LeagueStat(val league: String, val count: Int, val hits: Int, val avgProb: Double) {
+    val hitPercent: Double get() = if (count == 0) 0.0 else hits * 100.0 / count
+
+    /** Pozitív: jobban bejött, mint a modell várta. */
+    val gapPoints: Double get() = hitPercent - avgProb * 100.0
+}
+
+/** Egy hét (hétfőtől) összesített találati aránya. */
+data class WeekStat(val label: String, val count: Int, val hits: Int) {
+    val hitPercent: Double get() = if (count == 0) 0.0 else hits * 100.0 / count
+}
+
 object AdvisorStats {
+
+    /** Ennyi lezárt tipptől számít a piac/liga mért megbízhatósága. */
+    const val MIN_RELIABILITY_SAMPLES = 20
 
     const val MIN_BAND_SAMPLES = 8
 
@@ -120,5 +136,55 @@ object AdvisorStats {
     fun overall(entries: List<LoggedAdvisorPick>): Pair<Int, Int> {
         val settled = entries.filter { it.isSettled }
         return settled.size to settled.count { it.result == true }
+    }
+
+    /** Bajnokságonkénti találati arány (legalább [minCount] lezárt tippel), a legtöbb mintával rendezve. */
+    fun byLeague(entries: List<LoggedAdvisorPick>, minCount: Int = 3): List<LeagueStat> =
+        entries.filter { it.isSettled }
+            .groupBy { it.league }
+            .map { (league, list) ->
+                LeagueStat(league, list.size, list.count { it.result == true }, list.map { it.prob }.average())
+            }
+            .filter { it.count >= minCount }
+            .sortedByDescending { it.count }
+
+    /** Piaconként mért átlagos eltérés (százalékpont): a modell által mondott esély és a valós találat különbsége. */
+    fun groupGaps(entries: List<LoggedAdvisorPick>): Map<String, Double> =
+        entries.filter { it.isSettled }
+            .groupBy { it.group }
+            .filter { it.value.size >= MIN_RELIABILITY_SAMPLES }
+            .mapValues { (_, list) ->
+                list.count { it.result == true } * 100.0 / list.size - list.map { it.prob }.average() * 100.0
+            }
+
+    /**
+     * Rangsor-szorzó piaconként: ahol a modell mérten túl magabiztos volt, kicsit hátrébb kerül a lista;
+     * ahol megbízható, nem változik. A naplózott esélyeket nem módosítja (nincs visszacsatolás).
+     */
+    fun groupFactors(entries: List<LoggedAdvisorPick>): Map<String, Double> =
+        groupGaps(entries).mapValues { (_, gap) ->
+            if (gap < -8.0) (1.0 + (gap + 8.0) / 100.0).coerceIn(0.85, 1.0) else 1.0
+        }
+
+    /** Az utolsó [weeks] hét heti találati aránya, időrendben. */
+    fun weekly(entries: List<LoggedAdvisorPick>, weeks: Int = 6, now: Long = System.currentTimeMillis()): List<WeekStat> {
+        val cal = java.util.Calendar.getInstance()
+        cal.timeInMillis = now
+        cal.firstDayOfWeek = java.util.Calendar.MONDAY
+        cal.set(java.util.Calendar.HOUR_OF_DAY, 0)
+        cal.set(java.util.Calendar.MINUTE, 0)
+        cal.set(java.util.Calendar.SECOND, 0)
+        cal.set(java.util.Calendar.MILLISECOND, 0)
+        val dow = (cal.get(java.util.Calendar.DAY_OF_WEEK) + 5) % 7
+        cal.add(java.util.Calendar.DAY_OF_YEAR, -dow)
+        val thisMonday = cal.timeInMillis
+        val weekMs = 7L * 24 * 60 * 60 * 1000
+        val fmt = java.text.SimpleDateFormat("MM.dd.", java.util.Locale.US)
+        val settled = entries.filter { it.isSettled }
+        return (weeks - 1 downTo 0).map { i ->
+            val start = thisMonday - i * weekMs
+            val list = settled.filter { it.createdAt >= start && it.createdAt < start + weekMs }
+            WeekStat(fmt.format(java.util.Date(start)), list.size, list.count { it.result == true })
+        }
     }
 }
