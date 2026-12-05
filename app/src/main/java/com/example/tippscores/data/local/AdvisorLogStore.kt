@@ -4,6 +4,7 @@ import android.content.Context
 import com.example.tippscores.data.model.Match
 import com.example.tippscores.domain.AdvisorPick
 import com.example.tippscores.domain.AdvisorSettle
+import com.example.tippscores.domain.DailyBoardBuilder
 import com.example.tippscores.domain.ListFilter
 import com.example.tippscores.domain.LoggedAdvisorPick
 import com.example.tippscores.domain.TeamStatPriors
@@ -61,6 +62,49 @@ class AdvisorLogStore(context: Context) {
         if (changed) save(trim(map.values.toList()))
     }
 
+    /**
+     * A napi ajánlat (Top 3–5) tagjainak megjelölése a naplóban, a kiajánláskori tét, óvatos esély és szorzó mellett.
+     * Csak még nem lezárt, még nem megjelölt tippet jelöl; naponta legfeljebb [MAX_BOARD_PER_DAY] jelölés, hogy utólag
+     * ne lehessen „válogatni”. A táblát a szűrők nélküli, teljes listából számolja, így mindig ugyanaz az ajánlat.
+     */
+    fun logBoardFrom(
+        picks: List<AdvisorPick>,
+        marketOdd: (AdvisorPick) -> Double? = { null },
+        now: Long = System.currentTimeMillis()
+    ) {
+        if (picks.isEmpty()) return
+        val board = DailyBoardBuilder.build(picks, emptyMap(), marketOdd)
+        if (board.entries.isEmpty()) return
+        val map = LinkedHashMap<String, LoggedAdvisorPick>()
+        all().forEach { map[it.key] = it }
+        var flaggedToday = map.values.count { it.board && sameDay(it.boardAt, now) }
+        var changed = false
+        for (e in board.entries) {
+            if (flaggedToday >= MAX_BOARD_PER_DAY) break
+            val p = e.pick
+            val existing = map[p.fullKey]
+            if (existing != null && (existing.board || existing.isSettled)) continue
+            val base = existing ?: LoggedAdvisorPick(
+                key = p.fullKey, matchId = p.matchId, league = p.leagueLabel, home = p.home, away = p.away,
+                group = p.group.key, label = p.label, prob = p.prob, quality = p.quality, createdAt = now
+            )
+            map[p.fullKey] = base.copy(
+                board = true, units = e.stake.units, low = e.low, odds = e.stake.odds ?: 0.0, boardAt = now
+            )
+            flaggedToday++
+            changed = true
+        }
+        if (changed) save(trim(map.values.toList()))
+    }
+
+    private fun sameDay(a: Long, b: Long): Boolean {
+        if (a <= 0L) return false
+        val ca = java.util.Calendar.getInstance().apply { timeInMillis = a }
+        val cb = java.util.Calendar.getInstance().apply { timeInMillis = b }
+        return ca.get(java.util.Calendar.YEAR) == cb.get(java.util.Calendar.YEAR) &&
+            ca.get(java.util.Calendar.DAY_OF_YEAR) == cb.get(java.util.Calendar.DAY_OF_YEAR)
+    }
+
     /** A lejátszott meccsek alapján kiértékeli a nyitott tippeket. @return igaz, ha változott valami */
     fun settle(matches: List<Match>): Boolean {
         val current = all()
@@ -95,5 +139,6 @@ class AdvisorLogStore(context: Context) {
         const val PREFS = "tippscores_advisor"
         private const val KEY = "log"
         private const val MAX_ENTRIES = 3000
+        private const val MAX_BOARD_PER_DAY = 6
     }
 }
