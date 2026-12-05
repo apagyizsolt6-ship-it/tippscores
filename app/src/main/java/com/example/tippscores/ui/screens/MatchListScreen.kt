@@ -199,8 +199,10 @@ fun MatchListScreen(
 
     // Jelvények az alsó sávon: a szelvény-piszkozat tippjei + nyitott szelvények, és az élő meccsek száma.
     val badgeContext = androidx.compose.ui.platform.LocalContext.current
-    val slipBadge =
-        remember(matches, selectedTab, isCovered, marksVersion) {
+    val slipBadge by androidx.compose.runtime.produceState(
+        initialValue = 0, matches, selectedTab, isCovered, marksVersion
+    ) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             try {
                 val store = com.example.tippscores.data.local.SlipStore(badgeContext)
                 store.draft().size +
@@ -209,30 +211,40 @@ fun MatchListScreen(
                 0
             }
         }
+    }
     val liveBadge = matches.count { it.isLive }
 
     // A sorok jelzései: nyitott szelvényen, értékes tipp, kitűzött; és a nyitott szelvények az Élő összefoglalóhoz
-    val openSlipsForList = remember(matches, marksVersion) {
-        try {
-            com.example.tippscores.data.local.SlipStore(badgeContext).slips()
-                .filter { it.status == com.example.tippscores.data.local.SlipStatus.OPEN }
-        } catch (_: Exception) {
-            emptyList()
+    val openSlipsForList by androidx.compose.runtime.produceState(
+        initialValue = emptyList<com.example.tippscores.data.local.Slip>(), matches, marksVersion
+    ) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            try {
+                com.example.tippscores.data.local.SlipStore(badgeContext).slips()
+                    .filter { it.status == com.example.tippscores.data.local.SlipStatus.OPEN }
+            } catch (_: Exception) {
+                emptyList()
+            }
         }
     }
-    val marks = remember(matches, openSlipsForList, marksVersion) {
-        try {
-            com.example.tippscores.domain.ListMarks.compute(
-                matches = matches,
-                openSlips = openSlipsForList,
-                valueMatchIds = com.example.tippscores.data.repository.ValueScanService.cached(matches)
-                    ?.tips.orEmpty().map { it.matchId }.toSet(),
-                pinnedIds = com.example.tippscores.data.local.PinnedMatchStore(badgeContext).all().map { it.id }.toSet(),
-                history = com.example.tippscores.data.local.OddsHistoryStore.all(badgeContext),
-                allSlips = com.example.tippscores.data.local.SlipStore(badgeContext).slips()
-            )
-        } catch (_: Exception) {
-            emptyMap()
+    val marks by androidx.compose.runtime.produceState(
+        initialValue = emptyMap<String, com.example.tippscores.domain.RowMarks>(), matches, openSlipsForList, marksVersion
+    ) {
+        val slipsNow = openSlipsForList
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            try {
+                com.example.tippscores.domain.ListMarks.compute(
+                    matches = matches,
+                    openSlips = slipsNow,
+                    valueMatchIds = com.example.tippscores.data.repository.ValueScanService.cached(matches)
+                        ?.tips.orEmpty().map { it.matchId }.toSet(),
+                    pinnedIds = com.example.tippscores.data.local.PinnedMatchStore(badgeContext).all().map { it.id }.toSet(),
+                    history = com.example.tippscores.data.local.OddsHistoryStore.all(badgeContext),
+                    allSlips = com.example.tippscores.data.local.SlipStore(badgeContext).slips()
+                )
+            } catch (_: Exception) {
+                emptyMap()
+            }
         }
     }
     val nowCal = remember(matches) { java.util.Calendar.getInstance() }
@@ -387,31 +399,39 @@ fun MatchListScreen(
     // SZŰRÉS: KERESÉS -> FÜL -> BAJNOKSÁG
     // ========================================================
 
-    val searched = smartSearchMatches(
-        matches = matches,
-        query = searchQuery
-    )
+    val searched = remember(matches, searchQuery) {
+        smartSearchMatches(
+            matches = matches,
+            query = searchQuery
+        )
+    }
 
     val tabFiltered =
-        when (selectedTab) {
-            BottomTab.LIVE -> searched.filter { it.isLive }
-            BottomTab.FAVORITES -> searched.filter { it.isFavorite || it.isHomeTeamFollowed || it.isAwayTeamFollowed }
-            else -> searched
+        remember(searched, selectedTab) {
+            when (selectedTab) {
+                BottomTab.LIVE -> searched.filter { it.isLive }
+                BottomTab.FAVORITES -> searched.filter { it.isFavorite || it.isHomeTeamFollowed || it.isAwayTeamFollowed }
+                else -> searched
+            }
         }
 
     val leagueFiltered =
-        leagueFilter?.let { filterKey ->
-            tabFiltered.filter { groupKey(it) == filterKey }
-        } ?: tabFiltered
+        remember(tabFiltered, leagueFilter) {
+            leagueFilter?.let { filterKey ->
+                tabFiltered.filter { groupKey(it) == filterKey }
+            } ?: tabFiltered
+        }
 
     val baseDisplayed =
-        if (onlyFeatured && leagueFilter == null && searchQuery.isBlank()) {
-            leagueFiltered.filter {
-                val key = groupKey(it)
-                (it.presetOrder >= 0 && key !in featuredRemovals) || key in featuredAdditions
+        remember(leagueFiltered, onlyFeatured, leagueFilter, searchQuery, featuredRemovals, featuredAdditions) {
+            if (onlyFeatured && leagueFilter == null && searchQuery.isBlank()) {
+                leagueFiltered.filter {
+                    val key = groupKey(it)
+                    (it.presetOrder >= 0 && key !in featuredRemovals) || key in featuredAdditions
+                }
+            } else {
+                leagueFiltered
             }
-        } else {
-            leagueFiltered
         }
 
     val hiddenByFeatured = leagueFiltered.size - baseDisplayed.size
@@ -421,15 +441,20 @@ fun MatchListScreen(
         (selectedTab == BottomTab.ALL || selectedTab == BottomTab.FAVORITES) &&
             statusFilter != com.example.tippscores.domain.ListStatus.ALL
     val displayedMatches =
-        if (statusFilterActive) {
-            com.example.tippscores.domain.ListFilter.apply(baseDisplayed, statusFilter, marks, nowCal, selectedOffset == 0)
-        } else {
-            baseDisplayed
+        remember(baseDisplayed, statusFilterActive, statusFilter, marks, nowCal, selectedOffset) {
+            if (statusFilterActive) {
+                com.example.tippscores.domain.ListFilter.apply(baseDisplayed, statusFilter, marks, nowCal, selectedOffset == 0)
+            } else {
+                baseDisplayed
+            }
         }
-    val statusCounts = com.example.tippscores.domain.ListFilter.counts(baseDisplayed, marks, nowCal, selectedOffset == 0)
+    val statusCounts =
+        remember(baseDisplayed, marks, nowCal, selectedOffset) {
+            com.example.tippscores.domain.ListFilter.counts(baseDisplayed, marks, nowCal, selectedOffset == 0)
+        }
 
     val visibleGroupKeys =
-        displayedMatches.map { groupKey(it) }.toSet()
+        remember(displayedMatches) { displayedMatches.map { groupKey(it) }.toSet() }
 
     // ========================================================
     // KIEMELT BAJNOKSÁGOK: RENDEZÉS + ÁLLAPOT
@@ -456,13 +481,15 @@ fun MatchListScreen(
     // Csak a ma látható meccsek bajnokságai, legfeljebb 10, 1 mp-es közökkel. A tartós gyorsítótár és
     // a bajnoki szünet miatt a legtöbb esetben nem jár tényleges API-hívással.
     val prefetchContext = androidx.compose.ui.platform.LocalContext.current
-    val prefetchIds = matches
-        .filter { it.status.isBlank() || !com.example.tippscores.data.local.TipStore.isFinishedStatus(it.status) }
-        .filter { isLeagueFeatured(groupKey(it), it.presetOrder) }
-        .mapNotNull { it.leagueId?.takeIf { id -> id.isNotBlank() } }
-        .filter { id -> !com.example.tippscores.data.local.LeagueBlocklist.isBlocked(prefetchContext, id) }
-        .distinct()
-        .take(10)
+    val prefetchIds = remember(matches, featuredAdditions, featuredRemovals) {
+        matches
+            .filter { it.status.isBlank() || !com.example.tippscores.data.local.TipStore.isFinishedStatus(it.status) }
+            .filter { isLeagueFeatured(groupKey(it), it.presetOrder) }
+            .mapNotNull { it.leagueId?.takeIf { id -> id.isNotBlank() } }
+            .filter { id -> !com.example.tippscores.data.local.LeagueBlocklist.isBlocked(prefetchContext, id) }
+            .distinct()
+            .take(10)
+    }
 
     LaunchedEffect(prefetchIds.joinToString(","), standingsRepository) {
         val repo = standingsRepository ?: return@LaunchedEffect
@@ -497,7 +524,7 @@ fun MatchListScreen(
 
     // 1 / X / 2 szorzók a sorokon: először a tárolt szorzótörténetből (nincs API-hívás), utána a
     // hiányzó bajnokságok egyesével (a kiemeltek és a „nálam” lévők előre). Csak látható listánál.
-    val oddsKey = matches.joinToString(",") { it.id }.hashCode()
+    val oddsKey = remember(matches) { matches.joinToString(",") { it.id }.hashCode() }
     LaunchedEffect(oddsKey, showOdds, isCovered, selectedTab) {
         if (showOdds && !isCovered && (selectedTab == BottomTab.ALL || selectedTab == BottomTab.FAVORITES)) {
             com.example.tippscores.data.repository.ListOddsService.seed(viewContext, matches)
@@ -1486,11 +1513,13 @@ fun MatchListScreen(
                         } else {
 
                             val leagueGroups =
-                                sortLeagueGroups(
-                                    searched
-                                        .groupBy { groupKey(it) }
-                                        .toList()
-                                )
+                                remember(searched, featuredAdditions, featuredRemovals, hunComparator) {
+                                    sortLeagueGroups(
+                                        searched
+                                            .groupBy { groupKey(it) }
+                                            .toList()
+                                    )
+                                }
 
                             LazyColumn(
                                 modifier =
@@ -1709,11 +1738,13 @@ fun MatchListScreen(
                     else -> {
 
                         val grouped =
-                            sortLeagueGroups(
-                                displayedMatches
-                                    .groupBy { groupKey(it) }
-                                    .toList()
-                            )
+                            remember(displayedMatches, featuredAdditions, featuredRemovals, hunComparator) {
+                                sortLeagueGroups(
+                                    displayedMatches
+                                        .groupBy { groupKey(it) }
+                                        .toList()
+                                )
+                            }
 
                         // Fülenként saját görgetési állapot (a SaveableStateProvider őrzi)
                         val listState = androidx.compose.foundation.lazy.rememberLazyListState()
