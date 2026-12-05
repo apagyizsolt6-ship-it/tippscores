@@ -40,6 +40,17 @@ object CrashLog {
         }
     }
 
+    /** A memóriahelyzet egy sorban: használt / maximum (MB) és a legnagyobb gyorsítótárak. */
+    fun memoryLine(): String = try {
+        val rt = Runtime.getRuntime()
+        val usedMb = (rt.totalMemory() - rt.freeMemory()) / 1_048_576
+        val maxMb = rt.maxMemory() / 1_048_576
+        val big = JsonMemo.sizes().take(4).joinToString(", ") { "${it.first}=${it.second / 1024}kB" }
+        "Memória: $usedMb / $maxMb MB • gyorsítótár: ${big.ifEmpty { "üres" }}"
+    } catch (_: Throwable) {
+        "Memória: ismeretlen"
+    }
+
     /** A kivétel és az okok szövege, a hossz korlátozásával. */
     fun format(error: Throwable): String {
         val writer = StringWriter()
@@ -61,7 +72,7 @@ object CrashLog {
 
     private fun add(context: Context, kind: String, thread: String, body: String) {
         val stamp = SimpleDateFormat("yyyy.MM.dd HH:mm:ss", Locale.US).format(Date())
-        val entry = "[$stamp] $kind (szál: $thread, Android ${Build.VERSION.SDK_INT}, ${Build.MODEL})\n$body"
+        val entry = "[$stamp] $kind (szál: $thread, Android ${Build.VERSION.SDK_INT}, ${Build.MODEL})\n${memoryLine()}\n$body"
         val list = (listOf(entry) + all(context)).take(MAX_ENTRIES)
         // commit: az összeomló folyamat leállása előtt biztosan kiírjuk
         prefs(context).edit().putString(KEY, list.joinToString(SEPARATOR)).commit()

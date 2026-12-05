@@ -23,4 +23,13 @@ object JsonMemo {
         cache[key] = Entry(raw, value)
         return value
     }
+
+    /** Memóriaszűkében eldobja a gyorsítótárat: a következő olvasáskor újra feldolgozódik. */
+    fun clear() {
+        cache.clear()
+    }
+
+    /** Diagnosztika: kulcsonként a gyorsítótárazott nyers szöveg hossza (karakter). */
+    fun sizes(): List<Pair<String, Int>> =
+        cache.entries.map { it.key to it.value.raw.length }.sortedByDescending { it.second }
 }
