@@ -1,0 +1,3 @@
+# Alap profil: az app saját kódja és a Compose a telepítéskor előre fordítódik (gyorsabb indulás és görgetés).
+HSPLcom/example/tippscores/**;->**(**)**
+Lcom/example/tippscores/**;

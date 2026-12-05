@@ -23,6 +23,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
     <application
+        android:name=".TippScoresApp"
         android:allowBackup="true"
         android:label="TippScores"
         android:supportsRtl="true"
