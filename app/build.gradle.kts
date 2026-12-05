@@ -75,6 +75,9 @@ dependencies {
     // WorkManager (háttérben futó gólellenőrzés push értesítéshez)
     implementation("androidx.work:work-runtime-ktx:2.10.2")
 
+    // Alap profil telepítése (gyorsabb indulás és görgetés release buildben)
+    implementation("androidx.profileinstaller:profileinstaller:1.3.1")
+
     // Compose & Core
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.ui)
