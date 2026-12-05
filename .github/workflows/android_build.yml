@@ -48,18 +48,18 @@ jobs:
 
     # FONTOS: ./gradlew PARANCSOT HASZNÁLUNK A RENDSZER GRADLE HELYETT
     - name: Build APK with Gradle Wrapper
-      run: ./gradlew assembleDebug --stacktrace
+      run: ./gradlew assembleRelease --stacktrace
 
     - name: Upload APK Artifact
       uses: actions/upload-artifact@v4
       with:
-        name: TippScores-App-Debug.apk
-        path: app/build/outputs/apk/debug/app-debug.apk
+        name: TippScores-App.apk
+        path: app/build/outputs/apk/release/app-release.apk
 
     # --- Az appon belüli frissítéshez: minden push egy GitHub Release-t (APK-val) hoz létre ---
     - name: Name the APK with its version
       if: github.event_name == 'push'
-      run: cp app/build/outputs/apk/debug/app-debug.apk "TippScores-1.0.${{ github.run_number }}.apk"
+      run: cp app/build/outputs/apk/release/app-release.apk "TippScores-1.0.${{ github.run_number }}.apk"
 
     - name: Publish GitHub Release (for in-app update)
       if: github.event_name == 'push'
