@@ -467,13 +467,21 @@ class MainActivity : ComponentActivity() {
                 }
 
             LaunchedEffect(matches) {
-                tipStore.settleFrom(matches)
-                com.example.tippscores.data.local.PredictionLogStore(applicationContext)
-                    .settleFrom(matches)
-                com.example.tippscores.data.local.SlipStore(applicationContext)
-                    .settleFrom(matches)
-                com.example.tippscores.data.local.ValueTipLogStore(applicationContext)
-                    .settleFrom(matches)
+                // A naplók kiértékelése háttérszálon fut: a fő szál a rajzolással marad elfoglalva
+                withContext(Dispatchers.IO) {
+                    try {
+                        tipStore.settleFrom(matches)
+                        com.example.tippscores.data.local.PredictionLogStore(applicationContext)
+                            .settleFrom(matches)
+                        com.example.tippscores.data.local.SlipStore(applicationContext)
+                            .settleFrom(matches)
+                        com.example.tippscores.data.local.ValueTipLogStore(applicationContext)
+                            .settleFrom(matches)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                    }
+                }
             }
 
             // Automatikus jóslat-naplózás megnyitáskor (legfeljebb óránként, ha be van kapcsolva)
