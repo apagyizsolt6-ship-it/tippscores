@@ -38,11 +38,10 @@ android {
         // nem debuggable, így az ART optimalizál.
         getByName("release") {
             signingConfig = signingConfigs.getByName("shared")
-            // R8: a külső könyvtárak (Compose is) zsugorítása és optimalizálása; a saját kód marad (proguard-rules.pro)
-            isMinifyEnabled = true
+            // R8 szándékosan kikapcsolva: a Gson TypeToken-es tárolók (pl. SlipStore) futásidőben összeomlottak tőle
+            isMinifyEnabled = false
             isShrinkResources = false
             isDebuggable = false
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
 
