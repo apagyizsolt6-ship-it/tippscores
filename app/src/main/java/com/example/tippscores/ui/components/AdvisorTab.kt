@@ -6,7 +6,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -29,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +39,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -59,6 +61,7 @@ import com.example.tippscores.domain.AdvisorStats
 import com.example.tippscores.domain.Conviction
 import com.example.tippscores.domain.LeagueTier
 import com.example.tippscores.domain.ListFilter
+import com.example.tippscores.domain.LoggedAdvisorPick
 import com.example.tippscores.domain.MatchAdvice
 import com.example.tippscores.domain.QualityTier
 import com.example.tippscores.domain.TipAdvisor
@@ -66,6 +69,8 @@ import com.example.tippscores.ui.theme.AppColorScheme
 import com.example.tippscores.ui.theme.LocalAppColors
 import com.example.tippscores.ui.theme.ThemeSettings
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
 private val AdvGood = Color(0xFF16A34A)
@@ -146,8 +151,10 @@ fun AdvisorTab(
                 progress = "$done / $total bajnokság"
             }
             result = r
-            logStore.logNew(r.picks)
-            logStore.settle(matches)
+            withContext(Dispatchers.IO) {
+                logStore.logNew(r.picks)
+                logStore.settle(matches)
+            }
             tick++
 
             // A szöglet- és lapadatokat a megjelenítés után töltjük, így a lista nem várakozik rájuk.
@@ -161,8 +168,10 @@ fun AdvisorTab(
             if (anyUpdated) {
                 val r2 = AdvisorService.run(context, matches, force = true)
                 result = r2
-                logStore.logNew(r2.picks)
-                logStore.settle(matches)
+                withContext(Dispatchers.IO) {
+                    logStore.logNew(r2.picks)
+                    logStore.settle(matches)
+                }
                 tick++
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -365,9 +374,12 @@ fun AdvisorTab(
             val accent = advConvictionColor(head.conviction)
             val moreKey = head.matchId
             Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = colors.cardBackground) {
-                Row(modifier = Modifier.height(IntrinsicSize.Min)) {
-                    Box(modifier = Modifier.width(4.dp).fillMaxHeight().background(accent))
-                    Column(modifier = Modifier.padding(14.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .drawBehind { drawRect(accent, size = Size(4.dp.toPx(), size.height)) }
+                ) {
+                    Column(modifier = Modifier.padding(start = 18.dp, top = 14.dp, end = 14.dp, bottom = 14.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 (if (head.top5) "⭐ " else "") + head.leagueLabel,
@@ -660,11 +672,13 @@ private fun AdvChip(text: String, selected: Boolean, colors: AppColorScheme, onC
 @Composable
 private fun AdvisorMeasureCard(tick: Int, colors: AppColorScheme) {
     val context = LocalContext.current
-    val log = remember(tick) {
-        try {
-            AdvisorLogStore(context).all()
-        } catch (_: Exception) {
-            emptyList()
+    val log by produceState(initialValue = emptyList<LoggedAdvisorPick>(), tick) {
+        value = withContext(Dispatchers.IO) {
+            try {
+                AdvisorLogStore(context).all()
+            } catch (_: Exception) {
+                emptyList()
+            }
         }
     }
     val (settled, hits) = remember(log) { AdvisorStats.overall(log) }
