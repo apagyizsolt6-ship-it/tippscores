@@ -10,6 +10,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 /**
@@ -23,6 +24,11 @@ object StatpalLogoCache {
     private const val MIN_GAP_MS = 250L
     private const val BACKOFF_MS = 20_000L
     private const val MISSING_TTL_MS = 7L * 24 * 60 * 60 * 1000
+
+    // Memória-gyorsítótár: a lista görgetésekor soronként nem nyúlunk a fájlrendszerhez (főszálon lassú).
+    private val fileHit = ConcurrentHashMap<String, File>()
+    private val fileNone = ConcurrentHashMap<String, Boolean>()
+    private val missingMemo = ConcurrentHashMap<String, Boolean>()
 
     private val mutex = Mutex()
     private var nextAllowedAt = 0L
@@ -47,15 +53,26 @@ object StatpalLogoCache {
     /** A már letöltött logó, vagy null. */
     fun cachedFile(context: Context, teamId: String?): File? {
         if (teamId.isNullOrBlank()) return null
+        fileHit[teamId]?.let { return it }
+        if (fileNone[teamId] == true) return null
         val f = file(context, teamId)
-        return if (f.exists() && f.length() > 100) f else null
+        return if (f.exists() && f.length() > 100) {
+            fileHit[teamId] = f
+            f
+        } else {
+            fileNone[teamId] = true
+            null
+        }
     }
 
     /** Igaz, ha a StatPal nem ismer logót ehhez a csapathoz (nem érdemes újra kérni). */
     fun isMissing(context: Context, teamId: String?): Boolean {
         if (teamId.isNullOrBlank()) return true
+        missingMemo[teamId]?.let { return it }
         val m = marker(context, teamId)
-        return m.exists() && System.currentTimeMillis() - m.lastModified() < MISSING_TTL_MS
+        val missing = m.exists() && System.currentTimeMillis() - m.lastModified() < MISSING_TTL_MS
+        missingMemo[teamId] = missing
+        return missing
     }
 
     /** Letölti a logót. null = most nem sikerült (később újra lehet próbálni). */
@@ -93,6 +110,7 @@ object StatpalLogoCache {
                     }
                     response.code == 404 -> {
                         marker(context, teamId).writeText("none")
+                        missingMemo[teamId] = true
                         null
                     }
                     !response.isSuccessful -> null
@@ -105,6 +123,8 @@ object StatpalLogoCache {
                             val tmp = File(target.parentFile, target.name + ".tmp")
                             tmp.writeBytes(bytes)
                             tmp.renameTo(target)
+                            fileHit[teamId] = target
+                            fileNone.remove(teamId)
                             target
                         }
                     }
