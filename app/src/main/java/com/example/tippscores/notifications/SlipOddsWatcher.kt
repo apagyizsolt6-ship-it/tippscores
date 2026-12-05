@@ -141,7 +141,7 @@ object SlipOddsWatcher {
                 val notStarted = status.isEmpty() || TIME.matches(status) || status.equals("NS", true)
                 if (notStarted) {
                     leagueOf[id] = leagueId
-                    minutesUntil(status)?.let { minutesLeft[id] = it }
+                    com.example.tippscores.domain.KickoffTime.minutesUntilUtc(status)?.let { minutesLeft[id] = it }
                 }
             }
         }
@@ -167,34 +167,52 @@ object SlipOddsWatcher {
                 null
             } ?: continue
 
-            val imminent = (minutesLeft[matchId] ?: Int.MAX_VALUE) in 0..IMMINENT_MINUTES
+            val minsToKick = minutesLeft[matchId]
+            val imminent = (minsToKick ?: Int.MAX_VALUE) in 0..IMMINENT_MINUTES
 
-            for ((slip, leg) in items) {
-                if (imminent) checkAbsence(context, sidelinedRepo, slip.id, leg, notified)
+            // Egy meccs = egy értesítés: a több szelvényen szereplő azonos tippeket összevonjuk
+            val distinct = items.map { it.second }.distinctBy { it.market to it.outcome }
+            val slipList = items.map { it.first }.distinctBy { it.id }
+            val totalStake = slipList.sumOf { it.stake.toLong() }
+
+            // Kezdés előtti emlékeztető: egyszer meccsenként
+            val kickKey = "kick:$matchId"
+            if (minsToKick != null && minsToKick in 0..KICKOFF_REMINDER_MINUTES && kickKey !in notified) {
+                val lines = distinct.mapNotNull { leg ->
+                    val now = odds.markets.firstOrNull { it.title == leg.market }
+                        ?.outcomes?.firstOrNull { it.label == leg.outcome }?.best ?: return@mapNotNull null
+                    if (now <= 1.0 || leg.odd <= 1.0) return@mapNotNull null
+                    val diff = now / leg.odd - 1.0
+                    val diffText = if (kotlin.math.abs(diff) >= 0.02) {
+                        " (${if (diff > 0) "+" else ""}${String.format(Locale.US, "%.0f", diff * 100)}%)"
+                    } else ""
+                    "${leg.label}: ${String.format(Locale.US, "%.2f", leg.odd)} → ${String.format(Locale.US, "%.2f", now)}$diffText"
+                }
+                if (lines.isNotEmpty()) {
+                    notified.add(kickKey)
+                    val stakeText = String.format(Locale.US, "%,d", totalStake).replace(',', ' ')
+                    val slipText = if (slipList.size == 1) {
+                        "Szelvény: ${slipList[0].legs.size} tipp, tét $stakeText Ft"
+                    } else {
+                        "${slipList.size} nyitott szelvényen, összes tét $stakeText Ft"
+                    }
+                    NotificationHelper.showReminderNotification(
+                        context,
+                        9700 + (kickKey.hashCode() and 0xFFFF),
+                        "⏱ ${if (minsToKick <= 1) "Most kezdődik" else "$minsToKick perc múlva kezdődik"}: " +
+                            if (slipList.size == 1) "a szelvényed tippje" else "a szelvényeid tippje",
+                        "${distinct[0].homeTeam} – ${distinct[0].awayTeam}\n" + lines.joinToString("\n") + "\n" + slipText
+                    )
+                }
+            }
+
+            for (leg in distinct) {
+                if (imminent) checkAbsence(context, sidelinedRepo, leg, notified)
 
                 val outcome = odds.markets.firstOrNull { it.title == leg.market }
                     ?.outcomes?.firstOrNull { it.label == leg.outcome } ?: continue
                 val now = outcome.best
                 if (now <= 1.0 || leg.odd <= 1.0) continue
-
-                // Kezdés előtti emlékeztető: egyszer szelvényenként és meccsenként
-                val minsToKick = minutesLeft[matchId]
-                val kickKey = "kick:${slip.id}:$matchId"
-                if (minsToKick != null && minsToKick in 0..KICKOFF_REMINDER_MINUTES && kickKey !in notified) {
-                    notified.add(kickKey)
-                    val diff = now / leg.odd - 1.0
-                    val diffText = if (kotlin.math.abs(diff) >= 0.02) {
-                        " (${if (diff > 0) "+" else ""}${String.format(Locale.US, "%.0f", diff * 100)}%)"
-                    } else ""
-                    NotificationHelper.showReminderNotification(
-                        context,
-                        9700 + (kickKey.hashCode() and 0xFFFF),
-                        "⏱ ${if (minsToKick <= 1) "Most kezdődik" else "$minsToKick perc múlva kezdődik"}: a szelvényed tippje",
-                        "${leg.homeTeam} – ${leg.awayTeam}\n${leg.label}: " +
-                            "${String.format(Locale.US, "%.2f", leg.odd)} → ${String.format(Locale.US, "%.2f", now)}$diffText\n" +
-                            "Szelvény: ${slip.legs.size} tipp, tét ${String.format(Locale.US, "%,d", slip.stake).replace(',', ' ')} Ft"
-                    )
-                }
 
                 val change = now / leg.odd - 1.0
                 val threshold = if (imminent) IMMINENT_THRESHOLD else CHANGE_THRESHOLD
@@ -203,7 +221,7 @@ object SlipOddsWatcher {
                     change <= -threshold -> "down"
                     else -> continue
                 }
-                val k = "odds:${slip.id}:$matchId:${leg.market}:${leg.outcome}:$direction:" +
+                val k = "odds:$matchId:${leg.market}:${leg.outcome}:$direction:" +
                     String.format(Locale.US, "%.1f", now)
                 if (k in notified) continue
                 notified.add(k)
@@ -226,7 +244,7 @@ object SlipOddsWatcher {
         state.edit().putStringSet("notified", trimmed).apply()
     }
 
-    /** Hány perc van a "HH:mm" formátumú kezdésig (ma, a készülék idejében); null, ha nem időpont. */
+    /** Hány perc van a "HH:mm" kezdésig, HA az idő a készülék helyi idejében van. A nyers API-státusz UTC: ahhoz KickoffTime.minutesUntilUtc kell. */
     internal fun minutesUntil(status: String, now: Long = System.currentTimeMillis()): Int? {
         if (!TIME.matches(status.trim())) return null
         val parts = status.trim().split(":")
@@ -249,12 +267,11 @@ object SlipOddsWatcher {
     private suspend fun checkAbsence(
         context: Context,
         repo: com.example.tippscores.data.repository.SidelinedRepository,
-        slipId: String,
         leg: com.example.tippscores.data.local.SlipLeg,
         notified: MutableSet<String>
     ) {
         if (!leg.market.contains("1X2") || (leg.outcome != "Hazai" && leg.outcome != "Vendég")) return
-        val k = "abs:$slipId:${leg.matchId}"
+        val k = "abs:${leg.matchId}:${leg.outcome}"
         if (k in notified) return
 
         val sidelined = try {

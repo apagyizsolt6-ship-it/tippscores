@@ -11,7 +11,6 @@ import com.example.tippscores.data.repository.MatchDetailsRepository
 import com.example.tippscores.domain.KickoffTime
 import com.example.tippscores.domain.LineupDiff
 import kotlinx.coroutines.CancellationException
-import java.util.Calendar
 
 /**
  * Kezdőcsapat-figyelő: a nyitott szelvények meccseire, a kezdés előtt kb. 80 percen belül lekéri az
@@ -43,14 +42,13 @@ object LineupWatcher {
         val state = app.getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE)
 
         // A pending meccsek kezdési ideje a mai listából (egy kérés)
-        val now = Calendar.getInstance()
         val soon = HashMap<String, Int>()
         try {
             val daily = NetworkModule.statpalApi.getDailyMatches(0, key)
             daily.data?.leagues.orEmpty().flatMap { it.matches.orEmpty() }.forEach { m ->
                 val id = m.mainId?.takeIf { it.isNotBlank() } ?: return@forEach
                 if (id !in byMatch || state.getBoolean("done_$id", false)) return@forEach
-                val minutes = KickoffTime.minutesUntil(m.status?.trim().orEmpty(), now) ?: return@forEach
+                val minutes = KickoffTime.minutesUntilUtc(m.status?.trim().orEmpty()) ?: return@forEach
                 if (minutes <= WINDOW_MIN) soon[id] = minutes
             }
         } catch (e: CancellationException) {
