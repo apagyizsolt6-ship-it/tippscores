@@ -84,7 +84,7 @@ data class GroupStat(val group: AdvisorGroup, val count: Int, val hits: Int) {
 }
 
 /** Egy bajnokság mért találati aránya a lezárt tippekre. */
-data class LeagueStat(val league: String, val count: Int, val hits: Int, val avgProb: Double) {
+data class AdvisorLeagueStat(val league: String, val count: Int, val hits: Int, val avgProb: Double) {
     val hitPercent: Double get() = if (count == 0) 0.0 else hits * 100.0 / count
 
     /** Pozitív: jobban bejött, mint a modell várta. */
@@ -139,11 +139,11 @@ object AdvisorStats {
     }
 
     /** Bajnokságonkénti találati arány (legalább [minCount] lezárt tippel), a legtöbb mintával rendezve. */
-    fun byLeague(entries: List<LoggedAdvisorPick>, minCount: Int = 3): List<LeagueStat> =
+    fun byLeague(entries: List<LoggedAdvisorPick>, minCount: Int = 3): List<AdvisorLeagueStat> =
         entries.filter { it.isSettled }
             .groupBy { it.league }
             .map { (league, list) ->
-                LeagueStat(league, list.size, list.count { it.result == true }, list.map { it.prob }.average())
+                AdvisorLeagueStat(league, list.size, list.count { it.result == true }, list.map { it.prob }.average())
             }
             .filter { it.count >= minCount }
             .sortedByDescending { it.count }
