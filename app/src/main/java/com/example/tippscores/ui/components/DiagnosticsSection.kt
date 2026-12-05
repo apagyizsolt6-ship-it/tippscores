@@ -96,6 +96,7 @@ fun DiagnosticsSection() {
             fontSize = 11.sp
         )
     }
+    Text(com.example.tippscores.data.local.CrashLog.memoryLine(), fontSize = 10.sp, color = Color(0xFF6B7280))
     Spacer(Modifier.height(8.dp))
 
     Text(
