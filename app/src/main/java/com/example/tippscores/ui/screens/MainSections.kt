@@ -1,5 +1,6 @@
 package com.example.tippscores.ui.screens
 
+import com.example.tippscores.data.localization.TeamNames
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -657,7 +658,7 @@ private fun LiveCard(matches: List<Match>, navigate: (String) -> Unit, openMatch
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        (if (isFavoriteMatch(m)) "★ " else "") + "${m.homeTeam} – ${m.awayTeam}",
+                        (if (isFavoriteMatch(m)) "★ " else "") + "${TeamNames.display(m.homeTeam)} – ${TeamNames.display(m.awayTeam)}",
                         modifier = Modifier.weight(1f),
                         color = colors.primaryText,
                         fontSize = 12.sp,
@@ -706,7 +707,7 @@ private fun UpcomingCard(matches: List<Match>, openMatch: (String) -> Unit) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        "${m.homeTeam} – ${m.awayTeam}",
+                        "${TeamNames.display(m.homeTeam)} – ${TeamNames.display(m.awayTeam)}",
                         modifier = Modifier.weight(1f),
                         color = colors.primaryText,
                         fontSize = 12.sp,
@@ -765,7 +766,7 @@ private fun ValueTipsCard(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            "${tip.homeTeam} – ${tip.awayTeam}",
+                            "${TeamNames.display(tip.homeTeam)} – ${TeamNames.display(tip.awayTeam)}",
                             color = colors.primaryText,
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.sp,

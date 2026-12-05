@@ -1,5 +1,6 @@
 package com.example.tippscores.ui.screens
 
+import com.example.tippscores.data.localization.TeamNames
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -207,7 +208,7 @@ internal fun TipRow(tip: Tip, colors: AppColorScheme, onDelete: () -> Unit) {
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    "${tip.homeTeam} – ${tip.awayTeam}",
+                    "${TeamNames.display(tip.homeTeam)} – ${TeamNames.display(tip.awayTeam)}",
                     color = colors.primaryText,
                     fontWeight = FontWeight.Bold,
                     fontSize = 13.sp

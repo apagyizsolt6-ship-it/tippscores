@@ -1,5 +1,6 @@
 package com.example.tippscores.ui.screens
 
+import com.example.tippscores.data.localization.TeamNames
 import com.example.tippscores.ui.theme.ThemeSettings
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -333,7 +334,7 @@ private fun ScheduleRow(
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    match.homeTeam,
+                    TeamNames.display(match.homeTeam),
                     color = colors.primaryText,
                     fontWeight = FontWeight.Bold,
                     fontSize = 13.sp,
@@ -341,7 +342,7 @@ private fun ScheduleRow(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    match.awayTeam,
+                    TeamNames.display(match.awayTeam),
                     color = colors.primaryText,
                     fontWeight = FontWeight.Bold,
                     fontSize = 13.sp,
@@ -519,7 +520,7 @@ private fun addToPhoneCalendar(context: Context, entry: ScheduleEntry) {
 
     val intent = Intent(Intent.ACTION_INSERT).apply {
         data = CalendarContract.Events.CONTENT_URI
-        putExtra(CalendarContract.Events.TITLE, "⚽ ${match.homeTeam} – ${match.awayTeam}")
+        putExtra(CalendarContract.Events.TITLE, "⚽ ${TeamNames.display(match.homeTeam)} – ${TeamNames.display(match.awayTeam)}")
         putExtra(CalendarContract.Events.DESCRIPTION, match.leagueName)
         putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, begin)
         putExtra(CalendarContract.EXTRA_EVENT_END_TIME, begin + 2 * 60 * 60 * 1000L)

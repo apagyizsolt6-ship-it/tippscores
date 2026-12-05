@@ -1,5 +1,6 @@
 package com.example.tippscores.ui.screens
 
+import com.example.tippscores.data.localization.TeamNames
 import com.example.tippscores.ui.theme.ThemeSettings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -355,7 +356,7 @@ private fun StandingsRowView(row: StandingRow, colors: AppColorScheme) {
             Cell(row.position.toString(), 24, colors, bold = true)
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    row.team,
+                    TeamNames.display(row.team),
                     color = colors.primaryText,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 12.sp,
@@ -503,9 +504,9 @@ private fun MatchMiniRow(match: Match, colors: AppColorScheme, onClick: () -> Un
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(match.homeTeam, color = colors.primaryText, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Text(TeamNames.display(match.homeTeam), color = colors.primaryText, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                 Spacer(Modifier.height(2.dp))
-                Text(match.awayTeam, color = colors.primaryText, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Text(TeamNames.display(match.awayTeam), color = colors.primaryText, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text(

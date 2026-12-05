@@ -1,5 +1,6 @@
 package com.example.tippscores.ui.screens
 
+import com.example.tippscores.data.localization.TeamNames
 import com.example.tippscores.ui.theme.ThemeSettings
 import android.content.Intent
 import android.net.Uri
@@ -620,7 +621,7 @@ fun MatchDetailScreen(
                             // Csak cserepad érkezett: a régi, listás nézet.
                             item {
                                 LineupSection(
-                                    title = match.homeTeam,
+                                    title = TeamNames.display(match.homeTeam),
                                     lineup = homeLineup,
                                     onPlayerClick = { player ->
                                         selectedPlayer = player
@@ -631,7 +632,7 @@ fun MatchDetailScreen(
                             }
                             item {
                                 LineupSection(
-                                    title = match.awayTeam,
+                                    title = TeamNames.display(match.awayTeam),
                                     lineup = awayLineup,
                                     onPlayerClick = { player ->
                                         selectedPlayer = player
@@ -875,7 +876,7 @@ fun MatchDetailScreen(
                                             val top = prediction.topScores.firstOrNull()
                                             val rows = mutableListOf(
                                                 com.example.tippscores.data.util.CardRow(
-                                                    "${match.homeTeam} győzelem",
+                                                    "${TeamNames.display(match.homeTeam)} győzelem",
                                                     "${(prediction.homeWin * 100).toInt()}%",
                                                     strong = true
                                                 ),
@@ -885,7 +886,7 @@ fun MatchDetailScreen(
                                                     strong = true
                                                 ),
                                                 com.example.tippscores.data.util.CardRow(
-                                                    "${match.awayTeam} győzelem",
+                                                    "${TeamNames.display(match.awayTeam)} győzelem",
                                                     "${(prediction.awayWin * 100).toInt()}%",
                                                     strong = true
                                                 ),
@@ -915,7 +916,7 @@ fun MatchDetailScreen(
                                             }
                                             com.example.tippscores.data.util.ShareCard.share(
                                                 context = logContext,
-                                                title = "🔮 ${match.homeTeam} – ${match.awayTeam}",
+                                                title = "🔮 ${TeamNames.display(match.homeTeam)} – ${TeamNames.display(match.awayTeam)}",
                                                 subtitle = "Előrejelzés (megbízhatóság: ${prediction.confidenceLabel})",
                                                 rows = rows,
                                                 footer = "Tippscores modell • statisztikai becslés"
@@ -1073,7 +1074,7 @@ private fun TeamDetailRow(
 
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = (if (isFollowed) "● " else "") + name,
+                text = (if (isFollowed) "● " else "") + TeamNames.display(name),
                 color = if (isFollowed) ThemeSettings.accent else primaryText,
                 fontWeight = FontWeight.Bold,
                 fontSize = 17.sp,
@@ -1197,8 +1198,8 @@ private fun PossessionCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(homeTeam, color = colors.primaryText, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                Text(awayTeam, color = colors.primaryText, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Text(TeamNames.display(homeTeam), color = colors.primaryText, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Text(TeamNames.display(awayTeam), color = colors.primaryText, fontWeight = FontWeight.Bold, fontSize = 13.sp)
             }
 
             Spacer(Modifier.height(8.dp))
@@ -2094,9 +2095,9 @@ private fun HeadToHeadSection(
                 Text("Egymás elleni mérleg", color = colors.primaryText, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
                 Spacer(Modifier.height(8.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    H2HSummary(homeTeam, homeWins, colors.primaryText)
+                    H2HSummary(TeamNames.display(homeTeam), homeWins, colors.primaryText)
                     H2HSummary("Döntetlen", draws, colors.secondaryText)
-                    H2HSummary(awayTeam, awayWins, colors.primaryText)
+                    H2HSummary(TeamNames.display(awayTeam), awayWins, colors.primaryText)
                 }
             }
         }
@@ -2116,8 +2117,8 @@ private fun HeadToHeadSection(
                     ) {
                         Text(formatH2HDate(match.date), color = colors.tertiaryText, fontSize = 9.sp, modifier = Modifier.width(72.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(match.homeTeam, color = colors.primaryText, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                            Text(match.awayTeam, color = colors.secondaryText, fontSize = 11.sp)
+                            Text(TeamNames.display(match.homeTeam), color = colors.primaryText, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            Text(TeamNames.display(match.awayTeam), color = colors.secondaryText, fontSize = 11.sp)
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             Text("${match.homeScore} – ${match.awayScore}", color = colors.primaryText, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)

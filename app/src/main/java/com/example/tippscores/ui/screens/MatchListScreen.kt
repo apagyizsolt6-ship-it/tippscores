@@ -1,5 +1,6 @@
 package com.example.tippscores.ui.screens
 
+import com.example.tippscores.data.localization.TeamNames
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
@@ -627,7 +628,7 @@ fun MatchListScreen(
                     marksVersion++
                     android.widget.Toast.makeText(
                         viewContext,
-                        "Szelvényre került: ${m.homeTeam} – ${m.awayTeam}",
+                        "Szelvényre került: ${TeamNames.display(m.homeTeam)} – ${TeamNames.display(m.awayTeam)}",
                         android.widget.Toast.LENGTH_SHORT
                     ).show()
                 }
