@@ -330,8 +330,10 @@ class SlipStore(context: Context) {
     private fun <T> read(key: String, type: java.lang.reflect.Type): List<T> {
         val raw = prefs.getString(key, null) ?: return emptyList()
         return try {
-            val list: List<T>? = gson.fromJson(raw, type)
-            list.orEmpty()
+            JsonMemo.get("slip:$key", raw) {
+                val list: List<T>? = gson.fromJson(raw, type)
+                list.orEmpty()
+            }
         } catch (_: Exception) {
             emptyList()
         }

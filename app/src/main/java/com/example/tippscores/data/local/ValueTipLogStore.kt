@@ -109,9 +109,11 @@ class ValueTipLogStore(context: Context) {
     fun all(): List<LoggedValueTip> {
         val raw = prefs.getString(KEY, null) ?: return emptyList()
         return try {
-            val type = object : TypeToken<List<LoggedValueTip>>() {}.type
-            val list: List<LoggedValueTip>? = gson.fromJson(raw, type)
-            list.orEmpty()
+            JsonMemo.get("valuelog", raw) {
+                val type = object : TypeToken<List<LoggedValueTip>>() {}.type
+                val list: List<LoggedValueTip>? = gson.fromJson(raw, type)
+                list.orEmpty()
+            }
         } catch (_: Exception) {
             emptyList()
         }

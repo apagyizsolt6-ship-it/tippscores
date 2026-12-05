@@ -118,9 +118,11 @@ class PredictionLogStore(context: Context) {
     fun all(): List<LoggedPrediction> {
         val raw = prefs.getString(KEY, null) ?: return emptyList()
         return try {
-            val type = object : TypeToken<List<LoggedPrediction>>() {}.type
-            val list: List<LoggedPrediction>? = gson.fromJson(raw, type)
-            list.orEmpty()
+            JsonMemo.get("predlog", raw) {
+                val type = object : TypeToken<List<LoggedPrediction>>() {}.type
+                val list: List<LoggedPrediction>? = gson.fromJson(raw, type)
+                list.orEmpty()
+            }
         } catch (_: Exception) {
             emptyList()
         }

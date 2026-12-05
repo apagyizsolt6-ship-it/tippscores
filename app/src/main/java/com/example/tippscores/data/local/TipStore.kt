@@ -51,9 +51,11 @@ class TipStore(context: Context) {
     fun all(): List<Tip> {
         val raw = prefs.getString(KEY, null) ?: return emptyList()
         return try {
-            val type = object : TypeToken<List<Tip>>() {}.type
-            val list: List<Tip>? = gson.fromJson(raw, type)
-            list.orEmpty().sortedByDescending { it.createdAt }
+            JsonMemo.get("tips", raw) {
+                val type = object : TypeToken<List<Tip>>() {}.type
+                val list: List<Tip>? = gson.fromJson(raw, type)
+                list.orEmpty().sortedByDescending { it.createdAt }
+            }
         } catch (_: Exception) {
             emptyList()
         }

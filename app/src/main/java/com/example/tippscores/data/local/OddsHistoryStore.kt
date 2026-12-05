@@ -38,11 +38,23 @@ object OddsHistoryStore {
         }
     }
 
+    /** Csak olvasásra: a feldolgozott történet gyorsítótárazva (a módosító műveletek a [load]-ot használják). */
+    private fun loadReadOnly(context: Context): Map<String, List<OddsPoint>> {
+        val raw = context.applicationContext
+            .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY, null) ?: return emptyMap()
+        return try {
+            JsonMemo.get("oddshistory", raw) { load(context) }
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+
     fun points(context: Context, matchId: String): List<OddsPoint> =
-        load(context)[matchId].orEmpty()
+        loadReadOnly(context)[matchId].orEmpty()
 
     /** Az összes meccs szorzótörténete egyben (a keresés előtti állapot lekérdezéséhez). */
-    fun all(context: Context): Map<String, List<OddsPoint>> = load(context)
+    fun all(context: Context): Map<String, List<OddsPoint>> = loadReadOnly(context)
 
     /**
      * Több meccs pillanatfelvétele egyetlen betöltéssel és mentéssel (a keresés ezt használja:

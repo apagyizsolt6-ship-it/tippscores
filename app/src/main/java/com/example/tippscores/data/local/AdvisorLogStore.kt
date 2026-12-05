@@ -22,9 +22,11 @@ class AdvisorLogStore(context: Context) {
     fun all(): List<LoggedAdvisorPick> {
         val raw = prefs.getString(KEY, null) ?: return emptyList()
         return try {
-            val type = object : TypeToken<List<LoggedAdvisorPick?>>() {}.type
-            val list: List<LoggedAdvisorPick?>? = gson.fromJson(raw, type)
-            list.orEmpty().filterNotNull()
+            JsonMemo.get("advisorlog", raw) {
+                val type = object : TypeToken<List<LoggedAdvisorPick?>>() {}.type
+                val list: List<LoggedAdvisorPick?>? = gson.fromJson(raw, type)
+                list.orEmpty().filterNotNull()
+            }
         } catch (_: Exception) {
             emptyList()
         }
