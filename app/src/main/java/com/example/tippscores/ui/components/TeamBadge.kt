@@ -106,23 +106,28 @@ fun TeamBadge(
         return
     }
 
-    coil.compose.SubcomposeAsyncImage(
-        model = model,
-        contentDescription = name,
-        modifier = modifier.size(size).clip(shape),
-        contentScale = ContentScale.Fit,
-        loading = { Initials(name, size, Modifier) },
-        error = { Initials(name, size, Modifier) },
-        onError = {
-            if (statpalFile != null) {
-                statpalFile?.delete()
-                statpalFile = null
-                statpalGone = true
-            } else if (given.isNotEmpty()) {
-                givenFailed = true
+    // SubcomposeAsyncImage helyett sima AsyncImage: soronként két részkompozíció sokat lassított a görgetésen.
+    var loaded by remember(model) { mutableStateOf(false) }
+    Box(modifier = modifier.size(size).clip(shape)) {
+        if (!loaded) Initials(name, size, Modifier)
+        coil.compose.AsyncImage(
+            model = model,
+            contentDescription = name,
+            modifier = Modifier.size(size),
+            contentScale = ContentScale.Fit,
+            onSuccess = { loaded = true },
+            onError = {
+                loaded = false
+                if (statpalFile != null) {
+                    statpalFile?.delete()
+                    statpalFile = null
+                    statpalGone = true
+                } else if (given.isNotEmpty()) {
+                    givenFailed = true
+                }
             }
-        }
-    )
+        )
+    }
 }
 
 private fun isSvg(url: String): Boolean =
