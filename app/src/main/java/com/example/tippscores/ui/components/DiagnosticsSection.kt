@@ -49,6 +49,55 @@ fun DiagnosticsSection() {
 
     Text("🩺 Hibanapló és diagnosztika", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
 
+    val crashes = remember(version) { com.example.tippscores.data.local.CrashLog.all(context) }
+    Spacer(Modifier.height(6.dp))
+    Text("💥 Összeomlások és ANR-ok (az app naplózza)", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+    if (crashes.isEmpty()) {
+        Text("Nincs rögzített összeomlás.", fontSize = 11.sp)
+    } else {
+        Text(
+            crashes.first().lineSequence().first(),
+            fontSize = 10.sp
+        )
+        Text(
+            crashes.first().lineSequence().drop(1).take(3).joinToString("\n"),
+            fontSize = 10.sp,
+            color = Color(0xFF6B7280)
+        )
+        Text(
+            "📤 Napló megosztása (${crashes.size} tétel)",
+            modifier = Modifier
+                .padding(top = 6.dp)
+                .clickable {
+                    val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(android.content.Intent.EXTRA_SUBJECT, "TippScores összeomlás-napló")
+                        putExtra(android.content.Intent.EXTRA_TEXT, com.example.tippscores.data.local.CrashLog.asText(context))
+                    }
+                    context.startActivity(
+                        android.content.Intent.createChooser(send, "Napló megosztása")
+                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                },
+            color = ThemeSettings.accent,
+            fontWeight = FontWeight.Bold,
+            fontSize = 11.sp
+        )
+        Text(
+            "🗑 Napló törlése",
+            modifier = Modifier
+                .padding(top = 4.dp)
+                .clickable {
+                    com.example.tippscores.data.local.CrashLog.clear(context)
+                    version++
+                },
+            color = Color(0xFFDC2626),
+            fontWeight = FontWeight.Bold,
+            fontSize = 11.sp
+        )
+    }
+    Spacer(Modifier.height(8.dp))
+
     Text(
         "API-hívás ma: $calls" + (if (budget > 0) " / $budget" else "") +
             "  •  hiba ma: $today  •  napló: ${errors.size} tétel",
