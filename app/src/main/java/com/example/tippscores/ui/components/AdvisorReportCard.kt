@@ -29,6 +29,8 @@ import androidx.compose.ui.unit.sp
 import com.example.tippscores.data.local.AdvisorLogStore
 import com.example.tippscores.domain.AdvisorGroup
 import com.example.tippscores.domain.AdvisorStats
+import com.example.tippscores.domain.BoardPerformance
+import com.example.tippscores.domain.BoardTrack
 import com.example.tippscores.domain.LoggedAdvisorPick
 import com.example.tippscores.ui.theme.LocalAppColors
 import com.example.tippscores.ui.theme.ThemeSettings
@@ -66,6 +68,7 @@ fun AdvisorReportCard(version: Int = 0) {
             if (list.size < 3) null else Triple(g, list.size, list)
         }
     }
+    val track = remember(log) { try { BoardPerformance.of(log) } catch (_: Exception) { null } }
     val leagues = remember(log) { try { AdvisorStats.byLeague(log, minCount = 5).take(8) } catch (_: Exception) { emptyList() } }
 
     Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = colors.cardBackground) {
@@ -78,6 +81,10 @@ fun AdvisorReportCard(version: Int = 0) {
             )
             Spacer(Modifier.height(8.dp))
 
+            if (track != null) {
+                BoardTrackBlock(track)
+                Spacer(Modifier.height(12.dp))
+            }
             if (settledCount < 5) {
                 Text(
                     "Még kevés a lezárt tipp ($settledCount). Nyisd meg az Esélyes fület, vagy kapcsold be a reggeli értesítést: " +
@@ -184,5 +191,59 @@ private fun GapLine(name: String, hit: Double, avgProb: Double, count: Int, enou
     if (!enough) {
         // kevés minta: halvány jelzés a név alatt
         Text("kevés a minta", color = colors.tertiaryText, fontSize = 9.sp, modifier = Modifier.padding(start = 2.dp))
+    }
+}
+
+/** A napi ajánlat (Top 3–5) valós teljesítménye: találat, összehasonlítás a többi tippel, hozam, utolsó tételek. */
+@Composable
+private fun BoardTrackBlock(t: BoardTrack) {
+    val colors = LocalAppColors.current
+    Text("📌 A napi ajánlat teljesítménye", color = colors.primaryText, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+    if (t.settled == 0) {
+        Text(
+            "Még nincs lezárt ajánlás (${t.open} nyitott). A meccsek után itt jelenik meg a valós találati arány és a hozam.",
+            color = colors.secondaryText, fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp)
+        )
+    } else {
+        GapLine("Ajánlott tippek", t.hitPercent, t.avgProb * 100.0, t.settled, enough = t.settled >= 20)
+        if (t.avgLow > 0.0) {
+            Text(
+                "Óvatos (sáv alsó) esély átlag: " + String.format(Locale.US, "%.0f%%", t.avgLow * 100.0) +
+                    if (t.hitPercent >= t.avgLow * 100.0) " – a valós találat efölött van ✓" else " – a valós találat ez alatt van ⚠",
+                color = colors.tertiaryText, fontSize = 10.sp
+            )
+        }
+        if (t.restSettled >= 5) {
+            Text(
+                "Összehasonlítás: a többi (≥58%) tipp azonos időszakban " +
+                    String.format(Locale.US, "%.0f%% (%d)", t.restPercent, t.restSettled) +
+                    if (t.hitPercent > t.restPercent) " – az ajánlott tippek jobbak" else " – nincs előny az ajánlással",
+                color = colors.tertiaryText, fontSize = 10.sp
+            )
+        }
+        val y = t.yieldPercent
+        if (y != null) {
+            Text(
+                "Hozam: " + (if (y >= 0) "+" else "") + String.format(Locale.US, "%.1f%%", y) +
+                    " a feltett tétre (" + String.format(Locale.US, "%.1f", t.profit) + " egység, " + t.oddsCount +
+                    " szorzós tipp). Csak azokra számolható, ahol a kiajánláskor ismert volt a szorzó.",
+                color = if (y >= 0) ArGood else ArBad, fontSize = 10.sp, modifier = Modifier.padding(top = 2.dp)
+            )
+        }
+        if (t.settled < 20) {
+            Text("Kevés a minta (${t.settled}): 20 lezárt ajánlás alatt a százalék még nagyon ingadozik.", color = colors.tertiaryText, fontSize = 9.sp)
+        }
+    }
+    t.recent.forEach { e ->
+        val icon = when (e.result) {
+            true -> "✅"
+            false -> "❌"
+            null -> "⏳"
+        }
+        Text(
+            "$icon ${e.label} – ${e.home} (" + String.format(Locale.US, "%.0f%%", e.prob * 100.0) + ")" +
+                if (e.units > 0.0) " • " + String.format(Locale.US, "%.1f", e.units) + " e." else "",
+            color = colors.secondaryText, fontSize = 10.sp, maxLines = 1, modifier = Modifier.padding(top = 2.dp)
+        )
     }
 }

@@ -62,6 +62,8 @@ import com.example.tippscores.domain.AdvisorCombo
 import com.example.tippscores.domain.AdvisorGroup
 import com.example.tippscores.domain.AdvisorPick
 import com.example.tippscores.domain.AdvisorStats
+import com.example.tippscores.domain.BoardPerformance
+import com.example.tippscores.domain.BoardTrack
 import com.example.tippscores.domain.DailyBoard
 import com.example.tippscores.domain.DailyBoardBuilder
 import com.example.tippscores.data.local.BankrollStore
@@ -169,6 +171,7 @@ fun AdvisorTab(
             result = r
             withContext(Dispatchers.IO) {
                 logStore.logNew(r.picks)
+                logStore.logBoardFrom(r.picks, marketOdd = { p -> marketOddFor(p) })
                 logStore.settle(matches)
             }
             tick++
@@ -186,6 +189,7 @@ fun AdvisorTab(
                 result = r2
                 withContext(Dispatchers.IO) {
                     logStore.logNew(r2.picks)
+                    logStore.logBoardFrom(r2.picks, marketOdd = { p -> marketOddFor(p) })
                     logStore.settle(matches)
                 }
                 tick++
@@ -288,6 +292,15 @@ fun AdvisorTab(
                 DailyBoardBuilder.build(scoped, factors, { p -> marketOddFor(p) })
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
+            } catch (_: Exception) {
+                null
+            }
+        }
+    }
+    val boardTrack by produceState<BoardTrack?>(null, tick) {
+        value = withContext(Dispatchers.IO) {
+            try {
+                BoardPerformance.of(AdvisorLogStore(context).all())
             } catch (_: Exception) {
                 null
             }
@@ -403,6 +416,7 @@ fun AdvisorTab(
             DailyBoardCard(
                 board = if (result == null) null else board,
                 bankroll = bankroll,
+                track = boardTrack,
                 sidelined = sidelined,
                 colors = colors,
                 onOpen = { proTarget = it },

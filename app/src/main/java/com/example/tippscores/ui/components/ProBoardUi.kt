@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.sp
 import com.example.tippscores.data.repository.ListOddsService
 import com.example.tippscores.domain.AdvisorPick
 import com.example.tippscores.domain.BoardEntry
+import com.example.tippscores.domain.BoardTrack
 import com.example.tippscores.domain.BoardVerdict
 import com.example.tippscores.domain.Conviction
 import com.example.tippscores.domain.DailyBoard
@@ -61,6 +62,16 @@ private val PbInfo = Color(0xFF2563EB)
 private fun pbPct(p: Double): String = String.format(Locale.US, "%.0f%%", p * 100)
 private fun pbOdds(v: Double): String = String.format(Locale.US, "%.2f", v).replace('.', ',')
 private fun pbUnits(v: Double): String = String.format(Locale.US, "%.1f", v).replace('.', ',')
+
+internal fun pbTrackLine(t: BoardTrack): String {
+    if (t.settled == 0) return "📈 Mérés: még nincs lezárt ajánlás (${t.open} nyitott)."
+    val sb = StringBuilder("📈 Eddigi mérés: ${t.hits}/${t.settled} bejött (${pbPct(t.hitPercent / 100.0)}) • modell átlag ${pbPct(t.avgProb)}")
+    val y = t.yieldPercent
+    if (y != null) {
+        sb.append(" • hozam ${if (y >= 0) "+" else ""}${String.format(Locale.US, "%.1f", y).replace('.', ',')}% (${t.oddsCount} szorzós tipp)")
+    }
+    return sb.toString()
+}
 
 private fun pbTone(c: Conviction): Color = when (c) {
     Conviction.STRONG -> PbGood
@@ -142,6 +153,7 @@ private fun PbBar(frac: Double, tone: Color, colors: AppColorScheme) {
 fun DailyBoardCard(
     board: DailyBoard?,
     bankroll: Double,
+    track: BoardTrack?,
     sidelined: Map<String, String>,
     colors: AppColorScheme,
     onOpen: (AdvisorPick) -> Unit,
@@ -284,6 +296,12 @@ fun DailyBoardCard(
                     }
                 }
 
+                if (track != null) {
+                    Text(
+                        pbTrackLine(track),
+                        color = colors.secondaryText, fontSize = 10.sp, modifier = Modifier.padding(top = 10.dp)
+                    )
+                }
                 Text(
                     "Statisztikai becslés, nem garancia. A tét mindig az óvatos (sáv alsó) esélyből jön; veszteséget sem a modell, sem a tét nem zár ki.",
                     color = colors.tertiaryText, fontSize = 9.sp, modifier = Modifier.padding(top = 10.dp)
