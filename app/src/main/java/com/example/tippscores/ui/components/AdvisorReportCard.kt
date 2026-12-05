@@ -59,14 +59,14 @@ fun AdvisorReportCard(version: Int = 0) {
         }
     }
     val settledCount = remember(log) { log.count { it.isSettled } }
-    val weeks = remember(log) { AdvisorStats.weekly(log) }
+    val weeks = remember(log) { try { AdvisorStats.weekly(log) } catch (_: Exception) { emptyList() } }
     val groups = remember(log) {
         AdvisorGroup.values().mapNotNull { g ->
             val list = log.filter { it.isSettled && it.group == g.key }
             if (list.size < 3) null else Triple(g, list.size, list)
         }
     }
-    val leagues = remember(log) { AdvisorStats.byLeague(log, minCount = 5).take(8) }
+    val leagues = remember(log) { try { AdvisorStats.byLeague(log, minCount = 5).take(8) } catch (_: Exception) { emptyList() } }
 
     Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = colors.cardBackground) {
         Column(modifier = Modifier.padding(14.dp)) {
@@ -85,8 +85,7 @@ fun AdvisorReportCard(version: Int = 0) {
                     color = colors.secondaryText,
                     fontSize = 11.sp
                 )
-                return@Column
-            }
+            } else {
 
             // Heti találati arány
             Text("Heti találati arány", color = colors.primaryText, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
@@ -140,7 +139,7 @@ fun AdvisorReportCard(version: Int = 0) {
                 }
             }
 
-            val factors = remember(log) { AdvisorStats.groupFactors(log) }
+            val factors = remember(log) { try { AdvisorStats.groupFactors(log) } catch (_: Exception) { emptyMap() } }
             if (factors.any { it.value < 1.0 }) {
                 Spacer(Modifier.height(8.dp))
                 Text(
@@ -151,6 +150,7 @@ fun AdvisorReportCard(version: Int = 0) {
                     color = colors.tertiaryText,
                     fontSize = 10.sp
                 )
+            }
             }
         }
     }

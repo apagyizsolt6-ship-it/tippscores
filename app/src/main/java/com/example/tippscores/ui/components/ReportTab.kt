@@ -19,6 +19,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -62,6 +64,12 @@ fun ReportTab(slipVersion: Int) {
 
     var periodIndex by remember { mutableIntStateOf(0) }
 
+    // A tárak feldolgozása háttérszálon, mielőtt a kártyák megjelennek
+    val warm by androidx.compose.runtime.produceState(false) {
+        com.example.tippscores.data.local.StoreWarmup.run(context)
+        value = true
+    }
+
     val period = PERIODS[periodIndex]
     val reportState by androidx.compose.runtime.produceState<PeriodReport?>(
         initialValue = null, periodIndex, slipVersion
@@ -104,10 +112,10 @@ fun ReportTab(slipVersion: Int) {
             }
         }
 
-        item { BotCard(slipVersion) }
-        item { StrategyLabCard(slipVersion) }
-        item { SeasonDataCard(slipVersion) }
-        item { AdvisorReportCard(slipVersion) }
+        item { Deferred(warm) { BotCard(slipVersion) } }
+        item { Deferred(warm) { StrategyLabCard(slipVersion) } }
+        item { Deferred(warm) { SeasonDataCard(slipVersion) } }
+        item { Deferred(warm) { AdvisorReportCard(slipVersion) } }
 
         if (report == null) {
             item {
@@ -136,24 +144,24 @@ fun ReportTab(slipVersion: Int) {
                 }
             }
         } else {
-            item { SlipsCard(report) }
-            item { TipsCard(report) }
-            item { ModelCard(report) }
-            item { BacktestCard(slipVersion) }
-            item { PerformanceCard(slipVersion) }
-            item { FilterTunerCard(slipVersion) }
-            item { WhatIfCard(slipVersion) }
-            item { ClvCard(slipVersion) }
-            item { MonthlyCard(slipVersion) }
-            item { BookmakerCard(slipVersion) }
-            item { EquityCard(slipVersion) }
-            item { RiskCard(slipVersion) }
-            item { TiltCard(slipVersion) }
-            item { YearlyReportCard(slipVersion) }
-            item { LeagueAccuracyCard(slipVersion) }
-            item { SuggestionHistoryCard(slipVersion) }
-            item { SourceCard(slipVersion) }
-            item { LeagueProfilesCard(slipVersion) }
+            item { Deferred(warm) { SlipsCard(report) } }
+            item { Deferred(warm) { TipsCard(report) } }
+            item { Deferred(warm) { ModelCard(report) } }
+            item { Deferred(warm) { BacktestCard(slipVersion) } }
+            item { Deferred(warm) { PerformanceCard(slipVersion) } }
+            item { Deferred(warm) { FilterTunerCard(slipVersion) } }
+            item { Deferred(warm) { WhatIfCard(slipVersion) } }
+            item { Deferred(warm) { ClvCard(slipVersion) } }
+            item { Deferred(warm) { MonthlyCard(slipVersion) } }
+            item { Deferred(warm) { BookmakerCard(slipVersion) } }
+            item { Deferred(warm) { EquityCard(slipVersion) } }
+            item { Deferred(warm) { RiskCard(slipVersion) } }
+            item { Deferred(warm) { TiltCard(slipVersion) } }
+            item { Deferred(warm) { YearlyReportCard(slipVersion) } }
+            item { Deferred(warm) { LeagueAccuracyCard(slipVersion) } }
+            item { Deferred(warm) { SuggestionHistoryCard(slipVersion) } }
+            item { Deferred(warm) { SourceCard(slipVersion) } }
+            item { Deferred(warm) { LeagueProfilesCard(slipVersion) } }
 
             item {
                 Surface(
@@ -176,6 +184,26 @@ fun ReportTab(slipVersion: Int) {
                 }
             }
         }
+    }
+}
+
+/**
+ * A nehéz kártyák csak a tárak előfeldolgozása után, és a helykitöltő kirajzolása utáni képkockában épülnek fel,
+ * így a görgetés közben nem egy képkockában készül el több kártya.
+ */
+@Composable
+private fun Deferred(warm: Boolean, content: @Composable () -> Unit) {
+    var ready by remember { mutableStateOf(false) }
+    LaunchedEffect(warm) {
+        if (warm) {
+            androidx.compose.runtime.withFrameNanos { }
+            ready = true
+        }
+    }
+    if (ready) {
+        content()
+    } else {
+        Spacer(Modifier.fillMaxWidth().height(96.dp))
     }
 }
 
