@@ -170,14 +170,14 @@ object ListOddsService {
     /** Tárolt szorzókból tölt, API-hívás nélkül. */
     fun seed(context: Context, matches: List<Match>) {
         val app = context.applicationContext
-        val needed = matches.filter { ListFilter.isUpcoming(it) && (it.id !in odds || it.id !in baseline) }
+        val needed = matches.filter { ListFilter.isUpcoming(it) && (!odds.containsKey(it.id) || !baseline.containsKey(it.id)) }
         if (needed.isEmpty()) return
         var changed = false
         try {
             ensureStored(app)
             synchronized(this) {
                 needed.forEach { m ->
-                    if (m.id !in odds) stored[m.id]?.let {
+                    if (!odds.containsKey(m.id)) stored[m.id]?.let {
                         odds[m.id] = it
                         changed = true
                     }
@@ -193,13 +193,13 @@ object ListOddsService {
         }
         needed.forEach { m ->
             val points = history[m.id].orEmpty()
-            if (m.id !in baseline) {
+            if (!baseline.containsKey(m.id)) {
                 points.firstOrNull()?.odds?.let { ListOddsParser.fromHistory(it) }?.let {
                     baseline[m.id] = it
                     changed = true
                 }
             }
-            if (m.id !in odds) {
+            if (!odds.containsKey(m.id)) {
                 points.lastOrNull()?.odds?.let { ListOddsParser.fromHistory(it) }?.let {
                     odds[m.id] = it
                     changed = true
@@ -249,7 +249,7 @@ object ListOddsService {
                     gotAny = true
                 }
                 ListOddsParser.fromOddsInfo(info)?.let {
-                    if (m.id !in baseline) baseline[m.id] = it
+                    if (!baseline.containsKey(m.id)) baseline[m.id] = it
                     fresh[m.id] = it
                     if (odds[m.id] != it) {
                         odds[m.id] = it
