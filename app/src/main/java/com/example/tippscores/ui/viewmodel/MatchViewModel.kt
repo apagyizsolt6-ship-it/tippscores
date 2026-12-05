@@ -259,7 +259,7 @@ class MatchViewModel(
         try {
             // Az élő eredmény és állapot frissítése a lista törlése nélkül.
             if (!TipStore.isFinishedStatus(match.status)) {
-                repository.refreshLiveScores()
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { repository.refreshLiveScores() }
             }
 
             val fresh = detailsRepository.fetch(
@@ -395,12 +395,12 @@ class MatchViewModel(
 
     /** A kedvenc csapatok / kedvenc meccsek közelgő meccsei a következő 7 napra. */
     suspend fun loadSchedule(forceRefresh: Boolean): List<com.example.tippscores.data.model.ScheduleEntry> =
-        repository.fetchSchedule(
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { repository.fetchSchedule(
             days = 7,
             followedTeams = _favoriteTeamNames.value,
             favoriteIds = _favoriteIds.value,
             forceRefresh = forceRefresh
-        )
+        ) }
 
     // ========================================================
     // GÓLFELISMERÉS (gólsáv + rezgés az appban)
@@ -560,10 +560,10 @@ class MatchViewModel(
         if (listRefreshing) return
         listRefreshing = true
         try {
-            repository.fetchMatchesForOffset(
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { repository.fetchMatchesForOffset(
                 offset = _selectedOffset.value,
                 clearOnError = false
-            )
+            ) }
             updateLastUpdated()
         } catch (e: CancellationException) {
             throw e
@@ -642,10 +642,10 @@ class MatchViewModel(
 
             try {
 
-                repository.fetchMatchesForOffset(
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { repository.fetchMatchesForOffset(
                     offset = offset,
                     clearOnError = showSkeleton
-                )
+                ) }
 
                 _errorMessage.value = null
 
@@ -688,7 +688,7 @@ class MatchViewModel(
 
             try {
 
-                repository.fetchLiveMatches()
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { repository.fetchLiveMatches() }
 
             } catch (e: Exception) {
 
