@@ -62,6 +62,10 @@ import com.example.tippscores.domain.AdvisorCombo
 import com.example.tippscores.domain.AdvisorGroup
 import com.example.tippscores.domain.AdvisorPick
 import com.example.tippscores.domain.AdvisorStats
+import com.example.tippscores.domain.DailyBoard
+import com.example.tippscores.domain.DailyBoardBuilder
+import com.example.tippscores.data.local.BankrollStore
+import com.example.tippscores.data.repository.ListOddsService
 import com.example.tippscores.domain.Conviction
 import com.example.tippscores.domain.LeagueTier
 import com.example.tippscores.domain.ListFilter
@@ -138,6 +142,7 @@ fun AdvisorTab(
     var expanded by remember { mutableStateOf(setOf<String>()) }
     var moreOpen by remember { mutableStateOf(setOf<String>()) }
     var slipTarget by remember { mutableStateOf<AdvisorPick?>(null) }
+    var proTarget by remember { mutableStateOf<AdvisorPick?>(null) }
     var statsMessage by remember { mutableStateOf<String?>(null) }
     var statsRunning by remember { mutableStateOf(false) }
 
@@ -275,8 +280,29 @@ fun AdvisorTab(
                 (!goodOnly || p.quality >= 55)
         }
     }
-    val top = remember(scoped) { TipAdvisor.top(scoped) }
-    val combo = remember(scoped) { TipAdvisor.safeCombo(scoped) }
+    // Napi ajánlat: Monte Carlo szimulációval, háttérszálon (a lista görgetését nem terheli)
+    val oddsVersion = ListOddsService.version
+    val board by produceState<DailyBoard?>(null, scoped, factors, oddsVersion) {
+        value = withContext(Dispatchers.Default) {
+            try {
+                DailyBoardBuilder.build(scoped, factors, { p -> marketOddFor(p) })
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+        }
+    }
+    val bankroll by produceState(0.0, slipVersion) {
+        value = withContext(Dispatchers.IO) {
+            try {
+                val store = BankrollStore(context)
+                if (store.configured) BankrollStore.current(store.effectiveInitial, SlipStore(context).slips()) else 0.0
+            } catch (_: Exception) {
+                0.0
+            }
+        }
+    }
     val advices = remember(filtered, sortIndex, factors) {
         val list = TipAdvisor.advice(filtered)
         fun weighted(a: MatchAdvice): Double = a.headline.rank * (factors[a.headline.group.key] ?: 1.0)
@@ -373,84 +399,15 @@ fun AdvisorTab(
             }
         }
 
-        if (top.isNotEmpty()) {
-            item {
-                AdvCard(colors) {
-                    Text("🏅 A nap legjobb tippjei", color = colors.primaryText, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
-                    Text(
-                        "Meccsenként egy: a legerősebb, jó adatból és kalibrált esélyből. A „reális szorzó” alatt nem éri meg megtenni.",
-                        color = colors.tertiaryText,
-                        fontSize = 10.sp
-                    )
-                    top.forEachIndexed { i, p ->
-                        Row(modifier = Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(24.dp)
-                                    .clip(RoundedCornerShape(50))
-                                    .background(advConvictionColor(p.conviction)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text("${i + 1}", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 11.sp)
-                            }
-                            Spacer(Modifier.width(10.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(p.label, color = colors.primaryText, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 2)
-                                Text(
-                                    (if (p.top5) "⭐ " else "") + "${p.home} – ${p.away}",
-                                    color = colors.tertiaryText, fontSize = 10.sp, maxLines = 1
-                                )
-                            }
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text(advPct(p.prob), color = advConvictionColor(p.conviction), fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
-                                Text("≥ " + advOdds(p.fairOdds), color = colors.tertiaryText, fontSize = 9.sp)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        combo?.let { c ->
-            item {
-                AdvCard(colors) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("🛡️ Biztonságos hármas", color = colors.primaryText, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                        AdvPill(advPct(c.prob) + " együtt", AdvGood.copy(alpha = 0.15f), AdvGood)
-                    }
-                    Text(
-                        "Három különböző meccs legbiztosabb tippje. Az együttes esély a meccsek függetlenségét feltételezi; " +
-                            "ennek reális szorzója ${advOdds(c.fairOdds)}: csak efölött éri meg.",
-                        color = colors.tertiaryText,
-                        fontSize = 10.sp
-                    )
-                    c.legs.forEach { p ->
-                        Row(modifier = Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(p.label, color = colors.primaryText, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 2)
-                                Text("${p.home} – ${p.away}", color = colors.tertiaryText, fontSize = 10.sp, maxLines = 1)
-                            }
-                            Text(advPct(p.prob), color = AdvGood, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
-                        }
-                    }
-                    if (c.legs.all { it.slipMarket != null }) {
-                        Spacer(Modifier.height(10.dp))
-                        Surface(
-                            modifier = Modifier.clickable { comboDialog = c },
-                            shape = RoundedCornerShape(50),
-                            color = ThemeSettings.accent
-                        ) {
-                            Text(
-                                "➕ Mind a szelvényre",
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 11.sp
-                            )
-                        }
-                    }
-                }
-            }
+        item {
+            DailyBoardCard(
+                board = if (result == null) null else board,
+                bankroll = bankroll,
+                sidelined = sidelined,
+                colors = colors,
+                onOpen = { proTarget = it },
+                onCombo = { legs -> comboDialog = AdvisorCombo(legs) }
+            )
         }
 
         if (!loading && result != null && advices.isEmpty()) {
@@ -503,7 +460,7 @@ fun AdvisorTab(
                         PickRow(head, true, head.fullKey in expanded, colors) {
                             expanded = if (head.fullKey in expanded) expanded - head.fullKey else expanded + head.fullKey
                         }
-                        if (head.fullKey in expanded) PickDetail(head, colors) { slipTarget = head }
+                        if (head.fullKey in expanded) PickDetail(head, colors, { proTarget = head }) { slipTarget = head }
                         if ((factors[head.group.key] ?: 1.0) < 0.97) {
                             Text(
                                 "⚠ Ebben a piacban (${head.group.label}) a modell a saját mérésed szerint eddig a vártnál ritkábban talált.",
@@ -527,7 +484,7 @@ fun AdvisorTab(
                                     PickRow(p, false, p.fullKey in expanded, colors) {
                                         expanded = if (p.fullKey in expanded) expanded - p.fullKey else expanded + p.fullKey
                                     }
-                                    if (p.fullKey in expanded) PickDetail(p, colors) { slipTarget = p }
+                                    if (p.fullKey in expanded) PickDetail(p, colors, { proTarget = p }) { slipTarget = p }
                                 }
                             }
                         }
@@ -640,6 +597,20 @@ fun AdvisorTab(
                 ) { Text("Szelvényre") }
             },
             dismissButton = { TextButton(onClick = { comboDialog = null }) { Text("Mégse") } }
+        )
+    }
+
+    proTarget?.let { p ->
+        ProPickDialog(
+            pick = p,
+            sidelined = sidelined[p.matchId],
+            bankroll = bankroll,
+            colors = colors,
+            onDismiss = { proTarget = null },
+            onSlip = {
+                proTarget = null
+                slipTarget = p
+            }
         )
     }
 
@@ -811,7 +782,7 @@ private fun PickRow(p: AdvisorPick, big: Boolean, open: Boolean, colors: AppColo
 }
 
 @Composable
-private fun PickDetail(p: AdvisorPick, colors: AppColorScheme, onSlip: () -> Unit) {
+private fun PickDetail(p: AdvisorPick, colors: AppColorScheme, onPro: () -> Unit, onSlip: () -> Unit) {
     Column(modifier = Modifier.padding(start = 4.dp, top = 6.dp)) {
         p.detail?.let { Text(it, color = colors.secondaryText, fontSize = 10.sp) }
         p.reasons.forEach { Text("• $it", color = colors.secondaryText, fontSize = 10.sp) }
@@ -820,8 +791,22 @@ private fun PickDetail(p: AdvisorPick, colors: AppColorScheme, onSlip: () -> Uni
             "A reális szorzó " + advOdds(p.fairOdds) + ": ha az irodánál ennél magasabbat látsz, a modell szerint megéri.",
             color = colors.tertiaryText, fontSize = 10.sp
         )
+        Spacer(Modifier.height(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Surface(
+                modifier = Modifier.clickable(onClick = onPro),
+                shape = RoundedCornerShape(50),
+                color = colors.chipBackground
+            ) {
+                Text(
+                    "🔬 Profi kártya",
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    color = colors.primaryText,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp
+                )
+            }
         if (p.slipMarket != null) {
-            Spacer(Modifier.height(6.dp))
             Surface(
                 modifier = Modifier.clickable(onClick = onSlip),
                 shape = RoundedCornerShape(50),
@@ -835,6 +820,7 @@ private fun PickDetail(p: AdvisorPick, colors: AppColorScheme, onSlip: () -> Uni
                     fontSize = 11.sp
                 )
             }
+        }
         }
     }
 }
