@@ -15,7 +15,16 @@ data class LoggedAdvisorPick(
     val quality: Int,
     val createdAt: Long,
     /** null = még nincs eldöntve */
-    val result: Boolean? = null
+    val result: Boolean? = null,
+    /** Igaz, ha a tipp a napi ajánlat (Top 3–5) tagjaként is kiment. Régi bejegyzéseknél hamis. */
+    val board: Boolean = false,
+    /** A napi ajánlatban javasolt tét egységben (1 egység = a keret 1%-a). */
+    val units: Double = 0.0,
+    /** Az óvatos (sáv alsó) esély a kiajánláskor. */
+    val low: Double = 0.0,
+    /** A kiajánláskor ismert piaci szorzó; 0 = nem ismert. */
+    val odds: Double = 0.0,
+    val boardAt: Long = 0L
 ) {
     val isSettled: Boolean get() = result != null
 }
@@ -186,5 +195,64 @@ object AdvisorStats {
             val list = settled.filter { it.createdAt >= start && it.createdAt < start + weekMs }
             WeekStat(fmt.format(java.util.Date(start)), list.size, list.count { it.result == true })
         }
+    }
+}
+
+/** A napi ajánlat mért teljesítménye. */
+data class BoardTrack(
+    val settled: Int,
+    val hits: Int,
+    val open: Int,
+    val avgProb: Double,
+    val avgLow: Double,
+    /** A nem ajánlott, de azonos időszakban naplózott (≥58%) tippek találata összehasonlításul. */
+    val restSettled: Int,
+    val restHits: Int,
+    /** Hány lezárt ajánlásnál ismert a szorzó és volt tét (ebből számolódik a hozam). */
+    val oddsCount: Int,
+    val staked: Double,
+    val profit: Double,
+    val recent: List<LoggedAdvisorPick>
+) {
+    val hitPercent: Double get() = if (settled == 0) 0.0 else hits * 100.0 / settled
+    val restPercent: Double get() = if (restSettled == 0) 0.0 else restHits * 100.0 / restSettled
+
+    /** Hozam a feltett tétre (százalék); null, ha nincs szorzós, tétes ajánlás. */
+    val yieldPercent: Double? get() = if (staked > 0.0) profit / staked * 100.0 else null
+}
+
+object BoardPerformance {
+
+    /** null, ha még egyetlen ajánlás sincs naplózva. */
+    fun of(entries: List<LoggedAdvisorPick>): BoardTrack? {
+        val board = entries.filter { it.board }
+        if (board.isEmpty()) return null
+        val settled = board.filter { it.isSettled }
+        val firstAt = board.minOf { if (it.boardAt > 0) it.boardAt else it.createdAt }
+        val rest = entries.filter { !it.board && it.isSettled && it.prob >= 0.58 && it.createdAt >= firstAt }
+
+        var staked = 0.0
+        var profit = 0.0
+        var oddsCount = 0
+        settled.forEach { e ->
+            if (e.odds > 1.0 && e.units > 0.0) {
+                oddsCount++
+                staked += e.units
+                profit += if (e.result == true) e.units * (e.odds - 1.0) else -e.units
+            }
+        }
+        return BoardTrack(
+            settled = settled.size,
+            hits = settled.count { it.result == true },
+            open = board.size - settled.size,
+            avgProb = if (settled.isEmpty()) 0.0 else settled.map { it.prob }.average(),
+            avgLow = if (settled.isEmpty()) 0.0 else settled.map { it.low }.average(),
+            restSettled = rest.size,
+            restHits = rest.count { it.result == true },
+            oddsCount = oddsCount,
+            staked = staked,
+            profit = profit,
+            recent = board.sortedByDescending { if (it.boardAt > 0) it.boardAt else it.createdAt }.take(10)
+        )
     }
 }
