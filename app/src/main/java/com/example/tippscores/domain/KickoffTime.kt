@@ -22,6 +22,21 @@ object KickoffTime {
         return diff.coerceAtLeast(0)
     }
 
+    /**
+     * Mint a [minutesUntil], de a NYERS API-státuszra ("18:30" = UTC). Időzónától független: a pillanatnyi
+     * UTC percből számol, így a téli/nyári időszámítás sem téveszti meg.
+     */
+    fun minutesUntilUtc(status: String, nowMillis: Long = System.currentTimeMillis()): Int? {
+        val m = TIME.matchEntire(status.trim()) ?: return null
+        val h = m.groupValues[1].toInt()
+        val min = m.groupValues[2].toInt()
+        if (h > 23 || min > 59) return null
+        val nowUtcMin = Math.floorMod(nowMillis / 60_000L, 24 * 60L).toInt()
+        var diff = h * 60 + min - nowUtcMin
+        if (diff < -180) diff += 24 * 60
+        return diff.coerceAtLeast(0)
+    }
+
     /** Az élő állapot perce ("65'" -> 65); null, ha nem szám (pl. "HT"). */
     fun liveMinute(status: String): Int? =
         status.trim().removeSuffix("'").substringBefore('+').toIntOrNull()
