@@ -124,7 +124,7 @@ object ValueTipNotifier {
     }
 
     /** A mai, még el nem kezdődött meccsek (a daily végpontból, a Match modell minimális kitöltésével). */
-    private suspend fun loadTodayUpcoming(key: String): List<Match> {
+    internal suspend fun loadTodayUpcoming(key: String): List<Match> {
         val response = NetworkModule.statpalApi.getDailyMatches(offset = 0, accessKey = key)
         val leagues = response.data?.leagues.orEmpty()
         val timeRegex = Regex("""^\d{1,2}:\d{2}$""")

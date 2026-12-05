@@ -33,6 +33,17 @@ class GoalCheckWorker(
                 e.printStackTrace()
             }
 
+            // Esélyes tippek reggeli értesítése (alapból kikapcsolt, naponta egyszer)
+            try {
+                com.example.tippscores.data.local.ApiCallBreakdown.tag("Háttér: Esélyes tippek") {
+                    AdvisorMorningNotifier.run(applicationContext)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+
             // Szorzóriasztások (saját hibakezeléssel: nem akaszthatja meg a gólellenőrzést)
             try {
                 com.example.tippscores.data.local.ApiCallBreakdown.tag("Háttér: szorzóriasztások") {
