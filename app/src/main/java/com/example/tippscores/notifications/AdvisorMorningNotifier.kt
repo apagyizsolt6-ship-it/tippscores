@@ -49,7 +49,9 @@ object AdvisorMorningNotifier {
         }
 
         try {
-            AdvisorLogStore(app).logNew(result.picks)
+            val logStore = AdvisorLogStore(app)
+            logStore.logNew(result.picks)
+            logStore.logBoardFrom(result.picks)
         } catch (_: Exception) {
         }
 
