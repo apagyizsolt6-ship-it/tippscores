@@ -63,9 +63,14 @@ fun ReportTab(slipVersion: Int) {
     var periodIndex by remember { mutableIntStateOf(0) }
 
     val period = PERIODS[periodIndex]
-    val report = remember(periodIndex, slipVersion) {
-        ReportBuilder.build(context, period.second, period.third)
+    val reportState by androidx.compose.runtime.produceState<PeriodReport?>(
+        initialValue = null, periodIndex, slipVersion
+    ) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            ReportBuilder.build(context, period.second, period.third)
+        }
     }
+    val report = reportState
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -103,7 +108,16 @@ fun ReportTab(slipVersion: Int) {
         item { StrategyLabCard(slipVersion) }
         item { SeasonDataCard(slipVersion) }
 
-        if (report.isEmpty) {
+        if (report == null) {
+            item {
+                Text(
+                    "Riport készítése…",
+                    modifier = Modifier.padding(18.dp),
+                    color = colors.secondaryText,
+                    fontSize = 12.sp
+                )
+            }
+        } else if (report.isEmpty) {
             item {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),

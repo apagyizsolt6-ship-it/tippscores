@@ -133,7 +133,9 @@ fun LiveOddsBoardView(
                 loaded = true
             } else {
                 val result = try {
-                    ApiCallBreakdown.tag("Élő odds áttekintés") { repo.fetchAllLiveOdds() }
+                    ApiCallBreakdown.tag("Élő odds áttekintés") {
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { repo.fetchAllLiveOdds() }
+                    }
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (_: Exception) {

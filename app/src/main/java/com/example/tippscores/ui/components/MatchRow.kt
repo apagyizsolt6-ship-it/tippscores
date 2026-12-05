@@ -668,6 +668,8 @@ private fun GoalFlashBadge() {
     }
 }
 
+private val LIVE_MINUTE_REGEX = Regex("^\\d{1,3}'$")
+
 private fun translateStatus(
     rawStatus: String,
     isLive: Boolean
@@ -677,9 +679,7 @@ private fun translateStatus(
 
         return when {
 
-            rawStatus.matches(
-                Regex("^\\d{1,3}'$")
-            ) ->
+            rawStatus.matches(LIVE_MINUTE_REGEX) ->
                 rawStatus
 
             rawStatus.equals(
