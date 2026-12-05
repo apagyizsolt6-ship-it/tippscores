@@ -574,6 +574,16 @@ fun MatchListScreen(
             leagueLabel = leagueLabel
         )
 
+    // A csapatforma-tár első beolvasása (nagy JSON) háttérszálon, hogy az első sor ne akassza a görgetést
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            try {
+                com.example.tippscores.data.local.TeamFormStore.formOf(viewContext, "")
+            } catch (_: Exception) {
+            }
+        }
+    }
+
     // A hosszú nyomás menü műveletei: kitűzés és tipp a szelvényre a listán látott szorzóval
     val rowActions = remember(viewContext) {
         com.example.tippscores.ui.components.RowActions(
@@ -1775,12 +1785,13 @@ fun MatchListScreen(
                                     var found = -1
                                     for ((groupKeyName, group) in grouped) {
                                         idx += 1
+                                        val wasCollapsed = groupKeyName in collapsedLeagues
                                         val pos = group.indexOfFirst { it.id == target.id }
                                         if (found < 0 && pos >= 0) {
                                             found = idx + pos
                                             collapsedLeagues = collapsedLeagues - groupKeyName
                                         }
-                                        idx += group.size
+                                        if (!wasCollapsed) idx += group.size
                                     }
                                     if (found >= 0) listState.animateScrollToItem(found)
                                 }
@@ -1931,7 +1942,7 @@ fun MatchListScreen(
                                     )
                                 }
 
-                                items(
+                                if (key !in collapsedLeagues) items(
 
                                     items =
                                         matchGroup,
@@ -1942,34 +1953,26 @@ fun MatchListScreen(
 
                                 ) { match ->
 
-                                    AnimatedVisibility(
-                                        visible = key !in collapsedLeagues,
-                                        enter = expandVertically(animationSpec = tween(220)) +
-                                            fadeIn(animationSpec = tween(180)),
-                                        exit = shrinkVertically(animationSpec = tween(180)) +
-                                            fadeOut(animationSpec = tween(140))
-                                    ) {
-                                        MatchRow(
+                                    MatchRow(
 
-                                            match =
-                                                match,
+                                        match =
+                                            match,
 
-                                            onMatchClick =
-                                                onMatchClick,
+                                        onMatchClick =
+                                            onMatchClick,
 
-                                            onToggleFavorite =
-                                                onToggleFavorite,
+                                        onToggleFavorite =
+                                            onToggleFavorite,
 
-                                            onToggleFollowTeam =
-                                                onToggleFollowTeam,
+                                        onToggleFollowTeam =
+                                            onToggleFollowTeam,
 
-                                            extras =
-                                                rowExtrasFor(match, null),
+                                        extras =
+                                            rowExtrasFor(match, null),
 
-                                            actions =
-                                                rowActions
-                                        )
-                                    }
+                                        actions =
+                                            rowActions
+                                    )
                                 }
                             }
                         }
