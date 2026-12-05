@@ -78,7 +78,10 @@ object ValueScanService {
         onProgress: (Int, Int) -> Unit = { _, _ -> }
     ): ValueScan =
         com.example.tippscores.data.local.ApiCallBreakdown.tagIfDefault("Értékes tippek keresése (kézi)") {
-            runInternal(context, matches, onProgress)
+            // A modellszámítás nehéz: háttérszálon fut, hogy a felület ne akadjon (a hívó a főszálról is indíthatja)
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                runInternal(context, matches, onProgress)
+            }
         }
 
     private suspend fun runInternal(
