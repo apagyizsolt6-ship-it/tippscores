@@ -1,5 +1,6 @@
 package com.example.tippscores.ui.components
 
+import com.example.tippscores.data.localization.TeamNames
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -294,7 +295,7 @@ fun LegChanceStrip(legs: List<SlipLeg>, colors: AppColorScheme) {
             Column(modifier = Modifier.padding(top = 6.dp)) {
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        (if (leg === weakest) "⚠ " else "") + "${leg.homeTeam} – ${leg.awayTeam}",
+                        (if (leg === weakest) "⚠ " else "") + "${TeamNames.display(leg.homeTeam)} – ${TeamNames.display(leg.awayTeam)}",
                         modifier = Modifier.weight(1f),
                         color = colors.primaryText,
                         fontSize = 11.sp,
@@ -399,7 +400,7 @@ fun SlipAssistantPanel(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                "${add.tip.homeTeam} – ${add.tip.awayTeam}: ${add.tip.outcome} @ ${fmtOdd(add.tip.odd)}",
+                                "${TeamNames.display(add.tip.homeTeam)} – ${TeamNames.display(add.tip.awayTeam)}: ${add.tip.outcome} @ ${fmtOdd(add.tip.odd)}",
                                 color = colors.primaryText,
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 11.sp

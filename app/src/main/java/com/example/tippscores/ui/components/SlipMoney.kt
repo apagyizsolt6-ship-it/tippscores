@@ -1,5 +1,6 @@
 package com.example.tippscores.ui.components
 
+import com.example.tippscores.data.localization.TeamNames
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -156,7 +157,7 @@ fun VoidLegDialog(
         text = {
             Column {
                 Text(
-                    "${leg.homeTeam} – ${leg.awayTeam}",
+                    "${TeamNames.display(leg.homeTeam)} – ${TeamNames.display(leg.awayTeam)}",
                     color = colors.primaryText,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 13.sp

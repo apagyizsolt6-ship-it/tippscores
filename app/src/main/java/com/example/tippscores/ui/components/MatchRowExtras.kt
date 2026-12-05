@@ -1,5 +1,6 @@
 package com.example.tippscores.ui.components
 
+import com.example.tippscores.data.localization.TeamNames
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -333,7 +334,7 @@ fun RowSlipDialog(match: Match, marks: RowMarks, colors: AppColorScheme, onDismi
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
-            Text("🎟 ${match.homeTeam} – ${match.awayTeam}", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
+            Text("🎟 ${TeamNames.display(match.homeTeam)} – ${TeamNames.display(match.awayTeam)}", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
         },
         text = {
             Column {

@@ -1,5 +1,6 @@
 package com.example.tippscores.ui.components
 
+import com.example.tippscores.data.localization.TeamNames
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -65,7 +66,7 @@ fun GoalBannerHost(
             GoalFeedback.vibrate(context)
             SpeechCommentator.speakIfEnabled(
                 context,
-                "Gól! ${event.scorerTeam}. ${event.homeTeam} ${event.homeScore}, ${event.awayScore} ${event.awayTeam}",
+                "Gól! ${TeamNames.display(event.scorerTeam)}. ${TeamNames.display(event.homeTeam)} ${event.homeScore}, ${event.awayScore} ${TeamNames.display(event.awayTeam)}",
                 background = false
             )
             delay(6000)
@@ -131,14 +132,14 @@ private fun GoalBannerCard(
 
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                "GÓÓÓL! ${event.scorerTeam}",
+                "GÓÓÓL! ${TeamNames.display(event.scorerTeam)}",
                 color = Color.White,
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 16.sp,
                 maxLines = 1
             )
             Text(
-                "${event.homeTeam} ${event.homeScore} – ${event.awayScore} ${event.awayTeam}" +
+                "${TeamNames.display(event.homeTeam)} ${event.homeScore} – ${event.awayScore} ${TeamNames.display(event.awayTeam)}" +
                     event.status.takeIf { it.isNotBlank() }?.let { "  •  $it" }.orEmpty(),
                 color = Color.White.copy(alpha = 0.92f),
                 fontSize = 12.sp,

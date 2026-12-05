@@ -1,5 +1,6 @@
 package com.example.tippscores.ui.components
 
+import com.example.tippscores.data.localization.TeamNames
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -241,7 +242,7 @@ private fun BoardTrackBlock(t: BoardTrack) {
             null -> "⏳"
         }
         Text(
-            "$icon ${e.label} – ${e.home} (" + String.format(Locale.US, "%.0f%%", e.prob * 100.0) + ")" +
+            "$icon ${TeamNames.fix(e.label)} – ${TeamNames.display(e.home)} (" + String.format(Locale.US, "%.0f%%", e.prob * 100.0) + ")" +
                 if (e.units > 0.0) " • " + String.format(Locale.US, "%.1f", e.units) + " e." else "",
             color = colors.secondaryText, fontSize = 10.sp, maxLines = 1, modifier = Modifier.padding(top = 2.dp)
         )

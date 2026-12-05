@@ -1,5 +1,6 @@
 package com.example.tippscores.ui.components
 
+import com.example.tippscores.data.localization.TeamNames
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -181,7 +182,7 @@ fun TicketLegRow(
                     Text(sub, color = colors.tertiaryText, fontSize = 10.sp)
                 }
                 Text(
-                    "${leg.homeTeam} – ${leg.awayTeam}",
+                    "${TeamNames.display(leg.homeTeam)} – ${TeamNames.display(leg.awayTeam)}",
                     color = colors.primaryText,
                     fontWeight = FontWeight.Bold,
                     fontSize = 13.sp

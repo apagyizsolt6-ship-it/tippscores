@@ -1,5 +1,6 @@
 package com.example.tippscores.ui.components
 
+import com.example.tippscores.data.localization.TeamNames
 import com.example.tippscores.data.local.Slip
 import com.example.tippscores.data.local.TipStore
 import com.example.tippscores.data.model.Match
@@ -67,7 +68,7 @@ fun nextEvent(slip: Slip, matches: List<Match>, now: Calendar = Calendar.getInst
             } else {
                 if (mins < nextMin) {
                     nextMin = mins
-                    nextName = "${leg.homeTeam} – ${leg.awayTeam}"
+                    nextName = "${TeamNames.display(leg.homeTeam)} – ${TeamNames.display(leg.awayTeam)}"
                 }
                 endMin = maxOf(endMin, mins + 110)
             }

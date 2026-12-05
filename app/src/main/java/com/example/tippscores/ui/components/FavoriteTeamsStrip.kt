@@ -1,5 +1,6 @@
 package com.example.tippscores.ui.components
 
+import com.example.tippscores.data.localization.TeamNames
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -153,7 +154,7 @@ private fun TeamCard(
                     match.status
                 }
                 Text(
-                    "${match.homeTeam} – ${match.awayTeam}",
+                    "${TeamNames.display(match.homeTeam)} – ${TeamNames.display(match.awayTeam)}",
                     color = colors.primaryText,
                     fontSize = 11.sp,
                     maxLines = 1

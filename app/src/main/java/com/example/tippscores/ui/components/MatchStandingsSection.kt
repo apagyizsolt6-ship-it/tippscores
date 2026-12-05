@@ -1,5 +1,6 @@
 package com.example.tippscores.ui.components
 
+import com.example.tippscores.data.localization.TeamNames
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -171,7 +172,7 @@ private fun StandingLine(
 
         Cell(row.position.toString(), 22.dp, textColor, weight, TextAlign.Start)
         Text(
-            row.team,
+            TeamNames.display(row.team),
             color = textColor,
             fontWeight = weight,
             fontSize = 12.sp,

@@ -1,5 +1,6 @@
 package com.example.tippscores.ui.components
 
+import com.example.tippscores.data.localization.TeamNames
 import com.example.tippscores.ui.theme.ThemeSettings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -490,7 +491,7 @@ fun SlipTab(
                                     Column {
                                         draft.forEachIndexed { index, leg ->
                                             Text(
-                                                "${index + 1}. ${leg.homeTeam} – ${leg.awayTeam}",
+                                                "${index + 1}. ${TeamNames.display(leg.homeTeam)} – ${TeamNames.display(leg.awayTeam)}",
                                                 fontWeight = FontWeight.SemiBold,
                                                 fontSize = 12.sp
                                             )
@@ -953,7 +954,7 @@ fun SlipTab(
     // Meccsjegyzet szerkesztése
     noteTarget?.let { leg ->
         NoteDialog(
-            title = "${leg.homeTeam} – ${leg.awayTeam}",
+            title = "${TeamNames.display(leg.homeTeam)} – ${TeamNames.display(leg.awayTeam)}",
             initial = notes[leg.matchId].orEmpty(),
             onSave = { text ->
                 noteStore.set(leg.matchId, text)
@@ -1011,7 +1012,7 @@ private fun LegRow(leg: SlipLeg, colors: AppColorScheme, onRemove: (() -> Unit)?
                 fontSize = 12.sp
             )
             Text(
-                "${leg.homeTeam} – ${leg.awayTeam}" + (leg.score?.let { "  ($it)" } ?: ""),
+                "${TeamNames.display(leg.homeTeam)} – ${TeamNames.display(leg.awayTeam)}" + (leg.score?.let { "  ($it)" } ?: ""),
                 color = colors.tertiaryText,
                 fontSize = 10.sp
             )
@@ -1402,7 +1403,7 @@ private fun shareSlip(
                 false -> android.graphics.Color.parseColor("#F87171")
                 null -> null
             },
-            sub = "${leg.homeTeam} – ${leg.awayTeam}" + (leg.score?.let { "  ($it)" } ?: "")
+            sub = "${TeamNames.display(leg.homeTeam)} – ${TeamNames.display(leg.awayTeam)}" + (leg.score?.let { "  ($it)" } ?: "")
         )
     }
     rows += CardRow("Kombinált szorzó", fmt(odd), strong = true)

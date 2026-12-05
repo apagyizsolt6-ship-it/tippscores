@@ -1,5 +1,6 @@
 package com.example.tippscores.ui.components
 
+import com.example.tippscores.data.localization.TeamNames
 import com.example.tippscores.ui.theme.ThemeSettings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -190,7 +191,7 @@ fun ModelReportCard(refreshKey: Any? = null) {
                             modifier = Modifier.width(20.dp)
                         )
                         Text(
-                            "${entry.homeTeam} – ${entry.awayTeam}",
+                            "${TeamNames.display(entry.homeTeam)} – ${TeamNames.display(entry.awayTeam)}",
                             modifier = Modifier.weight(1f),
                             color = colors.primaryText,
                             fontSize = 11.sp,

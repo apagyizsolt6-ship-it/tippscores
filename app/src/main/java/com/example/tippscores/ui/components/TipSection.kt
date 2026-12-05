@@ -1,5 +1,6 @@
 package com.example.tippscores.ui.components
 
+import com.example.tippscores.data.localization.TeamNames
 import com.example.tippscores.ui.theme.ThemeSettings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -153,7 +154,7 @@ fun TipSection(
                 }
             } else if (tip != null) {
                 Text(
-                    "${match.homeTeam} – ${match.awayTeam}",
+                    "${TeamNames.display(match.homeTeam)} – ${TeamNames.display(match.awayTeam)}",
                     color = colors.secondaryText,
                     fontSize = 12.sp
                 )

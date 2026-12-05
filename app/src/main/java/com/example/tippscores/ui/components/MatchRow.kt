@@ -1,5 +1,6 @@
 package com.example.tippscores.ui.components
 
+import com.example.tippscores.data.localization.TeamNames
 import com.example.tippscores.ui.theme.ThemeSettings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -577,7 +578,7 @@ private fun TeamItem(
         }
 
         Text(
-            text = name,
+            text = TeamNames.display(name),
 
             color =
                 if (isFollowed) ThemeSettings.accent else textColor,

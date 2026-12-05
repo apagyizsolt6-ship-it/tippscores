@@ -1,5 +1,6 @@
 package com.example.tippscores.ui.components
 
+import com.example.tippscores.data.localization.TeamNames
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -192,9 +193,9 @@ fun DailyBoardCard(
                             }
                             Spacer(Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(p.label, color = colors.primaryText, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 2)
+                                Text(TeamNames.fix(p.label), color = colors.primaryText, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 2)
                                 Text(
-                                    (if (p.top5) "⭐ " else "") + "${p.home} – ${p.away} • ${p.status}",
+                                    (if (p.top5) "⭐ " else "") + "${TeamNames.display(p.home)} – ${TeamNames.display(p.away)} • ${p.status}",
                                     color = colors.tertiaryText, fontSize = 10.sp, maxLines = 1
                                 )
                             }
@@ -271,7 +272,7 @@ fun DailyBoardCard(
                     Text("🛡️ Kombi: a legbiztosabb ${board.combo.size}", color = colors.primaryText, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                     board.combo.forEach { e ->
                         Text(
-                            "• ${e.pick.label} – ${e.pick.home} (${pbPct(e.pick.prob)})",
+                            "• ${TeamNames.fix(e.pick.label)} – ${TeamNames.display(e.pick.home)} (${pbPct(e.pick.prob)})",
                             color = colors.secondaryText, fontSize = 10.sp, maxLines = 1
                         )
                     }
@@ -347,10 +348,10 @@ fun ProPickDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(pick.label, fontSize = 15.sp) },
+        title = { Text(TeamNames.fix(pick.label), fontSize = 15.sp) },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                Text("${pick.home} – ${pick.away} • ${pick.leagueLabel}", color = colors.tertiaryText, fontSize = 11.sp)
+                Text("${TeamNames.display(pick.home)} – ${TeamNames.display(pick.away)} • ${pick.leagueLabel}", color = colors.tertiaryText, fontSize = 11.sp)
                 Spacer(Modifier.height(10.dp))
 
                 Row(verticalAlignment = Alignment.CenterVertically) {

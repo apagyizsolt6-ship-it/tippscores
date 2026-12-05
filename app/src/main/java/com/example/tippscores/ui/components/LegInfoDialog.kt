@@ -1,5 +1,6 @@
 package com.example.tippscores.ui.components
 
+import com.example.tippscores.data.localization.TeamNames
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -141,7 +142,7 @@ fun LegInfoDialog(leg: SlipLeg, matches: List<Match>, colors: AppColorScheme, on
         onDismissRequest = onDismiss,
         title = {
             Column {
-                Text("${leg.homeTeam} – ${leg.awayTeam}", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+                Text("${TeamNames.display(leg.homeTeam)} – ${TeamNames.display(leg.awayTeam)}", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
                 if (leg.leagueName.isNotBlank()) {
                     Text(leg.leagueName, color = colors.tertiaryText, fontSize = 11.sp)
                 }
@@ -219,7 +220,7 @@ fun LegInfoDialog(leg: SlipLeg, matches: List<Match>, colors: AppColorScheme, on
                         Text("Egymás ellen", color = colors.tertiaryText, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         data.h2h.take(5).forEach { m ->
                             Text(
-                                "${m.date}  ${m.homeTeam} ${m.homeScore}–${m.awayScore} ${m.awayTeam}",
+                                "${m.date}  ${TeamNames.display(m.homeTeam)} ${m.homeScore}–${m.awayScore} ${TeamNames.display(m.awayTeam)}",
                                 color = colors.secondaryText,
                                 fontSize = 11.sp,
                                 maxLines = 1
@@ -232,10 +233,10 @@ fun LegInfoDialog(leg: SlipLeg, matches: List<Match>, colors: AppColorScheme, on
                         Spacer(Modifier.height(12.dp))
                         Text("Hiányzók", color = colors.tertiaryText, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         if (data.homeAbsent.isNotBlank()) {
-                            Text("${leg.homeTeam}: ${data.homeAbsent}", color = LWarn, fontSize = 11.sp)
+                            Text("${TeamNames.display(leg.homeTeam)}: ${data.homeAbsent}", color = LWarn, fontSize = 11.sp)
                         }
                         if (data.awayAbsent.isNotBlank()) {
-                            Text("${leg.awayTeam}: ${data.awayAbsent}", color = LWarn, fontSize = 11.sp)
+                            Text("${TeamNames.display(leg.awayTeam)}: ${data.awayAbsent}", color = LWarn, fontSize = 11.sp)
                         }
                     }
 

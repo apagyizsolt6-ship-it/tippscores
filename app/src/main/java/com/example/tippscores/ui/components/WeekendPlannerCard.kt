@@ -1,5 +1,6 @@
 package com.example.tippscores.ui.components
 
+import com.example.tippscores.data.localization.TeamNames
 import com.example.tippscores.ui.theme.ThemeSettings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -111,7 +112,7 @@ fun WeekendPlannerCard(
                         )
                         item.slip.legs.forEach { leg ->
                             Text(
-                                "• ${leg.homeTeam} – ${leg.awayTeam}: ${leg.outcome} @" +
+                                "• ${TeamNames.display(leg.homeTeam)} – ${TeamNames.display(leg.awayTeam)}: ${leg.outcome} @" +
                                     String.format(Locale.US, "%.2f", leg.odd),
                                 color = colors.secondaryText,
                                 fontSize = 10.sp

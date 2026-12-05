@@ -1,5 +1,6 @@
 package com.example.tippscores.ui.components
 
+import com.example.tippscores.data.localization.TeamNames
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -457,7 +458,7 @@ fun AdvisorTab(
                             )
                             Text(head.status, color = colors.secondaryText, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
                         }
-                        Text("${head.home} – ${head.away}", color = colors.primaryText, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text("${TeamNames.display(head.home)} – ${TeamNames.display(head.away)}", color = colors.primaryText, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         if (advice.expHome > 0.0 && advice.expAway > 0.0) {
                             Text(
                                 "⚽ Várható gólok: ${advDecimal(advice.expHome)} – ${advDecimal(advice.expAway)}",
@@ -565,7 +566,7 @@ fun AdvisorTab(
                         OutlinedTextField(
                             value = odds[i],
                             onValueChange = { v -> odds = odds.toMutableList().also { it[i] = v } },
-                            label = { Text(p.label + " – " + p.home, maxLines = 1, fontSize = 11.sp) },
+                            label = { Text(TeamNames.fix(p.label) + " – " + TeamNames.display(p.home), maxLines = 1, fontSize = 11.sp) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
                         )
@@ -633,11 +634,11 @@ fun AdvisorTab(
         val odd = oddText.replace(',', '.').toDoubleOrNull()
         AlertDialog(
             onDismissRequest = { slipTarget = null },
-            title = { Text("Szelvényre: ${p.label}", fontSize = 15.sp) },
+            title = { Text("Szelvényre: ${TeamNames.fix(p.label)}", fontSize = 15.sp) },
             text = {
                 Column {
                     Text(
-                        "${p.home} – ${p.away}\nA modell esélye: ${advPct(p.prob)}. Add meg az irodánál látott szorzót.",
+                        "${TeamNames.display(p.home)} – ${TeamNames.display(p.away)}\nA modell esélye: ${advPct(p.prob)}. Add meg az irodánál látott szorzót.",
                         fontSize = 12.sp
                     )
                     Spacer(Modifier.height(8.dp))
@@ -772,7 +773,7 @@ private fun PickRow(p: AdvisorPick, big: Boolean, open: Boolean, colors: AppColo
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    p.label,
+                    TeamNames.fix(p.label),
                     color = colors.primaryText,
                     fontWeight = if (big) FontWeight.ExtraBold else FontWeight.SemiBold,
                     fontSize = if (big) 14.sp else 12.sp

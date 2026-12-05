@@ -1,5 +1,6 @@
 package com.example.tippscores.ui.components
 
+import com.example.tippscores.data.localization.TeamNames
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -47,7 +48,7 @@ fun WhatIfNote(result: LostLegWhatIf, colors: AppColorScheme) {
                 letterSpacing = 1.sp
             )
             Text(
-                "Egyetlen láb buktatta el: ${result.culprit.homeTeam} – ${result.culprit.awayTeam} " +
+                "Egyetlen láb buktatta el: ${TeamNames.display(result.culprit.homeTeam)} – ${TeamNames.display(result.culprit.awayTeam)} " +
                     "(${result.culprit.label}). Nélküle a szelvény ${rMoney(result.payoutWithout)}-ot fizetett volna, " +
                     "vagyis ${if (result.profitWithout >= 0) "+" else "−"}${rMoney(result.profitWithout)} nyereséget.",
                 modifier = Modifier.padding(top = 4.dp),

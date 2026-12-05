@@ -1,5 +1,6 @@
 package com.example.tippscores.ui.components
 
+import com.example.tippscores.data.localization.TeamNames
 import com.example.tippscores.ui.theme.ThemeSettings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -509,7 +510,7 @@ private fun HistoryCard(version: Int, scanKey: Int) {
                         null -> "⏳"
                     }
                     Text(
-                        "$icon ${e.homeTeam} – ${e.awayTeam}",
+                        "$icon ${TeamNames.display(e.homeTeam)} – ${TeamNames.display(e.awayTeam)}",
                         color = colors.primaryText,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 12.sp
@@ -774,8 +775,8 @@ private fun ValueTipCard(
 
     val outcomeText = when {
         tip.market.contains("1X2") -> when (tip.outcome) {
-            "Hazai" -> "${tip.homeTeam} nyer"
-            "Vendég" -> "${tip.awayTeam} nyer"
+            "Hazai" -> "${TeamNames.display(tip.homeTeam)} nyer"
+            "Vendég" -> "${TeamNames.display(tip.awayTeam)} nyer"
             else -> "Döntetlen"
         }
         tip.market.contains("Gólok") -> "Gólok: ${tip.outcome}"
@@ -789,7 +790,7 @@ private fun ValueTipCard(
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Text(
-                "${tip.homeTeam} – ${tip.awayTeam}",
+                "${TeamNames.display(tip.homeTeam)} – ${TeamNames.display(tip.awayTeam)}",
                 color = colors.primaryText,
                 fontWeight = FontWeight.Bold,
                 fontSize = 13.sp
@@ -1231,15 +1232,15 @@ private fun SuggestionItem(
             slip.legs.forEach { tip ->
                 val pick = when {
                     tip.market.contains("1X2") -> when (tip.outcome) {
-                        "Hazai" -> "${tip.homeTeam} nyer"
-                        "Vendég" -> "${tip.awayTeam} nyer"
+                        "Hazai" -> "${TeamNames.display(tip.homeTeam)} nyer"
+                        "Vendég" -> "${TeamNames.display(tip.awayTeam)} nyer"
                         else -> "Döntetlen"
                     }
                     tip.market.contains("Gólok") -> tip.outcome
                     else -> "Mindkét csapat szerez gólt: ${tip.outcome}"
                 }
                 Text(
-                    "• ${tip.homeTeam} – ${tip.awayTeam}: $pick @ ${String.format(Locale.US, "%.2f", tip.odd)}",
+                    "• ${TeamNames.display(tip.homeTeam)} – ${TeamNames.display(tip.awayTeam)}: $pick @ ${String.format(Locale.US, "%.2f", tip.odd)}",
                     color = colors.secondaryText,
                     fontSize = 10.sp
                 )
