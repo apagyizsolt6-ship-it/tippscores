@@ -17,6 +17,8 @@ import com.example.tippscores.domain.PredictionInput
 import com.example.tippscores.domain.TeamStatPriors
 import com.example.tippscores.domain.TipAdvisor
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 data class AdvisorResult(
     val picks: List<AdvisorPick>,
@@ -51,7 +53,7 @@ object AdvisorService {
         maxLeagues: Int = 16,
         force: Boolean = false,
         onProgress: (Int, Int) -> Unit = { _, _ -> }
-    ): AdvisorResult = ApiCallBreakdown.tagIfDefault("Tippajánló") {
+    ): AdvisorResult = withContext(Dispatchers.Default) { ApiCallBreakdown.tagIfDefault("Tippajánló") {
         val app = context.applicationContext
         SeasonHistoryStore.ensureLoaded(app)
         TeamStatsStore.ensureLoaded(app)
@@ -138,5 +140,5 @@ object AdvisorService {
         cacheKey = key
         cacheAt = System.currentTimeMillis()
         result
-    }
+    } }
 }
