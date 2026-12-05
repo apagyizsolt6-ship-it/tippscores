@@ -85,6 +85,7 @@ fun NotificationSettingsDialog(
 
     var autoLog by remember { mutableStateOf(prefs.autoPredictionLog) }
     var valueNotify by remember { mutableStateOf(prefs.valueTipNotify) }
+    var advisorNotify by remember { mutableStateOf(prefs.advisorMorningNotify) }
     var slipNotify by remember { mutableStateOf(prefs.slipNotify) }
     var slipOddsNotify by remember { mutableStateOf(prefs.slipOddsNotify) }
     var strongNotify by remember { mutableStateOf(prefs.strongTipNotify) }
@@ -253,6 +254,20 @@ fun NotificationSettingsDialog(
                 ) {
                     valueNotify = it
                     prefs.valueTipNotify = it
+                    if (it) {
+                        askNotificationPermission()
+                        OddsAlertChecker.ensureScheduled(context)
+                    }
+                }
+
+                TypeRow(
+                    "🎯 Esélyes tippek reggel",
+                    "Reggel (8 és 11 óra között) egy értesítés a nap 3 legerősebb, kalibrált esélyű tippjéről. " +
+                        "Naponta egyszer fut, tabella-lekérdezéseket használ a napi keretből.",
+                    advisorNotify
+                ) {
+                    advisorNotify = it
+                    prefs.advisorMorningNotify = it
                     if (it) {
                         askNotificationPermission()
                         OddsAlertChecker.ensureScheduled(context)

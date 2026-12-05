@@ -49,12 +49,16 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.tippscores.data.local.AdvisorLogStore
+import com.example.tippscores.data.local.ApiPreferences
+import com.example.tippscores.data.local.TeamFormStore
+import com.example.tippscores.data.repository.SidelinedRepository
 import com.example.tippscores.data.local.SlipLeg
 import com.example.tippscores.data.local.SlipStore
 import com.example.tippscores.data.model.Match
 import com.example.tippscores.data.repository.AdvisorResult
 import com.example.tippscores.data.repository.AdvisorService
 import com.example.tippscores.data.repository.TeamStatsService
+import com.example.tippscores.domain.AdvisorCombo
 import com.example.tippscores.domain.AdvisorGroup
 import com.example.tippscores.domain.AdvisorPick
 import com.example.tippscores.domain.AdvisorStats
@@ -129,6 +133,8 @@ fun AdvisorTab(
     var groupIndex by rememberSaveable { mutableStateOf(0) }
     var probIndex by rememberSaveable { mutableStateOf(1) }
     var goodOnly by rememberSaveable { mutableStateOf(false) }
+    var favOnly by rememberSaveable { mutableStateOf(false) }
+    var comboDialog by remember { mutableStateOf<AdvisorCombo?>(null) }
     var expanded by remember { mutableStateOf(setOf<String>()) }
     var moreOpen by remember { mutableStateOf(setOf<String>()) }
     var slipTarget by remember { mutableStateOf<AdvisorPick?>(null) }
@@ -187,10 +193,77 @@ fun AdvisorTab(
         }
     }
 
+    // A kiemelt (⭐) bajnokságok: ugyanaz a szabály, mint a meccslistán
+    val favIds = remember(matches) {
+        val prefs = ApiPreferences(context)
+        val add = prefs.featuredLeagueAdditions
+        val rem = prefs.featuredLeagueRemovals
+        matches.filter {
+            val k = it.leagueCountry + "|" + it.leagueName
+            (it.presetOrder >= 0 && k !in rem) || k in add
+        }.map { it.id }.toSet()
+    }
+
+    // A csapatforma-tár első beolvasása háttérszálon
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.Default) {
+            try {
+                TeamFormStore.formOf(context, "")
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    // Piaconkénti rangsor-szorzó a saját mérésből (ahol a modell túl magabiztos volt)
+    val factors by produceState(initialValue = emptyMap<String, Double>(), tick) {
+        value = withContext(Dispatchers.IO) {
+            try {
+                AdvisorStats.groupFactors(AdvisorLogStore(context).all())
+            } catch (_: Exception) {
+                emptyMap()
+            }
+        }
+    }
+
+    // Hiányzók: egyetlen kérés adja az összes közelgő meccsét (fél óráig gyorsítótárban)
+    val sidelinedRepo = remember { SidelinedRepository { ApiPreferences(context).statpalApiKey } }
+    val sidelined by produceState(initialValue = emptyMap<String, String>(), result) {
+        val r = result
+        if (r == null) {
+            value = emptyMap()
+        } else {
+            value = withContext(Dispatchers.IO) {
+                val out = HashMap<String, String>()
+                try {
+                    val ids = r.picks.map { it.matchId }.distinct().take(40).toSet()
+                    com.example.tippscores.data.local.ApiCallBreakdown.tag("Tippajánló: hiányzók") {
+                        matches.filter { it.id in ids }.forEach { m ->
+                            val s = sidelinedRepo.lookup(m) ?: return@forEach
+                            val h = s.home.describe(3)
+                            val a = s.away.describe(3)
+                            if (h.isNotEmpty() || a.isNotEmpty()) {
+                                out[m.id] = listOfNotNull(
+                                    h.takeIf { it.isNotEmpty() }?.let { "Hazai: $it" },
+                                    a.takeIf { it.isNotEmpty() }?.let { "Vendég: $it" }
+                                ).joinToString(" • ")
+                            }
+                        }
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                }
+                out
+            }
+        }
+    }
+
     val groupFilter: AdvisorGroup? = if (groupIndex == 0) null else AdvisorGroup.values()[groupIndex - 1]
 
-    val scoped = remember(result, scopeTop5, showMinor) {
-        result?.picks.orEmpty().filter { (!scopeTop5 || it.top5) && (showMinor || it.leagueTier != LeagueTier.MINOR) }
+    val scoped = remember(result, scopeTop5, showMinor, favOnly, favIds) {
+        result?.picks.orEmpty().filter {
+            (!scopeTop5 || it.top5) && (!favOnly || it.matchId in favIds) && (showMinor || it.leagueTier != LeagueTier.MINOR)
+        }
     }
     val hiddenMinor = remember(result, scopeTop5, showMinor) {
         if (showMinor) 0 else result?.picks.orEmpty().filter { it.leagueTier == LeagueTier.MINOR }.map { it.matchId }.toSet().size
@@ -204,12 +277,13 @@ fun AdvisorTab(
     }
     val top = remember(scoped) { TipAdvisor.top(scoped) }
     val combo = remember(scoped) { TipAdvisor.safeCombo(scoped) }
-    val advices = remember(filtered, sortIndex) {
+    val advices = remember(filtered, sortIndex, factors) {
         val list = TipAdvisor.advice(filtered)
+        fun weighted(a: MatchAdvice): Double = a.headline.rank * (factors[a.headline.group.key] ?: 1.0)
         when (sortIndex) {
-            1 -> list.sortedWith(compareBy<MatchAdvice> { it.headline.status }.thenByDescending { it.headline.rank })
+            1 -> list.sortedWith(compareBy<MatchAdvice> { it.headline.status }.thenByDescending { weighted(it) })
             2 -> list.sortedByDescending { it.headline.prob }
-            else -> list.sortedByDescending { it.headline.rank }
+            else -> list.sortedByDescending { weighted(it) }
         }
     }
 
@@ -271,6 +345,7 @@ fun AdvisorTab(
                 ) {
                     AdvChip("Minden liga", !scopeTop5, colors) { scopeTop5 = false }
                     AdvChip("⭐ Top 5 liga", scopeTop5, colors) { scopeTop5 = true }
+                    AdvChip("★ Kedvenceim", favOnly, colors) { favOnly = !favOnly }
                     AdvChip("Jó adat", goodOnly, colors) { goodOnly = !goodOnly }
                     AdvChip("Alsóbb ligák is", showMinor, colors) { showMinor = !showMinor }
                 }
@@ -358,6 +433,22 @@ fun AdvisorTab(
                             Text(advPct(p.prob), color = AdvGood, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
                         }
                     }
+                    if (c.legs.all { it.slipMarket != null }) {
+                        Spacer(Modifier.height(10.dp))
+                        Surface(
+                            modifier = Modifier.clickable { comboDialog = c },
+                            shape = RoundedCornerShape(50),
+                            color = ThemeSettings.accent
+                        ) {
+                            Text(
+                                "➕ Mind a szelvényre",
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -403,11 +494,22 @@ fun AdvisorTab(
                             )
                         }
 
+                        AdvForm(head.home, head.away, colors)
+                        sidelined[head.matchId]?.let {
+                            Text("🩹 $it", color = AdvWarn, fontSize = 10.sp, modifier = Modifier.padding(top = 2.dp))
+                        }
+
                         Spacer(Modifier.height(10.dp))
                         PickRow(head, true, head.fullKey in expanded, colors) {
                             expanded = if (head.fullKey in expanded) expanded - head.fullKey else expanded + head.fullKey
                         }
                         if (head.fullKey in expanded) PickDetail(head, colors) { slipTarget = head }
+                        if ((factors[head.group.key] ?: 1.0) < 0.97) {
+                            Text(
+                                "⚠ Ebben a piacban (${head.group.label}) a modell a saját mérésed szerint eddig a vártnál ritkábban talált.",
+                                color = AdvWarn, fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp)
+                            )
+                        }
 
                         if (advice.others.isNotEmpty()) {
                             val open = moreKey in moreOpen
@@ -477,6 +579,70 @@ fun AdvisorTab(
         }
     }
 
+    comboDialog?.let { c ->
+        var odds by remember(c) { mutableStateOf(List(c.legs.size) { "" }) }
+        val parsed = odds.map { it.replace(',', '.').toDoubleOrNull() }
+        val ready = parsed.all { it != null && it > 1.0 }
+        AlertDialog(
+            onDismissRequest = { comboDialog = null },
+            title = { Text("Hármas a szelvényre", fontSize = 15.sp) },
+            text = {
+                Column {
+                    Text("Add meg az irodánál látott szorzókat mindhárom tipphez.", fontSize = 12.sp)
+                    c.legs.forEachIndexed { i, p ->
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = odds[i],
+                            onValueChange = { v -> odds = odds.toMutableList().also { it[i] = v } },
+                            label = { Text(p.label + " – " + p.home, maxLines = 1, fontSize = 11.sp) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                        )
+                    }
+                    if (ready) {
+                        val total = parsed.fold(1.0) { acc, v -> acc * (v ?: 1.0) }
+                        val edge = c.prob * total - 1.0
+                        Text(
+                            "Együttes szorzó: " + String.format(Locale.US, "%.2f", total) + " • a modell szerinti várható hozam: " +
+                                (if (edge >= 0) "+" else "") + String.format(Locale.US, "%.0f", edge * 100) + "%",
+                            color = if (edge >= 0) AdvGood else AdvBad,
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(top = 8.dp)
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val store = SlipStore(context)
+                        c.legs.forEachIndexed { i, p ->
+                            val odd = parsed[i] ?: return@forEachIndexed
+                            store.addToDraft(
+                                SlipLeg(
+                                    matchId = p.matchId,
+                                    homeTeam = p.home,
+                                    awayTeam = p.away,
+                                    leagueName = p.leagueLabel.substringAfter(" • "),
+                                    market = p.slipMarket.orEmpty(),
+                                    outcome = p.slipOutcome.orEmpty(),
+                                    odd = odd,
+                                    modelProb = p.prob,
+                                    marketProb = (1.0 / odd).coerceIn(0.01, 0.99)
+                                )
+                            )
+                        }
+                        onSlipChanged()
+                        android.widget.Toast.makeText(context, "A hármas a szelvényvázlatra került", android.widget.Toast.LENGTH_SHORT).show()
+                        comboDialog = null
+                    },
+                    enabled = ready
+                ) { Text("Szelvényre") }
+            },
+            dismissButton = { TextButton(onClick = { comboDialog = null }) { Text("Mégse") } }
+        )
+    }
+
     slipTarget?.let { p ->
         var oddText by remember(p.fullKey) { mutableStateOf("") }
         val odd = oddText.replace(',', '.').toDoubleOrNull()
@@ -535,6 +701,38 @@ fun AdvisorTab(
             },
             dismissButton = { TextButton(onClick = { slipTarget = null }) { Text("Mégse") } }
         )
+    }
+}
+
+/** A két csapat utolsó meccseinek formája (a tabellalekérdezésekből gyűjtve, API-hívás nélkül). */
+@Composable
+private fun AdvForm(home: String, away: String, colors: AppColorScheme) {
+    val context = LocalContext.current
+    val hf = TeamFormStore.formOf(context, home)
+    val af = TeamFormStore.formOf(context, away)
+    if (hf.isEmpty() && af.isEmpty()) return
+    Row(modifier = Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Forma ", color = colors.tertiaryText, fontSize = 10.sp)
+        FormDotsRow(hf)
+        Text("  –  ", color = colors.tertiaryText, fontSize = 10.sp)
+        FormDotsRow(af)
+    }
+}
+
+@Composable
+private fun FormDotsRow(form: String) {
+    if (form.isEmpty()) {
+        Text("?", color = Color(0xFF94A3B8), fontSize = 10.sp)
+        return
+    }
+    form.forEach { letter ->
+        val color = when (letter) {
+            'W' -> AdvGood
+            'L' -> AdvBad
+            else -> Color(0xFF94A3B8)
+        }
+        Box(modifier = Modifier.size(7.dp).clip(RoundedCornerShape(50)).background(color))
+        Spacer(Modifier.width(2.dp))
     }
 }
 
