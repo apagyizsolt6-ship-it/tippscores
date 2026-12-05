@@ -527,9 +527,12 @@ fun MatchListScreen(
     val oddsKey = remember(matches) { matches.joinToString(",") { it.id }.hashCode() }
     LaunchedEffect(oddsKey, showOdds, isCovered, selectedTab) {
         if (showOdds && !isCovered && (selectedTab == BottomTab.ALL || selectedTab == BottomTab.FAVORITES)) {
-            com.example.tippscores.data.repository.ListOddsService.seed(viewContext, matches)
-            val ordered = matches.sortedByDescending {
-                marks.containsKey(it.id) || isLeagueFeatured(groupKey(it), it.presetOrder)
+            val marksNow = marks
+            val ordered = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                com.example.tippscores.data.repository.ListOddsService.seed(viewContext, matches)
+                matches.sortedByDescending {
+                    marksNow.containsKey(it.id) || isLeagueFeatured(groupKey(it), it.presetOrder)
+                }
             }
             com.example.tippscores.data.repository.ListOddsService.load(viewContext, ordered)
         }
