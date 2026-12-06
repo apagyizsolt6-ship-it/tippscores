@@ -230,7 +230,7 @@ fun MatchDetailScreen(
     var standings by remember(match?.leagueId) { mutableStateOf<List<StandingRow>?>(null) }
 
     LaunchedEffect(match?.leagueId, selectedTab) {
-        if ((selectedTab == 8 || selectedTab == 9) && match != null && standings == null) {
+        if ((selectedTab == 1 || selectedTab == 8 || selectedTab == 9) && match != null && standings == null) {
             standings = if (standingsRepository == null) {
                 emptyList()
             } else {
@@ -556,6 +556,38 @@ fun MatchDetailScreen(
                                     status = match.status,
                                     isLive = match.isLive,
                                     isFinished = TipStore.isFinishedStatus(match.status),
+                                    cursorMinute = replayCursor
+                                )
+                            }
+
+                            item { Spacer(Modifier.height(10.dp)) }
+
+                            item {
+                                // Esélygörbe: a várható gólokat a modell adja (a tabella betöltése után)
+                                val curveBase = remember(standings, details?.form, details?.headToHead, match.id) {
+                                    standings?.takeIf { it.isNotEmpty() }?.let { rows ->
+                                        MatchPredictor.predict(
+                                            PredictionInput(
+                                                homeTeam = match.homeTeam,
+                                                awayTeam = match.awayTeam,
+                                                homeTeamId = match.homeTeamId,
+                                                awayTeamId = match.awayTeamId,
+                                                standings = rows,
+                                                form = details?.form,
+                                                headToHead = details?.headToHead.orEmpty()
+                                            )
+                                        )
+                                    }
+                                }
+                                com.example.tippscores.ui.components.WinProbCard(
+                                    events = details?.events.orEmpty(),
+                                    homeTeam = match.homeTeam,
+                                    awayTeam = match.awayTeam,
+                                    status = match.status,
+                                    isLive = match.isLive,
+                                    isFinished = TipStore.isFinishedStatus(match.status),
+                                    expectedHome = curveBase?.expectedHomeGoals,
+                                    expectedAway = curveBase?.expectedAwayGoals,
                                     cursorMinute = replayCursor
                                 )
                             }
