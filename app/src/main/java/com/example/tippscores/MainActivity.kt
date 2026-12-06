@@ -748,6 +748,8 @@ class MainActivity : ComponentActivity() {
                                 tipsInitialTab = 0
                             },
                             matches = matches,
+                            baseOffset = selectedOffset,
+                            dayLoader = { offset, force -> viewModel.loadMatchesForDay(offset, force) },
                             initialTab = tipsInitialTab
                         )
 
