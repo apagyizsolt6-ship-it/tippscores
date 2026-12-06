@@ -29,7 +29,9 @@ data class SlipLeg(
     /** Érvénytelen (elhalasztott, törölt) meccs: a szorzó 1,00-ra áll, a láb „nyertnek” számít. */
     val voided: Boolean = false,
     /** Az érvénytelenítés előtti szorzó, hogy a művelet visszavonható legyen. */
-    val originalOdd: Double? = null
+    val originalOdd: Double? = null,
+    /** Kézzel megadott végeredmény (ha a meccs adata nem érkezett meg a szolgáltatótól). */
+    val manualResult: Boolean = false
 ) {
     /** A piac kimenetelei és szorzói a megjelenítéshez (üres, ha nincs adat). */
     val marketOutcomes: List<Pair<String, Double>>
@@ -279,6 +281,43 @@ class SlipStore(context: Context) {
                         } else if (!voided && leg.voided) {
                             leg.copy(voided = false, won = null, odd = leg.originalOdd ?: leg.odd, originalOdd = null)
                         } else leg
+                    }
+                )
+            }
+        )
+    }
+
+    /**
+     * Kézi végeredmény egy lábhoz: a megadott gólokból kiértékeli a tippet. Igaz, ha sikerült
+     * (ismeretlen piacnál hamis, és semmi nem változik).
+     */
+    fun setLegResult(id: String, matchId: String, home: Int, away: Int): Boolean {
+        var ok = false
+        writeSlips(
+            slips().map { slip ->
+                if (slip.id != id) return@map slip
+                slip.copy(
+                    legs = slip.legs.map { leg ->
+                        if (leg.matchId != matchId || leg.voided) return@map leg
+                        val won = evaluate(leg.market, leg.outcome, home, away) ?: return@map leg
+                        ok = true
+                        leg.copy(won = won, score = "$home–$away", manualResult = true)
+                    }
+                )
+            }
+        )
+        return ok
+    }
+
+    /** A kézi végeredmény visszavonása: a láb újra „még nincs eldöntve”, és a meccs adatából értékelődik ki. */
+    fun clearLegResult(id: String, matchId: String) {
+        writeSlips(
+            slips().map { slip ->
+                if (slip.id != id) return@map slip
+                slip.copy(
+                    legs = slip.legs.map { leg ->
+                        if (leg.matchId != matchId || !leg.manualResult) return@map leg
+                        leg.copy(won = null, score = null, manualResult = false)
                     }
                 )
             }
