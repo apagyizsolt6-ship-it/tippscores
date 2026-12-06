@@ -996,6 +996,17 @@ class MainActivity : ComponentActivity() {
                     com.example.tippscores.ui.components.OfflineBanner(
                         modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter)
                     )
+
+                    // Indító animáció: a háttérben közben már tölt a főképernyő
+                    val splashPrefs = remember { ApiPreferences(this@MainActivity) }
+                    var splashDone by androidx.compose.runtime.saveable.rememberSaveable {
+                        mutableStateOf(!splashPrefs.startupAnimation)
+                    }
+                    if (!splashDone) {
+                        com.example.tippscores.ui.components.StartupSplash(
+                            onFinished = { splashDone = true }
+                        )
+                    }
                     }
                 }
             }
