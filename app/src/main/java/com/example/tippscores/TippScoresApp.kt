@@ -10,6 +10,7 @@ class TippScoresApp : Application() {
     override fun onCreate() {
         super.onCreate()
         CrashLog.install(this)
+        com.example.tippscores.data.localization.TeamNames.attach(this)
     }
 
     override fun onTrimMemory(level: Int) {
