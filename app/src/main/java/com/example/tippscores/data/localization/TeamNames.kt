@@ -1,5 +1,11 @@
 package com.example.tippscores.data.localization
 
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
 import java.text.Normalizer
 import java.util.concurrent.ConcurrentHashMap
 
@@ -10,8 +16,99 @@ import java.util.concurrent.ConcurrentHashMap
  * CSAK MEGJELENÍTÉSRE való: a csapat azonosítása, a kedvencek, a szelvények és a tabella-egyeztetés továbbra is
  * az eredeti (API-s) névvel működik, így semmi nem törik el, és a régi mentések is érvényesek maradnak.
  * Ismeretlen nevet változatlanul hagy.
+ *
+ * A felhasználó saját átírása (Beállítások → Csapatnevek) mindennél előbbre való: tartósan elmentjük,
+ * és minden megjelenítésnél érvényesül. A kulcs a megjelenített (vagy az eredeti) név normalizált alakja,
+ * így az összes írásmód (pl. „Zalaegerszegi TE”, „Zalaegerszeg”) egyszerre átíródik.
  */
 object TeamNames {
+
+    private const val PREFS = "tippscores_team_names"
+    private const val KEY = "overrides"
+
+    /** Egy felhasználói átírás: amit beírt („Zalaegerszeg”) → amit látni szeretne („ZTE”). */
+    data class Override(val from: String, val to: String)
+
+    private val gson = Gson()
+
+    @Volatile
+    private var overrides: List<Override> = emptyList()
+
+    @Volatile
+    private var overrideMap: Map<String, String> = emptyMap()
+
+    @Volatile
+    private var overrideRegex: Regex? = null
+
+    /** Változáskor nő: a megjelenítést olvasó Compose-részek így maguktól újrarajzolódnak. */
+    private var revision by mutableIntStateOf(0)
+
+    /** Az átírások betöltése (az Application indulásakor egyszer). */
+    fun attach(context: Context) {
+        try {
+            val raw = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
+            val list: List<Override> =
+                if (raw.isNullOrBlank()) emptyList()
+                else gson.fromJson(raw, object : TypeToken<List<Override>>() {}.type) ?: emptyList()
+            applyOverrides(list)
+        } catch (_: Exception) {
+            applyOverrides(emptyList())
+        }
+    }
+
+    fun overrideList(): List<Override> {
+        revision // olvasás: a felület frissüljön
+        return overrides
+    }
+
+    /** Új vagy módosított átírás mentése; üres „to” esetén az átírás törlődik. */
+    fun setOverride(context: Context, from: String, to: String) {
+        val f = from.trim()
+        val t = to.trim()
+        if (f.isEmpty()) return
+        val key = keyOf(tokens(f))
+        val next = overrides.filter { keyOf(tokens(it.from)) != key }.toMutableList()
+        if (t.isNotEmpty() && t != f) next += Override(f, t)
+        persist(context, next)
+    }
+
+    fun removeOverride(context: Context, from: String) {
+        val key = keyOf(tokens(from))
+        persist(context, overrides.filter { keyOf(tokens(it.from)) != key })
+    }
+
+    private fun persist(context: Context, list: List<Override>) {
+        try {
+            context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().putString(KEY, gson.toJson(list)).apply()
+        } catch (_: Exception) {
+        }
+        applyOverrides(list)
+    }
+
+    private fun applyOverrides(list: List<Override>) {
+        val map = HashMap<String, String>()
+        for (o in list) {
+            val k = keyOf(tokens(o.from))
+            if (k.isNotEmpty()) map[k] = o.to
+            // a beírt név szótár szerinti alakja is átíródjon (pl. az eredeti API-s írásmód)
+            val shown = dict[k]
+            if (shown != null) map[keyOf(tokens(shown))] = o.to
+        }
+        overrides = list
+        overrideMap = map
+        overrideRegex = if (list.isEmpty()) null else {
+            val forms = list.flatMap { o ->
+                val k = keyOf(tokens(o.from))
+                listOfNotNull(o.from, dict[k])
+            }.filter { it.length >= 3 }.distinct().sortedByDescending { it.length }
+            if (forms.isEmpty()) null
+            else Regex("(?<![\\p{L}\\d])(" + forms.joinToString("|") { Regex.escape(it) } + ")(?![\\p{L}\\d])", RegexOption.IGNORE_CASE)
+        }
+        displayMemo.clear()
+        fixMemo.clear()
+        revision++
+    }
 
     /** A névből kihagyott klubrövidítések a kulcs képzésekor (pl. „Debreceni VSC” = „Debreceni”). */
     private val STOP = setOf(
@@ -201,13 +298,16 @@ object TeamNames {
         while (words.size > 1 && strip(words.last()).trim('.') in TAIL) {
             tail.add(0, words.removeAt(words.size - 1))
         }
-        val hit = dict[keyOf(tokens(words.joinToString(" ")))] ?: return raw
+        val key = keyOf(tokens(words.joinToString(" ")))
+        val user = overrideMap[key]
+        val hit = user ?: dict[key]?.let { overrideMap[keyOf(tokens(it))] ?: it } ?: return raw
         return if (tail.isEmpty()) hit else hit + " " + tail.joinToString(" ")
     }
 
     /** Egy csapatnév magyaros megjelenítése; ismeretlen nevet változatlanul ad vissza. */
     fun display(raw: String): String {
         if (raw.isBlank()) return raw
+        revision // olvasás: átíráskor a megjelenítő Compose-részek újrarajzolódnak
         if (displayMemo.size > 5000) displayMemo.clear()
         return displayMemo.getOrPut(raw) { try { compute(raw) } catch (_: Exception) { raw } }
     }
@@ -216,9 +316,16 @@ object TeamNames {
     fun fix(text: String): String {
         if (text.length < 5) return text
         if (fixMemo.size > 3000) fixMemo.clear()
+        revision
         return fixMemo.getOrPut(text) {
             try {
-                aliasRegex.replace(text) { m -> dict[keyOf(tokens(m.value))] ?: m.value }
+                val base = aliasRegex.replace(text) { m -> dict[keyOf(tokens(m.value))] ?: m.value }
+                val re = overrideRegex
+                if (re == null) base
+                else re.replace(base) { m ->
+                    val k = keyOf(tokens(m.value))
+                    overrideMap[k] ?: m.value
+                }
             } catch (_: Exception) {
                 text
             }
