@@ -38,16 +38,19 @@ data class NextEvent(
     val liveCount: Int,
     val nextMinutes: Int?,
     val nextText: String?,
-    val endText: String?
+    val endText: String?,
+    /** Mai meccs, aminek a kezdése rég elmúlt, de az eredménye nem érkezett meg (késik a szolgáltató adata). */
+    val overdueText: String? = null
 )
 
-fun nextEvent(slip: Slip, matches: List<Match>, now: Calendar = Calendar.getInstance()): NextEvent {
+fun nextEvent(slip: Slip, matches: List<Match>, now: Calendar = Calendar.getInstance(), dayOffset: Int = 0): NextEvent {
     var live = 0
     var nextMin = Int.MAX_VALUE
     var nextName: String? = null
     var endMin = 0
     var endKnown = true
     var anyOpen = false
+    var overdueName: String? = null
 
     slip.legs.filter { it.won == null }.forEach { leg ->
         anyOpen = true
@@ -62,6 +65,15 @@ fun nextEvent(slip: Slip, matches: List<Match>, now: Calendar = Calendar.getInst
             val remaining = if (minute != null) (95 - minute).coerceAtLeast(5) else 45
             endMin = maxOf(endMin, remaining)
         } else {
+            // A mai napon: ha a kezdés óta 2,5 óránál több telt el, de még nincs eredmény, az adat késik.
+            val since = if (dayOffset == 0) KickoffTime.minutesSinceKickoff(m.status, now) else null
+            if (since != null && since > 150) {
+                if (overdueName == null) {
+                    overdueName = "${TeamNames.display(leg.homeTeam)} – ${TeamNames.display(leg.awayTeam)}"
+                }
+                endKnown = false
+                return@forEach
+            }
             val mins = KickoffTime.minutesUntil(m.status, now)
             if (mins == null) {
                 endKnown = false
@@ -87,6 +99,9 @@ fun nextEvent(slip: Slip, matches: List<Match>, now: Calendar = Calendar.getInst
         liveCount = live,
         nextMinutes = if (nextName != null) nextMin else null,
         nextText = nextText,
-        endText = endText
+        endText = endText,
+        overdueText = overdueName?.let {
+            "Az eredmény még nem érkezett meg: $it. Ha már tudod, a lábnál megadhatod kézzel."
+        }
     )
 }

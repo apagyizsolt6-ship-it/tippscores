@@ -78,7 +78,9 @@ private val Pending = Color(0xFF6B7280)
 fun SlipTab(
     matches: List<Match>,
     slipVersion: Int,
-    onSlipChanged: () -> Unit
+    onSlipChanged: () -> Unit,
+    /** A megjelenített nap a mai naphoz képest (0 = ma). */
+    dayOffset: Int = 0
 ) {
     val colors = LocalAppColors.current
     val context = LocalContext.current
@@ -102,6 +104,7 @@ fun SlipTab(
     var editingSlip by remember { mutableStateOf<Slip?>(null) }
     var cashOutTarget by remember { mutableStateOf<Slip?>(null) }
     var voidTarget by remember { mutableStateOf<Pair<Slip, SlipLeg>?>(null) }
+    var resultTarget by remember { mutableStateOf<Pair<Slip, SlipLeg>?>(null) }
     var placeBookmaker by remember { mutableStateOf(com.example.tippscores.data.local.BookmakerStore.last(context)) }
 
     // Meccsjegyzetek (meccs-azonosító alapján)
@@ -190,7 +193,7 @@ fun SlipTab(
     // A nyitott szelvények sorrendje: előbb az élők, utána a leghamarabb kezdődők
     val openSlips = remember(slips, matches, tagFilter) {
         tagged.filter { it.status == SlipStatus.OPEN }
-            .map { it to nextEvent(it, matches) }
+            .map { it to nextEvent(it, matches, dayOffset = dayOffset) }
             .sortedWith(
                 compareBy({ if (it.second.liveCount > 0) 0 else 1 }, { it.second.nextMinutes ?: Int.MAX_VALUE })
             )
@@ -694,7 +697,16 @@ fun SlipTab(
                             store.setLegVoid(slip.id, leg.matchId, false)
                             changed()
                         }
-                    }
+                    },
+                    onManualResult = { leg, set ->
+                        if (set) {
+                            resultTarget = slip to leg
+                        } else {
+                            store.clearLegResult(slip.id, leg.matchId)
+                            changed()
+                        }
+                    },
+                    dayOffset = dayOffset
                 )
             }
         }
@@ -881,7 +893,16 @@ fun SlipTab(
                             store.setLegVoid(slip.id, leg.matchId, false)
                             changed()
                         }
-                    }
+                    },
+                    onManualResult = { leg, set ->
+                        if (set) {
+                            resultTarget = slip to leg
+                        } else {
+                            store.clearLegResult(slip.id, leg.matchId)
+                            changed()
+                        }
+                    },
+                    dayOffset = dayOffset
                 )
             }
         }
@@ -932,6 +953,20 @@ fun SlipTab(
                 changed()
             },
             onDismiss = { cashOutTarget = null }
+        )
+    }
+
+    // Kézi végeredmény
+    resultTarget?.let { (resSlip, resLeg) ->
+        ManualResultDialog(
+            leg = resLeg,
+            colors = colors,
+            onConfirm = { h, a ->
+                store.setLegResult(resSlip.id, resLeg.matchId, h, a)
+                resultTarget = null
+                changed()
+            },
+            onDismiss = { resultTarget = null }
         )
     }
 
@@ -1054,12 +1089,14 @@ private fun PlacedSlipCard(
     onCopy: () -> Unit,
     onCashOut: () -> Unit,
     onUndoCashOut: () -> Unit,
-    onVoidLeg: (SlipLeg, Boolean) -> Unit
+    onVoidLeg: (SlipLeg, Boolean) -> Unit,
+    onManualResult: (SlipLeg, Boolean) -> Unit,
+    dayOffset: Int = 0
 ) {
     val status = slip.status
     val states = remember(slip, matches) { legNowStates(slip, matches) }
     val now = remember(slip, states) { com.example.tippscores.domain.SlipNow.evaluate(slip, states) }
-    val next = remember(slip, matches) { nextEvent(slip, matches) }
+    val next = remember(slip, matches, dayOffset) { nextEvent(slip, matches, dayOffset = dayOffset) }
     val accent = moodColor(now.mood)
 
     Surface(
@@ -1152,14 +1189,45 @@ private fun PlacedSlipCard(
                                 }
                             }
                         } else if (leg.won == null && status == SlipStatus.OPEN) {
-                            Text(
-                                "↩ Érvénytelen a meccs?",
-                                modifier = Modifier
-                                    .padding(start = 24.dp, top = 2.dp, bottom = 2.dp)
-                                    .clickable { onVoidLeg(leg, true) },
-                                color = colors.tertiaryText,
-                                fontSize = 10.sp
-                            )
+                            Row(
+                                modifier = Modifier.padding(start = 24.dp, top = 2.dp, bottom = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    "↩ Érvénytelen a meccs?",
+                                    modifier = Modifier.clickable { onVoidLeg(leg, true) },
+                                    color = colors.tertiaryText,
+                                    fontSize = 10.sp
+                                )
+                                Spacer(Modifier.width(14.dp))
+                                Text(
+                                    "✎ Eredmény megadása",
+                                    modifier = Modifier.clickable { onManualResult(leg, true) },
+                                    color = Accent,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        } else if (leg.manualResult && status == SlipStatus.OPEN && !slip.isCashedOut) {
+                            Row(
+                                modifier = Modifier.padding(start = 24.dp, top = 2.dp, bottom = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    "✎ Kézi eredmény: ${leg.score ?: ""}",
+                                    color = colors.secondaryText,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    "Visszavonás",
+                                    modifier = Modifier.clickable { onManualResult(leg, false) },
+                                    color = Accent,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                         if (leg.won == null) {
                             val m = matches.firstOrNull { it.id == leg.matchId }

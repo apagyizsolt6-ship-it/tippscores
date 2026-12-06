@@ -116,6 +116,9 @@ fun SlipSummaryBlock(
         next.endText?.let {
             Text("🏁 $it", modifier = Modifier.padding(top = 2.dp), color = colors.secondaryText, fontSize = 11.sp)
         }
+        next.overdueText?.let {
+            Text("⏳ $it", modifier = Modifier.padding(top = 2.dp), color = colors.secondaryText, fontSize = 11.sp)
+        }
 
         if (slip.isSystem) {
             val alive = SystemBets.aliveBets(slip.legs.map { it.won == false }, slip.systemSizes)

@@ -178,6 +178,70 @@ fun VoidLegDialog(
     )
 }
 
+/** Kézi végeredmény megadása egy laphoz (ha a szolgáltató adata késik). */
+@Composable
+fun ManualResultDialog(
+    leg: SlipLeg,
+    colors: AppColorScheme,
+    onConfirm: (Int, Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var home by remember { mutableStateOf("") }
+    var away by remember { mutableStateOf("") }
+    val h = home.toIntOrNull()
+    val a = away.toIntOrNull()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("✎ Eredmény megadása", fontWeight = FontWeight.ExtraBold) },
+        text = {
+            Column {
+                Text(
+                    "${TeamNames.display(leg.homeTeam)} – ${TeamNames.display(leg.awayTeam)}",
+                    color = colors.primaryText,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp
+                )
+                Text(
+                    "Add meg a mérkőzés végeredményét (rendes játékidő). A tipp ebből értékelődik ki. " +
+                        "Később visszavonhatod, és akkor újra a szolgáltató adata dönt.",
+                    modifier = Modifier.padding(top = 6.dp),
+                    color = colors.secondaryText,
+                    fontSize = 11.sp
+                )
+                Row(
+                    modifier = Modifier.padding(top = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = home,
+                        onValueChange = { v -> home = v.filter { it.isDigit() }.take(2) },
+                        modifier = Modifier.width(80.dp),
+                        singleLine = true,
+                        label = { Text("Hazai") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                    )
+                    Text("  –  ", color = colors.secondaryText, fontWeight = FontWeight.Bold)
+                    OutlinedTextField(
+                        value = away,
+                        onValueChange = { v -> away = v.filter { it.isDigit() }.take(2) },
+                        modifier = Modifier.width(80.dp),
+                        singleLine = true,
+                        label = { Text("Vendég") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { if (h != null && a != null) onConfirm(h, a) },
+                enabled = h != null && a != null
+            ) { Text("Mentés", fontWeight = FontWeight.Bold) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Mégse") } }
+    )
+}
+
 // ============================================================
 // Iroda
 // ============================================================

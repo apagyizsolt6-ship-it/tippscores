@@ -93,7 +93,7 @@ fun rememberDayScope(
 
 /** Napválasztó sáv + a kiválasztott nap meccseivel felépített tartalom (töltés / hiba kezelve). */
 @Composable
-fun DayScoped(state: DayScopeState, content: @Composable (List<Match>) -> Unit) {
+fun DayScoped(state: DayScopeState, content: @Composable (List<Match>, Int) -> Unit) {
     val colors = LocalAppColors.current
     Column(modifier = Modifier.fillMaxSize()) {
         if (state.enabled) {
@@ -126,7 +126,7 @@ fun DayScoped(state: DayScopeState, content: @Composable (List<Match>) -> Unit) 
                     }
                 }
             } else {
-                key(state.offset) { content(list) }
+                key(state.offset) { content(list, state.offset) }
             }
         }
     }
