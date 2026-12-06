@@ -37,6 +37,20 @@ object KickoffTime {
         return diff.coerceAtLeast(0)
     }
 
+    /**
+     * Hány perce kellett volna kezdődnie a „HH:mm” meccsnek ma (a mai napon belül); null, ha nem időpont
+     * vagy a kezdés még nem jött el. Az eredmény nélkül maradt, már rég elkezdődött meccsek felismerésére.
+     */
+    fun minutesSinceKickoff(status: String, now: Calendar): Int? {
+        val m = TIME.matchEntire(status.trim()) ?: return null
+        val h = m.groupValues[1].toInt()
+        val min = m.groupValues[2].toInt()
+        if (h > 23 || min > 59) return null
+        val nowMin = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
+        val diff = nowMin - (h * 60 + min)
+        return if (diff > 0) diff else null
+    }
+
     /** Az élő állapot perce ("65'" -> 65); null, ha nem szám (pl. "HT"). */
     fun liveMinute(status: String): Int? =
         status.trim().removeSuffix("'").substringBefore('+').toIntOrNull()
