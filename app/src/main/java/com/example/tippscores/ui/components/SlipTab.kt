@@ -272,7 +272,8 @@ fun SlipTab(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = TicketEdgeShape(),
-                color = colors.cardBackground
+                color = colors.cardBackground,
+                shadowElevation = 5.dp
             ) {
                 Column(modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 20.dp, bottom = 20.dp)) {
                     TicketTitle(
@@ -1062,14 +1063,15 @@ private fun PlacedSlipCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = TicketEdgeShape(),
-        color = colors.cardBackground
+        color = colors.cardBackground,
+        shadowElevation = 5.dp
     ) {
         Column {
             // Színes jegyfej: a szelvény hangulata (jó állás / vegyes / veszélyben / vár / nyert / vesztes)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(accent)
+                    .ticketHeaderBackground(accent)
                     .padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {

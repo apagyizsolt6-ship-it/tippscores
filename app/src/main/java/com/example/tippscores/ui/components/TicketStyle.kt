@@ -2,6 +2,8 @@ package com.example.tippscores.ui.components
 
 import com.example.tippscores.data.localization.TeamNames
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,9 +23,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -40,37 +46,41 @@ import com.example.tippscores.data.model.Match
 import com.example.tippscores.ui.theme.AppColorScheme
 import com.example.tippscores.ui.theme.ThemeSettings
 import java.util.Locale
+import kotlin.random.Random
 
 private val TicketGood = Color(0xFF16A34A)
 private val TicketBad = Color(0xFFDC2626)
 
-/** Szelvény-forma: fent és lent cikkcakkos (perforált) szél, mint egy leszakított jegyen. */
-class TicketEdgeShape(private val tooth: Dp = 6.dp) : Shape {
+/**
+ * Szelvény-forma: lekerekített (20 dp) sarkú jegy. A korábbi cikkcakkos szélt prémium, letisztult forma váltotta;
+ * a „leszakítás” bevágásait a [TicketTotals] rajzolja a lábléc tetején. A [tooth] paraméter csak a régi hívások miatt maradt.
+ */
+class TicketEdgeShape(@Suppress("unused") private val tooth: Dp = 6.dp, private val corner: Dp = 20.dp) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
-        val t = with(density) { tooth.toPx() }
-        val w = size.width
-        val h = size.height
-        val path = Path()
-        path.moveTo(0f, t)
-        var x = 0f
-        while (x < w) {
-            path.lineTo(minOf(x + t, w), 0f)
-            val next = minOf(x + 2 * t, w)
-            path.lineTo(next, t)
-            x = next
-        }
-        path.lineTo(w, h - t)
-        x = w
-        while (x > 0f) {
-            path.lineTo(maxOf(x - t, 0f), h)
-            val next = maxOf(x - 2 * t, 0f)
-            path.lineTo(next, h - t)
-            x = next
-        }
-        path.close()
-        return Outline.Generic(path)
+        val r = with(density) { corner.toPx() }.coerceAtMost(minOf(size.width, size.height) / 2f)
+        return Outline.Rounded(
+            androidx.compose.ui.geometry.RoundRect(
+                0f, 0f, size.width, size.height,
+                androidx.compose.ui.geometry.CornerRadius(r, r)
+            )
+        )
     }
 }
+
+/** Sötétebb árnyalat (0..1 szorzó), a színátmenetekhez. */
+private fun Color.darken(f: Float) = Color(red * f, green * f, blue * f, alpha)
+
+/** Világosabb árnyalat (a fehér felé), a színátmenetekhez. */
+private fun Color.lighten(f: Float) = Color(red + (1f - red) * f, green + (1f - green) * f, blue + (1f - blue) * f, alpha)
+
+/** A színes jegyfej háttere: átlós színátmenet a hangulatszínből, finom fényfolttal. */
+fun Modifier.ticketHeaderBackground(accent: Color): Modifier = background(
+    Brush.linearGradient(
+        colors = listOf(accent.lighten(0.12f), accent, accent.darken(0.78f)),
+        start = Offset(0f, 0f),
+        end = Offset(900f, 260f)
+    )
+)
 
 /** Szaggatott vonal a sor aljára (a jegyek kitöltő vonala). */
 fun Modifier.dashedBottom(color: Color): Modifier = drawBehind {
@@ -84,37 +94,53 @@ fun Modifier.dashedBottom(color: Color): Modifier = drawBehind {
     )
 }
 
-/** A szelvény fejléce: nagybetűs, betűközös felirat és jobbra egy rövid állapot. */
+/** A szelvény fejléce: embléma, nagybetűs betűközös felirat, jobbra állapot-pirula, alatta színátmenetes „fólia” vonal. */
 @Composable
 fun TicketTitle(title: String, right: String, colors: AppColorScheme, rightColor: Color = colors.secondaryText) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            title,
-            modifier = Modifier.weight(1f),
-            color = colors.primaryText,
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = 13.sp,
-            letterSpacing = 1.5.sp
-        )
-        Text(
-            right,
-            color = rightColor,
-            fontWeight = FontWeight.Bold,
-            fontSize = 11.sp
+    val accent = ThemeSettings.accent
+    Column(modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(26.dp)
+                    .background(Brush.linearGradient(listOf(accent.lighten(0.2f), accent.darken(0.75f))), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("⚽", fontSize = 13.sp)
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(
+                title,
+                modifier = Modifier.weight(1f),
+                color = colors.primaryText,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 14.sp,
+                letterSpacing = 2.sp
+            )
+            Text(
+                right,
+                modifier = Modifier
+                    .background(rightColor.copy(alpha = 0.12f), RoundedCornerShape(10.dp))
+                    .padding(horizontal = 9.dp, vertical = 3.dp),
+                color = rightColor,
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.sp
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(2.dp)
+                .background(
+                    Brush.horizontalGradient(listOf(accent, accent.copy(alpha = 0.35f), Color.Transparent)),
+                    RoundedCornerShape(1.dp)
+                )
         )
     }
-}
-
-/** Rövid tipp-felirat 1X2 nélküli piacokra. */
-private fun shortPick(leg: SlipLeg): String = when {
-    leg.market.contains("Gólok") -> leg.outcome.replace("Több mint", "Több").replace("Kevesebb mint", "Kevesebb")
-    leg.market.contains("Mindkét") -> "Mindkét csapat: " + leg.outcome
-    else -> leg.outcome
 }
 
 private fun fmtOdd(v: Double) = String.format(Locale.US, "%.2f", v)
@@ -133,9 +159,9 @@ private fun cellSymbol(market: String, outcome: String): String =
     }
 
 /**
- * Egy szelvénysor: sorszám, mérkőzés (hazai – vendég), bajnokság, kezdés, a piac neve, alatta a piac
- * kimenetelei egymás mellett (1 / X / 2 és szorzóik), a választott kitöltve. A leolvasott eredmény
- * színezi a választott cellát.
+ * Egy szelvénysor: sorszám-jelvény (az eredmény színével / pipával), mérkőzés (hazai – vendég), bajnokság,
+ * kezdés, a piac neve, alatta a piac kimenetelei egymás mellett (1 / X / 2 és szorzóik); a választott
+ * színátmenetesen kitöltve, a leolvasott eredmény színével.
  */
 @Composable
 fun TicketLegRow(
@@ -163,29 +189,49 @@ fun TicketLegRow(
         modifier = Modifier
             .fillMaxWidth()
             .dashedBottom(colors.divider)
-            .padding(vertical = 9.dp)
+            .padding(vertical = 11.dp)
     ) {
         Row(verticalAlignment = Alignment.Top) {
-            Text(
-                "$index.",
-                modifier = Modifier.width(24.dp),
-                color = colors.tertiaryText,
-                fontWeight = FontWeight.Bold,
-                fontSize = 12.sp
-            )
+            // Sorszám-jelvény: az eredmény színével, lefutott lábnál pipával / kereszttel
+            Box(
+                modifier = Modifier
+                    .size(24.dp)
+                    .background(resultColor.copy(alpha = if (leg.won == null) 0.14f else 0.95f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    when (leg.won) {
+                        true -> "✓"
+                        false -> "✗"
+                        null -> "$index"
+                    },
+                    color = if (leg.won == null) resultColor else Color.White,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 11.sp
+                )
+            }
+            Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 val sub = listOfNotNull(
                     leg.leagueName.takeIf { it.isNotBlank() },
                     statusText
                 ).joinToString(" • ")
                 if (sub.isNotEmpty()) {
-                    Text(sub, color = colors.tertiaryText, fontSize = 10.sp)
+                    Text(
+                        sub.uppercase(),
+                        color = colors.tertiaryText,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.8.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
                 Text(
                     "${TeamNames.display(leg.homeTeam)} – ${TeamNames.display(leg.awayTeam)}",
                     color = colors.primaryText,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 14.sp
                 )
                 Text(
                     leg.market.substringBefore(" (").ifBlank { leg.market } +
@@ -194,11 +240,6 @@ fun TicketLegRow(
                     color = colors.secondaryText,
                     fontSize = 10.sp
                 )
-            }
-            when (leg.won) {
-                true -> Text("✓", color = TicketGood, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                false -> Text("✗", color = TicketBad, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                null -> {}
             }
             if (onRemove != null) {
                 Text(
@@ -212,34 +253,40 @@ fun TicketLegRow(
             }
         }
 
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(8.dp))
 
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 24.dp),
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                .padding(start = 34.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             cells.forEach { (outcome, odd) ->
                 val selected = outcome == leg.outcome
                 val shownOdd = if (selected) leg.odd else odd
+                val cellShape = RoundedCornerShape(10.dp)
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .height(38.dp)
-                        .background(
-                            if (selected) resultColor else Color.Transparent,
-                            RoundedCornerShape(6.dp)
-                        )
+                        .height(42.dp)
                         .then(
-                            if (selected) Modifier else Modifier.drawBehind { drawRoundRectBorder(colors.divider) }
+                            if (selected) {
+                                Modifier.background(
+                                    Brush.verticalGradient(listOf(resultColor.lighten(0.10f), resultColor.darken(0.82f))),
+                                    cellShape
+                                )
+                            } else {
+                                Modifier
+                                    .background(colors.chipBackground.copy(alpha = 0.55f), cellShape)
+                                    .border(BorderStroke(1.dp, colors.divider), cellShape)
+                            }
                         ),
                     contentAlignment = Alignment.Center
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
                             cellSymbol(leg.market, outcome),
-                            color = if (selected) Color.White.copy(alpha = 0.9f) else colors.tertiaryText,
+                            color = if (selected) Color.White.copy(alpha = 0.92f) else colors.tertiaryText,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 10.sp,
                             textAlign = TextAlign.Center,
@@ -249,7 +296,7 @@ fun TicketLegRow(
                             fmtOdd(shownOdd),
                             color = if (selected) Color.White else colors.primaryText,
                             fontWeight = FontWeight.ExtraBold,
-                            fontSize = 13.sp
+                            fontSize = 14.sp
                         )
                     }
                 }
@@ -258,15 +305,12 @@ fun TicketLegRow(
     }
 }
 
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawRoundRectBorder(color: Color) {
-    drawRoundRect(
-        color = color,
-        cornerRadius = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx(), 6.dp.toPx()),
-        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx())
-    )
-}
-
-/** A szelvény lábléce: összes szorzó, tét és a lehetséges nyeremény nagyban. */
+/**
+ * A szelvény lábléce: a „leszakítási” vonal bevágásokkal, három kis csempe (kötés / összes szorzó / tét),
+ * a lehetséges nyeremény nagyban, színátmenetes számmal, és egy vonalkód-csík díszként.
+ *
+ * @param edgeInset a jegy belső oldalsó margója (a bevágások a jegy szélére kerülnek)
+ */
 @Composable
 fun TicketTotals(
     combinedOdd: Double,
@@ -276,39 +320,128 @@ fun TicketTotals(
     possibleValue: String,
     legCount: Int = 0,
     /** Rendszerszelvénynél a kötés neve (pl. "Trixie (4 fogadás)"); felülírja a kombi / egyes feliratot. */
-    bindingLabel: String? = null
+    bindingLabel: String? = null,
+    edgeInset: Dp = 14.dp
 ) {
-    Column(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-        if (bindingLabel != null) {
-            TotalLine("Kötés", bindingLabel, colors)
-        } else if (legCount > 0) {
-            TotalLine("Kötés", if (legCount > 1) "Kombi ($legCount esemény)" else "Egyes", colors)
+    val accent = ThemeSettings.accent
+    val notchColor = colors.screenBackground
+    val tearColor = colors.divider
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 10.dp)
+            .drawBehind {
+                val inset = edgeInset.toPx()
+                val r = 9.dp.toPx()
+                val y = 0f
+                // bevágások a jegy két szélén (a háttér színével „kivágva”)
+                drawCircle(notchColor, r, Offset(-inset, y))
+                drawCircle(notchColor, r, Offset(size.width + inset, y))
+                // szaggatott leszakítási vonal
+                drawLine(
+                    color = tearColor,
+                    start = Offset(r - inset + 6.dp.toPx(), y),
+                    end = Offset(size.width + inset - r - 6.dp.toPx(), y),
+                    strokeWidth = 1.5.dp.toPx(),
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 9f))
+                )
+            }
+            .padding(top = 12.dp)
+    ) {
+        val binding = bindingLabel ?: when {
+            legCount > 1 -> "Kombi ($legCount)"
+            legCount == 1 -> "Egyes"
+            else -> null
         }
-        TotalLine("Összes szorzó", fmtOdd(combinedOdd), colors)
-        if (stake > 0) TotalLine("Tét", "$stake Ft", colors)
-        Spacer(Modifier.height(4.dp))
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (binding != null) TotalTile("KÖTÉS", binding, colors, Modifier.weight(1.3f))
+            TotalTile("ÖSSZES SZORZÓ", fmtOdd(combinedOdd), colors, Modifier.weight(1f))
+            if (stake > 0) TotalTile("TÉT", "$stake Ft", colors, Modifier.weight(1f))
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        val payShape = RoundedCornerShape(14.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.horizontalGradient(listOf(accent.copy(alpha = 0.18f), accent.copy(alpha = 0.05f))),
+                    payShape
+                )
+                .border(BorderStroke(1.dp, accent.copy(alpha = 0.35f)), payShape)
+                .padding(horizontal = 14.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Text(
-                possibleLabel,
+                possibleLabel.uppercase(),
                 modifier = Modifier.weight(1f),
-                color = colors.primaryText,
+                color = colors.secondaryText,
                 fontWeight = FontWeight.Bold,
-                fontSize = 12.sp
+                fontSize = 10.sp,
+                letterSpacing = 1.sp
             )
             Text(
                 possibleValue,
-                color = ThemeSettings.accent,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 16.sp
+                style = TextStyle(
+                    brush = Brush.horizontalGradient(listOf(accent.lighten(0.15f), accent.darken(0.8f))),
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 22.sp
+                ),
+                maxLines = 1
             )
         }
+
+        Spacer(Modifier.height(12.dp))
+        TicketBarcode(seed = (combinedOdd * 100).toInt() * 31 + stake * 17 + legCount, color = colors.tertiaryText)
+        Text(
+            "TIPPSCORES",
+            modifier = Modifier.fillMaxWidth().padding(top = 3.dp),
+            color = colors.tertiaryText,
+            fontSize = 8.sp,
+            letterSpacing = 4.sp,
+            textAlign = TextAlign.Center
+        )
     }
 }
 
 @Composable
-private fun TotalLine(label: String, value: String, colors: AppColorScheme) {
-    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 1.dp)) {
-        Text(label, modifier = Modifier.weight(1f), color = colors.secondaryText, fontSize = 11.sp)
-        Text(value, color = colors.primaryText, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
+private fun TotalTile(label: String, value: String, colors: AppColorScheme, modifier: Modifier) {
+    val shape = RoundedCornerShape(10.dp)
+    Column(
+        modifier = modifier
+            .background(colors.chipBackground.copy(alpha = 0.6f), shape)
+            .padding(horizontal = 9.dp, vertical = 7.dp)
+    ) {
+        Text(label, color = colors.tertiaryText, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp, maxLines = 1)
+        Text(
+            value,
+            color = colors.primaryText,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 13.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+/** Dísz vonalkód: a szelvény adataiból képzett, mindig ugyanaz a minta (nem olvasható kód). */
+@Composable
+private fun TicketBarcode(seed: Int, color: Color) {
+    Canvas(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(22.dp)
+    ) {
+        val rnd = Random(seed)
+        var x = 0f
+        val unit = 1.2.dp.toPx()
+        while (x < size.width) {
+            val bar = (1 + rnd.nextInt(3)) * unit
+            val gap = (1 + rnd.nextInt(2)) * unit
+            if (x + bar > size.width) break
+            drawRect(color.copy(alpha = 0.55f), Offset(x, 0f), Size(bar, size.height))
+            x += bar + gap
+        }
     }
 }
