@@ -582,7 +582,9 @@ class MainActivity : ComponentActivity() {
                                     matches = matches,
                                     tipStore = tipStore,
                                     navigate = navigate,
-                                    openMatch = openMatch
+                                    openMatch = openMatch,
+                                    baseOffset = selectedOffset,
+                                    dayLoader = { offset, force -> viewModel.loadMatchesForDay(offset, force) }
                                 )
                             },
 
