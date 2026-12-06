@@ -73,22 +73,29 @@ fun MainSectionHost(
     matches: List<Match>,
     tipStore: TipStore,
     navigate: (String) -> Unit,
-    openMatch: (String) -> Unit
+    openMatch: (String) -> Unit,
+    /** A főoldalon kiválasztott nap (0 = ma); a [matches] ennek a meccseit tartalmazza. */
+    baseOffset: Int = 0,
+    /** Másik nap meccseinek betöltése (offset, kényszerített frissítés); null: nincs napválasztó. */
+    dayLoader: (suspend (Int, Boolean) -> List<Match>)? = null
 ) {
     var slipVersion by remember { mutableIntStateOf(0) }
+    val day = com.example.tippscores.ui.components.rememberDayScope(matches, baseOffset, dayLoader)
 
     when (section) {
         MainSection.SLIP -> {
-            SlipTab(
-                matches = matches,
-                slipVersion = slipVersion,
-                onSlipChanged = { slipVersion++ }
-            )
+            com.example.tippscores.ui.components.DayScoped(day) { dayMatches ->
+                SlipTab(
+                    matches = dayMatches,
+                    slipVersion = slipVersion,
+                    onSlipChanged = { slipVersion++ }
+                )
+            }
         }
 
         MainSection.TIPS -> {
             TipsSection(
-                matches = matches,
+                day = day,
                 tipStore = tipStore,
                 slipVersion = slipVersion,
                 onSlipChanged = { slipVersion++ }
@@ -120,7 +127,7 @@ fun MainSectionHost(
 
 @Composable
 private fun TipsSection(
-    matches: List<Match>,
+    day: com.example.tippscores.ui.components.DayScopeState,
     tipStore: TipStore,
     slipVersion: Int,
     onSlipChanged: () -> Unit
@@ -162,17 +169,21 @@ private fun TipsSection(
 
         Box(modifier = Modifier.weight(1f)) {
             if (mode == 0) {
-                ValueTipsTab(
-                    matches = matches,
-                    slipVersion = slipVersion,
-                    onSlipChanged = onSlipChanged
-                )
+                com.example.tippscores.ui.components.DayScoped(day) { dayMatches ->
+                    ValueTipsTab(
+                        matches = dayMatches,
+                        slipVersion = slipVersion,
+                        onSlipChanged = onSlipChanged
+                    )
+                }
             } else if (mode == 2) {
-                com.example.tippscores.ui.components.AdvisorTab(
-                    matches = matches,
-                    slipVersion = slipVersion,
-                    onSlipChanged = onSlipChanged
-                )
+                com.example.tippscores.ui.components.DayScoped(day) { dayMatches ->
+                    com.example.tippscores.ui.components.AdvisorTab(
+                        matches = dayMatches,
+                        slipVersion = slipVersion,
+                        onSlipChanged = onSlipChanged
+                    )
+                }
             } else {
                 OwnTipsTab(tipStore = tipStore)
             }
