@@ -290,7 +290,13 @@ fun AdvisorTab(
     val board by produceState<DailyBoard?>(null, scoped, factors, oddsVersion) {
         value = withContext(Dispatchers.Default) {
             try {
-                DailyBoardBuilder.build(scoped, factors, { p -> marketOddFor(p) })
+                val history = com.example.tippscores.data.local.OddsHistoryStore.all(context)
+                DailyBoardBuilder.build(
+                    scoped, factors, { p -> marketOddFor(p) },
+                    trend = { p ->
+                        com.example.tippscores.domain.ProSignals.oddsTrend(history[p.matchId].orEmpty(), p.slipMarket, p.slipOutcome)
+                    }
+                )
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (_: Exception) {

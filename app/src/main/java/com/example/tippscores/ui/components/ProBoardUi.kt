@@ -27,6 +27,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.ui.platform.LocalContext
+import com.example.tippscores.data.local.OddsHistoryStore
+import com.example.tippscores.domain.ProSignals
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -222,6 +225,12 @@ fun DailyBoardCard(
                                 color = colors.tertiaryText, fontSize = 10.sp
                             )
                         }
+                        e.trend?.takeIf { kotlin.math.abs(it) >= 0.03 }?.let { t ->
+                            Text(
+                                (if (t < 0) "📉 odds ${pbPct(-t)}-kal esett: a piac mellénk áll" else "📈 odds ${pbPct(t)}-kal nőtt: a piac ellenünk mozog"),
+                                color = if (t < 0) PbGood else PbWarn, fontSize = 10.sp, modifier = Modifier.padding(top = 2.dp)
+                            )
+                        }
                         sidelined[p.matchId]?.let {
                             Text("🩹 $it", color = PbWarn, fontSize = 10.sp, modifier = Modifier.padding(top = 2.dp))
                         }
@@ -333,6 +342,19 @@ fun ProPickDialog(
             }
         }
     }
+    // Oddsmozgás a naplóból (háttérszálon olvassuk)
+    val appContext = LocalContext.current.applicationContext
+    val trend by produceState<Double?>(null, pick.fullKey) {
+        value = withContext(Dispatchers.IO) {
+            try {
+                ProSignals.oddsTrend(OddsHistoryStore.points(appContext, pick.matchId), pick.slipMarket, pick.slipOutcome)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+        }
+    }
     val simBand = sim?.picks?.get(pick.key)
     val band = DailyBoardBuilder.band(pick, simBand)
     val low = band.first
@@ -344,7 +366,7 @@ fun ProPickDialog(
     }
     val odds = oddsText.replace(',', '.').toDoubleOrNull()
     val stake = Staking.advise(low, pick.quality, odds)
-    val risks = DailyBoardBuilder.risks(pick, low, high, sidelined)
+    val risks = DailyBoardBuilder.risks(pick, low, high, sidelined, trend)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -440,6 +462,12 @@ fun ProPickDialog(
                 }
 
                 Spacer(Modifier.height(12.dp))
+                Text("🔎 Miért ezt?", color = colors.primaryText, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                ProText.why(pick, low, high, trend, sim).forEach {
+                    Text("• $it", color = colors.secondaryText, fontSize = 10.sp, modifier = Modifier.padding(top = 2.dp))
+                }
+
+                Spacer(Modifier.height(12.dp))
                 Text("🧠 Elemzés", color = colors.primaryText, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 Text(
                     ProText.summary(pick, low, high, stake, sim),
@@ -447,7 +475,9 @@ fun ProPickDialog(
                 )
                 if (pick.reasons.isNotEmpty()) {
                     Spacer(Modifier.height(8.dp))
-                    pick.reasons.forEach { Text("• $it", color = colors.tertiaryText, fontSize = 10.sp) }
+                    pick.reasons
+                        .filter { !it.startsWith(ProSignals.TAG_FORM) && !it.startsWith(ProSignals.TAG_ABSENCE) }
+                        .forEach { Text("• $it", color = colors.tertiaryText, fontSize = 10.sp) }
                 }
             }
         },

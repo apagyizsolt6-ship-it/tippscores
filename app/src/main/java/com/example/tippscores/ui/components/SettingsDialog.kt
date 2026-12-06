@@ -135,6 +135,10 @@ fun SettingsDialog(
 
                 Spacer(Modifier.height(10.dp))
 
+                TeamNamesRow()
+
+                Spacer(Modifier.height(10.dp))
+
                 Row(
                     modifier =
                         Modifier.fillMaxWidth(),
@@ -329,6 +333,29 @@ fun SettingsDialog(
 // ====================================================================
 // MEGJELENÉS: téma + betűméret
 // ====================================================================
+
+@Composable
+private fun TeamNamesRow() {
+    var open by remember { mutableStateOf(false) }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "Csapatnevek",
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp
+            )
+            Text(
+                text = "Bármelyik csapat nevét átírhatod, ahogy te szeretnéd látni",
+                fontSize = 11.sp
+            )
+        }
+        TextButton(onClick = { open = true }) { Text("✏️ Átírás") }
+    }
+    if (open) TeamNameEditorDialog(onDismiss = { open = false })
+}
 
 @Composable
 private fun StartupAnimationRow() {
