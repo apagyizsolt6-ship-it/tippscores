@@ -1,5 +1,8 @@
 package com.example.tippscores.ui.components
 
+import com.example.tippscores.ui.theme.ThemeSettings
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -72,19 +75,29 @@ fun LeagueHeader(
     // "Üveghatás": áttetsző kék színátmenet, sötétebb kékkel a
     // jobb alsó sarok felé - ettől tűnik üvegesnek/rétegesnek.
     val featuredBrush =
-        Brush.linearGradient(
+        Brush.horizontalGradient(
             colors = listOf(
-                Color(0xE63B82F6),
-                Color(0xCC1D4ED8)
+                Color(0xFF2563EB),
+                Color(0xFF1D4ED8),
+                Color(0xFF1E3A8A)
             )
         )
 
+    // Prémium: a háttér balról jobbra elhalványul, bal szélén vékony akcentus-sáv ül
+    val plainBrush =
+        Brush.horizontalGradient(
+            colors = listOf(
+                fallbackColor,
+                fallbackColor.copy(alpha = if (colors.isDark) 0.45f else 0.35f)
+            )
+        )
+    val accentBar = if (isFeatured) Color(0xFFFBBF24) else ThemeSettings.accent
+
     val backgroundModifier =
-        if (isFeatured) {
-            Modifier.background(featuredBrush)
-        } else {
-            Modifier.background(fallbackColor)
-        }
+        (if (isFeatured) Modifier.background(featuredBrush) else Modifier.background(plainBrush))
+            .drawBehind {
+                drawRect(accentBar, size = Size(3.dp.toPx(), size.height))
+            }
 
     val textColor =
         if (isFeatured) Color.White else colors.primaryText

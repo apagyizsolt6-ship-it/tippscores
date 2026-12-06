@@ -119,7 +119,8 @@ fun ValueTipsTab(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
-                color = colors.cardBackground
+                color = colors.cardBackground,
+        border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Text(
@@ -383,7 +384,8 @@ private fun ScanConfigCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = colors.cardBackground
+        color = colors.cardBackground,
+        border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(
@@ -474,7 +476,8 @@ private fun HistoryCard(version: Int, scanKey: Int) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = colors.cardBackground
+        color = colors.cardBackground,
+        border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(
@@ -564,7 +567,8 @@ private fun FilterCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = colors.cardBackground
+        color = colors.cardBackground,
+        border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(
@@ -721,7 +725,8 @@ private fun InfoText(text: String) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = colors.cardBackground
+        color = colors.cardBackground,
+        border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
     ) {
         Text(
             text,
@@ -786,7 +791,8 @@ private fun ValueTipCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
-        color = colors.cardBackground
+        color = colors.cardBackground,
+        border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Text(
@@ -1170,7 +1176,8 @@ private fun SuggestionsCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = colors.cardBackground
+        color = colors.cardBackground,
+        border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(

@@ -163,8 +163,19 @@ fun DailyBoardCard(
     onOpen: (AdvisorPick) -> Unit,
     onCombo: (List<AdvisorPick>) -> Unit
 ) {
-    Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = colors.cardBackground) {
-        Column(modifier = Modifier.padding(14.dp)) {
+    Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = colors.cardBackground,
+        border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))) {
+        Column(
+            modifier = Modifier
+                .background(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                        colors = listOf(com.example.tippscores.ui.theme.ThemeSettings.accent.copy(alpha = 0.12f), Color.Transparent),
+                        startY = 0f,
+                        endY = 320f
+                    )
+                )
+                .padding(14.dp)
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "📌 Napi ajánlat",

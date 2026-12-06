@@ -63,7 +63,8 @@ fun WeekendPlannerCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = colors.cardBackground
+        color = colors.cardBackground,
+        border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Text("🗓 Hétvégi csomag", color = colors.primaryText, fontWeight = FontWeight.Bold, fontSize = 13.sp)
@@ -143,7 +144,8 @@ fun WeekendPlannerCard(
                                     onSlipChanged()
                                 },
                             shape = RoundedCornerShape(8.dp),
-                            color = colors.cardBackground
+                            color = colors.cardBackground,
+        border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
                         ) {
                             Text(
                                 "➕ Szelvényre (${item.stake} Ft)",

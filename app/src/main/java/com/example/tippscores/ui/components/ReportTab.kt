@@ -131,7 +131,8 @@ fun ReportTab(slipVersion: Int) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
-                    color = colors.cardBackground
+                    color = colors.cardBackground,
+        border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
                 ) {
                     Text(
                         "Ebben az időszakban még nincs adat. Adj le tippeket, rögzíts szelvényt, vagy nyisd " +
@@ -214,7 +215,8 @@ private fun SlipsCard(report: PeriodReport) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = colors.cardBackground
+        color = colors.cardBackground,
+        border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Text("🧾 Szelvények", color = colors.primaryText, fontWeight = FontWeight.Bold, fontSize = 14.sp)
@@ -258,7 +260,8 @@ private fun TipsCard(report: PeriodReport) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = colors.cardBackground
+        color = colors.cardBackground,
+        border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Text("🎯 Tippjáték", color = colors.primaryText, fontWeight = FontWeight.Bold, fontSize = 14.sp)
@@ -295,7 +298,8 @@ private fun ModelCard(report: PeriodReport) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = colors.cardBackground
+        color = colors.cardBackground,
+        border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Text("🤖 Modell", color = colors.primaryText, fontWeight = FontWeight.Bold, fontSize = 14.sp)

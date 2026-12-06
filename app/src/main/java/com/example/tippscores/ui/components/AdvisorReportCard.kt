@@ -72,7 +72,8 @@ fun AdvisorReportCard(version: Int = 0) {
     val track = remember(log) { try { BoardPerformance.of(log) } catch (_: Exception) { null } }
     val leagues = remember(log) { try { AdvisorStats.byLeague(log, minCount = 5).take(8) } catch (_: Exception) { emptyList() } }
 
-    Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = colors.cardBackground) {
+    Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = colors.cardBackground,
+        border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))) {
         Column(modifier = Modifier.padding(14.dp)) {
             Text("🎯 Esélyes tippek utóelemzése", color = colors.primaryText, fontWeight = FontWeight.Bold, fontSize = 14.sp)
             Text(

@@ -447,7 +447,8 @@ fun AdvisorTab(
             val head = advice.headline
             val accent = advConvictionColor(head.conviction)
             val moreKey = head.matchId
-            Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = colors.cardBackground) {
+            Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = colors.cardBackground,
+        border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -855,7 +856,8 @@ private fun AdvGroupChips(selected: Int, colors: AppColorScheme, onSelect: (Int)
 
 @Composable
 private fun AdvCard(colors: AppColorScheme, content: @Composable () -> Unit) {
-    Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = colors.cardBackground) {
+    Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = colors.cardBackground,
+        border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))) {
         Column(modifier = Modifier.padding(14.dp)) { content() }
     }
 }

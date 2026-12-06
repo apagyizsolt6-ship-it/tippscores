@@ -80,7 +80,7 @@ fun MatchRow(
         when {
 
             match.isLive ->
-                Color(0xFFDC2626)
+                Color.White
 
             match.status.uppercase() == "FT" ->
                 Color(0xFF16A34A)
@@ -108,7 +108,7 @@ fun MatchRow(
                 colors.cardBackground
     ) {
 
-        Column {
+        Column(modifier = Modifier.liveRowAccent(match.isLive)) {
 
             Row(
                 modifier =
@@ -197,11 +197,11 @@ fun MatchRow(
 
                     Surface(
                         shape =
-                            RoundedCornerShape(5.dp),
+                            RoundedCornerShape(9.dp),
 
                         color =
                             if (match.isLive)
-                                Color(0xFFFFE4E6)
+                                Color(0xFFDC2626)
                             else
                                 colors.statusChipBackground
                     ) {
@@ -340,9 +340,21 @@ fun MatchRow(
                 // EREDMÉNY
                 // ==================================================
 
+                val hs = match.homeScore
+                val aws = match.awayScore
+                val settled = finishedNow && hs != null && aws != null && hs != aws
+                val homeColor =
+                    if (match.isLive) Color(0xFFDC2626)
+                    else if (settled && hs!! < aws!!) colors.tertiaryText
+                    else colors.primaryText
+                val awayColor =
+                    if (match.isLive) Color(0xFFDC2626)
+                    else if (settled && aws!! < hs!!) colors.tertiaryText
+                    else colors.primaryText
+
                 Column(
                     modifier =
-                        Modifier.width(28.dp),
+                        Modifier.width(30.dp),
 
                     horizontalAlignment =
                         Alignment.End
@@ -354,16 +366,12 @@ fun MatchRow(
                                 ?.toString()
                                 ?: "-",
 
-                        color =
-                            if (match.isLive)
-                                Color(0xFFDC2626)
-                            else
-                                colors.primaryText,
+                        color = homeColor,
 
-                        fontSize = 14.sp,
+                        fontSize = 15.sp,
 
                         fontWeight =
-                            FontWeight.Bold
+                            FontWeight.ExtraBold
                     )
 
                     Spacer(
@@ -377,16 +385,12 @@ fun MatchRow(
                                 ?.toString()
                                 ?: "-",
 
-                        color =
-                            if (match.isLive)
-                                Color(0xFFDC2626)
-                            else
-                                colors.primaryText,
+                        color = awayColor,
 
-                        fontSize = 14.sp,
+                        fontSize = 15.sp,
 
                         fontWeight =
-                            FontWeight.Bold
+                            FontWeight.ExtraBold
                     )
                 }
 
@@ -445,7 +449,7 @@ fun MatchRow(
                                 ),
 
                             shape =
-                                RoundedCornerShape(5.dp),
+                                RoundedCornerShape(8.dp),
 
                             color =
                                 Color(0xFFDCFCE7)

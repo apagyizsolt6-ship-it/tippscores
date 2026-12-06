@@ -58,7 +58,8 @@ fun SlipTrackerCard(openCount: Int, colors: AppColorScheme) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
-        color = colors.cardBackground
+        color = colors.cardBackground,
+        border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
     ) {
         Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
@@ -110,7 +111,8 @@ fun SlipCompareCard(slips: List<Slip>, draft: Slip?, colors: AppColorScheme) {
     if (candidates.size >= 2) Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
-        color = colors.cardBackground
+        color = colors.cardBackground,
+        border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Text("⚖ Szelvény-összehasonlítás", color = colors.primaryText, fontWeight = FontWeight.Bold, fontSize = 13.sp)
