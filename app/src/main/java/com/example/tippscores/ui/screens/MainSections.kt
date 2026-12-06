@@ -84,11 +84,12 @@ fun MainSectionHost(
 
     when (section) {
         MainSection.SLIP -> {
-            com.example.tippscores.ui.components.DayScoped(day) { dayMatches ->
+            com.example.tippscores.ui.components.DayScoped(day) { dayMatches, dayOffset ->
                 SlipTab(
                     matches = dayMatches,
                     slipVersion = slipVersion,
-                    onSlipChanged = { slipVersion++ }
+                    onSlipChanged = { slipVersion++ },
+                    dayOffset = dayOffset
                 )
             }
         }
@@ -169,7 +170,7 @@ private fun TipsSection(
 
         Box(modifier = Modifier.weight(1f)) {
             if (mode == 0) {
-                com.example.tippscores.ui.components.DayScoped(day) { dayMatches ->
+                com.example.tippscores.ui.components.DayScoped(day) { dayMatches, dayOffset ->
                     ValueTipsTab(
                         matches = dayMatches,
                         slipVersion = slipVersion,
@@ -177,7 +178,7 @@ private fun TipsSection(
                     )
                 }
             } else if (mode == 2) {
-                com.example.tippscores.ui.components.DayScoped(day) { dayMatches ->
+                com.example.tippscores.ui.components.DayScoped(day) { dayMatches, dayOffset ->
                     com.example.tippscores.ui.components.AdvisorTab(
                         matches = dayMatches,
                         slipVersion = slipVersion,
