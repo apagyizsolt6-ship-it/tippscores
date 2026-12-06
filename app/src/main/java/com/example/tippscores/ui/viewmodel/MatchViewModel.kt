@@ -614,6 +614,12 @@ class MatchViewModel(
         )
     }
 
+    /** Egy másik nap meccsei (csak olvasás, a főoldali listát nem érinti) – a Tippjáték napválasztójához. */
+    suspend fun loadMatchesForDay(offset: Int, forceRefresh: Boolean = false): List<com.example.tippscores.data.model.Match> =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            repository.fetchMatchesForDay(offset, forceRefresh)
+        }
+
     // ========================================================
     // MÉRKŐZÉSEK BETÖLTÉSE
     // ========================================================
