@@ -29,7 +29,7 @@ data class AppColorScheme(
 
 val LightAppColors = AppColorScheme(
     isDark = false,
-    screenBackground = Color(0xFFF5F7FB),
+    screenBackground = Color(0xFFF2F5FA),
     cardBackground = Color.White,
     cardBackgroundLive = Color(0xFFFFF7F7),
     headerFallback = Color(0xFFFFFBEB),
@@ -44,15 +44,15 @@ val LightAppColors = AppColorScheme(
 
 val DarkAppColors = AppColorScheme(
     isDark = true,
-    screenBackground = Color(0xFF0B1220),
-    cardBackground = Color(0xFF141C2E),
+    screenBackground = Color(0xFF0A101D),
+    cardBackground = Color(0xFF121B2D),
     cardBackgroundLive = Color(0xFF2A1418),
     headerFallback = Color(0xFF1C2438),
     primaryText = Color(0xFFE7ECF5),
     secondaryText = Color(0xFF9AA7BE),
     tertiaryText = Color(0xFF6B7793),
-    divider = Color(0xFF232D45),
-    chipBackground = Color(0xFF1B2A44),
+    divider = Color(0xFF222E48),
+    chipBackground = Color(0xFF1A2945),
     statusChipBackground = Color(0xFF1E293B),
     topBar = Color(0xFF0A0F1E)
 )
