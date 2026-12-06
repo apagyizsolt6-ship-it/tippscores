@@ -131,6 +131,10 @@ fun SettingsDialog(
 
                 Spacer(Modifier.height(10.dp))
 
+                StartupAnimationRow()
+
+                Spacer(Modifier.height(10.dp))
+
                 Row(
                     modifier =
                         Modifier.fillMaxWidth(),
@@ -325,6 +329,36 @@ fun SettingsDialog(
 // ====================================================================
 // MEGJELENÉS: téma + betűméret
 // ====================================================================
+
+@Composable
+private fun StartupAnimationRow() {
+    val context = LocalContext.current
+    val prefs = remember { ApiPreferences(context) }
+    var enabled by remember { mutableStateOf(prefs.startupAnimation) }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "Indító animáció",
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp
+            )
+            Text(
+                text = "Kb. 12 mp-es nyitókép induláskor (koppintásra átugorható)",
+                fontSize = 11.sp
+            )
+        }
+        Switch(
+            checked = enabled,
+            onCheckedChange = {
+                enabled = it
+                prefs.startupAnimation = it
+            }
+        )
+    }
+}
 
 @Composable
 private fun ThemeSection() {
