@@ -117,12 +117,14 @@ private fun PbBandBar(low: Double, high: Double, tone: Color, colors: AppColorSc
     val a = low.toFloat().coerceIn(0.001f, 1f)
     val b = (high - low).toFloat().coerceIn(0.01f, 1f)
     val c = (1f - a - b).coerceAtLeast(0.001f)
+    val reveal = rememberReveal()
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(10.dp)
             .clip(RoundedCornerShape(50))
             .background(colors.chipBackground)
+            .revealFromStart(reveal)
     ) {
         Spacer(Modifier.weight(a))
         Box(Modifier.weight(b).fillMaxHeight().background(tone.copy(alpha = 0.8f)))
@@ -132,6 +134,7 @@ private fun PbBandBar(low: Double, high: Double, tone: Color, colors: AppColorSc
 
 @Composable
 private fun PbBar(frac: Double, tone: Color, colors: AppColorScheme) {
+    val reveal = rememberReveal()
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -143,6 +146,7 @@ private fun PbBar(frac: Double, tone: Color, colors: AppColorScheme) {
             modifier = Modifier
                 .fillMaxWidth(frac.coerceIn(0.02, 1.0).toFloat())
                 .fillMaxHeight()
+                .revealFromStart(reveal)
                 .clip(RoundedCornerShape(50))
                 .background(tone)
         )
@@ -196,7 +200,7 @@ fun DailyBoardCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(top = 12.dp)
-                            .clickable { onOpen(p) }
+                            .bounceClickable { onOpen(p) }
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(
@@ -304,7 +308,7 @@ fun DailyBoardCard(
                     if (board.combo.all { it.pick.slipMarket != null }) {
                         Spacer(Modifier.height(8.dp))
                         Surface(
-                            modifier = Modifier.clickable { onCombo(board.combo.map { it.pick }) },
+                            modifier = Modifier.bounceClickable { onCombo(board.combo.map { it.pick }) },
                             shape = RoundedCornerShape(50),
                             color = ThemeSettings.accent
                         ) {

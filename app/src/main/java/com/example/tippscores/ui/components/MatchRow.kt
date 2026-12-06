@@ -34,6 +34,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -352,6 +355,27 @@ fun MatchRow(
                     else if (settled && aws!! < hs!!) colors.tertiaryText
                     else colors.primaryText
 
+                // Gól-pillanat: csak élő meccsnél, és csak ha az állás a megjelenés után változik.
+                val scorePop = remember { Animatable(1f) }
+                val seenScore = remember { intArrayOf(hs ?: -1, aws ?: -1) }
+                LaunchedEffect(hs, aws) {
+                    val h = hs ?: -1
+                    val a2 = aws ?: -1
+                    val changed = h != seenScore[0] || a2 != seenScore[1]
+                    seenScore[0] = h
+                    seenScore[1] = a2
+                    if (changed && match.isLive) {
+                        scorePop.snapTo(1f)
+                        scorePop.animateTo(1.4f, tween(120))
+                        scorePop.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
+                    }
+                }
+                val popModifier = Modifier.graphicsLayer {
+                    scaleX = scorePop.value
+                    scaleY = scorePop.value
+                    transformOrigin = TransformOrigin(1f, 0.5f)
+                }
+
                 Column(
                     modifier =
                         Modifier.width(30.dp),
@@ -365,6 +389,8 @@ fun MatchRow(
                             match.homeScore
                                 ?.toString()
                                 ?: "-",
+
+                        modifier = popModifier,
 
                         color = homeColor,
 
@@ -384,6 +410,8 @@ fun MatchRow(
                             match.awayScore
                                 ?.toString()
                                 ?: "-",
+
+                        modifier = popModifier,
 
                         color = awayColor,
 

@@ -510,6 +510,7 @@ fun SlipTab(
                                             colors = colors,
                                             legCount = draft.size,
                                             possibleValue = money(sysCalc?.maxReturn ?: (stake * combinedOdd)),
+                                            animateValue = true,
                                             bindingLabel = activeSystem?.let { "${it.name} (${it.betCount} fogadás)" }
                                         )
                                         Text(

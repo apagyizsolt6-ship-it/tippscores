@@ -245,7 +245,7 @@ fun TicketLegRow(
                 Text(
                     "✕",
                     modifier = Modifier
-                        .clickable(onClick = onRemove)
+                        .bounceClickable(onClick = onRemove)
                         .padding(start = 12.dp, top = 0.dp, bottom = 2.dp),
                     color = colors.secondaryText,
                     fontSize = 15.sp
@@ -321,7 +321,9 @@ fun TicketTotals(
     legCount: Int = 0,
     /** Rendszerszelvénynél a kötés neve (pl. "Trixie (4 fogadás)"); felülírja a kombi / egyes feliratot. */
     bindingLabel: String? = null,
-    edgeInset: Dp = 14.dp
+    edgeInset: Dp = 14.dp,
+    /** Igaz: a nyeremény a megjelenéskor / változáskor felszámol az új értékig (a készülő szelvényen). */
+    animateValue: Boolean = false
 ) {
     val accent = ThemeSettings.accent
     val notchColor = colors.screenBackground
@@ -381,15 +383,16 @@ fun TicketTotals(
                 fontSize = 10.sp,
                 letterSpacing = 1.sp
             )
-            Text(
-                possibleValue,
-                style = TextStyle(
-                    brush = Brush.horizontalGradient(listOf(accent.lighten(0.15f), accent.darken(0.8f))),
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 22.sp
-                ),
-                maxLines = 1
+            val payStyle = TextStyle(
+                brush = Brush.horizontalGradient(listOf(accent.lighten(0.15f), accent.darken(0.8f))),
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 22.sp
             )
+            if (animateValue) {
+                CountUpText(possibleValue, style = payStyle)
+            } else {
+                Text(possibleValue, style = payStyle, maxLines = 1)
+            }
         }
 
         Spacer(Modifier.height(12.dp))

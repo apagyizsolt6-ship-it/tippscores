@@ -52,7 +52,7 @@ fun signedFt(v: Double): String = (if (v >= 0) "+" else "−") + pMoney(v)
 @Composable
 fun SlipPill(text: String, color: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Surface(
-        modifier = modifier.clickable(onClick = onClick),
+        modifier = modifier.bounceClickable(onClick = onClick),
         shape = RoundedCornerShape(50),
         color = color.copy(alpha = 0.12f)
     ) {
