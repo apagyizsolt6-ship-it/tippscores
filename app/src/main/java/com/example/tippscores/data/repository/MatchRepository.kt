@@ -648,6 +648,56 @@ class MatchRepository(
         val kickoffMillis: Long?
     )
 
+    private val dayCache =
+        java.util.concurrent.ConcurrentHashMap<Int, Pair<Long, List<Match>>>()
+
+    /**
+     * Egy tetszőleges nap (mai naptól számított [offset]) meccsei, az adatbázis ÉRINTÉSE nélkül.
+     * A Tippjáték képernyő napválasztója használja; a főoldali lista így nem változik.
+     * 20 percig gyorsítótárban marad; hiba esetén a lejárt gyorsítótár még jobb a semminél.
+     */
+    suspend fun fetchMatchesForDay(offset: Int, forceRefresh: Boolean = false): List<Match> {
+        val key = apiPreferences.statpalApiKey.trim()
+        if (key.isEmpty()) {
+            throw IllegalStateException("A StatPal API-kulcs nincs megadva.")
+        }
+        val safeOffset = offset.coerceIn(-7, 7)
+        val now = System.currentTimeMillis()
+        val cached = dayCache[safeOffset]
+        if (!forceRefresh && cached != null && now - cached.first < 20 * 60_000L) {
+            return cached.second
+        }
+        return try {
+            val response = fetchDailyAligned(offset = safeOffset, key = key)
+            if (response.data == null) {
+                throw IllegalStateException("A StatPal üres választ adott a kiválasztott napra.")
+            }
+            val entities = buildEntities(
+                leagues = response.data?.leagues.orEmpty(),
+                offsetDays = safeOffset,
+                forceLive = false,
+                previousById = emptyMap(),
+                teamLogos = emptyMap()
+            )
+            val list = entities
+                .sortedWith(
+                    compareBy<MatchEntity> { timeSortKey(it.status, it.isLive) }
+                        .thenBy { it.leagueCountry }
+                        .thenBy { it.leagueName }
+                        .thenBy { it.homeTeam }
+                        .thenBy { it.id }
+                )
+                .map { it.toMatch() }
+            dayCache[safeOffset] = now to list
+            list
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            e.printStackTrace()
+            cached?.second ?: throw e
+        }
+    }
+
     private val scheduleCache =
         java.util.concurrent.ConcurrentHashMap<Int, Pair<Long, List<ScheduleDayItem>>>()
 
