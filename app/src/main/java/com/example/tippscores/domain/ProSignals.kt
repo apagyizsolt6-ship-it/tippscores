@@ -54,7 +54,7 @@ object ProSignals {
         if (row == null || row.played < 3) return null
         val letters = row.form.orEmpty().uppercase().filter { it == 'W' || it == 'D' || it == 'L' }.takeLast(5)
         if (letters.length < 3) return null
-        val pts = letters.sumOf { if (it == 'W') 3 else if (it == 'D') 1 else 0 }
+        val pts = letters.count { it == 'W' } * 3 + letters.count { it == 'D' }
         return FormRead(
             letters = letters,
             ppgRecent = pts.toDouble() / letters.length,
