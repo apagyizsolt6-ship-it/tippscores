@@ -26,7 +26,10 @@ data class PredictionInput(
     /** Az adott bajnokság tanult korrekciója a globális hangoláshoz képest. */
     val leagueFactors: LeagueFactors? = null,
     /** Hamis: a modell nem használja az előző szezonok összesítését (a magyarázó „mi lenne nélküle” számításához). */
-    val useHistory: Boolean = true
+    val useHistory: Boolean = true,
+    /** A formából (a tabella betűsorából) számolt gólszorzó a hazai / vendég csapatra (1,0 = nincs hatás). */
+    val homeFormFactor: Double = 1.0,
+    val awayFormFactor: Double = 1.0
 )
 
 /**
@@ -196,6 +199,10 @@ object MatchPredictor {
         awayLambda *= (1.0 - minOf(0.12, 0.012 * awayLoad)) * (1.0 + minOf(0.10, 0.010 * homeLoad))
         val absenceGoalsHome = homeLambda - homeBeforeAbsence
         val absenceGoalsAway = awayLambda - awayBeforeAbsence
+
+        // Forma-lendület (a tabella utolsó 5 meccséből, a szezonátlaghoz képest): legfeljebb ±7%
+        homeLambda *= input.homeFormFactor.coerceIn(0.85, 1.15)
+        awayLambda *= input.awayFormFactor.coerceIn(0.85, 1.15)
 
         // Pihenőnapok: a sűrű menetrend kissé fárasztja a csapatot
         homeLambda *= RestDays.factor(input.homeRestDays)

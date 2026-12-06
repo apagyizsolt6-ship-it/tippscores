@@ -202,7 +202,9 @@ object TipAdvisor {
         match: Match,
         p: ModelPrediction,
         playedAvg: Double,
-        stats: TeamStatIndex?
+        stats: TeamStatIndex?,
+        /** A forma és a hiányzók sorai a kártyára (ProSignals); üres, ha nincs ilyen adat. */
+        signalLines: List<String> = emptyList()
     ): List<AdvisorPick> {
         val out = ArrayList<AdvisorPick>()
         val quality = goalQuality(p, playedAvg)
@@ -214,7 +216,8 @@ object TipAdvisor {
             add(String.format(Locale.US, "Várható gólok: %.1f – %.1f", p.expectedHomeGoals, p.expectedAwayGoals))
             add(if (p.usedStandings) "A tabella alapján" else "Tabella nélkül")
             if (p.usedHistory) add("Az előző szezonok adataival (liga-átlag, hazai előny, csapaterősség)")
-            add("Forma és hiányzók részben vagy egyáltalán nincsenek figyelembe véve")
+            if (signalLines.isNotEmpty()) addAll(signalLines)
+            else add("Forma és hiányzók nincsenek figyelembe véve (nincs rá adat)")
             if (tier == LeagueTier.MINOR) add("Alsóbb ligás vagy utánpótlás-mérkőzés: a becslés óvatosabb")
         }
 

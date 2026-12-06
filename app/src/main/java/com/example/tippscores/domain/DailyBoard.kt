@@ -18,7 +18,9 @@ data class BoardEntry(
     val simulated: Boolean,
     val stake: StakeAdvice,
     val score: Double,
-    val risks: List<String>
+    val risks: List<String>,
+    /** Az odds mozgása a legkorábbi mérés óta (negatív = esett, a piac mellénk áll); null, ha nincs mérés. */
+    val trend: Double? = null
 )
 
 /** A napi tételek együttes kimenetele (függetlenséget feltételezve). */
@@ -61,7 +63,7 @@ object DailyBoardBuilder {
     }
 
     /** A tipp kockázati pontjai szövegben. [sidelined]: a hiányzók szövege, ha ismert. */
-    fun risks(pick: AdvisorPick, low: Double, high: Double, sidelined: String? = null): List<String> {
+    fun risks(pick: AdvisorPick, low: Double, high: Double, sidelined: String? = null, trend: Double? = null): List<String> {
         val out = ArrayList<String>()
         if (pick.quality < 45) out += "Kevés adat áll a becslés mögött (${pick.quality}/100)"
         else if (pick.quality < 65) out += "Közepes adatminőség (${pick.quality}/100)"
@@ -74,6 +76,7 @@ object DailyBoardBuilder {
         if (pick.prob > 0.85) out += "Nagyon magas esély: az irodák ezt jellemzően nagyon alacsony szorzóval árazzák"
         if (pick.reasons.any { it.contains("Tabella nélkül") }) out += "Nincs tabella-adat a meccshez"
         if (!sidelined.isNullOrBlank()) out += "Hiányzók: $sidelined"
+        if (trend != null && trend >= 0.05) out += "A szorzó ${pct(trend)}-kal emelkedett a mérések óta: a piac ellenünk mozog"
         return out
     }
 
@@ -86,7 +89,9 @@ object DailyBoardBuilder {
         picks: List<AdvisorPick>,
         factors: Map<String, Double> = emptyMap(),
         marketOdd: (AdvisorPick) -> Double? = { null },
-        kellyFraction: Double = 0.25
+        kellyFraction: Double = 0.25,
+        /** Az odds mozgása a tippre (lásd [ProSignals.oddsTrend]); null, ha nincs adat. */
+        trend: (AdvisorPick) -> Double? = { null }
     ): DailyBoard {
         val candidates = picks
             .filter { it.prob >= 0.58 && it.quality >= 40 && it.leagueTier != LeagueTier.MINOR }
@@ -115,7 +120,7 @@ object DailyBoardBuilder {
             val simBand = simByMatch[p.matchId]?.picks?.get(p.key)
             val (low, high) = band(p, simBand)
             val score = low * (0.6 + p.quality / 250.0) * p.leagueTier.rankWeight * p.group.rankWeight *
-                (factors[p.group.key] ?: 1.0)
+                (factors[p.group.key] ?: 1.0) * ProSignals.trendScoreFactor(trend(p))
             Triple(p, Triple(low, high, simBand != null), score)
         }.filter { it.second.first >= MIN_LOW }.sortedByDescending { it.third }
 
@@ -135,7 +140,8 @@ object DailyBoardBuilder {
             chosen += BoardEntry(
                 pick = p, low = b.first, high = b.second, simulated = b.third,
                 stake = Staking.advise(b.first, p.quality, marketOdd(p), kellyFraction),
-                score = score, risks = risks(p, b.first, b.second)
+                score = score, risks = risks(p, b.first, b.second, trend = trend(p)),
+                trend = trend(p)
             )
         }
 
@@ -202,6 +208,28 @@ object ProText {
 
     private fun pct(p: Double) = String.format(Locale.US, "%.0f%%", p * 100)
     private fun odds(v: Double) = String.format(Locale.US, "%.2f", v).replace('.', ',')
+
+    /**
+     * „Miért ezt?”: rövid, pontokba szedett indoklás a számokból (helyi, hálózat nélkül): a modell esélye és sávja,
+     * a forma, a hiányzók, az oddsmozgás és az adatminőség. A forma/hiányzó sorokat a tipp indokaiból veszi.
+     */
+    fun why(pick: AdvisorPick, low: Double, high: Double, trend: Double?, sim: MatchSimulation?): List<String> {
+        val out = ArrayList<String>()
+        out += "A modell ${pct(pick.prob)} esélyt ad (óvatos érték ${pct(low)}, felső ${pct(high)}), a reális szorzó ${odds(pick.fairOdds)}."
+        if (pick.expHome > 0.0 && pick.expAway > 0.0) {
+            val g = String.format(Locale.US, "%.1f – %.1f", pick.expHome, pick.expAway).replace('.', ',')
+            out += "Várható gólok: $g" + (sim?.topScores?.firstOrNull()?.let { ", a leggyakoribb végeredmény ${it.home}–${it.away}" } ?: "") + "."
+        }
+        pick.reasons.firstOrNull { it.startsWith(ProSignals.TAG_FORM) }?.let { out += it.removePrefix(ProSignals.TAG_FORM).trim().let { t -> "Forma: $t" } }
+        pick.reasons.firstOrNull { it.startsWith(ProSignals.TAG_ABSENCE) }?.let { out += "Hiányzók: " + it.removePrefix(ProSignals.TAG_ABSENCE).trim() }
+        ProSignals.trendLine(trend)?.let { out += "Oddsmozgás: " + it.removePrefix(ProSignals.TAG_ODDS).trim() }
+        out += when {
+            pick.quality >= 65 -> "Az adatminőség jó (${pick.quality}/100): tabella, előző szezonok és forma is a becslés mögött áll."
+            pick.quality >= 45 -> "Az adatminőség közepes (${pick.quality}/100): a becslést óvatosan kezeld."
+            else -> "Az adatminőség gyenge (${pick.quality}/100): ezért a modell visszahúzza az esélyt, és kisebb tét javasolt."
+        }
+        return out
+    }
 
     fun summary(pick: AdvisorPick, low: Double, high: Double, stake: StakeAdvice, sim: MatchSimulation?): String {
         val sb = StringBuilder()
