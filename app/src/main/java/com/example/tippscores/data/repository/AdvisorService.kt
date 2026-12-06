@@ -8,8 +8,12 @@ import com.example.tippscores.data.local.CalibrationLogStore
 import com.example.tippscores.data.local.LeagueBlocklist
 import com.example.tippscores.data.local.SeasonHistoryStore
 import com.example.tippscores.data.local.TeamStatsStore
+import com.example.tippscores.data.localization.TeamNames
 import com.example.tippscores.data.model.Match
+import com.example.tippscores.data.model.StandingRow
+import com.example.tippscores.data.util.JsonX
 import com.example.tippscores.domain.AdvisorPick
+import com.example.tippscores.domain.ProSignals
 import com.example.tippscores.domain.LeagueTier
 import com.example.tippscores.domain.ListFilter
 import com.example.tippscores.domain.MatchPredictor
@@ -52,6 +56,14 @@ object AdvisorService {
             .map { it.id }.sorted().joinToString(",") + "#" + stats
     }
 
+    /** A meccs csapatának tabellasora: azonosító, ennek híján a normalizált név alapján. */
+    private fun rowOf(rows: List<StandingRow>, name: String, id: String?): StandingRow? {
+        if (!id.isNullOrBlank()) rows.firstOrNull { it.teamId == id }?.let { return it }
+        val n = JsonX.norm(name)
+        if (n.length < 3) return null
+        return rows.firstOrNull { JsonX.norm(it.team) == n }
+    }
+
     suspend fun run(
         context: Context,
         matches: List<Match>,
@@ -71,6 +83,7 @@ object AdvisorService {
 
         val prefs = ApiPreferences(app)
         val standingsRepo = StandingsRepository { prefs.statpalApiKey }
+        val sidelinedRepo = SidelinedRepository { prefs.statpalApiKey }
         val blocked = LeagueBlocklist.ids(app)
         val profiles = try {
             CalibrationLogStore(app).leagueProfiles()
@@ -117,6 +130,26 @@ object AdvisorService {
             val statIndex = TeamStatPriors.get(leagueId)
 
             for (m in leagueMatches) {
+                // Pro jelek: forma (a már letöltött tabellából) és hiányzók (közös, fél óráig élő gyorsítótár)
+                val homeForm = ProSignals.formRead(rowOf(rows, m.homeTeam, m.homeTeamId))
+                val awayForm = ProSignals.formRead(rowOf(rows, m.awayTeam, m.awayTeamId))
+                val (homeFormFactor, awayFormFactor) = ProSignals.formFactors(homeForm, awayForm)
+                val side = try {
+                    sidelinedRepo.lookup(m)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+                val homeText = side?.home?.describe(3).orEmpty()
+                val awayText = side?.away?.describe(3).orEmpty()
+                val signalLines = listOfNotNull(
+                    ProSignals.formLine(TeamNames.display(m.homeTeam), homeForm, TeamNames.display(m.awayTeam), awayForm),
+                    ProSignals.absenceLine(
+                        TeamNames.display(m.homeTeam), side?.home?.load ?: 0.0, homeText,
+                        TeamNames.display(m.awayTeam), side?.away?.load ?: 0.0, awayText
+                    )
+                )
                 val prediction = try {
                     MatchPredictor.predict(
                         PredictionInput(
@@ -125,7 +158,11 @@ object AdvisorService {
                             homeTeamId = m.homeTeamId,
                             awayTeamId = m.awayTeamId,
                             standings = standings,
-                            leagueFactors = factors
+                            leagueFactors = factors,
+                            homeAbsence = side?.home?.load ?: 0.0,
+                            awayAbsence = side?.away?.load ?: 0.0,
+                            homeFormFactor = homeFormFactor,
+                            awayFormFactor = awayFormFactor
                         )
                     )
                 } catch (e: CancellationException) {
@@ -135,7 +172,7 @@ object AdvisorService {
                 } ?: continue
                 if (!prediction.usedStandings) continue
                 modelled++
-                picks += TipAdvisor.picksFor(m, prediction, playedAvg, statIndex)
+                picks += TipAdvisor.picksFor(m, prediction, playedAvg, statIndex, signalLines)
             }
         }
         onProgress(taken.size, taken.size)

@@ -55,9 +55,8 @@ class SidelinedRepository(
         val sidelined: MatchSidelined
     )
 
-    private var entries: List<Entry> = emptyList()
-    private var loadedAt = 0L
-    private var failedAt = 0L
+    // A gyorsítótár az egész appban közös (a companion-ben), így a Tippajánló, a szelvény-figyelő és a
+    // részletek-ablak együtt is csak fél óránként kérik le a hiányzó-listát.
 
     suspend fun lookup(match: Match): MatchSidelined? {
         ensureLoaded()
@@ -139,6 +138,15 @@ class SidelinedRepository(
     }
 
     private companion object {
+        @Volatile
+        var entries: List<Entry> = emptyList()
+
+        @Volatile
+        var loadedAt = 0L
+
+        @Volatile
+        var failedAt = 0L
+
         const val BASE = "https://statpal.io/api/v2/soccer"
         const val TTL_MS = 30 * 60 * 1000L
         const val FAIL_BLOCK_MS = 5 * 60 * 1000L
