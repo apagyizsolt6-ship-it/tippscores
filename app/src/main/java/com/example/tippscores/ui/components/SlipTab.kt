@@ -1097,6 +1097,7 @@ private fun PlacedSlipCard(
     val states = remember(slip, matches) { legNowStates(slip, matches) }
     val now = remember(slip, states) { com.example.tippscores.domain.SlipNow.evaluate(slip, states) }
     val next = remember(slip, matches, dayOffset) { nextEvent(slip, matches, dayOffset = dayOffset) }
+    val insight = remember(slip, matches) { com.example.tippscores.domain.SlipLiveInsights.compute(slip, matches) }
     val accent = moodColor(now.mood)
 
     Surface(
@@ -1156,6 +1157,9 @@ private fun PlacedSlipCard(
 
             Column(modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 20.dp)) {
                 SlipSummaryBlock(slip = slip, matches = matches, now = now, next = next, colors = colors)
+                if (status == SlipStatus.OPEN && !slip.isCashedOut) {
+                    SlipLivePanel(slip = slip, insight = insight, matches = matches, colors = colors)
+                }
                 com.example.tippscores.domain.WhatIf.forSlip(slip)?.let {
                     Spacer(Modifier.height(8.dp))
                     WhatIfNote(it, colors)
@@ -1250,6 +1254,9 @@ private fun PlacedSlipCard(
                                     fontWeight = FontWeight.SemiBold
                                 )
                             }
+                        }
+                        if (leg.won == null && status == SlipStatus.OPEN && !slip.isCashedOut) {
+                            insight.legs.getOrNull(index)?.let { LegInsightLine(it, colors) }
                         }
                     }
 
