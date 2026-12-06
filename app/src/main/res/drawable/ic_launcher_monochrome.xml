@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Felfelé mutató nyíl (a "tipp") -->
+    <path
+        android:pathData="M52,47 L72,31"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="5.5"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M80,26 L66,27.5 L75.5,38.5 Z"
+        android:fillColor="#FF000000"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="2"
+        android:strokeLineJoin="round" />
+    <!-- Csillogás -->
+    <path
+        android:pathData="M30,32 L32,38 L38,40 L32,42 L30,48 L28,42 L22,40 L28,38 Z"
+        android:fillColor="#FF000000" />
+    <!-- Labda -->
+    <path
+        android:pathData="M28,62 a19,19 0 1,0 38,0 a19,19 0 1,0 -38,0 Z"
+        android:fillColor="#FF000000" />
+    <path android:pathData="M47.00,55.20 L53.47,59.90 L51.00,67.50 L43.00,67.50 L40.53,59.90 Z" android:fillColor="#00000000" />
+</vector>
