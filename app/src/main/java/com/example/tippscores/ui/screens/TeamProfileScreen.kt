@@ -1,5 +1,6 @@
 package com.example.tippscores.ui.screens
 
+import com.example.tippscores.ui.components.premiumTopBar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -133,7 +134,7 @@ fun TeamProfileScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(colors.topBar)
+                    .premiumTopBar()
                     .padding(horizontal = 12.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -179,7 +180,8 @@ fun TeamProfileScreen(
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
-                        color = colors.cardBackground
+                        color = colors.cardBackground,
+        border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
                     ) {
                         Column(
                             modifier = Modifier
@@ -198,7 +200,8 @@ fun TeamProfileScreen(
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
-                        color = colors.cardBackground
+                        color = colors.cardBackground,
+        border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
                     ) {
                         Text(
                             error!!,
@@ -216,7 +219,8 @@ fun TeamProfileScreen(
                     item {
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = colors.cardBackground
+                            color = colors.cardBackground,
+        border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
                         ) {
                             TabRow(
                                 selectedTabIndex = selectedTab,
@@ -809,7 +813,8 @@ private fun ProfileHeader(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
-        color = colors.cardBackground
+        color = colors.cardBackground,
+        border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
     ) {
         Column(
             modifier = Modifier
@@ -854,7 +859,8 @@ private fun SectionCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = colors.cardBackground
+        color = colors.cardBackground,
+        border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
     ) {
         Column(modifier = Modifier.padding(15.dp)) {
             Text(title, color = colors.primaryText, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)

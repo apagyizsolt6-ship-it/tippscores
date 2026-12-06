@@ -1,5 +1,8 @@
 package com.example.tippscores.ui.screens
 
+import com.example.tippscores.ui.components.onDark
+import com.example.tippscores.ui.components.heroBrush
+import com.example.tippscores.ui.components.premiumTopBar
 import com.example.tippscores.data.localization.TeamNames
 import com.example.tippscores.ui.theme.ThemeSettings
 import android.content.Intent
@@ -135,7 +138,8 @@ private fun PinMatchButton(
                     }
                 },
             shape = RoundedCornerShape(14.dp),
-            color = colors.cardBackground
+            color = colors.cardBackground,
+        border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
         ) {
             Row(
                 modifier = Modifier
@@ -283,7 +287,7 @@ fun MatchDetailScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(colors.topBar)
+                    .premiumTopBar()
                     .padding(horizontal = 12.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -382,7 +386,8 @@ fun MatchDetailScreen(
                         .fillMaxWidth()
                         .clickable { onToggleFavorite(match.id) },
                     shape = RoundedCornerShape(14.dp),
-                    color = colors.cardBackground
+                    color = colors.cardBackground,
+        border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
                 ) {
                     Row(
                         modifier = Modifier
@@ -428,17 +433,19 @@ fun MatchDetailScreen(
                     selectedTabIndex = selectedTab,
                     containerColor = colors.cardBackground,
                     contentColor = ThemeSettings.accent,
-                    edgePadding = 0.dp
+                    edgePadding = 4.dp
                 ) {
                     listOf("Statisztika", "Események", "Összeállítás", "Előzetes", "Tipp", "Forma / H2H", "Szorzók", "Történetek", "Tabella", "Előrejelzés").forEachIndexed { index, title ->
                         Tab(
                             selected = selectedTab == index,
                             onClick = { selectedTab = index },
+                            selectedContentColor = ThemeSettings.accent,
+                            unselectedContentColor = colors.secondaryText,
                             text = {
                                 Text(
                                     title,
                                     fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = if (selectedTab == index) FontWeight.ExtraBold else FontWeight.SemiBold
                                 )
                             }
                         )
@@ -451,7 +458,8 @@ fun MatchDetailScreen(
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(14.dp),
-                        color = colors.cardBackground
+                        color = colors.cardBackground,
+        border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
                     ) {
                         Column(
                             modifier = Modifier.padding(22.dp),
@@ -475,7 +483,8 @@ fun MatchDetailScreen(
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(14.dp),
-                        color = colors.cardBackground
+                        color = colors.cardBackground,
+        border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
                     ) {
                         Column(
                             modifier = Modifier.padding(16.dp),
@@ -955,7 +964,8 @@ fun MatchDetailScreen(
                                             )
                                         },
                                     shape = RoundedCornerShape(14.dp),
-                                    color = colors.cardBackground
+                                    color = colors.cardBackground,
+        border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
                                 ) {
                                     Text(
                                         "📤 Előrejelzés megosztása képként",
@@ -1019,22 +1029,31 @@ private fun MatchHeaderCard(
     onToggleFollowTeam: (String) -> Unit,
     onTeamClick: (String, String) -> Unit
 ) {
+    // Prémium hősz-kártya: mély színátmenetes háttér, fehér szöveg, világos és sötét módban is
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = if (match.isLive) colors.cardBackgroundLive else colors.cardBackground
+        shape = RoundedCornerShape(22.dp),
+        color = Color.Transparent,
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp,
+            if (match.isLive) Color(0xFFDC2626).copy(alpha = 0.55f) else Color.White.copy(alpha = 0.10f)
+        )
     ) {
-        Column(modifier = Modifier.padding(18.dp)) {
+        Column(
+            modifier = Modifier
+                .background(heroBrush(match.isLive))
+                .padding(18.dp)
+        ) {
             Surface(
-                shape = RoundedCornerShape(6.dp),
-                color = colors.statusChipBackground
+                shape = RoundedCornerShape(10.dp),
+                color = if (match.isLive) Color(0xFFDC2626) else Color.White.copy(alpha = 0.12f)
             ) {
                 Text(
                     text = match.status,
-                    color = if (match.isLive) Color(0xFFDC2626) else colors.secondaryText,
+                    color = Color.White,
                     fontWeight = FontWeight.Bold,
                     fontSize = 12.sp,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                 )
             }
 
@@ -1047,7 +1066,7 @@ private fun MatchHeaderCard(
                 teamId = match.homeTeamId,
                 score = match.homeScore,
                 isFollowed = favoriteTeamNames.contains(match.homeTeam),
-                primaryText = colors.primaryText,
+                primaryText = Color.White,
                 onFollowClick = { onToggleFollowTeam(match.homeTeam) },
                 onProfileClick = { onTeamClick(match.homeTeam, match.homeTeamLogo) }
             )
@@ -1061,7 +1080,7 @@ private fun MatchHeaderCard(
                 teamId = match.awayTeamId,
                 score = match.awayScore,
                 isFollowed = favoriteTeamNames.contains(match.awayTeam),
-                primaryText = colors.primaryText,
+                primaryText = Color.White,
                 onFollowClick = { onToggleFollowTeam(match.awayTeam) },
                 onProfileClick = { onTeamClick(match.awayTeam, match.awayTeamLogo) }
             )
@@ -1070,7 +1089,7 @@ private fun MatchHeaderCard(
 
             Text(
                 text = "Koppints a csapat nevére a követéshez.",
-                color = colors.tertiaryText,
+                color = Color.White.copy(alpha = 0.55f),
                 fontSize = 10.sp
             )
         }
@@ -1107,14 +1126,14 @@ private fun TeamDetailRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = (if (isFollowed) "● " else "") + TeamNames.display(name),
-                color = if (isFollowed) ThemeSettings.accent else primaryText,
+                color = if (isFollowed) ThemeSettings.accent.onDark() else primaryText,
                 fontWeight = FontWeight.Bold,
                 fontSize = 17.sp,
                 modifier = Modifier.clickable(onClick = onProfileClick)
             )
             Text(
                 text = "Csapatprofil",
-                color = ThemeSettings.accent,
+                color = ThemeSettings.accent.onDark(),
                 fontSize = 9.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.clickable(onClick = onProfileClick)
@@ -1125,7 +1144,10 @@ private fun TeamDetailRow(
             text = score?.toString() ?: "-",
             color = primaryText,
             fontWeight = FontWeight.ExtraBold,
-            fontSize = 22.sp
+            fontSize = 24.sp,
+            modifier = Modifier
+                .background(Color.White.copy(alpha = 0.10f), RoundedCornerShape(12.dp))
+                .padding(horizontal = 14.dp, vertical = 4.dp)
         )
     }
 }
@@ -1176,7 +1198,8 @@ private fun StatisticsSection(
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
-            color = colors.cardBackground
+            color = colors.cardBackground,
+        border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
@@ -1214,7 +1237,8 @@ private fun PossessionCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = colors.cardBackground
+        color = colors.cardBackground,
+        border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
@@ -1330,7 +1354,8 @@ private fun EventRow(event: MatchEvent) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
-        color = colors.cardBackground
+        color = colors.cardBackground,
+        border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -1388,7 +1413,8 @@ private fun LineupSection(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = colors.cardBackground
+        color = colors.cardBackground,
+        border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Text(
@@ -1644,6 +1670,7 @@ private fun PlayerCardDialog(
         Surface(
             shape = RoundedCornerShape(20.dp),
             color = colors.cardBackground,
+        border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f)),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -2121,7 +2148,8 @@ private fun HeadToHeadSection(
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
-            color = colors.cardBackground
+            color = colors.cardBackground,
+        border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
         ) {
             Column(modifier = Modifier.padding(14.dp)) {
                 Text("Egymás elleni mérleg", color = colors.primaryText, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
@@ -2137,7 +2165,8 @@ private fun HeadToHeadSection(
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
-            color = colors.cardBackground
+            color = colors.cardBackground,
+        border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
         ) {
             Column(modifier = Modifier.padding(12.dp)) {
                 Text("Utolsó 10 egymás elleni", color = colors.primaryText, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
@@ -2179,7 +2208,8 @@ private fun EmptyDetailsCard(text: String) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
-        color = colors.cardBackground
+        color = colors.cardBackground,
+        border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
     ) {
         Text(
             text = text,
@@ -2197,7 +2227,8 @@ private fun ExtraInfoCard(details: MatchDetails?) {
     Surface(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
         shape = RoundedCornerShape(16.dp),
-        color = colors.cardBackground
+        color = colors.cardBackground,
+        border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (details.hasPrediction) {

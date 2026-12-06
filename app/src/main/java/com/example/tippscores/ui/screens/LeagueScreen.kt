@@ -1,5 +1,6 @@
 package com.example.tippscores.ui.screens
 
+import com.example.tippscores.ui.components.premiumTopBar
 import com.example.tippscores.data.localization.TeamNames
 import com.example.tippscores.ui.theme.ThemeSettings
 import androidx.compose.foundation.background
@@ -113,7 +114,7 @@ fun LeagueScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(colors.topBar)
+                    .premiumTopBar()
                     .padding(horizontal = 12.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -347,7 +348,8 @@ private fun StandingsRowView(row: StandingRow, colors: AppColorScheme) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(10.dp),
-        color = colors.cardBackground
+        color = colors.cardBackground,
+        border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 9.dp),
@@ -454,7 +456,8 @@ private fun PlayerRankRow(
             .fillMaxWidth()
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(12.dp),
-        color = colors.cardBackground
+        color = colors.cardBackground,
+        border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
     ) {
         Row(
             modifier = Modifier.padding(12.dp),
@@ -497,7 +500,8 @@ private fun MatchMiniRow(match: Match, colors: AppColorScheme, onClick: () -> Un
             .fillMaxWidth()
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(12.dp),
-        color = colors.cardBackground
+        color = colors.cardBackground,
+        border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
     ) {
         Row(
             modifier = Modifier.padding(12.dp),
@@ -541,7 +545,8 @@ private fun LoadingCard(colors: AppColorScheme) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
-        color = colors.cardBackground
+        color = colors.cardBackground,
+        border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
     ) {
         Column(
             modifier = Modifier
@@ -561,7 +566,8 @@ private fun InfoCard(text: String, colors: AppColorScheme) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
-        color = colors.cardBackground
+        color = colors.cardBackground,
+        border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
     ) {
         Text(
             text,

@@ -1,5 +1,10 @@
 package com.example.tippscores.ui.screens
 
+import com.example.tippscores.ui.theme.ThemeSettings
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.material3.NavigationBarItemDefaults
+import com.example.tippscores.ui.components.premiumTopBar
 import com.example.tippscores.data.localization.TeamNames
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -653,7 +658,7 @@ fun MatchListScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color(0xFF10182E))
+                        .premiumTopBar()
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
@@ -679,9 +684,7 @@ fun MatchListScreen(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .background(
-                            Color(0xFF10182E)
-                        )
+                        .premiumTopBar()
             ) {
 
                 Row(
@@ -819,7 +822,24 @@ fun MatchListScreen(
 
         bottomBar = {
 
+            val navAccent = ThemeSettings.accent
+            val navItemColors = NavigationBarItemDefaults.colors(
+                selectedIconColor = navAccent,
+                selectedTextColor = navAccent,
+                indicatorColor = navAccent.copy(alpha = 0.16f),
+                unselectedIconColor = colors.tertiaryText,
+                unselectedTextColor = colors.tertiaryText
+            )
+
             NavigationBar(
+
+                modifier = Modifier.drawBehind {
+                    // vékony, akcentusszínű vonal a sáv tetején
+                    drawRect(
+                        Brush.horizontalGradient(listOf(Color.Transparent, navAccent.copy(alpha = 0.55f), Color.Transparent)),
+                        size = androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx())
+                    )
+                },
 
                 containerColor =
                     colors.cardBackground,
@@ -837,7 +857,8 @@ fun MatchListScreen(
                     },
                     icon = { Text("⚽") },
                     label = { Text("Meccslista", fontSize = 9.sp, maxLines = 1) },
-                    alwaysShowLabel = true
+                    alwaysShowLabel = true,
+                    colors = navItemColors
                 )
 
                 NavigationBarItem(
@@ -854,7 +875,8 @@ fun MatchListScreen(
                         }
                     },
                     label = { Text("Élő", fontSize = 9.sp, maxLines = 1) },
-                    alwaysShowLabel = true
+                    alwaysShowLabel = true,
+                    colors = navItemColors
                 )
 
                 NavigationBarItem(
@@ -871,7 +893,8 @@ fun MatchListScreen(
                         }
                     },
                     label = { Text("Szelvény", fontSize = 9.sp, maxLines = 1) },
-                    alwaysShowLabel = true
+                    alwaysShowLabel = true,
+                    colors = navItemColors
                 )
 
                 NavigationBarItem(
@@ -882,7 +905,8 @@ fun MatchListScreen(
                     },
                     icon = { Text("💎") },
                     label = { Text("Tippek", fontSize = 9.sp, maxLines = 1) },
-                    alwaysShowLabel = true
+                    alwaysShowLabel = true,
+                    colors = navItemColors
                 )
 
                 NavigationBarItem(
@@ -893,7 +917,8 @@ fun MatchListScreen(
                     },
                     icon = { Text("📊") },
                     label = { Text("Áttekintő", fontSize = 9.sp, maxLines = 1) },
-                    alwaysShowLabel = true
+                    alwaysShowLabel = true,
+                    colors = navItemColors
                 )
 
                 NavigationBarItem(
@@ -904,7 +929,8 @@ fun MatchListScreen(
                     },
                     icon = { Text("📈") },
                     label = { Text("Statisztika", fontSize = 9.sp, maxLines = 1) },
-                    alwaysShowLabel = true
+                    alwaysShowLabel = true,
+                    colors = navItemColors
                 )
             }
         }
@@ -2028,7 +2054,8 @@ private fun SkeletonMatchRow(alpha: Float) {
             .fillMaxWidth()
             .padding(horizontal = 10.dp, vertical = 4.dp),
         shape = RoundedCornerShape(12.dp),
-        color = colors.cardBackground
+        color = colors.cardBackground,
+        border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
     ) {
         Row(
             modifier = Modifier

@@ -1,5 +1,6 @@
 package com.example.tippscores.ui.screens
 
+import com.example.tippscores.ui.components.premiumTopBar
 import com.example.tippscores.data.localization.TeamNames
 import com.example.tippscores.ui.theme.ThemeSettings
 import android.content.ActivityNotFoundException
@@ -104,7 +105,7 @@ fun CalendarScreen(
     Scaffold(
         containerColor = colors.screenBackground,
         topBar = {
-            Column(modifier = Modifier.background(colors.topBar)) {
+            Column(modifier = Modifier.premiumTopBar()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -308,7 +309,8 @@ private fun ScheduleRow(
             .fillMaxWidth()
             .clickable { onMatchClick(entry) },
         shape = RoundedCornerShape(14.dp),
-        color = colors.cardBackground
+        color = colors.cardBackground,
+        border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -412,7 +414,8 @@ private fun PlayersTab(
                         .fillMaxWidth()
                         .clickable { onPlayerClick(player.id, player.name) },
                     shape = RoundedCornerShape(14.dp),
-                    color = colors.cardBackground
+                    color = colors.cardBackground,
+        border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
@@ -470,7 +473,8 @@ private fun MessageCard(text: String, colors: AppColorScheme) {
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
-            color = colors.cardBackground
+            color = colors.cardBackground,
+        border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
         ) {
             Text(
                 text,

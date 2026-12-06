@@ -1,5 +1,6 @@
 package com.example.tippscores.ui.screens
 
+import com.example.tippscores.ui.components.premiumTopBar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -137,7 +138,7 @@ fun PlayerProfileScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(colors.topBar)
+                    .premiumTopBar()
                     .padding(horizontal = 12.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -923,7 +924,8 @@ private fun StatTile(
     modifier: Modifier = Modifier,
     valueColor: Color? = null
 ) {
-    Surface(modifier = modifier, shape = RoundedCornerShape(12.dp), color = colors.cardBackground) {
+    Surface(modifier = modifier, shape = RoundedCornerShape(12.dp), color = colors.cardBackground,
+        border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -952,7 +954,8 @@ private fun PlainCard(
             .fillMaxWidth()
             .padding(horizontal = horizontalPadding.dp),
         shape = RoundedCornerShape(16.dp),
-        color = colors.cardBackground
+        color = colors.cardBackground,
+        border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
     ) {
         Column(modifier = Modifier.padding(15.dp)) {
             content()
