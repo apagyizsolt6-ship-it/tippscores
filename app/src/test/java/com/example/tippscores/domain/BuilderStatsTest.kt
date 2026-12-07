@@ -52,4 +52,13 @@ class BuilderStatsTest {
         val other = leg("Hazai", true, "1–0").copy(market = "Mérkőzés kimenetele (1X2)")
         assertEquals(0, BuilderStats.from(listOf(slip(other))).total)
     }
+
+    @Test
+    fun roiIsComputedFromOdds() {
+        // leg(): odd a segédfüggvény szerint; két láb, egy nyert egy bukott
+        val s = BuilderStats.from(listOf(slip(leg("Hazai + Igen", true, "2–1", 0.5), leg("Hazai + Igen", false, "0–0", 0.5))))
+        assertEquals(2, s.total)
+        assertTrue(s.actualRoiPercent > -100.0 && s.actualRoiPercent < 1000.0)
+        assertTrue(s.expectedRoiPercent > -100.0)
+    }
 }

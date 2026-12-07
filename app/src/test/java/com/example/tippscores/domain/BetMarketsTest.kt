@@ -220,4 +220,19 @@ class BetMarketsTest {
             ))
         )
     }
+
+    @Test
+    fun teamCornerPartsParseAndConflict() {
+        val p = BetMarkets.teamCountPart("Hazai", BetMarkets.CORNER, true, 4.5)
+        assertTrue(BetMarkets.isCountPart(p))
+        assertEquals(BetMarkets.CORNER to 'H', BetMarkets.countKindUnit(p))
+        val q = BetMarkets.teamCountPart("Hazai", BetMarkets.CORNER, false, 3.5)
+        assertFalse(BetMarkets.feasible(listOf(p, q)))
+    }
+
+    @Test
+    fun impossiblePartsNamesFailedPart() {
+        val failed = BetMarkets.impossibleParts("Hazai + Igen", 0, 1, "A", "B")
+        assertTrue(failed.isNotEmpty())
+    }
 }
