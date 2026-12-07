@@ -49,6 +49,25 @@ object BetMarkets {
     /** Önálló pontos végeredmény-piac (kimenetel: "2:1"; a szorzót a felhasználó adja meg). */
     const val CORRECT_MARKET = "Pontos végeredmény"
 
+    /** Egyetlen szolgáltatói piac-kimenetel egyes tippként (a kimenetel egy részkód, pl. "Hazai szerez gólt"). */
+    const val PART_SINGLE = "Egyedi piac"
+
+    const val HOME_SCORES = "Hazai szerez gólt"
+    const val HOME_NO_SCORE = "Hazai nem szerez gólt"
+    const val AWAY_SCORES = "Vendég szerez gólt"
+    const val AWAY_NO_SCORE = "Vendég nem szerez gólt"
+    const val HOME_WTN = "Hazai nyer kapott gól nélkül"
+    const val AWAY_WTN = "Vendég nyer kapott gól nélkül"
+    const val HOME_NOT_WTN = "Hazai nem nyer kapott gól nélkül"
+    const val AWAY_NOT_WTN = "Vendég nem nyer kapott gól nélkül"
+    const val HOME_EVEN = "Hazai páros gól"
+    const val HOME_ODD = "Hazai páratlan gól"
+    const val AWAY_EVEN = "Vendég páros gól"
+    const val AWAY_ODD = "Vendég páratlan gól"
+
+    fun teamExactPart(team: String, n: Int, plus: Boolean): String = "$team gólszám: $n" + if (plus) "+" else ""
+    fun marginPart(team: String, n: Int, plus: Boolean): String = "$team pontosan $n" + (if (plus) "+" else "") + " góllal nyer"
+
     /** Az első változatban "Lapok száma" volt a neve; a már mentett szelvények miatt még felismerjük. */
     const val LEGACY_CARD_MARKET = "Lapok száma"
 
@@ -57,6 +76,8 @@ object BetMarkets {
     private val COUNT_RE = Regex("^(Szöglet|Lap): (Több|Kevesebb) mint (\\d{1,2}),5$")
     private val TEAMCOUNT_RE = Regex("^(Hazai|Vendég) (szöglet|büntetőlap): (Több|Kevesebb) mint (\\d{1,2}),5$")
     private val SCORE_RE = Regex("^Pontos eredmény: (\\d{1,2}):(\\d{1,2})$")
+    private val TEAMEXACT_RE = Regex("^(Hazai|Vendég) gólszám: (\\d)(\\+?)$")
+    private val MARGIN_RE = Regex("^(Hazai|Vendég) pontosan (\\d)(\\+?) góllal nyer$")
     private val EXACT_RE = Regex("^Pontos gólszám: (\\d)(\\+?)$")
 
     fun isLineMarket(market: String): Boolean =
@@ -67,7 +88,7 @@ object BetMarkets {
     fun isCountMarket(market: String): Boolean = market == CORNER_MARKET || isCardMarket(market)
 
     fun isExtra(market: String): Boolean =
-        market == DOUBLE_CHANCE || isLineMarket(market) || market == BUILDER || isCountMarket(market) || market == CORRECT_MARKET
+        market == DOUBLE_CHANCE || isLineMarket(market) || market == BUILDER || isCountMarket(market) || market == CORRECT_MARKET || market == PART_SINGLE
 
     fun exactPart(goals: Int): String = "Pontos gólszám: " + if (goals >= 4) "4+" else goals.toString()
 
@@ -86,6 +107,11 @@ object BetMarkets {
         part == HOME_BY_2 || part == AWAY_BY_2 -> "Nyerési különbség"
         EXACT_RE.matches(part) -> "Pontos gólszám"
         SCORE_RE.matches(part) -> "Pontos eredmény"
+        part == HOME_SCORES || part == HOME_NO_SCORE || part == AWAY_SCORES || part == AWAY_NO_SCORE -> "Gólszerzés"
+        part == HOME_WTN || part == AWAY_WTN || part == HOME_NOT_WTN || part == AWAY_NOT_WTN -> "Kapott gól nélküli győzelem"
+        part == HOME_EVEN || part == HOME_ODD || part == AWAY_EVEN || part == AWAY_ODD -> "Csapat páros/páratlan"
+        TEAMEXACT_RE.matches(part) -> "Csapat gólszáma"
+        MARGIN_RE.matches(part) -> "Nyerési különbség"
         TEAM_RE.matches(part) -> "Csapatgól"
         LINE_RE.matches(part) -> "Gólszám"
         TEAMCOUNT_RE.matches(part) -> if (part.contains("szöglet")) "Csapat szöglet" else "Csapat büntetőlap"
@@ -125,7 +151,7 @@ object BetMarkets {
 
     /** Igaz, ha a láb kiértékeléséhez szöglet- vagy lapadat is kell. */
     fun needsStats(market: String, outcome: String): Boolean =
-        isCountMarket(market) || (market == BUILDER && parts(outcome).any { isCountPart(it) })
+        isCountMarket(market) || ((market == BUILDER || market == PART_SINGLE) && parts(outcome).any { isCountPart(it) })
 
     /**
      * Egy önálló kimenetel (a fogadáskészítő egy része) kiértékelése; null, ha ismeretlen, vagy ha a
@@ -145,6 +171,28 @@ object BetMarkets {
             ODD -> return (h + a) % 2 == 1
             HOME_BY_2 -> return h - a >= 2
             AWAY_BY_2 -> return a - h >= 2
+            HOME_SCORES -> return h > 0
+            HOME_NO_SCORE -> return h == 0
+            AWAY_SCORES -> return a > 0
+            AWAY_NO_SCORE -> return a == 0
+            HOME_WTN -> return h > a && a == 0
+            AWAY_WTN -> return a > h && h == 0
+            HOME_NOT_WTN -> return !(h > a && a == 0)
+            AWAY_NOT_WTN -> return !(a > h && h == 0)
+            HOME_EVEN -> return h % 2 == 0
+            HOME_ODD -> return h % 2 == 1
+            AWAY_EVEN -> return a % 2 == 0
+            AWAY_ODD -> return a % 2 == 1
+        }
+        TEAMEXACT_RE.matchEntire(part)?.let { m ->
+            val n = m.groupValues[2].toInt()
+            val g = if (m.groupValues[1] == "Hazai") h else a
+            return if (m.groupValues[3] == "+") g >= n else g == n
+        }
+        MARGIN_RE.matchEntire(part)?.let { m ->
+            val n = m.groupValues[2].toInt()
+            val diff = if (m.groupValues[1] == "Hazai") h - a else a - h
+            return if (m.groupValues[3] == "+") diff >= n else diff == n
         }
         LINE_RE.matchEntire(part)?.let { m ->
             val line = m.groupValues[2].toInt()
@@ -206,6 +254,7 @@ object BetMarkets {
         if (market == DOUBLE_CHANCE || isLineMarket(market)) return partWins(outcome, h, a)
         if (isCountMarket(market)) return partWins(countMarketPart(market, outcome), h, a, rec)
         if (market == CORRECT_MARKET) return partWins("Pontos eredmény: $outcome", h, a)
+        if (market == PART_SINGLE) return partWins(outcome, h, a, rec)
         return null
     }
 
@@ -239,7 +288,11 @@ object BetMarkets {
             AWAY_BY_2 -> "$away 2+ góllal nyer"
             "Igen" -> "Mindkét csapat szerez gólt"
             "Nem" -> "Nem szerez mindkét csapat gólt"
-            else -> p
+            else -> when {
+                p.startsWith("Hazai ") && !p.startsWith("Hazai vagy") -> home + p.removePrefix("Hazai")
+                p.startsWith("Vendég ") && !p.startsWith("Vendég vagy") -> away + p.removePrefix("Vendég")
+                else -> p
+            }
         }
     }
 
