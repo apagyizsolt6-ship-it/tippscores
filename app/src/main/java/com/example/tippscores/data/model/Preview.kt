@@ -63,7 +63,9 @@ data class OddsMarket(
     /** Az irodák mediánja szerinti árrés (0,05 = 5%). */
     val margin: Double = 0.0,
     /** Hány iroda szorzó-készletét dobtuk el, mert hibás / következetlen volt. */
-    val rejectedSets: Int = 0
+    val rejectedSets: Int = 0,
+    /** Igaz, ha a kimenetelek címkéi fogadáskészítő-részkódok (egyes tippként a BetMarkets.PART_SINGLE piacra kerülnek). */
+    val partMarket: Boolean = false
 )
 
 data class OddsOutcome(
