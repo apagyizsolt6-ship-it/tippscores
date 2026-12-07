@@ -22,7 +22,7 @@ object SlipLiveTracker {
     private const val DAILY_GAP_MS = 60 * 60 * 1000L
     private val FINISHED = setOf("FT", "AET", "PEN", "AP", "FINISHED")
 
-    private data class Score(val home: Int, val away: Int, val finished: Boolean)
+    private data class Score(val home: Int, val away: Int, val finished: Boolean, val status: String = "")
 
     suspend fun run(context: Context) {
         val appContext = context.applicationContext
@@ -52,7 +52,7 @@ object SlipLiveTracker {
                 val h = m.home?.goals?.toIntOrNull() ?: return@forEach
                 val a = m.away?.goals?.toIntOrNull() ?: return@forEach
                 val status = m.status?.trim()?.uppercase().orEmpty()
-                scores[id] = Score(h, a, status in FINISHED)
+                scores[id] = Score(h, a, status in FINISHED, status)
                 names[id] = (m.home?.name.orEmpty()) to (m.away?.name.orEmpty())
             }
         }
@@ -102,6 +102,17 @@ object SlipLiveTracker {
             }
         }
 
+        // Esélyváltozás-értesítés: ha egy élő szelvény esélye legalább 20 százalékponttal változik
+        if (notifyOn) {
+            try {
+                chanceAlerts(appContext, open, scores, names, state)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
+
         // Lezárt meccsek beírása a szelvényekbe
         val finishedMatches = scores.filter { it.value.finished }.map { (id, sc) ->
             val n = names[id]
@@ -148,5 +159,88 @@ object SlipLiveTracker {
         // Az értesítés-memória ne nőjön a végtelenségig
         val trimmed = if (notified.size > 300) notified.toList().takeLast(200).toSet() else notified
         state.edit().putStringSet("notified", trimmed).apply()
+    }
+
+    private val MINUTE_RE = Regex("^\\d{1,3}(\\+\\d{1,2})?'?$")
+
+    private fun isLiveStatus(status: String): Boolean =
+        MINUTE_RE.matches(status.trim()) || status.trim() == "HT"
+
+    /**
+     * Élő szelvény esélyváltozása: az élő állásból számolt esély (SlipLiveInsights) alapján értesít, ha az
+     * utolsó értesített (vagy első látott) értékhez képest legalább 20 százalékpont az eltérés, szelvényenként
+     * legfeljebb 30 percenként. Magas esélynél a becsült cash-out is szerepel.
+     */
+    private fun chanceAlerts(
+        app: Context,
+        open: List<com.example.tippscores.data.local.Slip>,
+        scores: Map<String, Score>,
+        names: Map<String, Pair<String, String>>,
+        state: android.content.SharedPreferences
+    ) {
+        val liveMatches = scores.filter { !it.value.finished && isLiveStatus(it.value.status) }.map { (id, sc) ->
+            val n = names[id]
+            Match(
+                id = id,
+                leagueName = "",
+                leagueCountry = "",
+                homeTeam = n?.first.orEmpty(),
+                homeTeamLogo = "",
+                awayTeam = n?.second.orEmpty(),
+                awayTeamLogo = "",
+                homeScore = sc.home,
+                awayScore = sc.away,
+                status = if (sc.status == "HT") "HT" else sc.status,
+                isLive = true,
+                tipPrediction = null,
+                tipConfidence = null
+            )
+        }
+        if (liveMatches.isEmpty()) return
+
+        val now = System.currentTimeMillis()
+        val editor = state.edit()
+        open.filter { !it.isSystem && !it.isCashedOut }.forEach { slip ->
+            if (slip.legs.none { leg -> leg.won == null && liveMatches.any { it.id == leg.matchId } }) return@forEach
+            val insight = com.example.tippscores.domain.SlipLiveInsights.compute(slip, liveMatches)
+            val chance = insight.chance ?: return@forEach
+            val keyChance = "chance:${slip.id}"
+            val keyAt = "chance_at:${slip.id}"
+            val last = state.getFloat(keyChance, -1f)
+            if (last < 0f) {
+                editor.putFloat(keyChance, chance.toFloat())
+                return@forEach
+            }
+            val delta = chance - last
+            val lastAt = state.getLong(keyAt, 0L)
+            if (kotlin.math.abs(delta) < 0.20 || now - lastAt < 30 * 60_000L) return@forEach
+
+            editor.putFloat(keyChance, chance.toFloat())
+            editor.putLong(keyAt, now)
+
+            val up = delta > 0
+            val title = (if (up) "📈 Nőtt a szelvényed esélye: " else "📉 Esett a szelvényed esélye: ") +
+                "${(last * 100).toInt()}% → ${(chance * 100).toInt()}%"
+            val lines = ArrayList<String>()
+            insight.criticalIndex?.let { ci ->
+                val leg = slip.legs.getOrNull(ci)
+                val info = insight.legs.getOrNull(ci)
+                if (leg != null) {
+                    lines += "🔑 Kritikus láb: ${leg.homeTeam} – ${leg.awayTeam}" +
+                        (info?.need?.let { " • $it" } ?: "")
+                }
+            }
+            if (chance >= 0.7) {
+                val states = com.example.tippscores.ui.components.legNowStates(slip, liveMatches)
+                com.example.tippscores.domain.CashOut.estimate(slip, states)?.let { cash ->
+                    lines += "💰 Becsült cash-out: " +
+                        String.format(Locale.US, "%,d", cash.toInt()).replace(',', ' ') + " Ft"
+                }
+            }
+            NotificationHelper.showReminderNotification(
+                app, 9600 + (keyChance.hashCode() and 0xFFFF), title, lines.joinToString("\n").ifEmpty { "Élő meccsek változtak a szelvényeden." }
+            )
+        }
+        editor.apply()
     }
 }
