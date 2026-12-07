@@ -271,4 +271,19 @@ class BetMarketsTest {
         assertTrue(BetMarkets.feasible(listOf(BetMarkets.HOME_WTN, "Hazai")))
         assertFalse(BetMarkets.feasible(listOf(BetMarkets.HOME_WTN, BetMarkets.AWAY_SCORES)))
     }
+
+    @Test
+    fun halfTimeParts() {
+        val rec = MatchStatRecord(matchId = "1", homeId = "", homeName = "", awayId = "", awayName = "", htHome = 1, htAway = 0)
+        // Végeredmény 1–2: az 1. félidőt a hazai nyerte, a 2. félidőt a vendég (0–2)
+        assertEquals(true, BetMarkets.partWins(BetMarkets.halfPart(1, "Hazai"), 1, 2, rec))
+        assertEquals(true, BetMarkets.partWins(BetMarkets.halfPart(2, "Vendég"), 1, 2, rec))
+        assertEquals(true, BetMarkets.partWins(BetMarkets.halfPart(2, "Több mint 1,5"), 1, 2, rec))
+        assertEquals(true, BetMarkets.partWins(BetMarkets.htftPart("Hazai", "Vendég"), 1, 2, rec))
+        assertEquals(false, BetMarkets.partWins(BetMarkets.htftPart("Döntetlen", "Vendég"), 1, 2, rec))
+        // Félidei állás nélkül nem értékelhető
+        assertNull(BetMarkets.partWins(BetMarkets.halfPart(1, "Hazai"), 1, 2, null))
+        assertEquals(true, BetMarkets.needsStats(BetMarkets.PART_SINGLE, BetMarkets.halfPart(1, "Hazai")))
+        assertEquals(true, BetMarkets.evaluate(BetMarkets.PART_SINGLE, BetMarkets.halfPart(1, "Hazai"), 1, 2, rec))
+    }
 }
