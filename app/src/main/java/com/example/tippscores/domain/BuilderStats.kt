@@ -17,6 +17,10 @@ data class BuilderStatsResult(
     val wins: Int,
     /** A modell átlagos esélye a feladáskor (0–1). */
     val avgModelProb: Double,
+    /** A modell szerinti várható hozam a feladáskori szorzókkal (százalék, tétenként): átlag(szorzó × esély) − 1. */
+    val expectedRoiPercent: Double,
+    /** A tényleges hozam (százalék, tétenként). */
+    val actualRoiPercent: Double,
     /** Találati arány a részek száma szerint. */
     val byPartCount: List<BuilderCountStat>,
     /** Részkategóriák: hányszor bukott el a láb egyes kategóriák miatt (a gólalapúaknál, az eredményből). */
@@ -37,6 +41,8 @@ object BuilderStats {
         var total = 0
         var wins = 0
         var probSum = 0.0
+        var evSum = 0.0
+        var profitSum = 0.0
         val byCount = LinkedHashMap<String, IntArray>()
         val kinds = HashMap<String, IntArray>()
 
@@ -47,6 +53,8 @@ object BuilderStats {
                 total++
                 if (won) wins++
                 probSum += leg.modelProb
+                evSum += leg.odd * leg.modelProb - 1.0
+                profitSum += if (won) leg.odd - 1.0 else -1.0
 
                 val parts = BetMarkets.parts(leg.outcome)
                 val bucket = when {
@@ -78,6 +86,8 @@ object BuilderStats {
             total = total,
             wins = wins,
             avgModelProb = if (total == 0) 0.0 else probSum / total,
+            expectedRoiPercent = if (total == 0) 0.0 else evSum / total * 100.0,
+            actualRoiPercent = if (total == 0) 0.0 else profitSum / total * 100.0,
             byPartCount = order.mapNotNull { k -> byCount[k]?.let { BuilderCountStat(k, it[0], it[1]) } },
             parts = kinds.map { (k, v) -> BuilderPartStat(k, v[0], v[1]) }
                 .filter { it.legs >= 3 }
