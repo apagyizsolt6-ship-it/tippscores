@@ -64,6 +64,7 @@ fun PrematchOddsSection(
     val slipStore = remember { SlipStore(context) }
     var slipVersion by remember { mutableStateOf(0) }
     var showExtras by remember { mutableStateOf(false) }
+    var showFeedNames by remember { mutableStateOf(false) }
     val canPick = match != null && !finished
     val draft = remember(slipVersion) { slipStore.draft() }
 
@@ -216,10 +217,35 @@ fun PrematchOddsSection(
                         }
                     }
 
+                    val feedNames = odds.feedMarkets.orEmpty()
+                    if (feedNames.isNotEmpty()) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            if (showFeedNames) "▾ A szolgáltató piacai (${feedNames.size}) – diagnosztika"
+                            else "▸ A szolgáltató piacai (${feedNames.size}) – diagnosztika",
+                            color = colors.tertiaryText,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp,
+                            modifier = Modifier.clickable { showFeedNames = !showFeedNames }.padding(vertical = 4.dp)
+                        )
+                        if (showFeedNames) {
+                            feedNames.forEach { n ->
+                                Text("• $n", color = colors.tertiaryText, fontSize = 10.sp)
+                            }
+                        }
+                    }
+
                     if (canPick && match != null) {
                         Spacer(Modifier.height(16.dp))
                         CountTipCard(
                             match = match,
+                            slipStore = slipStore,
+                            onAdded = { slipVersion++ }
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        ScoreTipCard(
+                            match = match,
+                            markets = odds.markets + extras,
                             slipStore = slipStore,
                             onAdded = { slipVersion++ }
                         )
