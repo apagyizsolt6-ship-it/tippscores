@@ -757,6 +757,11 @@ fun SlipTab(
             item {
                 BetJournalCard(slips = slips, colors = colors)
             }
+            if (slips.any { sl -> sl.legs.any { it.market == com.example.tippscores.domain.BetMarkets.BUILDER && it.won != null } }) {
+                item {
+                    BuilderStatsCard(slips = slips, colors = colors)
+                }
+            }
             item {
                 ProfitCalendarCard(slips = slips, colors = colors)
             }
@@ -788,6 +793,16 @@ fun SlipTab(
                     TeamRecordCard(stats = teamStats, colors = colors)
                 }
             }
+        }
+
+        // ---- Mentett fogadáskészítő-kombók ----
+        item {
+            SavedComboCard(
+                matches = matches,
+                slipStore = store,
+                colors = colors,
+                onChanged = { changed() }
+            )
         }
 
         // ---- Sablonok ----

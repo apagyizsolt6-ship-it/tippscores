@@ -195,8 +195,10 @@ fun ManualResultDialog(
     val parts = if (leg.market == com.example.tippscores.domain.BetMarkets.BUILDER) {
         com.example.tippscores.domain.BetMarkets.parts(leg.outcome)
     } else emptyList()
-    val needCorners = parts.any { it.startsWith(com.example.tippscores.domain.BetMarkets.CORNER + ":") }
-    val needCards = parts.any { it.startsWith(com.example.tippscores.domain.BetMarkets.CARD + ":") }
+    val needCorners = parts.any { it.startsWith(com.example.tippscores.domain.BetMarkets.CORNER + ":") } ||
+        leg.market == com.example.tippscores.domain.BetMarkets.CORNER_MARKET
+    val needCards = parts.any { it.startsWith(com.example.tippscores.domain.BetMarkets.CARD + ":") } ||
+        leg.market == com.example.tippscores.domain.BetMarkets.CARD_MARKET
     val corners = cornersText.toIntOrNull()
     val cards = cardsText.toIntOrNull()
     val complete = h != null && a != null && (!needCorners || corners != null) && (!needCards || cards != null)

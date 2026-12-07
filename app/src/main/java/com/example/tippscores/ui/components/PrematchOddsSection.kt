@@ -218,6 +218,12 @@ fun PrematchOddsSection(
 
                     if (canPick && match != null) {
                         Spacer(Modifier.height(16.dp))
+                        CountTipCard(
+                            match = match,
+                            slipStore = slipStore,
+                            onAdded = { slipVersion++ }
+                        )
+                        Spacer(Modifier.height(12.dp))
                         BetBuilderCard(
                             match = match,
                             markets = odds.markets + extras,
