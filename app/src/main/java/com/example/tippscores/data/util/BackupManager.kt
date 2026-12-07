@@ -51,7 +51,14 @@ object BackupManager {
         "tippscores_list_view",
         "tippscores_list_views",
         "tippscores_bot",
-        "tippscores_paper"
+        "tippscores_paper",
+        // Később hozzáadott beállítások: csapatnév-átírások, felület, gyors tét, irányítópult
+        "tippscores_team_names",
+        "tippscores_quick_stake",
+        "tippscores_dashboard",
+        "tippscores_ui",
+        "tippscores_slip_ui",
+        "tippscores_strong_alerts"
     )
 
     /** Az API-kulcs és a gépfüggő állapotok kimaradnak. */
