@@ -308,16 +308,19 @@ class SlipStore(context: Context) {
         matchId: String,
         home: Int,
         away: Int,
-        /** A meccs összes szöglete / lapja (csak a szöglet- vagy lapszámot tartalmazó fogadáskészítő-lábhoz kell). */
-        corners: Int? = null,
-        cards: Int? = null
+        /** Szögletek és büntetőpontok csapatonként (csak a szöglet-/lapszámot tartalmazó lábhoz kell). */
+        homeCorners: Int? = null,
+        awayCorners: Int? = null,
+        homeCards: Int? = null,
+        awayCards: Int? = null
     ): Boolean {
         var ok = false
-        val rec = if (corners != null || cards != null) {
+        val rec = if (homeCorners != null || awayCorners != null || homeCards != null || awayCards != null) {
             com.example.tippscores.domain.MatchStatRecord(
                 matchId = matchId, homeId = "", homeName = "", awayId = "", awayName = "",
-                homeCorners = corners, awayCorners = if (corners != null) 0 else null,
-                homeYellow = cards, awayYellow = if (cards != null) 0 else null
+                homeCorners = homeCorners, awayCorners = awayCorners,
+                // A büntetőpont a sárga mezőben (a piros 0): a képlet így pont a megadott pontot adja
+                homeYellow = homeCards, awayYellow = awayCards
             )
         } else null
         writeSlips(
