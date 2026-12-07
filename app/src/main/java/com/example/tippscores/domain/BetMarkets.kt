@@ -35,18 +35,50 @@ object BetMarkets {
     const val CORNER = "Szöglet"
     const val CARD = "Lap"
 
-    /** A fogadáskészítő legfeljebb ennyi részből állhat. */
-    const val MAX_PARTS = 5
+    /** Tippmix-szabály: egy fogadáskészítős fogadás 2–10 kimenetelt tartalmazhat. */
+    const val MIN_PARTS = 2
+    const val MAX_PARTS = 10
+
+    /** Tippmix-szabály: egy szelvényen legfeljebb 4 fogadáskészítős meccs lehet. */
+    const val MAX_BUILDER_LEGS = 4
+
+    /** Önálló szöglet- és lapszám-piac (szorzót a felhasználó ad meg). */
+    const val CORNER_MARKET = "Szögletek száma"
+    const val CARD_MARKET = "Lapok száma"
 
     private val LINE_RE = Regex("^(Több|Kevesebb) mint (\\d{1,2}),5$")
     private val TEAM_RE = Regex("^(Hazai|Vendég) gól: (Több|Kevesebb) mint (\\d),5$")
     private val COUNT_RE = Regex("^(Szöglet|Lap): (Több|Kevesebb) mint (\\d{1,2}),5$")
+    private val EXACT_RE = Regex("^Pontos gólszám: (\\d)(\\+?)$")
 
     fun isLineMarket(market: String): Boolean =
         market.startsWith(LINE_PREFIX) || market.startsWith(LEGACY_LINE_PREFIX)
 
+    fun isCountMarket(market: String): Boolean = market == CORNER_MARKET || market == CARD_MARKET
+
     fun isExtra(market: String): Boolean =
-        market == DOUBLE_CHANCE || isLineMarket(market) || market == BUILDER
+        market == DOUBLE_CHANCE || isLineMarket(market) || market == BUILDER || isCountMarket(market)
+
+    fun exactPart(goals: Int): String = "Pontos gólszám: " + if (goals >= 4) "4+" else goals.toString()
+
+    /** Az önálló szöglet-/lappiac kimenetele ("Több mint 9,5") a részként használt alakra. */
+    fun countMarketPart(market: String, outcome: String): String =
+        (if (market == CORNER_MARKET) CORNER else CARD) + ": " + outcome
+
+    /** Rövid kategória-név egy részhez (statisztikához). */
+    fun kindOf(part: String): String = when {
+        part == "Hazai" || part == "Döntetlen" || part == "Vendég" -> "1X2"
+        part == DC_HOME || part == DC_AWAY || part == DC_NO_DRAW -> "Kétesélyes"
+        part == "Igen" || part == "Nem" -> "Mindkét csapat gól"
+        part == EVEN || part == ODD -> "Páros/páratlan"
+        part == HOME_BY_2 || part == AWAY_BY_2 -> "Nyerési különbség"
+        EXACT_RE.matches(part) -> "Pontos gólszám"
+        TEAM_RE.matches(part) -> "Csapatgól"
+        LINE_RE.matches(part) -> "Gólszám"
+        part.startsWith("$CORNER:") -> "Szöglet"
+        part.startsWith("$CARD:") -> "Lap"
+        else -> "Egyéb"
+    }
 
     fun countPart(kind: String, over: Boolean, line: Double): String =
         kind + ": " + (if (over) "Több mint " else "Kevesebb mint ") +
@@ -56,7 +88,7 @@ object BetMarkets {
 
     /** Igaz, ha a láb kiértékeléséhez szöglet- vagy lapadat is kell. */
     fun needsStats(market: String, outcome: String): Boolean =
-        market == BUILDER && parts(outcome).any { isCountPart(it) }
+        isCountMarket(market) || (market == BUILDER && parts(outcome).any { isCountPart(it) })
 
     /**
      * Egy önálló kimenetel (a fogadáskészítő egy része) kiértékelése; null, ha ismeretlen, vagy ha a
@@ -87,6 +119,10 @@ object BetMarkets {
             val goals = if (m.groupValues[1] == "Hazai") h else a
             return if (m.groupValues[2] == "Több") goals > line else goals <= line
         }
+        EXACT_RE.matchEntire(part)?.let { m ->
+            val n = m.groupValues[1].toInt()
+            return if (m.groupValues[2] == "+") h + a >= n else h + a == n
+        }
         COUNT_RE.matchEntire(part)?.let { m ->
             val line = m.groupValues[3].toInt()
             val value = (if (m.groupValues[1] == CORNER) rec?.corners else rec?.cards) ?: return null
@@ -116,6 +152,7 @@ object BetMarkets {
             return if (unknown) null else true
         }
         if (market == DOUBLE_CHANCE || isLineMarket(market)) return partWins(outcome, h, a)
+        if (isCountMarket(market)) return partWins(countMarketPart(market, outcome), h, a, rec)
         return null
     }
 
@@ -310,6 +347,10 @@ object BetMarkets {
         return true
     }
 
+    /** Egyetlen rész esélye (pl. önálló szöglet-/lappiachoz), a szöglet-/lapszám várható értékéből. */
+    fun partProbability(part: String, counts: Counts?): Double =
+        jointProbability(listOf(part), scoreGrid(1.4, 1.1), counts)
+
     /** A modell becslése az új piacok kimeneteleire a várható gólokból; null, ha nem új piac. */
     fun modelProbability(market: String, outcome: String, lh: Double, la: Double): Double? {
         if (!isExtra(market)) return null
@@ -350,6 +391,7 @@ object BetMarkets {
         teamMarket("Vendég", "Vendég csapat gólja")
         out += ModelMarket("Páros / páratlan gólszám", listOf(opt(EVEN), opt(ODD)), false)
         out += ModelMarket("Nyerési különbség", listOf(opt(HOME_BY_2), opt(AWAY_BY_2)), false)
+        out += ModelMarket("Pontos gólszám", (0..4).map { opt(exactPart(it)) }, false)
 
         counts?.corners?.let { e ->
             val list = ArrayList<ModelOption>()
