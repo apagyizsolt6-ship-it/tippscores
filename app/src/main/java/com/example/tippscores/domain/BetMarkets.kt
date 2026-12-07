@@ -44,7 +44,10 @@ object BetMarkets {
 
     /** Önálló szöglet- és lapszám-piac (szorzót a felhasználó ad meg). */
     const val CORNER_MARKET = "Szögletek száma"
-    const val CARD_MARKET = "Lapok száma"
+    const val CARD_MARKET = "Büntetőlapok"
+
+    /** Az első változatban "Lapok száma" volt a neve; a már mentett szelvények miatt még felismerjük. */
+    const val LEGACY_CARD_MARKET = "Lapok száma"
 
     private val LINE_RE = Regex("^(Több|Kevesebb) mint (\\d{1,2}),5$")
     private val TEAM_RE = Regex("^(Hazai|Vendég) gól: (Több|Kevesebb) mint (\\d),5$")
@@ -54,7 +57,9 @@ object BetMarkets {
     fun isLineMarket(market: String): Boolean =
         market.startsWith(LINE_PREFIX) || market.startsWith(LEGACY_LINE_PREFIX)
 
-    fun isCountMarket(market: String): Boolean = market == CORNER_MARKET || market == CARD_MARKET
+    fun isCardMarket(market: String): Boolean = market == CARD_MARKET || market == LEGACY_CARD_MARKET
+
+    fun isCountMarket(market: String): Boolean = market == CORNER_MARKET || isCardMarket(market)
 
     fun isExtra(market: String): Boolean =
         market == DOUBLE_CHANCE || isLineMarket(market) || market == BUILDER || isCountMarket(market)
@@ -407,7 +412,7 @@ object BetMarkets {
                 list += opt(countPart(CARD, true, line))
                 list += opt(countPart(CARD, false, line))
             }
-            out += ModelMarket("Lapok száma (modell, várható %.1f)".format(java.util.Locale.US, e.total).replace('.', ','), list, true)
+            out += ModelMarket("Büntetőlapok (modell, várható %.1f)".format(java.util.Locale.US, e.total).replace('.', ','), list, true)
         }
         return out
     }

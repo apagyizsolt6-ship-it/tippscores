@@ -19,9 +19,12 @@ data class MatchStatRecord(
 ) {
     val corners: Int? get() = if (homeCorners != null && awayCorners != null) homeCorners + awayCorners else null
 
-    /** Lapok: a sárga és a piros is 1-1 lapnak számít. */
-    val homeCards: Int? get() = homeYellow?.let { it + (homeRed ?: 0) }
-    val awayCards: Int? get() = awayYellow?.let { it + (awayRed ?: 0) }
+    /**
+     * Büntetőlapok (Tippmix-szabály): a sárga 1, a piros 2 büntetőpont; sárga majd piros együtt 3,
+     * a csak piros 2.
+     */
+    val homeCards: Int? get() = homeYellow?.let { it + 2 * (homeRed ?: 0) }
+    val awayCards: Int? get() = awayYellow?.let { it + 2 * (awayRed ?: 0) }
     val cards: Int? get() = if (homeCards != null && awayCards != null) homeCards!! + awayCards!! else null
 }
 
