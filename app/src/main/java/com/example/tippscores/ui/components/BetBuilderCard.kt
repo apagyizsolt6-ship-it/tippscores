@@ -102,7 +102,7 @@ fun BetBuilderCard(
             BuilderMarket(
                 title = m.title,
                 options = m.outcomes.map { o ->
-                    BuilderOption(o.label, o.label, String.format(Locale.US, "%.2f", o.average))
+                    BuilderOption(o.label, o.label.substringAfter(": ", o.label), String.format(Locale.US, "%.2f", o.average))
                 },
                 split = false,
                 modelOnly = false
@@ -127,7 +127,7 @@ fun BetBuilderCard(
             }
             // Javaslatok: a fogadóirodai és a modell-részekből (szöglet/lap is, ha van statisztika)
             val sugg = ArrayList<BetMarkets.SuggestOption>()
-            markets.forEach { m -> m.outcomes.forEach { o -> sugg += BetMarkets.SuggestOption(m.title, o.label) } }
+            markets.filter { !it.partMarket }.forEach { m -> m.outcomes.forEach { o -> sugg += BetMarkets.SuggestOption(m.title, o.label) } }
             BetMarkets.modelMarkets(lam.home, lam.away, null).forEach { mm ->
                 val bm = BuilderMarket(mm.title, emptyList(), mm.splitByDirection, true)
                 mm.options.forEach { o -> sugg += BetMarkets.SuggestOption(bm.groupOf(o.part), o.part) }
@@ -144,7 +144,15 @@ fun BetBuilderCard(
         }
     }
 
-    val allMarkets = feedMarkets + (data?.extraMarkets ?: emptyList())
+    // A modell-részek közül kiesnek azok, amelyekre a szolgáltatótól valódi szorzó van
+    val feedParts = remember(feedMarkets) { feedMarkets.flatMap { m -> m.options.map { it.part } }.toSet() }
+    val modelExtras = remember(data, feedParts) {
+        (data?.extraMarkets ?: emptyList()).mapNotNull { m ->
+            val opts = m.options.filter { it.part !in feedParts }
+            if (opts.isEmpty()) null else BuilderMarket(m.title, opts, m.split, m.modelOnly)
+        }
+    }
+    val allMarkets = feedMarkets + modelExtras
 
     // (csoport, rész) párok; csoportonként egy kimenetel választható
     val picked = remember(match.id) { mutableStateListOf<Pair<String, String>>() }
@@ -296,7 +304,7 @@ fun BetBuilderCard(
             }
 
             // Piacok Tippmix-szerű csoportokban; a modell-only részek a kapcsoló mögött
-            val extras = d?.extraMarkets.orEmpty()
+            val extras = modelExtras
             val visible = feedMarkets + (if (showModel) extras else emptyList())
             SECTION_ORDER.forEach { section ->
                 val inSection = visible.filter { sectionOf(it.title) == section }

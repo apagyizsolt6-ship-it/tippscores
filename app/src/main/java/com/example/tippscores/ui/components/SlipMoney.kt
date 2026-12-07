@@ -195,7 +195,7 @@ fun ManualResultDialog(
     val h = home.toIntOrNull()
     val a = away.toIntOrNull()
     val bm = com.example.tippscores.domain.BetMarkets
-    val parts = if (leg.market == bm.BUILDER) bm.parts(leg.outcome) else emptyList()
+    val parts = if (leg.market == bm.BUILDER || leg.market == bm.PART_SINGLE) bm.parts(leg.outcome) else emptyList()
     val needCorners = parts.any { bm.countKindUnit(it)?.first == bm.CORNER } || leg.market == bm.CORNER_MARKET
     val needCards = parts.any { bm.countKindUnit(it)?.first == bm.CARD } || bm.isCardMarket(leg.market)
     val hc = hCornerText.toIntOrNull()

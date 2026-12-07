@@ -147,9 +147,9 @@ fun PrematchOddsSection(
                                         )
                                     )
                                     if (prediction.usedStandings) {
-                                        ValueTipFinder.modelProbability(market.title, outcome.label, prediction)
+                                        (if (market.partMarket) null else ValueTipFinder.modelProbability(market.title, outcome.label, prediction))
                                             ?: BetMarkets.modelProbability(
-                                                market.title,
+                                                if (market.partMarket) BetMarkets.PART_SINGLE else market.title,
                                                 outcome.label,
                                                 prediction.expectedHomeGoals,
                                                 prediction.expectedAwayGoals
@@ -165,7 +165,7 @@ fun PrematchOddsSection(
                                     homeTeam = m.homeTeam,
                                     awayTeam = m.awayTeam,
                                     leagueName = m.leagueName,
-                                    market = market.title,
+                                    market = if (market.partMarket) BetMarkets.PART_SINGLE else market.title,
                                     outcome = outcome.label,
                                     odd = outcome.best,
                                     // Ha nincs letöltött tabella, a piac valószínűségét használjuk (kézi tipp)
@@ -196,8 +196,8 @@ fun PrematchOddsSection(
                     if (extras.isNotEmpty()) {
                         Spacer(Modifier.height(12.dp))
                         Text(
-                            if (showExtras) "▾ További piacok (kétesélyes, gólszám)"
-                            else "▸ További piacok (kétesélyes, gólszám)",
+                            if (showExtras) "▾ További piacok (kétesélyes, gólszám, csapatgól, szöglet, pontos eredmény…)"
+                            else "▸ További piacok (kétesélyes, gólszám, csapatgól, szöglet, pontos eredmény…)",
                             color = Accent,
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.sp,
@@ -290,10 +290,12 @@ private fun PrematchMarket(
 
     market.outcomes.forEach { outcome ->
         val isTop = outcome === top
+        val legMarket = if (market.partMarket) BetMarkets.PART_SINGLE else market.title
         val pickable = match != null &&
-            com.example.tippscores.data.local.SlipStore.evaluate(market.title, outcome.label, 1, 0) != null
+            (market.partMarket ||
+                com.example.tippscores.data.local.SlipStore.evaluate(market.title, outcome.label, 1, 0) != null)
         val selected = pickable && draft.any {
-            it.matchId == match?.id && it.market == market.title && it.outcome == outcome.label
+            it.matchId == match?.id && it.market == legMarket && it.outcome == outcome.label
         }
 
         Column(
@@ -310,7 +312,7 @@ private fun PrematchMarket(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    outcome.label,
+                    if (market.partMarket) outcome.label.substringAfter(": ", outcome.label) else outcome.label,
                     modifier = Modifier.weight(1f),
                     color = colors.primaryText,
                     fontWeight = if (isTop) FontWeight.ExtraBold else FontWeight.Normal,
