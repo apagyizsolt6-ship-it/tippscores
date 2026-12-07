@@ -98,7 +98,8 @@ fun BetBuilderCard(
 
     // A szorzóval rendelkező (fogadóirodai) piacok
     val feedMarkets = remember(markets) {
-        markets.map { m ->
+        // A félidős piacok csak egyes tippként tehetők fel (a fogadáskészítő a teljes meccs eredményéből számol)
+        markets.filter { m -> m.outcomes.none { BetMarkets.isHalfPart(it.label) } }.map { m ->
             BuilderMarket(
                 title = m.title,
                 options = m.outcomes.map { o ->
