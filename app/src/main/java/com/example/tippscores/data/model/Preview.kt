@@ -52,7 +52,9 @@ data class OddsInfo(
     val bookmakerCount: Int = 0,
     val markets: List<OddsMarket> = emptyList(),
     /** További piacok (kétesélyes, gólvonalak); null/üres, ha nincs. Nullable, mert régi gyorsítótárból hiányozhat. */
-    val extraMarkets: List<OddsMarket>? = null
+    val extraMarkets: List<OddsMarket>? = null,
+    /** Diagnosztika: a szolgáltató által ehhez a meccshez küldött piacok neve és kimenetel-címkéi. */
+    val feedMarkets: List<String>? = null
 )
 
 data class OddsMarket(
