@@ -147,7 +147,23 @@ private fun fmtOdd(v: Double) = String.format(Locale.US, "%.2f", v)
 
 /** A kimenetel rövid jele a cellában: 1 / X / 2, egyébként a felirat rövidítve. */
 private fun cellSymbol(market: String, outcome: String): String =
-    if (market.contains("1X2")) {
+    if (market == com.example.tippscores.domain.BetMarkets.BUILDER ||
+        market == com.example.tippscores.domain.BetMarkets.DOUBLE_CHANCE
+    ) {
+        com.example.tippscores.domain.BetMarkets.parts(outcome).joinToString(" · ") { p ->
+            when (p) {
+                "Hazai" -> "1"
+                "Döntetlen" -> "X"
+                "Vendég" -> "2"
+                com.example.tippscores.domain.BetMarkets.DC_HOME -> "1X"
+                com.example.tippscores.domain.BetMarkets.DC_AWAY -> "X2"
+                com.example.tippscores.domain.BetMarkets.DC_NO_DRAW -> "12"
+                "Igen" -> "BTTS"
+                "Nem" -> "BTTS nem"
+                else -> p.replace("Több mint", "Több").replace("Kevesebb mint", "Kev.")
+            }
+        }
+    } else if (market.contains("1X2")) {
         when (outcome) {
             "Hazai" -> "1"
             "Döntetlen" -> "X"
