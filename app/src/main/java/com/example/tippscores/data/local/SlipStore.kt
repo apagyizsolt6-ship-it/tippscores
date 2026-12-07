@@ -294,15 +294,30 @@ class SlipStore(context: Context) {
      * Kézi végeredmény egy lábhoz: a megadott gólokból kiértékeli a tippet. Igaz, ha sikerült
      * (ismeretlen piacnál hamis, és semmi nem változik).
      */
-    fun setLegResult(id: String, matchId: String, home: Int, away: Int): Boolean {
+    fun setLegResult(
+        id: String,
+        matchId: String,
+        home: Int,
+        away: Int,
+        /** A meccs összes szöglete / lapja (csak a szöglet- vagy lapszámot tartalmazó fogadáskészítő-lábhoz kell). */
+        corners: Int? = null,
+        cards: Int? = null
+    ): Boolean {
         var ok = false
+        val rec = if (corners != null || cards != null) {
+            com.example.tippscores.domain.MatchStatRecord(
+                matchId = matchId, homeId = "", homeName = "", awayId = "", awayName = "",
+                homeCorners = corners, awayCorners = if (corners != null) 0 else null,
+                homeYellow = cards, awayYellow = if (cards != null) 0 else null
+            )
+        } else null
         writeSlips(
             slips().map { slip ->
                 if (slip.id != id) return@map slip
                 slip.copy(
                     legs = slip.legs.map { leg ->
                         if (leg.matchId != matchId || leg.voided) return@map leg
-                        val won = evaluate(leg.market, leg.outcome, home, away) ?: return@map leg
+                        val won = evaluateWithStats(leg.market, leg.outcome, home, away, rec) ?: return@map leg
                         ok = true
                         leg.copy(won = won, score = "$home–$away", manualResult = true)
                     }
@@ -346,7 +361,12 @@ class SlipStore(context: Context) {
                     return@map leg
                 }
 
-                val won = evaluate(leg.market, leg.outcome, home, away) ?: return@map leg
+                // Szöglet- vagy lapszámot tartalmazó fogadáskészítő: a letöltött meccsrekord kell hozzá
+                val rec = if (com.example.tippscores.domain.BetMarkets.needsStats(leg.market, leg.outcome)) {
+                    TeamStatsStore.ensureLoaded(appContext)
+                    com.example.tippscores.domain.TeamStatPriors.recordFor(leg.matchId)
+                } else null
+                val won = evaluateWithStats(leg.market, leg.outcome, home, away, rec) ?: return@map leg
                 changed = true
                 leg.copy(won = won, score = "$home–$away")
             }
@@ -397,6 +417,16 @@ class SlipStore(context: Context) {
          * Igaz, ha a tipp nyert a végeredménnyel; null, ha a piacot nem ismerjük fel.
          */
         fun evaluate(market: String, outcome: String, home: Int, away: Int): Boolean? =
+            evaluateWithStats(market, outcome, home, away, null)
+
+        /** Mint az [evaluate], de a szöglet-/lapszámot tartalmazó fogadáskészítőhöz a meccs rekordjával is. */
+        fun evaluateWithStats(
+            market: String,
+            outcome: String,
+            home: Int,
+            away: Int,
+            rec: com.example.tippscores.domain.MatchStatRecord?
+        ): Boolean? =
             when {
                 market.contains("1X2") -> when (outcome) {
                     "Hazai" -> home > away
@@ -414,7 +444,7 @@ class SlipStore(context: Context) {
                     "Nem" -> !(home > 0 && away > 0)
                     else -> null
                 }
-                else -> com.example.tippscores.domain.BetMarkets.evaluate(market, outcome, home, away)
+                else -> com.example.tippscores.domain.BetMarkets.evaluate(market, outcome, home, away, rec)
             }
     }
 }
