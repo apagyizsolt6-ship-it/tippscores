@@ -16,6 +16,7 @@ import com.example.tippscores.data.model.WeatherInfo
 import com.example.tippscores.data.remote.NetworkModule
 import com.example.tippscores.data.util.JsonX
 import com.example.tippscores.data.util.TtlCache
+import com.example.tippscores.domain.BetMarkets
 import com.example.tippscores.domain.OddsMath
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
@@ -481,7 +482,7 @@ class PreviewRepository(
                 JsonX.objects(bookmaker.get("total")).forEach { line ->
                     if (JsonX.text(line, "stop")?.lowercase() == "true") return@forEach
                     val lineName = JsonX.text(line, "name") ?: return@forEach
-                    if (!isLine25(lineName)) return@forEach
+                    if (lineOf(lineName) == null) return@forEach
 
                     val totalPairs = JsonX.objects(line.get("odd")).mapNotNull { item ->
                         val label = JsonX.text(item, "name") ?: return@mapNotNull null
@@ -577,17 +578,38 @@ class PreviewRepository(
             return
         }
 
-        val over = labels.indexOfFirst { it.startsWith("over") && isLine25(it) }
-        val under = labels.indexOfFirst { it.startsWith("under") && isLine25(it) }
-        if (over >= 0 && under >= 0) {
-            if (isPlainTotal(market)) {
-                accept(
-                    MARKET_GOALS,
-                    mapOf("OVER" to pairs[over].second, "UNDER" to pairs[under].second),
-                    bookmaker,
-                    out
-                )
+        val overLines = labels.filter { it.startsWith("over") }.mapNotNull { lineOf(it) }.distinct()
+        var anyTotals = false
+        overLines.forEach { line ->
+            val over = labels.indexOfFirst { it.startsWith("over") && lineOf(it) == line }
+            val under = labels.indexOfFirst { it.startsWith("under") && lineOf(it) == line }
+            if (over >= 0 && under >= 0) {
+                anyTotals = true
+                if (isPlainTotal(market)) {
+                    val kind = if (line == 2.5) MARKET_GOALS else lineKind(line)
+                    accept(
+                        kind,
+                        mapOf("OVER" to pairs[over].second, "UNDER" to pairs[under].second),
+                        bookmaker,
+                        out
+                    )
+                }
             }
+        }
+        if (anyTotals) return
+
+        if (market.contains("double") && !market.contains("&") && !market.contains("half")) {
+            val keyed = HashMap<String, Double>()
+            labels.forEachIndexed { idx, l ->
+                val key = when (l) {
+                    "1x", "home/draw", "homeordraw", "homedraw", "1/x" -> "1X"
+                    "x2", "draw/away", "draworaway", "drawaway", "x/2" -> "X2"
+                    "12", "home/away", "homeoraway", "homeaway", "1/2" -> "12"
+                    else -> null
+                }
+                if (key != null && !keyed.containsKey(key)) keyed[key] = pairs[idx].second
+            }
+            if (keyed.size == 3) accept(KIND_DC, keyed, bookmaker, out, minSum = 1.95, maxSum = 2.45, maxOdd = 30.0)
             return
         }
 
@@ -603,19 +625,34 @@ class PreviewRepository(
         }
     }
 
-    private fun accept(kind: String, odds: Map<String, Double>, bookmaker: String, out: Collected) {
+    private fun accept(
+        kind: String,
+        odds: Map<String, Double>,
+        bookmaker: String,
+        out: Collected,
+        minSum: Double = 0.985,
+        maxSum: Double = if (kind == MARKET_1X2) 1.22 else 1.18,
+        maxOdd: Double = 80.0
+    ) {
         val values = odds.values.toList()
-        val sane = values.all { it > 1.01 && it < 80.0 }
+        val sane = values.all { it > 1.01 && it < maxOdd }
         val sum = OddsMath.overround(values)
-        val maxSum = if (kind == MARKET_1X2) 1.22 else 1.18
 
-        if (!sane || sum < 0.985 || sum > maxSum) {
+        if (!sane || sum < minSum || sum > maxSum) {
             out.rejected[kind] = (out.rejected[kind] ?: 0) + 1
             return
         }
         if (out.sets.any { it.kind == kind && it.bookmaker == bookmaker }) return
         out.sets += BookSet(kind, bookmaker, odds)
     }
+
+    private val lineRegex = Regex("""(?<![0-9.])([0-4])\.50?(?![0-9])""")
+
+    /** A támogatott gólvonal (0,5 / 1,5 / 2,5 / 3,5 / 4,5) a szövegből; null, ha nincs ilyen. */
+    private fun lineOf(text: String): Double? =
+        lineRegex.find(text.replace(',', '.'))?.groupValues?.get(1)?.toIntOrNull()?.let { it + 0.5 }
+
+    private fun lineKind(line: Double): String = "GL" + String.format(java.util.Locale.US, "%.1f", line)
 
     private val line25Regex = Regex("""(?<![0-9.])2\.50?(?![0-9])""")
 
@@ -730,7 +767,77 @@ class PreviewRepository(
         }
 
         if (markets.isEmpty()) return null
-        return OddsInfo(isLive = isLive, bookmakerCount = bookmakers, markets = markets)
+        return OddsInfo(
+            isLive = isLive,
+            bookmakerCount = bookmakers,
+            markets = markets,
+            extraMarkets = buildExtraMarkets(collected)
+        )
+    }
+
+    /** Kétesélyes és gólvonalak: a fő piacoktól külön lista (csak a szelvény-építéshez). */
+    private fun buildExtraMarkets(collected: Collected): List<OddsMarket> {
+        val order = listOf(KIND_DC, "GL0.5", "GL1.5", "GL3.5", "GL4.5")
+        return order.mapNotNull { kind ->
+            val sets = collected.sets.filter { it.kind == kind }
+            if (sets.isEmpty()) return@mapNotNull null
+
+            val dc = kind == KIND_DC
+            val keys = if (dc) listOf("1X", "X2", "12") else listOf("OVER", "UNDER")
+            val total = if (dc) 2.0 else 1.0
+            val line = if (dc) "" else kind.removePrefix("GL").replace('.', ',')
+            val labels = if (dc) {
+                listOf(BetMarkets.DC_HOME, BetMarkets.DC_AWAY, BetMarkets.DC_NO_DRAW)
+            } else {
+                listOf("Több mint $line", "Kevesebb mint $line")
+            }
+
+            val fairBySet = sets.map { s ->
+                val inv = keys.map { k -> 1.0 / s.odds.getValue(k) }
+                val sum = inv.sum()
+                inv.map { it / sum * total }
+            }
+            val medianFair = keys.indices.map { i -> OddsMath.median(fairBySet.map { f -> f[i] }) }
+            val fairSum = medianFair.sum()
+            val fair = medianFair.map { if (fairSum > 0) it / fairSum * total else 0.0 }
+
+            val outcomes = keys.mapIndexed { i, key ->
+                val entries = sets.map { s -> s.bookmaker to s.odds.getValue(key) }
+                val median = OddsMath.median(entries.map { e -> e.second })
+                val kept = if (entries.size >= 3) {
+                    entries.filter { e -> OddsMath.withinBand(e.second, median) }
+                } else {
+                    entries
+                }
+                val usable = if (kept.isEmpty()) entries else kept
+                val best = usable.maxByOrNull { e -> e.second } ?: entries.first()
+                val support = usable.count { e ->
+                    e.first != best.first && abs(e.second / best.second - 1.0) <= 0.06
+                }
+                OddsOutcome(
+                    label = labels[i],
+                    average = usable.map { e -> e.second }.average(),
+                    best = best.second,
+                    bestBookmaker = best.first,
+                    probability = fair[i],
+                    median = median,
+                    bookmakerCount = usable.size,
+                    droppedCount = entries.size - usable.size,
+                    bestSupport = support
+                )
+            }
+
+            val margin = OddsMath.median(
+                sets.map { s -> keys.sumOf { k -> 1.0 / s.odds.getValue(k) } / total }
+            ) - 1.0
+
+            OddsMarket(
+                title = if (dc) BetMarkets.DOUBLE_CHANCE else BetMarkets.LINE_PREFIX + line,
+                outcomes = outcomes,
+                margin = margin.coerceAtLeast(0.0),
+                rejectedSets = collected.rejected[kind] ?: 0
+            )
+        }
     }
 
     private fun displayLabel(market: String, label: String): String =
@@ -754,5 +861,6 @@ class PreviewRepository(
         const val MARKET_1X2 = "1X2"
         const val MARKET_GOALS = "GOALS"
         const val MARKET_BTTS = "BTTS"
+        const val KIND_DC = "DC"
     }
 }
