@@ -755,7 +755,7 @@ fun SlipTab(
                 SlipPerformanceCard(slips = slips, stats = stats, colors = colors)
             }
             item {
-                SlipAnalysisCard(slips = slips, colors = colors)
+                BetJournalCard(slips = slips, colors = colors)
             }
             item {
                 ProfitCalendarCard(slips = slips, colors = colors)
