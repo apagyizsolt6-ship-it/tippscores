@@ -75,6 +75,8 @@ object BetMarkets {
     private val TEAM_RE = Regex("^(Hazai|Vendég) gól: (Több|Kevesebb) mint (\\d),5$")
     private val COUNT_RE = Regex("^(Szöglet|Lap): (Több|Kevesebb) mint (\\d{1,2}),5$")
     private val TEAMCOUNT_RE = Regex("^(Hazai|Vendég) (szöglet|büntetőlap): (Több|Kevesebb) mint (\\d{1,2}),5$")
+    private val HALF_RE = Regex("^([12])\\. félidő: (.+)$")
+    private val HTFT_RE = Regex("^Félidő/végeredmény: (Hazai|Döntetlen|Vendég)/(Hazai|Döntetlen|Vendég)$")
     private val SCORE_RE = Regex("^Pontos eredmény: (\\d{1,2}):(\\d{1,2})$")
     private val TEAMEXACT_RE = Regex("^(Hazai|Vendég) gólszám: (\\d)(\\+?)$")
     private val MARGIN_RE = Regex("^(Hazai|Vendég) pontosan (\\d)(\\+?) góllal nyer$")
@@ -92,6 +94,12 @@ object BetMarkets {
 
     fun exactPart(goals: Int): String = "Pontos gólszám: " + if (goals >= 4) "4+" else goals.toString()
 
+    fun halfPart(half: Int, inner: String): String = "$half. félidő: $inner"
+    fun htftPart(ht: String, ft: String): String = "Félidő/végeredmény: $ht/$ft"
+
+    /** Félidős rész: csak egyes tippként (a félidei állás kézi vagy szolgáltatói adat). */
+    fun isHalfPart(part: String): Boolean = HALF_RE.matches(part) || HTFT_RE.matches(part)
+
     fun scorePart(h: Int, a: Int): String = "Pontos eredmény: $h:$a"
 
     /** Az önálló szöglet-/lappiac kimenetele ("Több mint 9,5") a részként használt alakra. */
@@ -107,6 +115,8 @@ object BetMarkets {
         part == HOME_BY_2 || part == AWAY_BY_2 -> "Nyerési különbség"
         EXACT_RE.matches(part) -> "Pontos gólszám"
         SCORE_RE.matches(part) -> "Pontos eredmény"
+        HALF_RE.matches(part) -> "Félidő"
+        HTFT_RE.matches(part) -> "Félidő/végeredmény"
         part == HOME_SCORES || part == HOME_NO_SCORE || part == AWAY_SCORES || part == AWAY_NO_SCORE -> "Gólszerzés"
         part == HOME_WTN || part == AWAY_WTN || part == HOME_NOT_WTN || part == AWAY_NOT_WTN -> "Kapott gól nélküli győzelem"
         part == HOME_EVEN || part == HOME_ODD || part == AWAY_EVEN || part == AWAY_ODD -> "Csapat páros/páratlan"
@@ -151,13 +161,29 @@ object BetMarkets {
 
     /** Igaz, ha a láb kiértékeléséhez szöglet- vagy lapadat is kell. */
     fun needsStats(market: String, outcome: String): Boolean =
-        isCountMarket(market) || ((market == BUILDER || market == PART_SINGLE) && parts(outcome).any { isCountPart(it) })
+        isCountMarket(market) || ((market == BUILDER || market == PART_SINGLE) && parts(outcome).any { isCountPart(it) }) ||
+            (market == PART_SINGLE && parts(outcome).any { isHalfPart(it) })
 
     /**
      * Egy önálló kimenetel (a fogadáskészítő egy része) kiértékelése; null, ha ismeretlen, vagy ha a
      * szöglet-/lapszámhoz nincs adat ([rec]).
      */
     fun partWins(part: String, h: Int, a: Int, rec: com.example.tippscores.domain.MatchStatRecord? = null): Boolean? {
+        HALF_RE.matchEntire(part)?.let { m ->
+            val hh = rec?.htHome ?: return null
+            val ha = rec.htAway ?: return null
+            val first = m.groupValues[1] == "1"
+            val x = if (first) hh else h - hh
+            val y = if (first) ha else a - ha
+            if (x < 0 || y < 0) return null
+            return partWins(m.groupValues[2], x, y, null)
+        }
+        HTFT_RE.matchEntire(part)?.let { m ->
+            val hh = rec?.htHome ?: return null
+            val ha = rec.htAway ?: return null
+            fun sym(x: Int, y: Int) = if (x > y) "Hazai" else if (x == y) "Döntetlen" else "Vendég"
+            return sym(hh, ha) == m.groupValues[1] && sym(h, a) == m.groupValues[2]
+        }
         when (part) {
             "Hazai" -> return h > a
             "Döntetlen" -> return h == a
@@ -289,6 +315,9 @@ object BetMarkets {
             "Igen" -> "Mindkét csapat szerez gólt"
             "Nem" -> "Nem szerez mindkét csapat gólt"
             else -> when {
+                HALF_RE.matches(p) -> HALF_RE.matchEntire(p)!!.let { m ->
+                    m.groupValues[1] + ". félidő: " + describePart(m.groupValues[2], home, away)
+                }
                 p.startsWith("Hazai ") && !p.startsWith("Hazai vagy") -> home + p.removePrefix("Hazai")
                 p.startsWith("Vendég ") && !p.startsWith("Vendég vagy") -> away + p.removePrefix("Vendég")
                 else -> p

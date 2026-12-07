@@ -15,7 +15,10 @@ data class MatchStatRecord(
     val homeYellow: Int? = null,
     val awayYellow: Int? = null,
     val homeRed: Int? = null,
-    val awayRed: Int? = null
+    val awayRed: Int? = null,
+    /** Félidei állás (csak kézi megadásból; a félidős piacok kiértékeléséhez). */
+    val htHome: Int? = null,
+    val htAway: Int? = null
 ) {
     val corners: Int? get() = if (homeCorners != null && awayCorners != null) homeCorners + awayCorners else null
 
