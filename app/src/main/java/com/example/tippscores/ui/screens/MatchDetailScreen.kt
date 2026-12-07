@@ -872,6 +872,23 @@ fun MatchDetailScreen(
                                 standings = standings
                             )
 
+                            if (prediction != null && !TipStore.isFinishedStatus(match.status)) {
+                                val previewText = remember(prediction, standings, details?.headToHead, match.id) {
+                                    com.example.tippscores.domain.MatchPreviewText.build(
+                                        homeRaw = match.homeTeam,
+                                        awayRaw = match.awayTeam,
+                                        prediction = prediction,
+                                        homeRow = com.example.tippscores.domain.MatchPreviewText.findRow(standings, match.homeTeam, match.homeTeamId),
+                                        awayRow = com.example.tippscores.domain.MatchPreviewText.findRow(standings, match.awayTeam, match.awayTeamId),
+                                        headToHead = details?.headToHead.orEmpty(),
+                                        home = TeamNames.display(match.homeTeam),
+                                        away = TeamNames.display(match.awayTeam)
+                                    )
+                                }
+                                com.example.tippscores.ui.components.PreviewTextCard(previewText)
+                                Spacer(Modifier.height(10.dp))
+                            }
+
                             PredictionSection(
                                 prediction = prediction,
                                 odds = preview?.odds,
