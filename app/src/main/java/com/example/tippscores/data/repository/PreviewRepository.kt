@@ -509,9 +509,26 @@ class PreviewRepository(
             }
         }
 
+        val feedNames = JsonX.objects(target.get("odds")).mapNotNull { market ->
+            val name = JsonX.text(market, "name") ?: return@mapNotNull null
+            val bm = JsonX.objects(market.get("bookmaker")).firstOrNull()
+            val labels = ArrayList<String>()
+            if (bm != null) {
+                JsonX.objects(bm.get("odd")).take(6).forEach { o ->
+                    val l = JsonX.text(o, "name") ?: return@forEach
+                    val extra = JsonX.text(o, "total", "handicap", "line", "hcp")
+                    labels += if (extra != null) "$l $extra" else l
+                }
+                JsonX.objects(bm.get("total")).take(3).forEach { t ->
+                    JsonX.text(t, "name")?.let { labels += "total $it" }
+                }
+            }
+            if (labels.isEmpty()) name else name + " [" + labels.joinToString(", ") + "]"
+        }.distinct()
+
         val built = buildOddsInfo(collected, isLive)
         if (built == null) com.example.tippscores.data.remote.OddsFeedStatus.matchNoMarkets(matchId)
-        return built
+        return built?.copy(feedMarkets = feedNames)
     }
 
     /** A szorzó-válasz gyökere: a dokumentáció szerint "prematch_odds" (régebben "pre_match_odds"). */
