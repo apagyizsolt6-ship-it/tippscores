@@ -41,6 +41,7 @@ object BackupManager {
         "tippscores_calibration_log",
         "tippscores_suggestion_log",
         "tippscores_slip_templates",
+        "tippscores_builder_combos",
         "tippscores_league_blocklist",
         "tippscores_match_notes",
         "tippscores_value_filter_views",
