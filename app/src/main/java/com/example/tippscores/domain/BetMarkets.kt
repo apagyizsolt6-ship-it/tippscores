@@ -46,6 +46,9 @@ object BetMarkets {
     const val CORNER_MARKET = "Szögletek száma"
     const val CARD_MARKET = "Büntetőlapok"
 
+    /** Önálló pontos végeredmény-piac (kimenetel: "2:1"; a szorzót a felhasználó adja meg). */
+    const val CORRECT_MARKET = "Pontos végeredmény"
+
     /** Az első változatban "Lapok száma" volt a neve; a már mentett szelvények miatt még felismerjük. */
     const val LEGACY_CARD_MARKET = "Lapok száma"
 
@@ -53,6 +56,7 @@ object BetMarkets {
     private val TEAM_RE = Regex("^(Hazai|Vendég) gól: (Több|Kevesebb) mint (\\d),5$")
     private val COUNT_RE = Regex("^(Szöglet|Lap): (Több|Kevesebb) mint (\\d{1,2}),5$")
     private val TEAMCOUNT_RE = Regex("^(Hazai|Vendég) (szöglet|büntetőlap): (Több|Kevesebb) mint (\\d{1,2}),5$")
+    private val SCORE_RE = Regex("^Pontos eredmény: (\\d{1,2}):(\\d{1,2})$")
     private val EXACT_RE = Regex("^Pontos gólszám: (\\d)(\\+?)$")
 
     fun isLineMarket(market: String): Boolean =
@@ -63,9 +67,11 @@ object BetMarkets {
     fun isCountMarket(market: String): Boolean = market == CORNER_MARKET || isCardMarket(market)
 
     fun isExtra(market: String): Boolean =
-        market == DOUBLE_CHANCE || isLineMarket(market) || market == BUILDER || isCountMarket(market)
+        market == DOUBLE_CHANCE || isLineMarket(market) || market == BUILDER || isCountMarket(market) || market == CORRECT_MARKET
 
     fun exactPart(goals: Int): String = "Pontos gólszám: " + if (goals >= 4) "4+" else goals.toString()
+
+    fun scorePart(h: Int, a: Int): String = "Pontos eredmény: $h:$a"
 
     /** Az önálló szöglet-/lappiac kimenetele ("Több mint 9,5") a részként használt alakra. */
     fun countMarketPart(market: String, outcome: String): String =
@@ -79,6 +85,7 @@ object BetMarkets {
         part == EVEN || part == ODD -> "Páros/páratlan"
         part == HOME_BY_2 || part == AWAY_BY_2 -> "Nyerési különbség"
         EXACT_RE.matches(part) -> "Pontos gólszám"
+        SCORE_RE.matches(part) -> "Pontos eredmény"
         TEAM_RE.matches(part) -> "Csapatgól"
         LINE_RE.matches(part) -> "Gólszám"
         TEAMCOUNT_RE.matches(part) -> if (part.contains("szöglet")) "Csapat szöglet" else "Csapat büntetőlap"
@@ -149,6 +156,9 @@ object BetMarkets {
             val goals = if (m.groupValues[1] == "Hazai") h else a
             return if (m.groupValues[2] == "Több") goals > line else goals <= line
         }
+        SCORE_RE.matchEntire(part)?.let { m ->
+            return h == m.groupValues[1].toInt() && a == m.groupValues[2].toInt()
+        }
         EXACT_RE.matchEntire(part)?.let { m ->
             val n = m.groupValues[1].toInt()
             return if (m.groupValues[2] == "+") h + a >= n else h + a == n
@@ -195,6 +205,7 @@ object BetMarkets {
         }
         if (market == DOUBLE_CHANCE || isLineMarket(market)) return partWins(outcome, h, a)
         if (isCountMarket(market)) return partWins(countMarketPart(market, outcome), h, a, rec)
+        if (market == CORRECT_MARKET) return partWins("Pontos eredmény: $outcome", h, a)
         return null
     }
 
@@ -444,6 +455,12 @@ object BetMarkets {
         out += ModelMarket("Páros / páratlan gólszám", listOf(opt(EVEN), opt(ODD)), false)
         out += ModelMarket("Nyerési különbség", listOf(opt(HOME_BY_2), opt(AWAY_BY_2)), false)
         out += ModelMarket("Pontos gólszám", (0..4).map { opt(exactPart(it)) }, false)
+        // Pontos végeredmény (Tippmix-szerű): a 12 legvalószínűbb eredmény a modell szerint
+        val scores = ArrayList<Triple<Int, Int, Double>>()
+        for (i in 0 until N) for (j in 0 until N) scores += Triple(i, j, grid[i][j])
+        val top = scores.sortedByDescending { it.third }.take(12)
+            .sortedWith(compareBy({ it.first }, { it.second }))
+        out += ModelMarket("Pontos végeredmény (modell)", top.map { opt(scorePart(it.first, it.second)) }, false)
 
         counts?.corners?.let { e ->
             val list = ArrayList<ModelOption>()
