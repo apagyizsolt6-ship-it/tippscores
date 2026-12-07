@@ -50,6 +50,9 @@ data class SlipLeg(
                 "Vendég" -> "$awayTeam nyer"
                 else -> "Döntetlen"
             }
+            market == com.example.tippscores.domain.BetMarkets.BUILDER ||
+                market == com.example.tippscores.domain.BetMarkets.DOUBLE_CHANCE ->
+                com.example.tippscores.domain.BetMarkets.describe(outcome, homeTeam, awayTeam)
             else -> outcome
         }
 }
@@ -411,7 +414,7 @@ class SlipStore(context: Context) {
                     "Nem" -> !(home > 0 && away > 0)
                     else -> null
                 }
-                else -> null
+                else -> com.example.tippscores.domain.BetMarkets.evaluate(market, outcome, home, away)
             }
     }
 }
