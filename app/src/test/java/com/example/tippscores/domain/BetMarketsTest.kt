@@ -235,4 +235,23 @@ class BetMarketsTest {
         val failed = BetMarkets.impossibleParts("Hazai + Igen", 0, 1, "A", "B")
         assertTrue(failed.isNotEmpty())
     }
+
+    @Test
+    fun correctScorePart() {
+        val p = BetMarkets.scorePart(2, 1)
+        assertEquals(true, BetMarkets.partWins(p, 2, 1))
+        assertEquals(false, BetMarkets.partWins(p, 1, 2))
+        assertFalse(BetMarkets.feasible(listOf(p, "Vendég")))
+        assertTrue(BetMarkets.feasible(listOf(p, "Hazai", "Igen")))
+        val j = BetMarkets.jointProbability(listOf(p), 1.5, 1.1)
+        assertTrue(j > 0.05 && j < 0.2)
+        assertTrue(BetMarkets.anyImpossible(p, 3, 0))
+    }
+
+    @Test
+    fun standaloneCorrectScoreMarket() {
+        assertEquals(true, BetMarkets.evaluate(BetMarkets.CORRECT_MARKET, "2:1", 2, 1))
+        assertEquals(false, BetMarkets.evaluate(BetMarkets.CORRECT_MARKET, "2:1", 1, 1))
+        assertTrue(BetMarkets.isExtra(BetMarkets.CORRECT_MARKET))
+    }
 }
