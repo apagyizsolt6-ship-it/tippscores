@@ -75,4 +75,96 @@ class BetMarketsTest {
         assertEquals(1.01, BetMarkets.estimatedOdd(0.999), 0.001)
         assertEquals(1.01, BetMarkets.estimatedOdd(0.0), 0.001)
     }
+
+    @Test
+    fun legacyLineNameStillEvaluates() {
+        assertEquals(true, SlipStore.evaluate("Gólvonal 1,5", "Több mint 1,5", 1, 1))
+    }
+
+    @Test
+    fun newGoalParts() {
+        val m = BetMarkets.BUILDER
+        assertEquals(true, SlipStore.evaluate(m, "Hazai gól: Több mint 1,5 + Páratlan gólszám", 2, 1))
+        assertEquals(false, SlipStore.evaluate(m, "Hazai gól: Több mint 1,5 + Páratlan gólszám", 2, 0))
+        assertEquals(true, SlipStore.evaluate(m, "Vendég gól: Kevesebb mint 0,5 + Hazai 2+ góllal nyer", 2, 0))
+        assertEquals(false, SlipStore.evaluate(m, "Hazai 2+ góllal nyer", 1, 0))
+        assertEquals(true, SlipStore.evaluate(m, "Páros gólszám", 1, 1))
+    }
+
+    private fun rec(corners: Int, cards: Int) = MatchStatRecord(
+        matchId = "m", homeId = "", homeName = "", awayId = "", awayName = "",
+        homeCorners = corners, awayCorners = 0, homeYellow = cards, awayYellow = 0
+    )
+
+    @Test
+    fun cornerAndCardParts() {
+        val m = BetMarkets.BUILDER
+        val o = "Hazai + Szöglet: Több mint 9,5 + Lap: Kevesebb mint 4,5"
+        assertNull(SlipStore.evaluate(m, o, 2, 0))
+        assertEquals(true, SlipStore.evaluateWithStats(m, o, 2, 0, rec(10, 4)))
+        assertEquals(false, SlipStore.evaluateWithStats(m, o, 2, 0, rec(9, 4)))
+        assertEquals(false, SlipStore.evaluateWithStats(m, o, 2, 0, rec(12, 5)))
+        // egy gólalapú rész már elbukott: az adat hiányában is elbukott
+        assertEquals(false, SlipStore.evaluate(m, o, 0, 1))
+        assertTrue(BetMarkets.needsStats(m, o))
+        assertFalse(BetMarkets.needsStats(m, "Hazai + Igen"))
+    }
+
+    @Test
+    fun countFeasibilityAndProbability() {
+        assertFalse(BetMarkets.feasible(listOf("Szöglet: Több mint 10,5", "Szöglet: Kevesebb mint 8,5")))
+        assertTrue(BetMarkets.feasible(listOf("Szöglet: Több mint 8,5", "Szöglet: Kevesebb mint 11,5")))
+        val counts = BetMarkets.Counts(CountExpectation(5.5, 4.5, 20), CountExpectation(2.0, 2.2, 20))
+        val grid = BetMarkets.scoreGrid(1.5, 1.1)
+        val pOver = BetMarkets.jointProbability(listOf("Szöglet: Több mint 9,5"), grid, counts)
+        val pUnder = BetMarkets.jointProbability(listOf("Szöglet: Kevesebb mint 9,5"), grid, counts)
+        assertEquals(1.0, pOver + pUnder, 1e-6)
+        val range = BetMarkets.jointProbability(listOf("Szöglet: Több mint 7,5", "Szöglet: Kevesebb mint 11,5"), grid, counts)
+        assertTrue(range > 0.3 && range < 1.0)
+        // szöglet nélküli várható érték: nem árazható
+        assertEquals(0.0, BetMarkets.jointProbability(listOf("Szöglet: Több mint 9,5"), grid, null), 1e-9)
+    }
+
+    @Test
+    fun liveHelpers() {
+        val o = "Hazai + Több mint 2,5 + Igen"
+        assertFalse(BetMarkets.anyImpossible(o, 1, 0))
+        assertTrue(BetMarkets.anyImpossible("Kevesebb mint 2,5", 2, 1))
+        assertTrue(BetMarkets.anyImpossible("Nem", 1, 1))
+        val text = BetMarkets.needText(o, 1, 0, "A", "B")
+        assertTrue(text.contains("✓ A nyer"))
+        assertTrue(text.contains("… Több mint 2,5"))
+        val p = BetMarkets.liveProbability("Hazai", 1, 0, 0.4, 0.3)!!
+        assertTrue(p > 0.75)
+        assertNull(BetMarkets.liveProbability("Szöglet: Több mint 9,5", 1, 0, 0.4, 0.3))
+    }
+
+    @Test
+    fun suggestionsAreFeasibleAndNotRedundant() {
+        val opts = listOf(
+            BetMarkets.SuggestOption("1X2", "Hazai"),
+            BetMarkets.SuggestOption("DC", BetMarkets.DC_HOME),
+            BetMarkets.SuggestOption("G25", "Több mint 2,5"),
+            BetMarkets.SuggestOption("BTTS", "Igen"),
+            BetMarkets.SuggestOption("G15", "Több mint 1,5")
+        )
+        val list = BetMarkets.suggestions(opts, 1.6, 1.2)
+        assertTrue(list.isNotEmpty())
+        list.forEach {
+            assertTrue(BetMarkets.feasible(it.parts))
+            assertTrue(it.probability in 0.25..0.55)
+            // a Hazai és a Hazai vagy döntetlen együtt felesleges
+            assertFalse(it.parts.contains("Hazai") && it.parts.contains(BetMarkets.DC_HOME))
+        }
+    }
+
+    @Test
+    fun modelMarketsListEverything() {
+        val withCounts = BetMarkets.modelMarkets(1.5, 1.2, BetMarkets.Counts(CountExpectation(5.5, 4.5, 20), null))
+        assertTrue(withCounts.any { it.title.startsWith("Szögletek száma") })
+        assertFalse(withCounts.any { it.title.startsWith("Lapok száma") })
+        val without = BetMarkets.modelMarkets(1.5, 1.2, null)
+        assertFalse(without.any { it.title.startsWith("Szögletek száma") })
+        assertTrue(without.any { it.title == "Páros / páratlan gólszám" })
+    }
 }
