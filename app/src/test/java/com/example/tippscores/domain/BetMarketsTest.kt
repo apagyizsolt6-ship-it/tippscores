@@ -167,4 +167,36 @@ class BetMarketsTest {
         assertFalse(without.any { it.title.startsWith("Szögletek száma") })
         assertTrue(without.any { it.title == "Páros / páratlan gólszám" })
     }
+
+    @Test
+    fun exactGoalsAndLimits() {
+        val m = BetMarkets.BUILDER
+        assertEquals(true, SlipStore.evaluate(m, "Pontos gólszám: 2 + Hazai", 2, 0))
+        assertEquals(false, SlipStore.evaluate(m, "Pontos gólszám: 2 + Hazai", 3, 0))
+        assertEquals(true, SlipStore.evaluate(m, "Pontos gólszám: 4+ + Igen", 3, 2))
+        assertEquals("Pontos gólszám: 4+", BetMarkets.exactPart(6))
+        assertEquals("Pontos gólszám", BetMarkets.kindOf("Pontos gólszám: 1"))
+        assertEquals(2, BetMarkets.MIN_PARTS)
+        assertEquals(10, BetMarkets.MAX_PARTS)
+        assertEquals(4, BetMarkets.MAX_BUILDER_LEGS)
+        // Pontos gólszám 0 és Több mint 0,5 kizárja egymást
+        assertFalse(BetMarkets.feasible(listOf("Pontos gólszám: 0", "Több mint 0,5")))
+    }
+
+    @Test
+    fun standaloneCountMarkets() {
+        val rec = MatchStatRecord(
+            matchId = "m", homeId = "", homeName = "", awayId = "", awayName = "",
+            homeCorners = 11, awayCorners = 0, homeYellow = 3, awayYellow = 0
+        )
+        assertNull(SlipStore.evaluate(BetMarkets.CORNER_MARKET, "Több mint 9,5", 1, 0))
+        assertEquals(true, SlipStore.evaluateWithStats(BetMarkets.CORNER_MARKET, "Több mint 9,5", 1, 0, rec))
+        assertEquals(false, SlipStore.evaluateWithStats(BetMarkets.CORNER_MARKET, "Több mint 11,5", 1, 0, rec))
+        assertEquals(true, SlipStore.evaluateWithStats(BetMarkets.CARD_MARKET, "Kevesebb mint 3,5", 1, 0, rec))
+        assertTrue(BetMarkets.needsStats(BetMarkets.CARD_MARKET, "Több mint 3,5"))
+        assertTrue(BetMarkets.isExtra(BetMarkets.CORNER_MARKET))
+        val counts = BetMarkets.Counts(CountExpectation(5.5, 4.5, 20), null)
+        val p = BetMarkets.partProbability("Szöglet: Több mint 9,5", counts)
+        assertTrue(p > 0.3 && p < 0.8)
+    }
 }
