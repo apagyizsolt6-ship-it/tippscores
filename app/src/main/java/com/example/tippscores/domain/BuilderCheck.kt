@@ -8,6 +8,8 @@ data class BuilderWarning(val text: String, val severe: Boolean)
 /** Fogadáskészítő-ellenőrző: ütköző, felesleges vagy a modell szerint rossz értékű részek jelzése. */
 object BuilderCheck {
 
+    fun lambdasOf(leg: SlipLeg): Pair<Double, Double> = lambdas(leg)
+
     private fun lambdas(leg: SlipLeg): Pair<Double, Double> {
         val map = leg.allOdds.orEmpty().split(';').mapNotNull { seg ->
             val i = seg.lastIndexOf('=')
