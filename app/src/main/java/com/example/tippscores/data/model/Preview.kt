@@ -50,7 +50,9 @@ data class WeatherInfo(
 data class OddsInfo(
     val isLive: Boolean = false,
     val bookmakerCount: Int = 0,
-    val markets: List<OddsMarket> = emptyList()
+    val markets: List<OddsMarket> = emptyList(),
+    /** További piacok (kétesélyes, gólvonalak); null/üres, ha nincs. Nullable, mert régi gyorsítótárból hiányozhat. */
+    val extraMarkets: List<OddsMarket>? = null
 )
 
 data class OddsMarket(
