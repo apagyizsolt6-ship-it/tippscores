@@ -362,7 +362,158 @@ class PreviewRepository(
 
         /** Hibás / következetlen szorzó-készletek száma piaconként. */
         val rejected = HashMap<String, Int>()
+
+        /** Szolgáltatói piacok részkód-kimenetelei: cím → részkód → (iroda, szorzó) lista. */
+        val parts = LinkedHashMap<String, LinkedHashMap<String, MutableList<Pair<String, Double>>>>()
     }
+
+    private class PartEntry(val title: String, val part: String, val value: Double)
+
+    private val anyLineRegex = Regex("""(?<![0-9.])(\d{1,2})\.5(?![0-9])""")
+    private val scoreLabelRegex = Regex("""^(\d{1,2})\s*[:\-]\s*(\d{1,2})$""")
+    private val marginLabelRegex = Regex("""^([12])\s*by\s*(\d)(\+?)$""")
+    private val exactLabelRegex = Regex("""^(?:more\s*)?(\d)(\+?)$""")
+
+    private fun halfLine(text: String?): Int? =
+        text?.let { anyLineRegex.find(it.replace(',', '.'))?.groupValues?.get(1)?.toIntOrNull() }
+
+    /**
+     * A szolgáltató egy piacát (név + kimenetelek) fogadáskészítő-részkódokra képezi le. Csak az ismert, teljes
+     * mérkőzésre szóló piacokat; félidős, szöglet-/lapkézi-hendikep és egyéb piacokat nem.
+     */
+    private fun mapPartMarket(marketName: String, entries: List<Triple<String, String?, Double>>): List<PartEntry> {
+        val name = marketName.trim().lowercase()
+        val out = ArrayList<PartEntry>()
+        fun yes(label: String): Boolean? = when (label.trim().lowercase()) { "yes" -> true; "no" -> false; else -> null }
+        fun over(label: String): Boolean? {
+            val l = label.trim().lowercase()
+            return when {
+                l.startsWith("over") -> true
+                l.startsWith("under") -> false
+                else -> null
+            }
+        }
+        fun home(label: String): Boolean? = when (label.trim().lowercase()) { "home", "1" -> true; "away", "2" -> false; else -> null }
+
+        for ((label, line, value) in entries) {
+            if (value <= 1.01 || value > 500.0) continue
+            when (name) {
+                "home team score a goal", "clean sheet - away" -> yes(label)?.let { y ->
+                    out += PartEntry("Hazai csapat szerez gólt", if (y) BetMarkets.HOME_SCORES else BetMarkets.HOME_NO_SCORE, value)
+                }
+                "away team score a goal", "clean sheet - home" -> yes(label)?.let { y ->
+                    out += PartEntry("Vendég csapat szerez gólt", if (y) BetMarkets.AWAY_SCORES else BetMarkets.AWAY_NO_SCORE, value)
+                }
+                "win to nil - home" -> yes(label)?.let { y ->
+                    out += PartEntry("Hazai nyer kapott gól nélkül", if (y) BetMarkets.HOME_WTN else BetMarkets.HOME_NOT_WTN, value)
+                }
+                "win to nil - away" -> yes(label)?.let { y ->
+                    out += PartEntry("Vendég nyer kapott gól nélkül", if (y) BetMarkets.AWAY_WTN else BetMarkets.AWAY_NOT_WTN, value)
+                }
+                "odd/even" -> when (label.trim().lowercase()) {
+                    "odd" -> out += PartEntry("Páros / páratlan gólszám", BetMarkets.ODD, value)
+                    "even" -> out += PartEntry("Páros / páratlan gólszám", BetMarkets.EVEN, value)
+                }
+                "home odd/even" -> when (label.trim().lowercase()) {
+                    "odd" -> out += PartEntry("Hazai csapat gólja páros/páratlan", BetMarkets.HOME_ODD, value)
+                    "even" -> out += PartEntry("Hazai csapat gólja páros/páratlan", BetMarkets.HOME_EVEN, value)
+                }
+                "away odd/even" -> when (label.trim().lowercase()) {
+                    "odd" -> out += PartEntry("Vendég csapat gólja páros/páratlan", BetMarkets.AWAY_ODD, value)
+                    "even" -> out += PartEntry("Vendég csapat gólja páros/páratlan", BetMarkets.AWAY_EVEN, value)
+                }
+                "exact goals number" -> exactLabelRegex.matchEntire(label.trim().lowercase())?.let { m ->
+                    val n = m.groupValues[1].toInt()
+                    val more = label.trim().lowercase().startsWith("more") || m.groupValues[2] == "+"
+                    out += PartEntry("Pontos gólszám", "Pontos gólszám: $n" + if (more) "+" else "", value)
+                }
+                "home team exact goals number", "away team exact goals number" -> exactLabelRegex.matchEntire(label.trim().lowercase())?.let { m ->
+                    val n = m.groupValues[1].toInt()
+                    val more = label.trim().lowercase().startsWith("more") || m.groupValues[2] == "+"
+                    val team = if (name.startsWith("home")) "Hazai" else "Vendég"
+                    out += PartEntry("$team csapat gólszáma", BetMarkets.teamExactPart(team, n, more), value)
+                }
+                "winning margin" -> marginLabelRegex.matchEntire(label.trim().lowercase())?.let { m ->
+                    val team = if (m.groupValues[1] == "1") "Hazai" else "Vendég"
+                    out += PartEntry("Nyerési különbség", BetMarkets.marginPart(team, m.groupValues[2].toInt(), m.groupValues[3] == "+"), value)
+                }
+                "correct score" -> scoreLabelRegex.matchEntire(label.trim())?.let { m ->
+                    out += PartEntry("Pontos végeredmény", BetMarkets.scorePart(m.groupValues[1].toInt(), m.groupValues[2].toInt()), value)
+                }
+                "total - home", "total - away" -> {
+                    val n = halfLine(line)
+                    val o = over(label)
+                    if (n != null && n <= 9 && o != null) {
+                        val team = if (name.endsWith("home")) "Hazai" else "Vendég"
+                        val dir = if (o) "Több" else "Kevesebb"
+                        out += PartEntry("$team csapat gólja $n,5", "$team gól: $dir mint $n,5", value)
+                    }
+                }
+                "corners over under", "corners over/under" -> {
+                    val n = halfLine(line)
+                    val o = over(label)
+                    if (n != null && o != null) {
+                        out += PartEntry("Szögletek száma $n,5", BetMarkets.countPart(BetMarkets.CORNER, o, n + 0.5), value)
+                    }
+                }
+                "home corners over/under", "away corners over/under" -> {
+                    val n = halfLine(line)
+                    val o = over(label)
+                    if (n != null && o != null) {
+                        val team = if (name.startsWith("home")) "Hazai" else "Vendég"
+                        out += PartEntry("$team csapat szögletei $n,5", BetMarkets.teamCountPart(team, BetMarkets.CORNER, o, n + 0.5), value)
+                    }
+                }
+            }
+        }
+        return out
+    }
+
+    /** Egy iroda egy piacának összes (címke, vonal, szorzó) bejegyzése: a "total" blokkokból és az "odd" listából. */
+    private fun bookmakerEntries(bookmaker: JsonObject): List<Triple<String, String?, Double>> {
+        val entries = ArrayList<Triple<String, String?, Double>>()
+        JsonX.objects(bookmaker.get("total")).forEach { line ->
+            if (JsonX.text(line, "stop")?.lowercase() == "true") return@forEach
+            val lineName = JsonX.text(line, "name")
+            JsonX.objects(line.get("odd")).forEach { item ->
+                val label = JsonX.text(item, "name") ?: return@forEach
+                val value = JsonX.toDouble(JsonX.text(item, "value", "odd", "odds")) ?: return@forEach
+                entries += Triple(label, lineName, value)
+            }
+        }
+        JsonX.objects(bookmaker.get("odd")).forEach { item ->
+            val label = JsonX.text(item, "name") ?: return@forEach
+            val line = JsonX.text(item, "total", "handicap", "line", "hcp")
+            val value = JsonX.toDouble(JsonX.text(item, "value", "odd", "odds")) ?: return@forEach
+            entries += Triple(label, line, value)
+        }
+        return entries
+    }
+
+    /** A részkód-piacok szorzóinak összevonása irodák között (kiugrók szűrésével). */
+    private fun buildPartMarkets(collected: Collected): List<OddsMarket> =
+        collected.parts.mapNotNull { (title, byPart) ->
+            val outcomes = byPart.mapNotNull { (part, entries) ->
+                if (entries.isEmpty()) return@mapNotNull null
+                val median = OddsMath.median(entries.map { it.second })
+                val kept = if (entries.size >= 3) entries.filter { OddsMath.withinBand(it.second, median) } else entries
+                val usable = if (kept.isEmpty()) entries else kept
+                val best = usable.maxByOrNull { it.second } ?: entries.first()
+                val avg = usable.map { it.second }.average()
+                OddsOutcome(
+                    label = part,
+                    average = avg,
+                    best = best.second,
+                    bestBookmaker = best.first,
+                    probability = (1.0 / avg).coerceIn(0.0, 1.0),
+                    median = median,
+                    bookmakerCount = usable.size,
+                    droppedCount = entries.size - usable.size,
+                    bestSupport = usable.count { it.first != best.first && abs(it.second / best.second - 1.0) <= 0.06 }
+                )
+            }
+            if (outcomes.isEmpty()) null else OddsMarket(title = title, outcomes = outcomes, partMarket = true)
+        }
 
     private val leagueOddsCache = TtlCache<JsonObject>(maxEntries = 4)
 
@@ -473,6 +624,17 @@ class PreviewRepository(
             if (JsonX.text(market, "stop")?.lowercase() == "true") return@forEach
 
             val marketName = JsonX.text(market, "name").orEmpty()
+
+            // Új, részkód-alapú piacok (csapatgól, szöglet, pontos eredmény stb.): külön ágon gyűjtjük
+            JsonX.objects(market.get("bookmaker")).forEachIndexed { index, bookmaker ->
+                val bmName = JsonX.text(bookmaker, "name") ?: "iroda ${index + 1}"
+                mapPartMarket(marketName, bookmakerEntries(bookmaker)).forEach { e ->
+                    collected.parts.getOrPut(e.title) { LinkedHashMap() }
+                        .getOrPut(e.part) { mutableListOf() }
+                        .add(bmName to e.value)
+                }
+            }
+
             if (isIgnoredMarket(marketName)) return@forEach
 
             JsonX.objects(market.get("bookmaker")).forEachIndexed { index, bookmaker ->
@@ -788,7 +950,7 @@ class PreviewRepository(
             isLive = isLive,
             bookmakerCount = bookmakers,
             markets = markets,
-            extraMarkets = buildExtraMarkets(collected)
+            extraMarkets = buildExtraMarkets(collected) + buildPartMarkets(collected)
         )
     }
 
