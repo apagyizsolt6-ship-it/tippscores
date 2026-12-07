@@ -167,10 +167,19 @@ class SlipStore(context: Context) {
         draft().any { it.matchId == matchId && it.market == market && it.outcome == outcome }
 
     /** Egy meccsről csak egy tipp lehet a szelvényen (az azonos meccs tippjei összefüggenek). */
-    fun addToDraft(leg: SlipLeg) {
+    fun addToDraft(leg: SlipLeg): Boolean {
+        // Tippmix-szabály: egy szelvényen legfeljebb 4 fogadáskészítős meccs lehet
+        if (leg.market == com.example.tippscores.domain.BetMarkets.BUILDER &&
+            builderLegsExcept(leg.matchId) >= com.example.tippscores.domain.BetMarkets.MAX_BUILDER_LEGS
+        ) return false
         val list = draft().filterNot { it.matchId == leg.matchId } + leg
         prefs.edit().putString(KEY_DRAFT, gson.toJson(list)).apply()
+        return true
     }
+
+    /** A piszkozatban lévő fogadáskészítős lábak száma (az adott meccs nélkül). */
+    fun builderLegsExcept(matchId: String): Int =
+        draft().count { it.market == com.example.tippscores.domain.BetMarkets.BUILDER && it.matchId != matchId }
 
     fun removeFromDraft(matchId: String) {
         val list = draft().filterNot { it.matchId == matchId }
