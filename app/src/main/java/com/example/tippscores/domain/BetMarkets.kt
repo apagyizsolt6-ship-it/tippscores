@@ -1,38 +1,68 @@
 package com.example.tippscores.domain
 
 import kotlin.math.exp
+import kotlin.math.floor
 
 /**
  * A fő piacokon (1X2, 2,5 gól, mindkét csapat gól) túli piacok és a fogadáskészítő.
  *
  * - Kétesélyes: "Hazai vagy döntetlen", "Vendég vagy döntetlen", "Hazai vagy vendég".
- * - Gólvonalak: "Gólvonal 1,5" stb. "Több mint X,5" / "Kevesebb mint X,5" kimenetelekkel.
+ * - Gólszám: "Gólszám 1,5" stb. "Több mint X,5" / "Kevesebb mint X,5" kimenetelekkel.
  * - Fogadáskészítő: több kimenetel EGY meccsről, egyetlen szelvény-lábként. A kimenetel szövege a részeket
  *   " + " jellel összefűzve tartalmazza (pl. "Hazai + Több mint 1,5"), így a kiértékelés a szövegből megy.
+ *   Részek: 1X2, kétesélyes, BTTS, gólszám, csapatgól, páros/páratlan, nyerési különbség, szöglet- és lapszám.
  *
  * A neveket szándékosan nem tartalmazzák az "1X2", "Gólok" és "Mindkét" szavakat, hogy a régi, ezekre
  * építő funkciók ne értelmezzék félre az új piacokat.
  */
 object BetMarkets {
     const val DOUBLE_CHANCE = "Kétesélyes"
-    const val LINE_PREFIX = "Gólvonal "
+    const val LINE_PREFIX = "Gólszám "
+
+    /** Az első változatban "Gólvonal" volt a neve; a már mentett szelvények miatt még felismerjük. */
+    const val LEGACY_LINE_PREFIX = "Gólvonal "
     const val BUILDER = "Fogadáskészítő"
     const val PART_SEP = " + "
 
     const val DC_HOME = "Hazai vagy döntetlen"
     const val DC_AWAY = "Vendég vagy döntetlen"
     const val DC_NO_DRAW = "Hazai vagy vendég"
+    const val EVEN = "Páros gólszám"
+    const val ODD = "Páratlan gólszám"
+    const val HOME_BY_2 = "Hazai 2+ góllal nyer"
+    const val AWAY_BY_2 = "Vendég 2+ góllal nyer"
+
+    const val CORNER = "Szöglet"
+    const val CARD = "Lap"
 
     /** A fogadáskészítő legfeljebb ennyi részből állhat. */
     const val MAX_PARTS = 5
 
-    private val LINE_RE = Regex("^(Több|Kevesebb) mint (\\d),5$")
+    private val LINE_RE = Regex("^(Több|Kevesebb) mint (\\d{1,2}),5$")
+    private val TEAM_RE = Regex("^(Hazai|Vendég) gól: (Több|Kevesebb) mint (\\d),5$")
+    private val COUNT_RE = Regex("^(Szöglet|Lap): (Több|Kevesebb) mint (\\d{1,2}),5$")
+
+    fun isLineMarket(market: String): Boolean =
+        market.startsWith(LINE_PREFIX) || market.startsWith(LEGACY_LINE_PREFIX)
 
     fun isExtra(market: String): Boolean =
-        market == DOUBLE_CHANCE || market.startsWith(LINE_PREFIX) || market == BUILDER
+        market == DOUBLE_CHANCE || isLineMarket(market) || market == BUILDER
 
-    /** Egy önálló kimenetel (a fogadáskészítő egy része) kiértékelése; null, ha ismeretlen. */
-    fun partWins(part: String, h: Int, a: Int): Boolean? {
+    fun countPart(kind: String, over: Boolean, line: Double): String =
+        kind + ": " + (if (over) "Több mint " else "Kevesebb mint ") +
+            String.format(java.util.Locale.US, "%.1f", line).replace('.', ',')
+
+    fun isCountPart(part: String): Boolean = COUNT_RE.matches(part)
+
+    /** Igaz, ha a láb kiértékeléséhez szöglet- vagy lapadat is kell. */
+    fun needsStats(market: String, outcome: String): Boolean =
+        market == BUILDER && parts(outcome).any { isCountPart(it) }
+
+    /**
+     * Egy önálló kimenetel (a fogadáskészítő egy része) kiértékelése; null, ha ismeretlen, vagy ha a
+     * szöglet-/lapszámhoz nincs adat ([rec]).
+     */
+    fun partWins(part: String, h: Int, a: Int, rec: com.example.tippscores.domain.MatchStatRecord? = null): Boolean? {
         when (part) {
             "Hazai" -> return h > a
             "Döntetlen" -> return h == a
@@ -42,43 +72,120 @@ object BetMarkets {
             DC_NO_DRAW -> return h != a
             "Igen" -> return h > 0 && a > 0
             "Nem" -> return !(h > 0 && a > 0)
+            EVEN -> return (h + a) % 2 == 0
+            ODD -> return (h + a) % 2 == 1
+            HOME_BY_2 -> return h - a >= 2
+            AWAY_BY_2 -> return a - h >= 2
         }
-        val m = LINE_RE.matchEntire(part) ?: return null
-        val line = m.groupValues[2].toInt()
-        val total = h + a
-        return if (m.groupValues[1] == "Több") total > line else total <= line
+        LINE_RE.matchEntire(part)?.let { m ->
+            val line = m.groupValues[2].toInt()
+            val total = h + a
+            return if (m.groupValues[1] == "Több") total > line else total <= line
+        }
+        TEAM_RE.matchEntire(part)?.let { m ->
+            val line = m.groupValues[3].toInt()
+            val goals = if (m.groupValues[1] == "Hazai") h else a
+            return if (m.groupValues[2] == "Több") goals > line else goals <= line
+        }
+        COUNT_RE.matchEntire(part)?.let { m ->
+            val line = m.groupValues[3].toInt()
+            val value = (if (m.groupValues[1] == CORNER) rec?.corners else rec?.cards) ?: return null
+            return if (m.groupValues[2] == "Több") value > line else value <= line
+        }
+        return null
     }
 
-    /** Az új piacok kiértékelése (a SlipStore.evaluate hívja); null, ha nem új piac vagy ismeretlen kimenetel. */
-    fun evaluate(market: String, outcome: String, h: Int, a: Int): Boolean? {
+    /**
+     * Az új piacok kiértékelése (a SlipStore.evaluate hívja); null, ha nem új piac, ismeretlen kimenetel,
+     * vagy még hiányzik egy szöglet-/lapadat. Ha egy rész már biztosan elbukott, a fogadáskészítő az adatok
+     * hiányában is elbukott.
+     */
+    fun evaluate(
+        market: String,
+        outcome: String,
+        h: Int,
+        a: Int,
+        rec: com.example.tippscores.domain.MatchStatRecord? = null
+    ): Boolean? {
         if (market == BUILDER) {
-            var all = true
+            var unknown = false
             for (part in outcome.split(PART_SEP)) {
-                val r = partWins(part, h, a) ?: return null
-                if (!r) all = false
+                val r = partWins(part, h, a, rec)
+                if (r == null) unknown = true else if (!r) return false
             }
-            return all
+            return if (unknown) null else true
         }
-        if (market == DOUBLE_CHANCE || market.startsWith(LINE_PREFIX)) return partWins(outcome, h, a)
+        if (market == DOUBLE_CHANCE || isLineMarket(market)) return partWins(outcome, h, a)
         return null
     }
 
     fun parts(outcome: String): List<String> = outcome.split(PART_SEP)
 
+    private fun isGoalPart(part: String): Boolean = partWins(part, 0, 0) != null
+
     /** Olvasható szöveg a szelvényre (csapatnevekkel). */
     fun describe(outcome: String, home: String, away: String): String =
-        parts(outcome).joinToString(", ") { p ->
-            when (p) {
-                "Hazai" -> "$home nyer"
-                "Vendég" -> "$away nyer"
-                DC_HOME -> "$home vagy döntetlen"
-                DC_AWAY -> "$away vagy döntetlen"
-                DC_NO_DRAW -> "$home vagy $away nyer"
-                "Igen" -> "Mindkét csapat szerez gólt"
-                "Nem" -> "Nem szerez mindkét csapat gólt"
-                else -> p
-            }
+        parts(outcome).joinToString(", ") { p -> describePart(p, home, away) }
+
+    fun describePart(p: String, home: String, away: String): String {
+        TEAM_RE.matchEntire(p)?.let { m ->
+            val team = if (m.groupValues[1] == "Hazai") home else away
+            val dir = if (m.groupValues[2] == "Több") "több mint" else "legfeljebb"
+            return "$team gólja: $dir ${m.groupValues[3]},5"
         }
+        return when (p) {
+            "Hazai" -> "$home nyer"
+            "Vendég" -> "$away nyer"
+            DC_HOME -> "$home vagy döntetlen"
+            DC_AWAY -> "$away vagy döntetlen"
+            DC_NO_DRAW -> "$home vagy $away nyer"
+            HOME_BY_2 -> "$home 2+ góllal nyer"
+            AWAY_BY_2 -> "$away 2+ góllal nyer"
+            "Igen" -> "Mindkét csapat szerez gólt"
+            "Nem" -> "Nem szerez mindkét csapat gólt"
+            else -> p
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Élő állás
+    // ------------------------------------------------------------------
+
+    /** Igaz, ha a gólalapú rész az adott állásból már semmilyen folytatással nem teljesülhet. */
+    private fun impossible(part: String, h: Int, a: Int): Boolean {
+        if (!isGoalPart(part)) return false
+        for (i in 0..12) for (j in 0..12) {
+            if (partWins(part, h + i, a + j) == true) return false
+        }
+        return true
+    }
+
+    fun anyImpossible(outcome: String, h: Int, a: Int): Boolean =
+        parts(outcome).any { impossible(it, h, a) }
+
+    /** „Mi kell még": soronként ✓ (most teljesül), … (még teljesülhet), ✗ (már nem teljesülhet), ? (nincs élő adat). */
+    fun needText(outcome: String, h: Int, a: Int, home: String, away: String): String =
+        parts(outcome).joinToString(" · ") { p ->
+            val sym = when {
+                !isGoalPart(p) -> "?"
+                impossible(p, h, a) -> "✗"
+                partWins(p, h, a) == true -> "✓"
+                else -> "…"
+            }
+            sym + " " + describePart(p, home, away)
+        }
+
+    /** A fogadáskészítő élő esélye a hátralévő várható gólokból; null, ha szöglet-/lapszám is van benne. */
+    fun liveProbability(outcome: String, h: Int, a: Int, remH: Double, remA: Double): Double? {
+        val parts = parts(outcome)
+        if (parts.any { !isGoalPart(it) }) return null
+        val g = scoreGrid(remH, remA)
+        var p = 0.0
+        for (i in 0 until N) for (j in 0 until N) {
+            if (parts.all { partWins(it, h + i, a + j) == true }) p += g[i][j]
+        }
+        return p.coerceIn(0.0, 1.0)
+    }
 
     // ------------------------------------------------------------------
     // Poisson-modell a közös esélyhez
@@ -107,31 +214,206 @@ object BetMarkets {
         return g
     }
 
-    /** Annak az esélye, hogy az összes rész egyszerre teljesül (a korreláció a közös eredményeloszlásból adódik). */
-    fun jointProbability(parts: List<String>, lh: Double, la: Double): Double {
-        val g = scoreGrid(lh, la)
-        var p = 0.0
-        for (i in 0 until N) for (j in 0 until N) {
-            if (parts.all { partWins(it, i, j) == true }) p += g[i][j]
+    /** A szöglet- és lapszám várható értéke (null: nincs elég letöltött adat a bajnokságról). */
+    class Counts(val corners: CountExpectation?, val cards: CountExpectation?)
+
+    /** Egy fajta (szöglet vagy lap) részeinek együttes esélye; a vonalak tartományt alkotnak. */
+    private fun countProbability(parts: List<String>, mean: Double, dispersion: Double): Double {
+        var lower: Double? = null
+        var upper: Double? = null
+        for (p in parts) {
+            val m = COUNT_RE.matchEntire(p) ?: continue
+            val line = m.groupValues[3].toInt() + 0.5
+            if (m.groupValues[2] == "Több") {
+                if (lower == null || line > lower) lower = line
+            } else {
+                if (upper == null || line < upper) upper = line
+            }
+        }
+        val lo = lower
+        val up = upper
+        return when {
+            lo != null && up != null -> {
+                if (up <= lo) 0.0
+                else (CountModel.over(mean, lo, dispersion) - CountModel.over(mean, up, dispersion)).coerceIn(0.0, 1.0)
+            }
+            lo != null -> CountModel.over(mean, lo, dispersion)
+            up != null -> (1.0 - CountModel.over(mean, up, dispersion)).coerceIn(0.0, 1.0)
+            else -> 1.0
+        }
+    }
+
+    /**
+     * Annak az esélye, hogy az összes rész egyszerre teljesül. A gólalapú részek közös eloszlásból jönnek
+     * (a korreláció benne van); a szöglet- és lapszám a gólokkal és egymással függetlennek tekintett közelítés.
+     */
+    fun jointProbability(parts: List<String>, grid: Array<DoubleArray>, counts: Counts? = null): Double {
+        val goalParts = parts.filter { isGoalPart(it) }
+        val cornerParts = parts.filter { COUNT_RE.matchEntire(it)?.groupValues?.get(1) == CORNER }
+        val cardParts = parts.filter { COUNT_RE.matchEntire(it)?.groupValues?.get(1) == CARD }
+
+        var p = 1.0
+        if (goalParts.isNotEmpty()) {
+            var s = 0.0
+            for (i in 0 until N) for (j in 0 until N) {
+                if (goalParts.all { partWins(it, i, j) == true }) s += grid[i][j]
+            }
+            p *= s
+        }
+        if (cornerParts.isNotEmpty()) {
+            val e = counts?.corners ?: return 0.0
+            p *= countProbability(cornerParts, e.total, CountModel.CORNER_DISPERSION)
+        }
+        if (cardParts.isNotEmpty()) {
+            val e = counts?.cards ?: return 0.0
+            p *= countProbability(cardParts, e.total, CountModel.CARD_DISPERSION)
         }
         return p.coerceIn(0.0, 1.0)
     }
 
-    /** Van-e egyáltalán olyan végeredmény, amely mindegyik résznek megfelel (pl. Hazai + Vendég: nincs). */
+    fun jointProbability(parts: List<String>, lh: Double, la: Double, counts: Counts? = null): Double =
+        jointProbability(parts, scoreGrid(lh, la), counts)
+
+    /** Van-e egyáltalán olyan kimenetel, amely mindegyik résznek megfelel (pl. Hazai + Vendég: nincs). */
     fun feasible(parts: List<String>): Boolean {
-        for (i in 0 until N) for (j in 0 until N) {
-            if (parts.all { partWins(it, i, j) == true }) return true
+        val goalParts = parts.filter { isGoalPart(it) }
+        if (goalParts.isNotEmpty()) {
+            var ok = false
+            for (i in 0 until N) {
+                for (j in 0 until N) {
+                    if (goalParts.all { partWins(it, i, j) == true }) {
+                        ok = true
+                        break
+                    }
+                }
+                if (ok) break
+            }
+            if (!ok) return false
         }
-        return false
+        for (kind in listOf(CORNER, CARD)) {
+            var lower: Int? = null
+            var upper: Int? = null
+            for (p in parts) {
+                val m = COUNT_RE.matchEntire(p) ?: continue
+                if (m.groupValues[1] != kind) continue
+                val line = m.groupValues[3].toInt()
+                if (m.groupValues[2] == "Több") {
+                    if (lower == null || line > lower) lower = line
+                } else {
+                    if (upper == null || line < upper) upper = line
+                }
+            }
+            val lo = lower
+            val up = upper
+            if (lo != null && up != null && up <= lo) return false
+        }
+        return true
     }
 
     /** A modell becslése az új piacok kimeneteleire a várható gólokból; null, ha nem új piac. */
     fun modelProbability(market: String, outcome: String, lh: Double, la: Double): Double? {
         if (!isExtra(market)) return null
         val parts = parts(outcome)
-        if (parts.any { partWins(it, 0, 0) == null }) return null
+        if (parts.any { !isGoalPart(it) }) return null
         return jointProbability(parts, lh, la)
     }
+
+    // ------------------------------------------------------------------
+    // Csak a modell által árazott részek (szorzó nélkül) a fogadáskészítőhöz
+    // ------------------------------------------------------------------
+
+    class ModelOption(val part: String, val probability: Double)
+
+    /** [splitByDirection]: a "Több" és a "Kevesebb" oldalból is választható egy-egy (tartomány képzéséhez). */
+    class ModelMarket(val title: String, val options: List<ModelOption>, val splitByDirection: Boolean)
+
+    /** A középső vonalak a várható érték körül (x,5-ösek, legalább 0,5). */
+    fun countLines(mean: Double): List<Double> {
+        val base = floor(mean) + 0.5
+        return listOf(-2.0, -1.0, 0.0, 1.0, 2.0).map { base + it }.filter { it >= 0.5 }
+    }
+
+    fun modelMarkets(lh: Double, la: Double, counts: Counts?): List<ModelMarket> {
+        val grid = scoreGrid(lh, la)
+        fun opt(part: String) = ModelOption(part, jointProbability(listOf(part), grid, counts))
+        val out = ArrayList<ModelMarket>()
+
+        fun teamMarket(team: String, title: String) {
+            val list = ArrayList<ModelOption>()
+            for (line in listOf(0, 1, 2)) {
+                list += opt("$team gól: Több mint $line,5")
+                list += opt("$team gól: Kevesebb mint $line,5")
+            }
+            out += ModelMarket(title, list, true)
+        }
+        teamMarket("Hazai", "Hazai csapat gólja")
+        teamMarket("Vendég", "Vendég csapat gólja")
+        out += ModelMarket("Páros / páratlan gólszám", listOf(opt(EVEN), opt(ODD)), false)
+        out += ModelMarket("Nyerési különbség", listOf(opt(HOME_BY_2), opt(AWAY_BY_2)), false)
+
+        counts?.corners?.let { e ->
+            val list = ArrayList<ModelOption>()
+            countLines(e.total).forEach { line ->
+                list += opt(countPart(CORNER, true, line))
+                list += opt(countPart(CORNER, false, line))
+            }
+            out += ModelMarket("Szögletek száma (modell, várható %.1f)".format(java.util.Locale.US, e.total).replace('.', ','), list, true)
+        }
+        counts?.cards?.let { e ->
+            val list = ArrayList<ModelOption>()
+            countLines(e.total).forEach { line ->
+                list += opt(countPart(CARD, true, line))
+                list += opt(countPart(CARD, false, line))
+            }
+            out += ModelMarket("Lapok száma (modell, várható %.1f)".format(java.util.Locale.US, e.total).replace('.', ','), list, true)
+        }
+        return out
+    }
+
+    // ------------------------------------------------------------------
+    // Javasolt kombók
+    // ------------------------------------------------------------------
+
+    /** Egy választható rész a javaslathoz: [group] azonos csoportból nem kerülhet két rész egy kombóba. */
+    class SuggestOption(val group: String, val part: String)
+
+    class Suggestion(val parts: List<String>, val probability: Double)
+
+    /**
+     * A leginkább kiegyensúlyozott 2–3 részes kombók: a közös esély 25–55% között (becsült szorzó kb. 1,7–3,7),
+     * a leglogikusabbak (legvalószínűbbek) elöl; a felesleges részt (amely a többiből következik) kihagyja.
+     */
+    fun suggestions(options: List<SuggestOption>, lh: Double, la: Double, limit: Int = 5): List<Suggestion> {
+        val grid = scoreGrid(lh, la)
+        val found = ArrayList<Suggestion>()
+
+        fun consider(chosen: List<SuggestOption>) {
+            val parts = chosen.map { it.part }
+            if (!feasible(parts)) return
+            val p = jointProbability(parts, grid)
+            if (p < 0.25 || p > 0.55) return
+            // Felesleges rész: elhagyva ugyanennyi lenne az esély
+            for (k in parts.indices) {
+                val without = parts.filterIndexed { i, _ -> i != k }
+                if (jointProbability(without, grid) - p < 1e-9) return
+            }
+            found += Suggestion(parts, p)
+        }
+
+        for (i in options.indices) for (j in i + 1 until options.size) {
+            if (options[i].group == options[j].group) continue
+            consider(listOf(options[i], options[j]))
+            for (k in j + 1 until options.size) {
+                if (options[k].group == options[i].group || options[k].group == options[j].group) continue
+                consider(listOf(options[i], options[j], options[k]))
+            }
+        }
+        return found.sortedByDescending { it.probability }.take(limit)
+    }
+
+    // ------------------------------------------------------------------
+    // Illesztés és szorzóbecslés
+    // ------------------------------------------------------------------
 
     /** Várható gólok illesztése a piac valószínűségeihez (ha nincs tabella a modellhez). */
     fun fitLambdas(pHome: Double, pDraw: Double, pAway: Double, pOver25: Double?): Pair<Double, Double> {

@@ -18,6 +18,8 @@ object SlipLive {
      * (pl. mindkét csapat szerzett gólt, vagy már 3 gól esett).
      */
     fun state(market: String, outcome: String, home: Int, away: Int, finished: Boolean): LegLive? {
+        // Fogadáskészítő: ha egy rész már semmilyen folytatással nem teljesülhet, a láb elbukott
+        if (market == BetMarkets.BUILDER && BetMarkets.anyImpossible(outcome, home, away)) return LegLive.LOST
         val current = SlipStore.evaluate(market, outcome, home, away) ?: return null
         if (finished) return if (current) LegLive.WON else LegLive.LOST
 

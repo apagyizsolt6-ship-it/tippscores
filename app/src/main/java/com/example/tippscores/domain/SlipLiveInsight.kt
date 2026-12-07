@@ -121,6 +121,7 @@ object SlipLiveInsights {
                     else -> null
                 }
             }
+            market == BetMarkets.BUILDER -> BetMarkets.liveProbability(leg.outcome, h, a, remH, remA)
             market.contains("Mindkét") -> {
                 val both = WinProbCurveBuilder.bothScore(h, a, remH, remA)
                 when (leg.outcome) {
@@ -167,6 +168,8 @@ object SlipLiveInsights {
                 else "Legfeljebb még ${2 - total} gól eshet (jelenleg $total)"
                 else -> null
             }
+            market == BetMarkets.BUILDER ->
+                BetMarkets.needText(leg.outcome, h, a, leg.homeTeam, leg.awayTeam)
             market.contains("Mindkét") -> {
                 val both = h > 0 && a > 0
                 when (leg.outcome) {
@@ -206,6 +209,12 @@ object SlipLiveInsights {
         val odds = oddsMap(leg)
         val default = 1.45 to 1.15
         when {
+            leg.market == BetMarkets.BUILDER -> {
+                // A fogadáskészítő a létrehozáskor eltárolja a meccs várható góljait (λh, λa)
+                val lh = odds["λh"]
+                val la = odds["λa"]
+                return if (lh != null && la != null) lh to la else default
+            }
             leg.market.contains("1X2") -> {
                 val h = odds["Hazai"]
                 val d = odds["Döntetlen"]
