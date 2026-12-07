@@ -98,16 +98,16 @@ fun CountTipCard(
         border = BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("⚑ Szöglet és lap egyes tippként", color = colors.primaryText, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
+            Text("⚑ Szöglet és büntetőlap egyes tippként", color = colors.primaryText, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
             Text(
                 "A % a modell becslése a letöltött bajnoki statisztikából. Fogadóirodai szorzó nincs az adatforrásban: " +
-                    "írd be az irodád szorzóját. A lap a sárga + piros lapok száma.",
+                    "írd be az irodád szorzóját. A büntetőlap: sárga 1, piros 2, sárga majd piros 3 pont.",
                 color = colors.tertiaryText, fontSize = 10.sp
             )
 
             listOf(
                 Triple("Szögletek (várható " + c.corners?.total?.let { String.format(Locale.US, "%.1f", it) } + ")", corner, c.corners),
-                Triple("Lapok (várható " + c.cards?.total?.let { String.format(Locale.US, "%.1f", it) } + ")", card, c.cards)
+                Triple("Büntetőlapok (várható " + c.cards?.total?.let { String.format(Locale.US, "%.1f", it) } + ")", card, c.cards)
             ).forEach { (title, list, e) ->
                 if (e != null && list.isNotEmpty()) {
                     Text(title.replace('.', ','), color = colors.secondaryText, fontWeight = FontWeight.Bold, fontSize = 11.sp)

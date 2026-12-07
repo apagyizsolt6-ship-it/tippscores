@@ -288,8 +288,8 @@ fun BetBuilderCard(
             val extras = d?.extraMarkets.orEmpty()
             if (extras.isNotEmpty()) {
                 Text(
-                    if (showModel) "▾ További részek: csapatgólok, páros/páratlan, szöglet, lap"
-                    else "▸ További részek: csapatgólok, páros/páratlan, szöglet, lap",
+                    if (showModel) "▾ További részek: csapatgólok, páros/páratlan, pontos gólszám, szöglet, büntetőlap"
+                    else "▸ További részek: csapatgólok, páros/páratlan, pontos gólszám, szöglet, büntetőlap",
                     color = accent, fontWeight = FontWeight.Bold, fontSize = 12.sp,
                     modifier = Modifier.clickable { showModel = !showModel }.padding(vertical = 4.dp)
                 )
@@ -326,7 +326,7 @@ fun BetBuilderCard(
                 )
                 if (parts.any { BetMarkets.isCountPart(it) }) {
                     Text(
-                        "A szöglet és a lap a gólokkal és egymással függetlennek vett közelítés; a lap a sárga + piros lapok száma. " +
+                        "A szöglet és a lap a gólokkal és egymással függetlennek vett közelítés; a büntetőlap Tippmix-szerint: sárga 1, piros 2, sárga majd piros 3 pont. " +
                             "A szelvény a letöltött meccsstatisztikából értékelődik ki, vagy kézzel megadhatod.",
                         color = colors.tertiaryText, fontSize = 10.sp
                     )

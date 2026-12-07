@@ -198,7 +198,7 @@ fun ManualResultDialog(
     val needCorners = parts.any { it.startsWith(com.example.tippscores.domain.BetMarkets.CORNER + ":") } ||
         leg.market == com.example.tippscores.domain.BetMarkets.CORNER_MARKET
     val needCards = parts.any { it.startsWith(com.example.tippscores.domain.BetMarkets.CARD + ":") } ||
-        leg.market == com.example.tippscores.domain.BetMarkets.CARD_MARKET
+        com.example.tippscores.domain.BetMarkets.isCardMarket(leg.market)
     val corners = cornersText.toIntOrNull()
     val cards = cardsText.toIntOrNull()
     val complete = h != null && a != null && (!needCorners || corners != null) && (!needCards || cards != null)
@@ -264,13 +264,13 @@ fun ManualResultDialog(
                                 onValueChange = { v -> cardsText = v.filter { it.isDigit() }.take(2) },
                                 modifier = Modifier.width(110.dp),
                                 singleLine = true,
-                                label = { Text("Lapok") },
+                                label = { Text("Büntetőp.") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                             )
                         }
                     }
                     Text(
-                        "A szögletek és a lapok a meccs összesített száma (a sárga és a piros is 1-1 lap).",
+                        "A szögletek és a büntetőlapok a meccs összesített száma. Büntetőpont: sárga 1, piros 2, sárga majd piros 3.",
                         modifier = Modifier.padding(top = 4.dp),
                         color = colors.tertiaryText,
                         fontSize = 10.sp
