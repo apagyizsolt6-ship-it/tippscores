@@ -94,6 +94,12 @@ object SlipLiveTracker {
                     val title = if (st == LegLive.WON) "✅ Bejött egy tipp a szelvényeden" else "❌ Elbukott egy tipp a szelvényeden"
                     val text = "${n?.first ?: leg.homeTeam} ${sc.home}–${sc.away} ${n?.second ?: leg.awayTeam}\n" +
                         "${leg.label} @ ${String.format(Locale.US, "%.2f", leg.odd)}" +
+                        (if (st == LegLive.LOST && leg.market == com.example.tippscores.domain.BetMarkets.BUILDER) {
+                            com.example.tippscores.domain.BetMarkets
+                                .impossibleParts(leg.outcome, sc.home, sc.away, leg.homeTeam, leg.awayTeam)
+                                .takeIf { it.isNotEmpty() }
+                                ?.let { "\nElbukott rész: " + it.joinToString("; ") } ?: ""
+                        } else "") +
                         if (st == LegLive.LOST) "\nA szelvény így már nem nyerhet." else ""
                     NotificationHelper.showReminderNotification(
                         appContext, 9600 + (k.hashCode() and 0xFFFF), title, text
