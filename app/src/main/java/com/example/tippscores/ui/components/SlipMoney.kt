@@ -183,25 +183,27 @@ fun VoidLegDialog(
 fun ManualResultDialog(
     leg: SlipLeg,
     colors: AppColorScheme,
-    onConfirm: (Int, Int, Int?, Int?) -> Unit,
+    onConfirm: (Int, Int, Int?, Int?, Int?, Int?) -> Unit,
     onDismiss: () -> Unit
 ) {
     var home by remember { mutableStateOf("") }
     var away by remember { mutableStateOf("") }
-    var cornersText by remember { mutableStateOf("") }
-    var cardsText by remember { mutableStateOf("") }
+    var hCornerText by remember { mutableStateOf("") }
+    var aCornerText by remember { mutableStateOf("") }
+    var hCardText by remember { mutableStateOf("") }
+    var aCardText by remember { mutableStateOf("") }
     val h = home.toIntOrNull()
     val a = away.toIntOrNull()
-    val parts = if (leg.market == com.example.tippscores.domain.BetMarkets.BUILDER) {
-        com.example.tippscores.domain.BetMarkets.parts(leg.outcome)
-    } else emptyList()
-    val needCorners = parts.any { it.startsWith(com.example.tippscores.domain.BetMarkets.CORNER + ":") } ||
-        leg.market == com.example.tippscores.domain.BetMarkets.CORNER_MARKET
-    val needCards = parts.any { it.startsWith(com.example.tippscores.domain.BetMarkets.CARD + ":") } ||
-        com.example.tippscores.domain.BetMarkets.isCardMarket(leg.market)
-    val corners = cornersText.toIntOrNull()
-    val cards = cardsText.toIntOrNull()
-    val complete = h != null && a != null && (!needCorners || corners != null) && (!needCards || cards != null)
+    val bm = com.example.tippscores.domain.BetMarkets
+    val parts = if (leg.market == bm.BUILDER) bm.parts(leg.outcome) else emptyList()
+    val needCorners = parts.any { bm.countKindUnit(it)?.first == bm.CORNER } || leg.market == bm.CORNER_MARKET
+    val needCards = parts.any { bm.countKindUnit(it)?.first == bm.CARD } || bm.isCardMarket(leg.market)
+    val hc = hCornerText.toIntOrNull()
+    val ac = aCornerText.toIntOrNull()
+    val hp = hCardText.toIntOrNull()
+    val ap = aCardText.toIntOrNull()
+    val complete = h != null && a != null &&
+        (!needCorners || (hc != null && ac != null)) && (!needCards || (hp != null && ap != null))
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("✎ Eredmény megadása", fontWeight = FontWeight.ExtraBold) },
@@ -242,35 +244,51 @@ fun ManualResultDialog(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                     )
                 }
-                if (needCorners || needCards) {
-                    Row(
-                        modifier = Modifier.padding(top = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (needCorners) {
-                            OutlinedTextField(
-                                value = cornersText,
-                                onValueChange = { v -> cornersText = v.filter { it.isDigit() }.take(2) },
-                                modifier = Modifier.width(110.dp),
-                                singleLine = true,
-                                label = { Text("Szögletek") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-                            )
-                            Text("  ", color = colors.secondaryText)
-                        }
-                        if (needCards) {
-                            OutlinedTextField(
-                                value = cardsText,
-                                onValueChange = { v -> cardsText = v.filter { it.isDigit() }.take(2) },
-                                modifier = Modifier.width(110.dp),
-                                singleLine = true,
-                                label = { Text("Büntetőp.") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-                            )
-                        }
+                if (needCorners) {
+                    Row(modifier = Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = hCornerText,
+                            onValueChange = { v -> hCornerText = v.filter { it.isDigit() }.take(2) },
+                            modifier = Modifier.width(100.dp),
+                            singleLine = true,
+                            label = { Text("Hazai szögl.") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                        )
+                        Text("  ", color = colors.secondaryText)
+                        OutlinedTextField(
+                            value = aCornerText,
+                            onValueChange = { v -> aCornerText = v.filter { it.isDigit() }.take(2) },
+                            modifier = Modifier.width(100.dp),
+                            singleLine = true,
+                            label = { Text("Vendég szögl.") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                        )
                     }
+                }
+                if (needCards) {
+                    Row(modifier = Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = hCardText,
+                            onValueChange = { v -> hCardText = v.filter { it.isDigit() }.take(2) },
+                            modifier = Modifier.width(100.dp),
+                            singleLine = true,
+                            label = { Text("Hazai büntp.") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                        )
+                        Text("  ", color = colors.secondaryText)
+                        OutlinedTextField(
+                            value = aCardText,
+                            onValueChange = { v -> aCardText = v.filter { it.isDigit() }.take(2) },
+                            modifier = Modifier.width(100.dp),
+                            singleLine = true,
+                            label = { Text("Vendég büntp.") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                        )
+                    }
+                }
+                if (needCorners || needCards) {
                     Text(
-                        "A szögletek és a büntetőlapok a meccs összesített száma. Büntetőpont: sárga 1, piros 2, sárga majd piros 3.",
+                        "Szögletek és büntetőpontok csapatonként a mérkőzésen. Büntetőpont: sárga 1, piros 2, sárga majd piros 3.",
                         modifier = Modifier.padding(top = 4.dp),
                         color = colors.tertiaryText,
                         fontSize = 10.sp
@@ -282,7 +300,11 @@ fun ManualResultDialog(
             TextButton(
                 onClick = {
                     if (h != null && a != null && complete) {
-                        onConfirm(h, a, if (needCorners) corners else null, if (needCards) cards else null)
+                        onConfirm(
+                            h, a,
+                            if (needCorners) hc else null, if (needCorners) ac else null,
+                            if (needCards) hp else null, if (needCards) ap else null
+                        )
                     }
                 },
                 enabled = complete

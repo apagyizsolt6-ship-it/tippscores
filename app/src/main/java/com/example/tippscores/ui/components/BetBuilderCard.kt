@@ -67,6 +67,16 @@ private class BuilderData(
     val suggestions: List<BetMarkets.Suggestion>
 )
 
+/** Tippmix-szerű csoportosítás: Végkimenetel, Gólok, Szögletek, Büntetőlapok. */
+private fun sectionOf(title: String): String = when {
+    title.contains("1X2") || title.contains("Kétesélyes") || title.contains("Nyerési különbség") -> "Végkimenetel"
+    title.startsWith("Szögletek") || title.contains("szögletei") -> "Szögletek"
+    title.startsWith("Büntetőlapok") || title.contains("büntetőlapjai") -> "Büntetőlapok"
+    else -> "Gólok"
+}
+
+private val SECTION_ORDER = listOf("Végkimenetel", "Gólok", "Szögletek", "Büntetőlapok")
+
 private fun pct(p: Double): String = String.format(Locale.US, "%.0f", p * 100) + "%"
 
 /**
@@ -115,14 +125,22 @@ fun BetBuilderCard(
                     modelOnly = true
                 )
             }
-            // Javaslatok: a fogadóirodai és a gólalapú modell-részekből (a szöglet/lap nélkül)
+            // Javaslatok: a fogadóirodai és a modell-részekből (szöglet/lap is, ha van statisztika)
             val sugg = ArrayList<BetMarkets.SuggestOption>()
             markets.forEach { m -> m.outcomes.forEach { o -> sugg += BetMarkets.SuggestOption(m.title, o.label) } }
             BetMarkets.modelMarkets(lam.home, lam.away, null).forEach { mm ->
                 val bm = BuilderMarket(mm.title, emptyList(), mm.splitByDirection, true)
                 mm.options.forEach { o -> sugg += BetMarkets.SuggestOption(bm.groupOf(o.part), o.part) }
             }
-            BuilderData(lam, counts, grid, extra, BetMarkets.suggestions(sugg, lam.home, lam.away))
+            if (counts != null) {
+                BetMarkets.modelMarkets(lam.home, lam.away, counts)
+                    .filter { sectionOf(it.title).let { sec -> sec == "Szögletek" || sec == "Büntetőlapok" } }
+                    .forEach { mm ->
+                        val bm = BuilderMarket(mm.title, emptyList(), mm.splitByDirection, true)
+                        mm.options.drop(2).take(6).forEach { o -> sugg += BetMarkets.SuggestOption(bm.groupOf(o.part), o.part) }
+                    }
+            }
+            BuilderData(lam, counts, grid, extra, BetMarkets.suggestions(sugg, lam.home, lam.away, counts))
         }
     }
 
@@ -156,6 +174,13 @@ fun BetBuilderCard(
     fun toggle(group: String, part: String) {
         added = false
         customOdd = null
+        // Azonos fajtájú (szöglet/lap), de eltérő egységű (összes/hazai/vendég) rész nem keverhető:
+        // ezek összefüggenek, a közös esély pontatlan lenne
+        BetMarkets.countKindUnit(part)?.let { (kind, unit) ->
+            picked.removeAll { (g, p) ->
+                g != group && BetMarkets.countKindUnit(p)?.let { it.first == kind && it.second != unit } == true
+            }
+        }
         val i = picked.indexOfFirst { it.first == group }
         if (i >= 0) {
             val wasSame = picked[i].second == part
@@ -270,35 +295,18 @@ fun BetBuilderCard(
                 }
             }
 
-            // Fogadóirodai piacok (szorzóval)
-            feedMarkets.forEach { market ->
-                Text(market.title, color = colors.secondaryText, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    market.options.forEach { o ->
-                        val g = market.groupOf(o.part)
-                        Chip(picked.any { it.first == g && it.second == o.part }, o.label + "  " + o.hint) { toggle(g, o.part) }
-                    }
-                }
-            }
-
-            // További részek: a modell árazza (szorzó nincs hozzá)
+            // Piacok Tippmix-szerű csoportokban; a modell-only részek a kapcsoló mögött
             val extras = d?.extraMarkets.orEmpty()
-            if (extras.isNotEmpty()) {
-                Text(
-                    if (showModel) "▾ További részek: csapatgólok, páros/páratlan, pontos gólszám, szöglet, büntetőlap"
-                    else "▸ További részek: csapatgólok, páros/páratlan, pontos gólszám, szöglet, büntetőlap",
-                    color = accent, fontWeight = FontWeight.Bold, fontSize = 12.sp,
-                    modifier = Modifier.clickable { showModel = !showModel }.padding(vertical = 4.dp)
-                )
-                if (showModel) {
+            val visible = feedMarkets + (if (showModel) extras else emptyList())
+            SECTION_ORDER.forEach { section ->
+                val inSection = visible.filter { sectionOf(it.title) == section }
+                if (inSection.isNotEmpty()) {
                     Text(
-                        "Ezekhez nincs fogadóirodai szorzó az adatforrásban: a % a modell becslése, a szorzót te adod meg.",
-                        color = colors.tertiaryText, fontSize = 10.sp
+                        section.uppercase(Locale.ROOT),
+                        color = accent, fontWeight = FontWeight.ExtraBold, fontSize = 11.sp,
+                        modifier = Modifier.padding(top = 4.dp)
                     )
-                    extras.forEach { market ->
+                    inSection.forEach { market ->
                         Text(market.title, color = colors.secondaryText, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                         Row(
                             modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -310,6 +318,21 @@ fun BetBuilderCard(
                             }
                         }
                     }
+                }
+            }
+
+            if (extras.isNotEmpty()) {
+                Text(
+                    if (showModel) "▾ Több rész (modell): csapatgólok, páros/páratlan, pontos gólszám, csapat-szöglet/büntetőlap"
+                    else "▸ Több rész (modell): csapatgólok, páros/páratlan, pontos gólszám, csapat-szöglet/büntetőlap",
+                    color = accent, fontWeight = FontWeight.Bold, fontSize = 12.sp,
+                    modifier = Modifier.clickable { showModel = !showModel }.padding(vertical = 4.dp)
+                )
+                if (showModel) {
+                    Text(
+                        "Ezekhez nincs fogadóirodai szorzó az adatforrásban: a % a modell becslése, a szorzót te adod meg.",
+                        color = colors.tertiaryText, fontSize = 10.sp
+                    )
                     if (d != null && d.counts == null) {
                         Text(
                             "Szöglet és lap: ehhez a bajnoksághoz még nincs letöltött statisztika (az Esélyes fül tölti le).",

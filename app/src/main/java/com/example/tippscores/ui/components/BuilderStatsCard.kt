@@ -40,6 +40,11 @@ fun BuilderStatsCard(slips: List<Slip>, colors: AppColorScheme) {
                     "A modell átlagosan " + String.format(Locale.US, "%.0f", s.avgModelProb * 100) + "%-ot várt.",
                 color = colors.primaryText, fontSize = 12.sp
             )
+            Text(
+                "Várt hozam a szorzók alapján (modell): " + String.format(Locale.US, "%+.0f", s.expectedRoiPercent) +
+                    "% · tényleges: " + String.format(Locale.US, "%+.0f", s.actualRoiPercent) + "% (tétenként).",
+                color = colors.secondaryText, fontSize = 12.sp
+            )
             val gap = s.gapPoints
             if (s.total >= 5) {
                 Text(

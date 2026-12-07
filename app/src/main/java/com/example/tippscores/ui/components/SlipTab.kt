@@ -270,6 +270,13 @@ fun SlipTab(
             }
         }
 
+        // ---- Fogadáskészítő-ellenőrzés ----
+        if (draft.any { it.market == com.example.tippscores.domain.BetMarkets.BUILDER }) {
+            item {
+                BuilderCheckCard(draft = draft, colors = colors)
+            }
+        }
+
         // ---- Készülő szelvény ----
         item {
             Surface(
@@ -979,8 +986,8 @@ fun SlipTab(
         ManualResultDialog(
             leg = resLeg,
             colors = colors,
-            onConfirm = { h, a, corners, cards ->
-                store.setLegResult(resSlip.id, resLeg.matchId, h, a, corners, cards)
+            onConfirm = { h, a, homeCorners, awayCorners, homeCards, awayCards ->
+                store.setLegResult(resSlip.id, resLeg.matchId, h, a, homeCorners, awayCorners, homeCards, awayCards)
                 resultTarget = null
                 changed()
             },
