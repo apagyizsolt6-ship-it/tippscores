@@ -312,15 +312,21 @@ class SlipStore(context: Context) {
         homeCorners: Int? = null,
         awayCorners: Int? = null,
         homeCards: Int? = null,
-        awayCards: Int? = null
+        awayCards: Int? = null,
+        /** Félidei állás (csak félidős piachoz kell). */
+        htHome: Int? = null,
+        htAway: Int? = null
     ): Boolean {
         var ok = false
-        val rec = if (homeCorners != null || awayCorners != null || homeCards != null || awayCards != null) {
+        val rec = if (homeCorners != null || awayCorners != null || homeCards != null || awayCards != null ||
+            htHome != null || htAway != null
+        ) {
             com.example.tippscores.domain.MatchStatRecord(
                 matchId = matchId, homeId = "", homeName = "", awayId = "", awayName = "",
                 homeCorners = homeCorners, awayCorners = awayCorners,
                 // A büntetőpont a sárga mezőben (a piros 0): a képlet így pont a megadott pontot adja
-                homeYellow = homeCards, awayYellow = awayCards
+                homeYellow = homeCards, awayYellow = awayCards,
+                htHome = htHome, htAway = htAway
             )
         } else null
         writeSlips(
