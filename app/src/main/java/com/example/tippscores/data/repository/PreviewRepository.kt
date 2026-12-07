@@ -382,8 +382,17 @@ class PreviewRepository(
      * mérkőzésre szóló piacokat; félidős, szöglet-/lapkézi-hendikep és egyéb piacokat nem.
      */
     private fun mapPartMarket(marketName: String, entries: List<Triple<String, String?, Double>>): List<PartEntry> {
-        val name = marketName.trim().lowercase()
+        val name = marketName.trim().lowercase().replace("(", "").replace(")", "").replace(Regex("\\s+"), " ")
         val out = ArrayList<PartEntry>()
+        fun res(label: String): String? = when (label.trim().lowercase()) {
+            "home", "1" -> "Hazai"; "draw", "x" -> "Döntetlen"; "away", "2" -> "Vendég"; else -> null
+        }
+        fun dc(label: String): String? = when (label.trim().lowercase().replace(" ", "")) {
+            "home/draw", "1x" -> BetMarkets.DC_HOME
+            "draw/away", "x2" -> BetMarkets.DC_AWAY
+            "home/away", "12" -> BetMarkets.DC_NO_DRAW
+            else -> null
+        }
         fun yes(label: String): Boolean? = when (label.trim().lowercase()) { "yes" -> true; "no" -> false; else -> null }
         fun over(label: String): Boolean? {
             val l = label.trim().lowercase()
@@ -397,7 +406,62 @@ class PreviewRepository(
 
         for ((label, line, value) in entries) {
             if (value <= 1.01 || value > 500.0) continue
+            val halfNo = when {
+                name.endsWith("1st half") || name.endsWith("first half") -> 1
+                name.endsWith("2nd half") -> 2
+                else -> 0
+            }
             when (name) {
+                "1x2 1st half", "1x2 2nd half" -> res(label)?.let { r ->
+                    out += PartEntry("$halfNo. félidő eredménye", BetMarkets.halfPart(halfNo, r), value)
+                }
+                "double chance - 1st half", "double chance - 2nd half" -> dc(label)?.let { d ->
+                    out += PartEntry("$halfNo. félidő kétesélyes", BetMarkets.halfPart(halfNo, d), value)
+                }
+                "both teams to score - 1st half", "both teams to score - 2nd half" -> yes(label)?.let { y ->
+                    out += PartEntry("$halfNo. félidő: mindkét csapat szerez gólt", BetMarkets.halfPart(halfNo, if (y) "Igen" else "Nem"), value)
+                }
+                "odd/even 1st half", "odd/even 2nd half" -> when (label.trim().lowercase()) {
+                    "odd" -> out += PartEntry("$halfNo. félidő páros/páratlan", BetMarkets.halfPart(halfNo, BetMarkets.ODD), value)
+                    "even" -> out += PartEntry("$halfNo. félidő páros/páratlan", BetMarkets.halfPart(halfNo, BetMarkets.EVEN), value)
+                }
+                "over/under 1st half", "over/under 2nd half" -> {
+                    val n = halfLine(line)
+                    val o = over(label)
+                    if (n != null && n <= 5 && o != null) {
+                        out += PartEntry("$halfNo. félidő gólok $n,5", BetMarkets.halfPart(halfNo, (if (o) "Több" else "Kevesebb") + " mint $n,5"), value)
+                    }
+                }
+                "ht/ft double" -> {
+                    val pair = label.trim().lowercase().split("/")
+                    val a1 = if (pair.size == 2) res(pair[0]) else null
+                    val b1 = if (pair.size == 2) res(pair[1]) else null
+                    if (a1 != null && b1 != null) out += PartEntry("Félidő/végeredmény", BetMarkets.htftPart(a1, b1), value)
+                }
+                "correct score 1st half" -> scoreLabelRegex.matchEntire(label.trim())?.let { m ->
+                    out += PartEntry("1. félidő pontos eredménye", BetMarkets.halfPart(1, BetMarkets.scorePart(m.groupValues[1].toInt(), m.groupValues[2].toInt())), value)
+                }
+                "1st half exact goals number", "2nd half exact goals number" -> exactLabelRegex.matchEntire(label.trim().lowercase())?.let { m ->
+                    val n = m.groupValues[1].toInt()
+                    val more = label.trim().lowercase().startsWith("more") || m.groupValues[2] == "+"
+                    val half = if (name.startsWith("1st")) 1 else 2
+                    out += PartEntry("$half. félidő pontos gólszáma", BetMarkets.halfPart(half, "Pontos gólszám: $n" + if (more) "+" else ""), value)
+                }
+                "cards over/under", "cards over under" -> {
+                    val n = halfLine(line)
+                    val o = over(label)
+                    if (n != null && o != null) {
+                        out += PartEntry("Büntetőlapok száma $n,5", BetMarkets.countPart(BetMarkets.CARD, o, n + 0.5), value)
+                    }
+                }
+                "home team total cards", "away team total cards" -> {
+                    val n = halfLine(line)
+                    val o = over(label)
+                    if (n != null && o != null) {
+                        val team = if (name.startsWith("home")) "Hazai" else "Vendég"
+                        out += PartEntry("$team csapat büntetőlapjai $n,5", BetMarkets.teamCountPart(team, BetMarkets.CARD, o, n + 0.5), value)
+                    }
+                }
                 "home team score a goal", "clean sheet - away" -> yes(label)?.let { y ->
                     out += PartEntry("Hazai csapat szerez gólt", if (y) BetMarkets.HOME_SCORES else BetMarkets.HOME_NO_SCORE, value)
                 }
