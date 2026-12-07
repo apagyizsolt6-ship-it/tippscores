@@ -254,4 +254,21 @@ class BetMarketsTest {
         assertEquals(false, BetMarkets.evaluate(BetMarkets.CORRECT_MARKET, "2:1", 1, 1))
         assertTrue(BetMarkets.isExtra(BetMarkets.CORRECT_MARKET))
     }
+
+    @Test
+    fun feedPartMarkets() {
+        assertEquals(true, BetMarkets.partWins(BetMarkets.AWAY_NO_SCORE, 2, 0))
+        assertEquals(false, BetMarkets.partWins(BetMarkets.HOME_WTN, 2, 1))
+        assertEquals(true, BetMarkets.partWins(BetMarkets.HOME_WTN, 2, 0))
+        assertEquals(true, BetMarkets.partWins(BetMarkets.teamExactPart("Hazai", 4, true), 5, 0))
+        assertEquals(false, BetMarkets.partWins(BetMarkets.teamExactPart("Vendég", 2, false), 0, 1))
+        assertEquals(true, BetMarkets.partWins(BetMarkets.marginPart("Vendég", 1, false), 0, 1))
+        assertEquals(false, BetMarkets.partWins(BetMarkets.marginPart("Hazai", 4, true), 3, 0))
+        assertEquals(true, BetMarkets.partWins(BetMarkets.HOME_ODD, 3, 1))
+        assertEquals(true, BetMarkets.evaluate(BetMarkets.PART_SINGLE, BetMarkets.HOME_SCORES, 1, 0))
+        assertNull(BetMarkets.evaluate(BetMarkets.PART_SINGLE, "Szöglet: Több mint 9,5", 1, 0))
+        assertTrue(BetMarkets.needsStats(BetMarkets.PART_SINGLE, "Hazai szöglet: Több mint 4,5"))
+        assertTrue(BetMarkets.feasible(listOf(BetMarkets.HOME_WTN, "Hazai")))
+        assertFalse(BetMarkets.feasible(listOf(BetMarkets.HOME_WTN, BetMarkets.AWAY_SCORES)))
+    }
 }
