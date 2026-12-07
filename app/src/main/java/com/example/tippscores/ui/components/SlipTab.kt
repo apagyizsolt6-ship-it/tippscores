@@ -755,6 +755,9 @@ fun SlipTab(
                 SlipPerformanceCard(slips = slips, stats = stats, colors = colors)
             }
             item {
+                SlipAnalysisCard(slips = slips, colors = colors)
+            }
+            item {
                 ProfitCalendarCard(slips = slips, colors = colors)
             }
             val bookmakerStats = com.example.tippscores.domain.SlipBookmakers.from(slips)
@@ -1296,7 +1299,8 @@ private fun PlacedSlipCard(
                                 SlipStatus.WON -> "Nyertes szelvény: +" + money(slip.profit ?: 0.0)
                                 SlipStatus.LOST -> "Vesztes szelvény"
                             },
-                            slip.name?.let { "🧾 $it" } ?: "🧾 Szelvényem"
+                            slip.name?.let { "🧾 $it" } ?: "🧾 Szelvényem",
+                            if (status == SlipStatus.OPEN && !slip.isCashedOut) insight.chance else null
                         )
                     },
                     onDelete = onDelete
@@ -1469,7 +1473,9 @@ private fun shareSlip(
     legs: List<SlipLeg>,
     stake: Int,
     status: String?,
-    title: String = "🧾 Szelvényem"
+    title: String = "🧾 Szelvényem",
+    /** Nyitott szelvénynél a bejövetel esélye (0–1); null = nem kerül a képre. */
+    chance: Double? = null
 ) {
     val odd = legs.fold(1.0) { acc, leg -> acc * leg.odd }
 
@@ -1487,6 +1493,21 @@ private fun shareSlip(
         )
     }
     rows += CardRow("Kombinált szorzó", fmt(odd), strong = true)
+    if (chance != null) {
+        rows += CardRow(
+            "Szelvény esélye",
+            pct(chance),
+            accent = android.graphics.Color.parseColor(
+                when {
+                    chance >= 0.6 -> "#4ADE80"
+                    chance >= 0.35 -> "#FBBF24"
+                    else -> "#F87171"
+                }
+            ),
+            sub = "Becslés a szorzókból és az élő állásból",
+            strong = true
+        )
+    }
     if (stake > 0) {
         rows += CardRow("Tét", money(stake.toDouble()))
         rows += CardRow("Lehetséges nyeremény", money(stake * odd), strong = true)
