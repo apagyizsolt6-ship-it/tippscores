@@ -1,6 +1,7 @@
 package com.example.tippscores.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -9,6 +10,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -23,12 +26,18 @@ import com.example.tippscores.ui.theme.AppColorScheme
 
 /** A készülő szelvény fogadáskészítő-lábainak ellenőrzése: csak akkor jelenik meg, ha van mit jelezni. */
 @Composable
-fun BuilderCheckCard(draft: List<SlipLeg>, colors: AppColorScheme) {
+fun BuilderCheckCard(
+    draft: List<SlipLeg>,
+    colors: AppColorScheme,
+    matches: List<com.example.tippscores.data.model.Match>,
+    store: com.example.tippscores.data.local.SlipStore,
+    onChanged: () -> Unit
+) {
     val builders = draft.filter { it.market == BetMarkets.BUILDER }
     if (builders.isEmpty()) return
     val results = remember(draft) { builders.map { it to BuilderCheck.check(it) }.filter { it.second.isNotEmpty() } }
     val full = builders.size >= BetMarkets.MAX_BUILDER_LEGS
-    if (results.isEmpty() && !full) return
+    var editing by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<SlipLeg?>(null) }
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -44,11 +53,24 @@ fun BuilderCheckCard(draft: List<SlipLeg>, colors: AppColorScheme) {
                     color = colors.tertiaryText, fontSize = 11.sp
                 )
             }
-            results.forEach { (leg, warnings) ->
-                Text(
-                    "${TeamNames.display(leg.homeTeam)} – ${TeamNames.display(leg.awayTeam)}",
-                    color = colors.primaryText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold
-                )
+            builders.forEach { leg ->
+                val warnings = results.firstOrNull { it.first.matchId == leg.matchId }?.second.orEmpty()
+                androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Text(
+                        "${TeamNames.display(leg.homeTeam)} – ${TeamNames.display(leg.awayTeam)}",
+                        modifier = Modifier.weight(1f),
+                        color = colors.primaryText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        "✏ Módosítás",
+                        modifier = Modifier.clickable { editing = leg }.padding(6.dp),
+                        color = com.example.tippscores.ui.theme.ThemeSettings.accent,
+                        fontWeight = FontWeight.Bold, fontSize = 12.sp
+                    )
+                }
+                if (warnings.isEmpty()) {
+                    Text("✓ Nincs észrevétel.", color = colors.tertiaryText, fontSize = 11.sp)
+                }
                 warnings.forEach { w ->
                     Text(
                         (if (w.severe) "⚠ " else "ℹ ") + w.text,
@@ -58,5 +80,19 @@ fun BuilderCheckCard(draft: List<SlipLeg>, colors: AppColorScheme) {
                 }
             }
         }
+    }
+
+    editing?.let { leg ->
+        BuilderEditDialog(
+            leg = leg,
+            match = matches.firstOrNull { it.id == leg.matchId },
+            store = store,
+            colors = colors,
+            onDismiss = { editing = null },
+            onSaved = {
+                editing = null
+                onChanged()
+            }
+        )
     }
 }

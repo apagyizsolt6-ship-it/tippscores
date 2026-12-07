@@ -273,7 +273,7 @@ fun SlipTab(
         // ---- Fogadáskészítő-ellenőrzés ----
         if (draft.any { it.market == com.example.tippscores.domain.BetMarkets.BUILDER }) {
             item {
-                BuilderCheckCard(draft = draft, colors = colors)
+                BuilderCheckCard(draft = draft, colors = colors, matches = matches, store = store, onChanged = { changed() })
             }
         }
 
