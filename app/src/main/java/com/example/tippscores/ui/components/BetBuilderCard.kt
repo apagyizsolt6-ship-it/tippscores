@@ -36,11 +36,13 @@ import androidx.compose.ui.unit.sp
 import com.example.tippscores.data.local.SlipLeg
 import com.example.tippscores.data.local.SlipStore
 import com.example.tippscores.data.local.StandingsDiskCache
+import com.example.tippscores.data.local.TeamStatsStore
 import com.example.tippscores.data.model.Match
 import com.example.tippscores.data.model.OddsMarket
 import com.example.tippscores.domain.BetMarkets
 import com.example.tippscores.domain.MatchPredictor
 import com.example.tippscores.domain.PredictionInput
+import com.example.tippscores.domain.TeamStatPriors
 import com.example.tippscores.ui.theme.LocalAppColors
 import com.example.tippscores.ui.theme.ThemeSettings
 import java.util.Locale
@@ -49,6 +51,28 @@ import kotlinx.coroutines.withContext
 
 /** Egy meccs várható góljai a közös esély számításához. [fromModel]: a tabellás modellből, különben a piacból illesztve. */
 private class BuilderLambdas(val home: Double, val away: Double, val fromModel: Boolean)
+
+/** Egy választható rész a felületen. [part] a szelvénybe kerülő kód, [label] a megjelenített felirat. */
+private class BuilderOption(val part: String, val label: String, val hint: String)
+
+private class BuilderMarket(
+    val title: String,
+    val options: List<BuilderOption>,
+    /** A "Több" és a "Kevesebb" oldalból is választható egy-egy. */
+    val split: Boolean,
+    val modelOnly: Boolean
+) {
+    fun groupOf(part: String): String =
+        if (split) title + (if (part.contains("Több mint")) "↑" else "↓") else title
+}
+
+private class BuilderData(
+    val lambdas: BuilderLambdas,
+    val counts: BetMarkets.Counts?,
+    val grid: Array<DoubleArray>,
+    val extraMarkets: List<BuilderMarket>,
+    val suggestions: List<BetMarkets.Suggestion>
+)
 
 private fun computeLambdas(
     context: android.content.Context,
@@ -84,10 +108,26 @@ private fun computeLambdas(
     return BuilderLambdas(1.45, 1.15, false)
 }
 
+/** A szöglet- és lapszám várható értéke a már letöltött bajnoki statisztikából (új hívás nélkül); null, ha nincs. */
+private fun computeCounts(context: android.content.Context, match: Match): BetMarkets.Counts? {
+    return try {
+        TeamStatsStore.ensureLoaded(context)
+        val idx = TeamStatPriors.get(match.leagueId) ?: return null
+        val c = idx.corners(match.homeTeam, match.awayTeam, match.homeTeamId, match.awayTeamId)
+        val k = idx.cards(match.homeTeam, match.awayTeam, match.homeTeamId, match.awayTeamId)
+        if (c == null && k == null) null else BetMarkets.Counts(c, k)
+    } catch (_: Exception) {
+        null
+    }
+}
+
+private fun pct(p: Double): String = String.format(Locale.US, "%.0f", p * 100) + "%"
+
 /**
  * Fogadáskészítő: több kimenetel ugyanarról a meccsről egyetlen szelvény-lábként.
  * A közös esélyt a gólok eloszlásából számoljuk (nem a szorzók szorzata, mert a kimenetelek összefüggnek),
  * a szorzót pedig a fogadóiroda valós ajánlata szerint kell megadni (a becslés csak kiindulás).
+ * A szöglet- és lapszám a gólokkal függetlennek vett közelítés, a letöltött bajnoki statisztikából.
  */
 @Composable
 fun BetBuilderCard(
@@ -100,22 +140,95 @@ fun BetBuilderCard(
     val context = LocalContext.current
     val accent = ThemeSettings.accent
 
-    // (piac, kimenetel) párok; piaconként egy kimenetel választható
+    // A szorzóval rendelkező (fogadóirodai) piacok
+    val feedMarkets = remember(markets) {
+        markets.map { m ->
+            BuilderMarket(
+                title = m.title,
+                options = m.outcomes.map { o ->
+                    BuilderOption(o.label, o.label, String.format(Locale.US, "%.2f", o.average))
+                },
+                split = false,
+                modelOnly = false
+            )
+        }
+    }
+
+    val data by produceState<BuilderData?>(null, match.id, markets) {
+        value = withContext(Dispatchers.Default) {
+            val lam = computeLambdas(context, match, markets)
+            val counts = computeCounts(context, match)
+            val grid = BetMarkets.scoreGrid(lam.home, lam.away)
+            val extra = BetMarkets.modelMarkets(lam.home, lam.away, counts).map { mm ->
+                BuilderMarket(
+                    title = mm.title,
+                    options = mm.options.map { o ->
+                        BuilderOption(o.part, o.part.substringAfter(": ", o.part), pct(o.probability))
+                    },
+                    split = mm.splitByDirection,
+                    modelOnly = true
+                )
+            }
+            // Javaslatok: a fogadóirodai és a gólalapú modell-részekből (a szöglet/lap nélkül)
+            val sugg = ArrayList<BetMarkets.SuggestOption>()
+            markets.forEach { m -> m.outcomes.forEach { o -> sugg += BetMarkets.SuggestOption(m.title, o.label) } }
+            BetMarkets.modelMarkets(lam.home, lam.away, null).forEach { mm ->
+                val bm = BuilderMarket(mm.title, emptyList(), mm.splitByDirection, true)
+                mm.options.forEach { o -> sugg += BetMarkets.SuggestOption(bm.groupOf(o.part), o.part) }
+            }
+            BuilderData(lam, counts, grid, extra, BetMarkets.suggestions(sugg, lam.home, lam.away))
+        }
+    }
+
+    val allMarkets = feedMarkets + (data?.extraMarkets ?: emptyList())
+
+    // (csoport, rész) párok; csoportonként egy kimenetel választható
     val picked = remember(match.id) { mutableStateListOf<Pair<String, String>>() }
     var customOdd by remember(match.id) { mutableStateOf<String?>(null) }
     var added by remember(match.id) { mutableStateOf(false) }
-
-    val lambdas by produceState<BuilderLambdas?>(null, match.id, markets) {
-        value = withContext(Dispatchers.Default) { computeLambdas(context, match, markets) }
-    }
+    var showModel by remember(match.id) { mutableStateOf(false) }
 
     val parts = picked.map { it.second }
     val feasible = parts.size < 2 || BetMarkets.feasible(parts)
-    val probability = lambdas?.let { if (parts.size >= 2 && feasible) BetMarkets.jointProbability(parts, it.home, it.away) else null }
-    val estimate = probability?.let { BetMarkets.estimatedOdd(it) }
+    val d = data
+    val probability = if (d != null && parts.isNotEmpty() && feasible) {
+        BetMarkets.jointProbability(parts, d.grid, d.counts)
+    } else null
+    val estimate = if (parts.size >= 2) probability?.let { BetMarkets.estimatedOdd(it) } else null
     val oddText = customOdd ?: estimate?.let { String.format(Locale.US, "%.2f", it) } ?: ""
     val odd = oddText.replace(',', '.').toDoubleOrNull()?.takeIf { it in 1.01..1000.0 }
-    val canAdd = parts.size >= 2 && feasible && odd != null && probability != null
+    val canAdd = parts.size >= 2 && feasible && odd != null && probability != null && probability > 0.0
+
+    fun toggle(group: String, part: String) {
+        added = false
+        customOdd = null
+        val i = picked.indexOfFirst { it.first == group }
+        if (i >= 0) {
+            val wasSame = picked[i].second == part
+            picked.removeAt(i)
+            if (!wasSame && picked.size < BetMarkets.MAX_PARTS) picked.add(group to part)
+        } else if (picked.size < BetMarkets.MAX_PARTS) {
+            picked.add(group to part)
+        }
+    }
+
+    @Composable
+    fun Chip(selected: Boolean, text: String, onClick: () -> Unit) {
+        Surface(
+            shape = RoundedCornerShape(50),
+            color = if (selected) accent else colors.cardBackground,
+            border = BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.6f)),
+            modifier = Modifier.clickable { onClick() }
+        ) {
+            Text(
+                text,
+                color = if (selected) Color.White else colors.primaryText,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+            )
+        }
+    }
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -126,45 +239,104 @@ fun BetBuilderCard(
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("🧩 Fogadáskészítő", color = colors.primaryText, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
             Text(
-                "Válassz ki legalább 2 kimenetelt ebből a meccsből (piaconként egyet). Egyetlen lábként kerül a szelvényre, " +
+                "Válassz ki legalább 2 kimenetelt ebből a meccsből. Egyetlen lábként kerül a szelvényre, " +
                     "a közös esély a gólok eloszlásából számolódik.",
                 color = colors.tertiaryText, fontSize = 10.sp
             )
 
-            markets.forEach { market ->
+            // Javasolt kombók
+            val suggestions = d?.suggestions.orEmpty()
+            if (suggestions.isNotEmpty() && picked.isEmpty()) {
+                Text("💡 Javasolt kombók (modell szerint)", color = colors.secondaryText, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                suggestions.forEach { sg ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                added = false
+                                customOdd = null
+                                picked.clear()
+                                sg.parts.forEach { part ->
+                                    val mk = allMarkets.firstOrNull { m -> m.options.any { it.part == part } }
+                                    picked.add((mk?.groupOf(part) ?: part) to part)
+                                }
+                            }
+                            .padding(vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            sg.parts.joinToString(" + "),
+                            modifier = Modifier.weight(1f),
+                            color = colors.primaryText, fontSize = 12.sp
+                        )
+                        Text(
+                            pct(sg.probability) + " · ~" + String.format(Locale.US, "%.2f", BetMarkets.estimatedOdd(sg.probability)),
+                            color = accent, fontSize = 12.sp, fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
+            // Fogadóirodai piacok (szorzóval)
+            feedMarkets.forEach { market ->
                 Text(market.title, color = colors.secondaryText, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    market.outcomes.forEach { o ->
-                        val selected = picked.any { it.first == market.title && it.second == o.label }
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = if (selected) accent else colors.cardBackground,
-                            border = BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.6f)),
-                            modifier = Modifier.clickable {
-                                added = false
-                                customOdd = null
-                                val i = picked.indexOfFirst { it.first == market.title }
-                                if (i >= 0) {
-                                    val wasSame = picked[i].second == o.label
-                                    picked.removeAt(i)
-                                    if (!wasSame && picked.size < BetMarkets.MAX_PARTS) picked.add(market.title to o.label)
-                                } else if (picked.size < BetMarkets.MAX_PARTS) {
-                                    picked.add(market.title to o.label)
-                                }
-                            }
+                    market.options.forEach { o ->
+                        val g = market.groupOf(o.part)
+                        Chip(picked.any { it.first == g && it.second == o.part }, o.label + "  " + o.hint) { toggle(g, o.part) }
+                    }
+                }
+            }
+
+            // További részek: a modell árazza (szorzó nincs hozzá)
+            val extras = d?.extraMarkets.orEmpty()
+            if (extras.isNotEmpty()) {
+                Text(
+                    if (showModel) "▾ További részek: csapatgólok, páros/páratlan, szöglet, lap"
+                    else "▸ További részek: csapatgólok, páros/páratlan, szöglet, lap",
+                    color = accent, fontWeight = FontWeight.Bold, fontSize = 12.sp,
+                    modifier = Modifier.clickable { showModel = !showModel }.padding(vertical = 4.dp)
+                )
+                if (showModel) {
+                    Text(
+                        "Ezekhez nincs fogadóirodai szorzó az adatforrásban: a % a modell becslése, a szorzót te adod meg.",
+                        color = colors.tertiaryText, fontSize = 10.sp
+                    )
+                    extras.forEach { market ->
+                        Text(market.title, color = colors.secondaryText, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Text(
-                                o.label + "  " + String.format(Locale.US, "%.2f", o.average),
-                                color = if (selected) Color.White else colors.primaryText,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                            )
+                            market.options.forEach { o ->
+                                val g = market.groupOf(o.part)
+                                Chip(picked.any { it.first == g && it.second == o.part }, o.label + "  " + o.hint) { toggle(g, o.part) }
+                            }
                         }
                     }
+                    if (d != null && d.counts == null) {
+                        Text(
+                            "Szöglet és lap: ehhez a bajnoksághoz még nincs letöltött statisztika (az Esélyes fül tölti le).",
+                            color = colors.tertiaryText, fontSize = 10.sp
+                        )
+                    }
+                }
+            }
+
+            if (picked.isNotEmpty()) {
+                Text(
+                    "Választott: " + parts.joinToString(" + "),
+                    color = colors.primaryText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold
+                )
+                if (parts.any { BetMarkets.isCountPart(it) }) {
+                    Text(
+                        "A szöglet és a lap a gólokkal és egymással függetlennek vett közelítés; a lap a sárga + piros lapok száma. " +
+                            "A szelvény a letöltött meccsstatisztikából értékelődik ki, vagy kézzel megadhatod.",
+                        color = colors.tertiaryText, fontSize = 10.sp
+                    )
                 }
             }
 
@@ -177,7 +349,7 @@ fun BetBuilderCard(
                 } else if (probability != null) {
                     Text(
                         "Közös esély: " + String.format(Locale.US, "%.1f", probability * 100) + "%" +
-                            if (lambdas?.fromModel == true) " (modell)" else " (a piac árazásából illesztve)",
+                            if (d?.lambdas?.fromModel == true) " (modell)" else " (a piac árazásából illesztve)",
                         color = colors.primaryText, fontSize = 13.sp, fontWeight = FontWeight.Bold
                     )
                     Text(
@@ -197,6 +369,15 @@ fun BetBuilderCard(
                         modifier = Modifier.width(110.dp)
                     )
                 }
+                if (probability != null && odd != null && probability > 0.0) {
+                    val value = probability * odd - 1.0
+                    Text(
+                        "Fair szorzó: " + String.format(Locale.US, "%.2f", 1.0 / probability) +
+                            " · érték: " + (if (value >= 0) "+" else "") + String.format(Locale.US, "%.1f", value * 100) + "%",
+                        color = if (value >= 0.0) Color(0xFF16A34A) else colors.tertiaryText,
+                        fontSize = 12.sp, fontWeight = FontWeight.SemiBold
+                    )
+                }
             }
 
             Button(
@@ -204,6 +385,7 @@ fun BetBuilderCard(
                 onClick = {
                     val p = probability ?: return@Button
                     val o = odd ?: return@Button
+                    val lam = d?.lambdas
                     slipStore.addToDraft(
                         SlipLeg(
                             matchId = match.id,
@@ -215,7 +397,11 @@ fun BetBuilderCard(
                             odd = o,
                             modelProb = p,
                             marketProb = (1.0 / o).coerceIn(0.0, 1.0),
-                            manual = lambdas?.fromModel != true
+                            // A várható gólok (λ) az élő esély számításához
+                            allOdds = lam?.let {
+                                "λh=" + String.format(Locale.US, "%.3f", it.home) + ";λa=" + String.format(Locale.US, "%.3f", it.away)
+                            },
+                            manual = lam?.fromModel != true
                         )
                     )
                     added = true

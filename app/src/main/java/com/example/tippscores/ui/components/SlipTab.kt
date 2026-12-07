@@ -964,8 +964,8 @@ fun SlipTab(
         ManualResultDialog(
             leg = resLeg,
             colors = colors,
-            onConfirm = { h, a ->
-                store.setLegResult(resSlip.id, resLeg.matchId, h, a)
+            onConfirm = { h, a, corners, cards ->
+                store.setLegResult(resSlip.id, resLeg.matchId, h, a, corners, cards)
                 resultTarget = null
                 changed()
             },

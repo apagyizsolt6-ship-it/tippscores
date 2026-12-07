@@ -195,8 +195,8 @@ fun PrematchOddsSection(
                     if (extras.isNotEmpty()) {
                         Spacer(Modifier.height(12.dp))
                         Text(
-                            if (showExtras) "▾ További piacok (kétesélyes, gólvonalak)"
-                            else "▸ További piacok (kétesélyes, gólvonalak)",
+                            if (showExtras) "▾ További piacok (kétesélyes, gólszám)"
+                            else "▸ További piacok (kétesélyes, gólszám)",
                             color = Accent,
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.sp,
