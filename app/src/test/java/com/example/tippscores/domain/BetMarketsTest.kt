@@ -162,7 +162,7 @@ class BetMarketsTest {
     fun modelMarketsListEverything() {
         val withCounts = BetMarkets.modelMarkets(1.5, 1.2, BetMarkets.Counts(CountExpectation(5.5, 4.5, 20), null))
         assertTrue(withCounts.any { it.title.startsWith("Szögletek száma") })
-        assertFalse(withCounts.any { it.title.startsWith("Lapok száma") })
+        assertFalse(withCounts.any { it.title.startsWith("Büntetőlapok") })
         val without = BetMarkets.modelMarkets(1.5, 1.2, null)
         assertFalse(without.any { it.title.startsWith("Szögletek száma") })
         assertTrue(without.any { it.title == "Páros / páratlan gólszám" })
@@ -198,5 +198,26 @@ class BetMarketsTest {
         val counts = BetMarkets.Counts(CountExpectation(5.5, 4.5, 20), null)
         val p = BetMarkets.partProbability("Szöglet: Több mint 9,5", counts)
         assertTrue(p > 0.3 && p < 0.8)
+    }
+
+    @Test
+    fun bookingPointsFollowTippmixRule() {
+        fun points(y: Int, r: Int) = MatchStatRecord(
+            matchId = "m", homeId = "", homeName = "", awayId = "", awayName = "",
+            homeCorners = 0, awayCorners = 0, homeYellow = y, awayYellow = 0, homeRed = r, awayRed = 0
+        ).cards
+        assertEquals(1, points(1, 0))
+        assertEquals(2, points(0, 1))
+        // sárga majd piros: 1 + 2 = 3 büntetőpont
+        assertEquals(3, points(1, 1))
+        assertEquals(5, points(3, 1))
+        assertTrue(BetMarkets.isCardMarket("Lapok száma"))
+        assertEquals(
+            true,
+            SlipStore.evaluateWithStats("Lapok száma", "Több mint 2,5", 0, 0, MatchStatRecord(
+                matchId = "m", homeId = "", homeName = "", awayId = "", awayName = "",
+                homeYellow = 1, awayYellow = 0, homeRed = 1, awayRed = 0
+            ))
+        )
     }
 }
