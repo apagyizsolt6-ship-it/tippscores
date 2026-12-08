@@ -1,5 +1,6 @@
 package com.example.tippscores.notifications
 
+import com.example.tippscores.data.local.AppLog
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -87,7 +88,8 @@ class LiveScoreService : Service() {
             val openSlips = if (slipMode) {
                 try {
                     SlipStore(applicationContext).slips().filter { it.status == SlipStatus.OPEN }
-                } catch (_: Exception) {
+                } catch (e: Exception) {
+                    AppLog.warn("LiveScoreService", e)
                     emptyList()
                 }
             } else emptyList()

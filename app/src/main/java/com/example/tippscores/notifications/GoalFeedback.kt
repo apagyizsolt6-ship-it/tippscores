@@ -1,5 +1,6 @@
 package com.example.tippscores.notifications
 
+import com.example.tippscores.data.local.AppLog
 import android.content.Context
 import android.os.Build
 import android.os.VibrationEffect
@@ -30,7 +31,8 @@ object GoalFeedback {
                     vibrator?.vibrate(PATTERN, -1)
                 }
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            AppLog.warn("GoalFeedback", e)
             // Nincs rezgőmotor / nincs jogosultság: csendben kihagyjuk.
         }
     }

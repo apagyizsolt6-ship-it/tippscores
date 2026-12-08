@@ -1,5 +1,6 @@
 package com.example.tippscores.notifications
 
+import com.example.tippscores.data.local.AppLog
 import android.content.Context
 import com.example.tippscores.data.local.ApiPreferences
 import com.example.tippscores.data.local.ApiUsageStats
@@ -71,7 +72,8 @@ object SlipLiveTracker {
                     absorb(daily.data?.leagues.orEmpty().flatMap { it.matches.orEmpty() })
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
-                } catch (_: Exception) {
+                } catch (e: Exception) {
+                    AppLog.warn("SlipLiveTracker", e)
                 }
                 if (wanted.all { it in scores }) break
             }

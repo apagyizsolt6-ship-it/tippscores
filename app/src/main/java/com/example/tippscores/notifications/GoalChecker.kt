@@ -1,5 +1,6 @@
 package com.example.tippscores.notifications
 
+import com.example.tippscores.data.local.AppLog
 import android.content.Context
 import com.example.tippscores.data.local.ApiPreferences
 import com.example.tippscores.data.local.FollowStore
@@ -194,9 +195,28 @@ object GoalChecker {
                             context = appContext,
                             notificationId = notificationBase + 6,
                             title = "❌ Gól visszavonva! $who",
-                            text = "$homeName ${homeScore ?: 0} - ${awayScore ?: 0} $awayName"
+                            text = "$homeName ${homeScore ?: 0} - ${awayScore ?: 0} $awayName",
+                            force = true
                         )
                     }
+
+                    // A feed visszavonás-eseményei (VAR): akkor is jelez, ha az állás még nem változott,
+                    // vagy a gól és a visszavonás két ellenőrzés között történt
+                    val cancelEvents = cancelEventCount(match)
+                    val cancelBefore = state.getInt("varc:$localId", -1)
+                    if (prefs.notifyGoalCancelled && !(homeCancelled || awayCancelled) &&
+                        cancelBefore >= 0 && cancelEvents > cancelBefore
+                    ) {
+                        notifyIfBackground(
+                            context = appContext,
+                            notificationId = notificationBase + 6,
+                            title = "❌ Gól visszavonva! (VAR)",
+                            text = scoreText,
+                            force = true
+                        )
+                    }
+                    stateEditor.putInt("varc:$localId", cancelEvents)
+                    seenStatusKeys.add("varc:$localId")
 
                     if ((homeGoal || awayGoal) && prefs.goalRecalcNotify && !finished) {
                         GoalRecalcNotifier.afterGoal(
@@ -253,7 +273,7 @@ object GoalChecker {
             }
 
             // A régi, már nem látott meccsállapotokat időnként töröljük.
-            val oldStatusKeys = state.all.keys.filter { it.startsWith("status:") || it.startsWith("reds:") }
+            val oldStatusKeys = state.all.keys.filter { it.startsWith("status:") || it.startsWith("reds:") || it.startsWith("varc:") }
             if (oldStatusKeys.size > 400) {
                 oldStatusKeys
                     .filterNot { it in seenStatusKeys }
@@ -312,7 +332,8 @@ object GoalChecker {
                 }
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                AppLog.warn("GoalChecker", e)
             }
         }
     }
@@ -323,16 +344,18 @@ object GoalChecker {
      */
     /** Csak a gólok és a lapok (és a kedvenc játékosok eseményei) kerülnek felolvasásra. */
     private fun shouldSpeak(title: String): Boolean =
-        listOf("⚽", "🟥", "🟨", "⭐", "🅰").any { title.startsWith(it) }
+        listOf("⚽", "❌", "🟥", "🟨", "⭐", "🅰").any { title.startsWith(it) }
 
     private fun notifyIfBackground(
         context: Context,
         notificationId: Int,
         title: String,
         text: String,
-        speech: String? = null
+        speech: String? = null,
+        /** Igaz: az app előterében is jelez (a visszavont gólt az előtér-sáv nem mindig fedi le). */
+        force: Boolean = false
     ) {
-        if (AppForeground.inForeground) return
+        if (AppForeground.inForeground && !force) return
 
         // Hangos kommentár (gól, lap, kedvenc játékos eseménye) - a beállítások szerint
         if (shouldSpeak(title)) {
@@ -481,6 +504,24 @@ object GoalChecker {
         }
 
         return result.sortedBy { it.first }.map { it.second to it.third }
+    }
+
+    /** A feed visszavont gólra / VAR-döntésre utaló eseményeinek száma. */
+    private fun cancelEventCount(match: StatpalMatchItem): Int {
+        var n = 0
+        JsonX.objects(JsonX.obj(match.events)?.get("event")).forEach { e ->
+            val text = listOf("type", "result", "comment", "detail", "description")
+                .mapNotNull { JsonX.text(e, it) }.joinToString(" ").lowercase()
+            if (isCancelText(text)) n++
+        }
+        return n
+    }
+
+    internal fun isCancelText(text: String): Boolean {
+        val t = text.lowercase()
+        return t.contains("cancel") || t.contains("disallow") || t.contains("annul") ||
+            t.contains("no goal") || t.contains("overturn") ||
+            (t.contains("var") && (t.contains("goal") || t.contains("revoked")))
     }
 
     /** A pontszerző csapat utolsó gólja: (játékos, perc). */

@@ -1,5 +1,6 @@
 package com.example.tippscores.notifications
 
+import com.example.tippscores.data.local.AppLog
 import android.content.Context
 import com.example.tippscores.data.local.ApiPreferences
 import com.example.tippscores.data.localization.FeaturedLeagues
@@ -34,7 +35,8 @@ object ValueTipNotifier {
         val drop = prefs.oddsDropNotify
         val bot = try {
             com.example.tippscores.data.local.BotStore(appContext).config().enabled
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            AppLog.warn("ValueTipNotifier", e)
             false
         }
         if (!notify && !auto && !strong && !drop && !bot) return
@@ -63,7 +65,8 @@ object ValueTipNotifier {
             )
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            AppLog.warn("ValueTipNotifier", e)
         }
 
         val scan = ValueScanService.run(appContext, matches)
@@ -71,13 +74,15 @@ object ValueTipNotifier {
         // Bot: napi javaslat (saját hibakezeléssel)
         try {
             BotRunner.run(appContext, scan.tips)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            AppLog.warn("ValueTipNotifier", e)
         }
 
         if (strong) {
             try {
                 StrongTipAlerts.process(appContext, scan)
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                AppLog.warn("ValueTipNotifier", e)
                 // az értesítés hibája nem akaszthatja meg a többit
             }
         }

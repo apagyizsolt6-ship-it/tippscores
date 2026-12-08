@@ -1,5 +1,6 @@
 package com.example.tippscores.notifications
 
+import com.example.tippscores.data.local.AppLog
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -25,7 +26,8 @@ class SlipDraftReceiver : BroadcastReceiver() {
         val legs: List<SlipLeg> = try {
             val type = object : TypeToken<List<SlipLeg>>() {}.type
             Gson().fromJson<List<SlipLeg>?>(json, type).orEmpty().filterNotNull()
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            AppLog.warn("SlipDraftReceiver", e)
             emptyList()
         }
         if (legs.isEmpty()) return

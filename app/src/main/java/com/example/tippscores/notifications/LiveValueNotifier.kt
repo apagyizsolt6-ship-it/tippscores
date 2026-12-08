@@ -1,5 +1,6 @@
 package com.example.tippscores.notifications
 
+import com.example.tippscores.data.local.AppLog
 import android.content.Context
 import com.example.tippscores.data.local.ApiPreferences
 import com.example.tippscores.data.local.ApiUsageStats
@@ -119,7 +120,8 @@ object LiveValueNotifier {
                 )
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                AppLog.warn("LiveValueNotifier", e)
             }
         }
     }

@@ -1,5 +1,6 @@
 package com.example.tippscores.notifications
 
+import com.example.tippscores.data.local.AppLog
 import android.content.Context
 import com.example.tippscores.domain.ValueScan
 import com.example.tippscores.domain.ValueTier
@@ -134,7 +135,8 @@ object StrongTipAlerts {
         val raw = prefs.getString(KEY, null) ?: return State()
         return try {
             gson.fromJson(raw, State::class.java) ?: State()
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            AppLog.warn("StrongTipAlerts", e)
             State()
         }
     }

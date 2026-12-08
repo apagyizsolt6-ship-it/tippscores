@@ -1,5 +1,6 @@
 package com.example.tippscores.notifications
 
+import com.example.tippscores.data.local.AppLog
 import android.content.Context
 import com.example.tippscores.data.local.ApiPreferences
 import com.example.tippscores.data.local.ApiUsageStats
@@ -51,7 +52,8 @@ object SlipOddsWatcher {
         }
         val paperStale = try {
             com.example.tippscores.data.local.PaperStore(app).hasStale()
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            AppLog.warn("SlipOddsWatcher", e)
             false
         }
         if (openSlips.isEmpty() && !needSettle && !paperStale) return
@@ -66,7 +68,8 @@ object SlipOddsWatcher {
                 leagues.addAll(daily.data?.leagues.orEmpty())
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                AppLog.warn("SlipOddsWatcher", e)
             }
         }
         if (leagues.isEmpty()) return
@@ -115,7 +118,8 @@ object SlipOddsWatcher {
         // A Bot papír-szelvényei (a hosszú ideje eredmény nélküli lábak érvénytelenek lesznek)
         try {
             com.example.tippscores.data.local.PaperStore(context).settleFrom(finished)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            AppLog.warn("SlipOddsWatcher", e)
         }
     }
 
@@ -163,7 +167,8 @@ object SlipOddsWatcher {
                 )
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                AppLog.warn("SlipOddsWatcher", e)
                 null
             } ?: continue
 
@@ -286,7 +291,8 @@ object SlipOddsWatcher {
             )
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            AppLog.warn("SlipOddsWatcher", e)
             null
         } ?: return
 

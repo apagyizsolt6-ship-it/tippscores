@@ -1,5 +1,6 @@
 package com.example.tippscores.notifications
 
+import com.example.tippscores.data.local.AppLog
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
@@ -212,7 +213,8 @@ object ReminderScheduler {
                     text = o.getString("text")
                 )
             }.associateBy { it.matchId }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            AppLog.warn("ReminderScheduler", e)
             emptyMap()
         }
     }

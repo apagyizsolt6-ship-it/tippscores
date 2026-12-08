@@ -1,5 +1,6 @@
 package com.example.tippscores.notifications
 
+import com.example.tippscores.data.local.AppLog
 import android.content.Context
 import com.example.tippscores.data.local.PinnedMatchStore
 import com.example.tippscores.data.local.SlipLeg
@@ -47,7 +48,8 @@ object MyMatches {
                 val pinned = PinnedMatchStore(context).all().map { it.homeTeam to it.awayTeam }
                 if (pinnedIn(text, pinned)) "📌 Kitűzött meccsed" else null
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            AppLog.warn("MyMatches", e)
             null
         }
     }

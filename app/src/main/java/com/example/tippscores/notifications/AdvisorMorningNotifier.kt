@@ -1,5 +1,6 @@
 package com.example.tippscores.notifications
 
+import com.example.tippscores.data.local.AppLog
 import android.content.Context
 import com.example.tippscores.data.local.AdvisorLogStore
 import com.example.tippscores.data.local.ApiPreferences
@@ -44,7 +45,8 @@ object AdvisorMorningNotifier {
             AdvisorService.run(app, matches, maxLeagues = 10)
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            AppLog.warn("AdvisorMorningNotifier", e)
             return
         }
 
@@ -52,7 +54,8 @@ object AdvisorMorningNotifier {
             val logStore = AdvisorLogStore(app)
             logStore.logNew(result.picks)
             logStore.logBoardFrom(result.picks)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            AppLog.warn("AdvisorMorningNotifier", e)
         }
 
         val top = TipAdvisor.top(result.picks, limit = 3)

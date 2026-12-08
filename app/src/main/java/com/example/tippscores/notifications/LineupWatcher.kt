@@ -1,5 +1,6 @@
 package com.example.tippscores.notifications
 
+import com.example.tippscores.data.local.AppLog
 import android.content.Context
 import com.example.tippscores.data.local.ApiPreferences
 import com.example.tippscores.data.local.ApiUsageStats
@@ -53,7 +54,8 @@ object LineupWatcher {
             }
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            AppLog.warn("LineupWatcher", e)
             return
         }
         if (soon.isEmpty()) return
@@ -66,7 +68,8 @@ object LineupWatcher {
                 repository.fetchLineupPair(id, sample.homeTeam, sample.awayTeam)
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                AppLog.warn("LineupWatcher", e)
                 null
             }
             val pair = fetched ?: continue
