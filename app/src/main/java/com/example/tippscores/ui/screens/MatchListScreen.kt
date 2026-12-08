@@ -193,6 +193,8 @@ fun MatchListScreen(
 
     // Lista-nézet állapotok: állapot-szűrő, Élő rendezés, ugrás, szorzók és kompakt nézet
     val viewContext = androidx.compose.ui.platform.LocalContext.current
+    com.example.tippscores.data.local.UiLayout.ensureLoaded(viewContext)
+    var showAppearance by remember { mutableStateOf(false) }
     var statusFilter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(com.example.tippscores.domain.ListStatus.ALL) }
     var liveSort by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(com.example.tippscores.domain.LiveSort.LEAGUE) }
     // Élő fül: igaz = az összes élő meccs szorzója egy áttekintőben (meccslista helyett)
@@ -318,9 +320,30 @@ fun MatchListScreen(
     // BEÁLLÍTÁSOK
     // ========================================================
 
+    if (showAppearance) {
+        com.example.tippscores.ui.components.AppearanceDialog(
+            showOdds = showOdds,
+            compactRows = compactRows,
+            onShowOdds = {
+                showOdds = it
+                com.example.tippscores.data.local.ListViewPrefs.setShowOdds(viewContext, it)
+            },
+            onCompact = {
+                compactRows = it
+                com.example.tippscores.data.local.ListViewPrefs.setCompact(viewContext, it)
+            },
+            onDismiss = { showAppearance = false }
+        )
+    }
+
     if (showSettingsDialog) {
 
         SettingsDialog(
+
+            onOpenAppearance = {
+                showSettingsDialog = false
+                showAppearance = true
+            },
 
             initialStatpalKey =
                 statpalKey,
@@ -720,7 +743,7 @@ fun MatchListScreen(
                                 17.sp
                         )
 
-                        Text(
+                        if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.HDR_DATE)) Text(
                             text =
                                 selectedDateText,
 
@@ -731,7 +754,7 @@ fun MatchListScreen(
                                 11.sp
                         )
 
-                        if (!lastUpdated.isNullOrBlank()) {
+                        if (!lastUpdated.isNullOrBlank() && com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.HDR_UPDATED)) {
                             Text(
                                 text = lastUpdated,
                                 color = Color(0xFF8A9BB8),
@@ -745,7 +768,7 @@ fun MatchListScreen(
                             Alignment.CenterVertically
                     ) {
 
-                        IconButton(
+                        if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.HDR_REFRESH)) IconButton(
                             onClick =
                                 onRefresh
                         ) {
@@ -762,7 +785,7 @@ fun MatchListScreen(
                             )
                         }
 
-                        IconButton(
+                        if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.HDR_COLLAPSE)) IconButton(
                             onClick = {
                                 collapsedLeagues =
                                     if (collapsedLeagues.isEmpty()) {
@@ -788,7 +811,7 @@ fun MatchListScreen(
                             )
                         }
 
-                        IconButton(onClick = onOpenCalendar) {
+                        if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.HDR_CALENDAR)) IconButton(onClick = onOpenCalendar) {
                             Text("📅", fontSize = 18.sp)
                         }
 
@@ -861,7 +884,7 @@ fun MatchListScreen(
                     colors = navItemColors
                 )
 
-                NavigationBarItem(
+                if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.NAV_LIVE)) NavigationBarItem(
                     selected = selectedTab == BottomTab.LIVE,
                     onClick = {
                         selectedTab = BottomTab.LIVE
@@ -879,7 +902,7 @@ fun MatchListScreen(
                     colors = navItemColors
                 )
 
-                NavigationBarItem(
+                if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.NAV_SLIP)) NavigationBarItem(
                     selected = selectedTab == BottomTab.SLIP,
                     onClick = {
                         selectedTab = BottomTab.SLIP
@@ -897,7 +920,7 @@ fun MatchListScreen(
                     colors = navItemColors
                 )
 
-                NavigationBarItem(
+                if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.NAV_TIPS)) NavigationBarItem(
                     selected = selectedTab == BottomTab.TIPS,
                     onClick = {
                         selectedTab = BottomTab.TIPS
@@ -909,7 +932,7 @@ fun MatchListScreen(
                     colors = navItemColors
                 )
 
-                NavigationBarItem(
+                if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.NAV_DASH)) NavigationBarItem(
                     selected = selectedTab == BottomTab.DASH,
                     onClick = {
                         selectedTab = BottomTab.DASH
@@ -921,7 +944,7 @@ fun MatchListScreen(
                     colors = navItemColors
                 )
 
-                NavigationBarItem(
+                if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.NAV_STATS)) NavigationBarItem(
                     selected = selectedTab == BottomTab.STATS,
                     onClick = {
                         selectedTab = BottomTab.STATS
@@ -977,7 +1000,7 @@ fun MatchListScreen(
             // 15 NAPOS NAPTÁR
             // =================================================
 
-            DateSelector(
+            if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.DATE_STRIP)) DateSelector(
 
                 selectedOffset =
                     selectedOffset,
@@ -987,7 +1010,7 @@ fun MatchListScreen(
             )
 
             // A Meccslista három nézete: Összes / Kedvencek / Bajnokságok
-            if (selectedTab.isListMode()) {
+            if (selectedTab.isListMode() && com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.LIST_TABS)) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1027,7 +1050,7 @@ fun MatchListScreen(
             }
 
             // Állapot-szűrők, ugrás a következő meccsre, szorzók és kompakt nézet
-            if (selectedTab == BottomTab.ALL || selectedTab == BottomTab.FAVORITES) {
+            if ((selectedTab == BottomTab.ALL || selectedTab == BottomTab.FAVORITES) && com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.STATUS_CHIPS)) {
                 com.example.tippscores.ui.components.ListStatusChips(
                     selected = statusFilter,
                     counts = statusCounts,
@@ -1051,7 +1074,7 @@ fun MatchListScreen(
                 )
             }
 
-            if (selectedTab == BottomTab.ALL || selectedTab == BottomTab.FAVORITES) {
+            if ((selectedTab == BottomTab.ALL || selectedTab == BottomTab.FAVORITES) && com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.SAVED_VIEWS)) {
                 com.example.tippscores.ui.components.SavedListViewsRow(
                     views = savedViews,
                     colors = colors,
@@ -1086,7 +1109,7 @@ fun MatchListScreen(
             // CSAPATKERESŐ
             // =================================================
 
-            OutlinedTextField(
+            if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.SEARCH)) OutlinedTextField(
 
                 value =
                     searchQuery,
@@ -1137,7 +1160,7 @@ fun MatchListScreen(
             // DÁTUM / MECCSSZÁM KÁRTYA
             // =================================================
 
-            Surface(
+            if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.SUMMARY_CARD)) Surface(
 
                 modifier =
                     Modifier
