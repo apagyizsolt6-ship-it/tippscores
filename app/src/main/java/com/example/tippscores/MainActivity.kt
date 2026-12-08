@@ -229,6 +229,10 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         AppForeground.inForeground = false
         viewModel.setAppInForeground(false)
+        try {
+            com.example.tippscores.widget.FavMatchWidgetProvider.refresh(this)
+        } catch (_: Exception) {
+        }
         super.onStop()
     }
 
