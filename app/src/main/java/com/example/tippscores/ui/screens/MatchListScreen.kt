@@ -645,10 +645,6 @@ fun MatchListScreen(
     // FŐ KÉPERNYŐ
     // ========================================================
 
-    // Kedvencek nézetben a felső sáv is eltűnik, ha a lista fejlécei már kigörögtek (csak a tiszta lista marad)
-    var favScrolledAway by remember { mutableStateOf(false) }
-    val hideTopBar = favScrolledAway && selectedTab == BottomTab.FAVORITES
-
     Scaffold(
 
         containerColor =
@@ -656,8 +652,6 @@ fun MatchListScreen(
         // ====================================================
 
         topBar = {
-
-            if (!hideTopBar) {
 
             if (selectedTab.isSection()) {
                 // A Szelvény / Tippek / Áttekintő / Statisztika fülek egyszerű fejléce
@@ -818,7 +812,6 @@ fun MatchListScreen(
                         }
                     }
                 }
-            }
             }
             }
         },
@@ -1842,13 +1835,13 @@ fun MatchListScreen(
                             }
                         }
 
+                        // Kedvencek nézetben a lista a meccseknél indul (a fejlécek fölötte, görgetéssel érhetők el)
                         if (headerInList) {
-                            LaunchedEffect(listState) {
-                                androidx.compose.runtime.snapshotFlow { listState.firstVisibleItemIndex > 0 }
-                                    .collect { away -> favScrolledAway = away }
-                            }
-                            androidx.compose.runtime.DisposableEffect(Unit) {
-                                onDispose { favScrolledAway = false }
+                            LaunchedEffect(Unit) {
+                                if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) {
+                                    // 0: fejléc, (1: követett csapatok sávja), utána az első liga fejléce
+                                    listState.scrollToItem(if (searchQuery.isBlank()) 2 else 1)
+                                }
                             }
                         }
 
@@ -2033,6 +2026,14 @@ fun MatchListScreen(
                                         actions =
                                             rowActions
                                     )
+                                }
+                            }
+
+                            // Kedvencek nézetben a lista akkor is a meccseknél indul és görgethető (a fejlécek fölötte vannak),
+                            // ha csak egy-két meccs van: a lista végén egy üres, nézetmagasságú elem biztosítja a görgetési helyet
+                            if (headerInList) {
+                                item(key = "list-tail") {
+                                    Spacer(Modifier.fillParentMaxHeight(1f))
                                 }
                             }
                         }
