@@ -645,6 +645,10 @@ fun MatchListScreen(
     // FŐ KÉPERNYŐ
     // ========================================================
 
+    // Kedvencek nézetben a felső sáv is eltűnik, ha a lista fejlécei már kigörögtek (csak a tiszta lista marad)
+    var favScrolledAway by remember { mutableStateOf(false) }
+    val hideTopBar = favScrolledAway && selectedTab == BottomTab.FAVORITES
+
     Scaffold(
 
         containerColor =
@@ -652,6 +656,8 @@ fun MatchListScreen(
         // ====================================================
 
         topBar = {
+
+            if (!hideTopBar) {
 
             if (selectedTab.isSection()) {
                 // A Szelvény / Tippek / Áttekintő / Statisztika fülek egyszerű fejléce
@@ -812,6 +818,7 @@ fun MatchListScreen(
                         }
                     }
                 }
+            }
             }
             }
         },
@@ -1832,6 +1839,16 @@ fun MatchListScreen(
                                     }
                                     if (found >= 0) listState.animateScrollToItem(found)
                                 }
+                            }
+                        }
+
+                        if (headerInList) {
+                            LaunchedEffect(listState) {
+                                androidx.compose.runtime.snapshotFlow { listState.firstVisibleItemIndex > 0 }
+                                    .collect { away -> favScrolledAway = away }
+                            }
+                            androidx.compose.runtime.DisposableEffect(Unit) {
+                                onDispose { favScrolledAway = false }
                             }
                         }
 
