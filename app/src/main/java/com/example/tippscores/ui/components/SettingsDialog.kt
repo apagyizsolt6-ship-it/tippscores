@@ -51,6 +51,7 @@ fun SettingsDialog(
     onGoalNotificationsChange: (Boolean) -> Unit,
     realtimeGoalEnabled: Boolean = false,
     onRealtimeGoalChange: (Boolean) -> Unit = {},
+    onOpenAppearance: () -> Unit = {},
     onSave: (
         statpalKey: String,
     ) -> Unit
@@ -205,6 +206,10 @@ fun SettingsDialog(
 
                 TextButton(onClick = { showNotificationSettings = true }) {
                     Text("🔔 Értesítések részletesen (típusok, emlékeztető)")
+                }
+
+                TextButton(onClick = onOpenAppearance) {
+                    Text("🎨 Megjelenés (mit lássak az appban)")
                 }
 
                 TextButton(onClick = { showUpdateDialog = true }) {

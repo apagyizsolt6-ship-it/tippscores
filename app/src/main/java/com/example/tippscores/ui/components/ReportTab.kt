@@ -112,10 +112,10 @@ fun ReportTab(slipVersion: Int) {
             }
         }
 
-        item { FoldCard("🤖 Bot") { Deferred(warm) { BotCard(slipVersion) } } }
-        item { FoldCard("🧪 Stratégia labor") { Deferred(warm) { StrategyLabCard(slipVersion) } } }
-        item { FoldCard("📅 Szezon adatok") { Deferred(warm) { SeasonDataCard(slipVersion) } } }
-        item { FoldCard("🎯 Esélyes tippek elemzése") { Deferred(warm) { AdvisorReportCard(slipVersion) } } }
+        item { FoldCard("🤖 Bot", group = "stats") { Deferred(warm) { BotCard(slipVersion) } } }
+        item { FoldCard("🧪 Stratégia labor", group = "stats") { Deferred(warm) { StrategyLabCard(slipVersion) } } }
+        item { FoldCard("📅 Szezon adatok", group = "stats") { Deferred(warm) { SeasonDataCard(slipVersion) } } }
+        item { FoldCard("🎯 Esélyes tippek elemzése", group = "stats") { Deferred(warm) { AdvisorReportCard(slipVersion) } } }
 
         if (report == null) {
             item {
@@ -145,24 +145,24 @@ fun ReportTab(slipVersion: Int) {
                 }
             }
         } else {
-            item { FoldCard("🎫 Szelvények") { Deferred(warm) { SlipsCard(report) } } }
-            item { FoldCard("💡 Tippek") { Deferred(warm) { TipsCard(report) } } }
-            item { FoldCard("🧠 Modell") { Deferred(warm) { ModelCard(report) } } }
-            item { FoldCard("⏪ Visszatesztelés") { Deferred(warm) { BacktestCard(slipVersion) } } }
-            item { FoldCard("📊 Teljesítmény") { Deferred(warm) { PerformanceCard(slipVersion) } } }
-            item { FoldCard("🎛 Szűrőhangoló") { Deferred(warm) { FilterTunerCard(slipVersion) } } }
-            item { FoldCard("🔮 Mi lett volna, ha") { Deferred(warm) { WhatIfCard(slipVersion) } } }
-            item { FoldCard("📈 CLV") { Deferred(warm) { ClvCard(slipVersion) } } }
-            item { FoldCard("🗓 Havi összesítő") { Deferred(warm) { MonthlyCard(slipVersion) } } }
-            item { FoldCard("🏦 Fogadóirodák") { Deferred(warm) { BookmakerCard(slipVersion) } } }
-            item { FoldCard("💹 Tőkegörbe") { Deferred(warm) { EquityCard(slipVersion) } } }
-            item { FoldCard("⚠ Kockázat") { Deferred(warm) { RiskCard(slipVersion) } } }
-            item { FoldCard("😤 Tilt-figyelő") { Deferred(warm) { TiltCard(slipVersion) } } }
-            item { FoldCard("📆 Éves riport") { Deferred(warm) { YearlyReportCard(slipVersion) } } }
-            item { FoldCard("🏆 Ligák pontossága") { Deferred(warm) { LeagueAccuracyCard(slipVersion) } } }
-            item { FoldCard("🕘 Javaslat-előzmények") { Deferred(warm) { SuggestionHistoryCard(slipVersion) } } }
-            item { FoldCard("ℹ Adatforrás") { Deferred(warm) { SourceCard(slipVersion) } } }
-            item { FoldCard("🌍 Liga profilok") { Deferred(warm) { LeagueProfilesCard(slipVersion) } } }
+            item { FoldCard("🎫 Szelvények", group = "stats") { Deferred(warm) { SlipsCard(report) } } }
+            item { FoldCard("💡 Tippek", group = "stats") { Deferred(warm) { TipsCard(report) } } }
+            item { FoldCard("🧠 Modell", group = "stats") { Deferred(warm) { ModelCard(report) } } }
+            item { FoldCard("⏪ Visszatesztelés", group = "stats") { Deferred(warm) { BacktestCard(slipVersion) } } }
+            item { FoldCard("📊 Teljesítmény", group = "stats") { Deferred(warm) { PerformanceCard(slipVersion) } } }
+            item { FoldCard("🎛 Szűrőhangoló", group = "stats") { Deferred(warm) { FilterTunerCard(slipVersion) } } }
+            item { FoldCard("🔮 Mi lett volna, ha", group = "stats") { Deferred(warm) { WhatIfCard(slipVersion) } } }
+            item { FoldCard("📈 CLV", group = "stats") { Deferred(warm) { ClvCard(slipVersion) } } }
+            item { FoldCard("🗓 Havi összesítő", group = "stats") { Deferred(warm) { MonthlyCard(slipVersion) } } }
+            item { FoldCard("🏦 Fogadóirodák", group = "stats") { Deferred(warm) { BookmakerCard(slipVersion) } } }
+            item { FoldCard("💹 Tőkegörbe", group = "stats") { Deferred(warm) { EquityCard(slipVersion) } } }
+            item { FoldCard("⚠ Kockázat", group = "stats") { Deferred(warm) { RiskCard(slipVersion) } } }
+            item { FoldCard("😤 Tilt-figyelő", group = "stats") { Deferred(warm) { TiltCard(slipVersion) } } }
+            item { FoldCard("📆 Éves riport", group = "stats") { Deferred(warm) { YearlyReportCard(slipVersion) } } }
+            item { FoldCard("🏆 Ligák pontossága", group = "stats") { Deferred(warm) { LeagueAccuracyCard(slipVersion) } } }
+            item { FoldCard("🕘 Javaslat-előzmények", group = "stats") { Deferred(warm) { SuggestionHistoryCard(slipVersion) } } }
+            item { FoldCard("ℹ Adatforrás", group = "stats") { Deferred(warm) { SourceCard(slipVersion) } } }
+            item { FoldCard("🌍 Liga profilok", group = "stats") { Deferred(warm) { LeagueProfilesCard(slipVersion) } } }
 
             item {
                 Surface(

@@ -254,7 +254,7 @@ fun SlipTab(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
-            FoldCard("💰 Bankroll") {
+            FoldCard("💰 Bankroll", group = "slip") {
                 BankrollCard(
                     store = bankrollStore,
                     slips = slips,
@@ -678,7 +678,7 @@ fun SlipTab(
         }
 
         // ---- Nyitott szelvények (legfelül, kompakt kártyákkal) ----
-        if (openSlips.isNotEmpty()) {
+        if (openSlips.isNotEmpty() && com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.SLIP_OPEN)) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SlipSectionHeader(
@@ -734,7 +734,7 @@ fun SlipTab(
         }
 
         // ---- Eszközök (összecsukható) ----
-        item {
+        if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.SLIP_TOOLS)) item {
             CollapsibleTools(
                 expanded = toolsOpen,
                 onToggle = { toolsOpen = !toolsOpen },
@@ -774,23 +774,23 @@ fun SlipTab(
         // ---- Összesítés ----
         if (stats.settled > 0) {
             item {
-                FoldCard("📊 Összesítés") { SlipPerformanceCard(slips = slips, stats = stats, colors = colors) }
+                FoldCard("📊 Összesítés", group = "slip") { SlipPerformanceCard(slips = slips, stats = stats, colors = colors) }
             }
             item {
-                FoldCard("📓 Fogadási napló") { BetJournalCard(slips = slips, colors = colors) }
+                FoldCard("📓 Fogadási napló", group = "slip") { BetJournalCard(slips = slips, colors = colors) }
             }
             if (slips.any { sl -> sl.legs.any { it.market == com.example.tippscores.domain.BetMarkets.BUILDER && it.won != null } }) {
                 item {
-                    FoldCard("🧩 Fogadáskészítő statisztika") { BuilderStatsCard(slips = slips, colors = colors) }
+                    FoldCard("🧩 Fogadáskészítő statisztika", group = "slip") { BuilderStatsCard(slips = slips, colors = colors) }
                 }
             }
             item {
-                FoldCard("📅 Profit naptár") { ProfitCalendarCard(slips = slips, colors = colors) }
+                FoldCard("📅 Profit naptár", group = "slip") { ProfitCalendarCard(slips = slips, colors = colors) }
             }
             val bookmakerStats = com.example.tippscores.domain.SlipBookmakers.from(slips)
             if (bookmakerStats.isNotEmpty()) {
                 item {
-                    FoldCard("🏦 Fogadóirodák") {
+                    FoldCard("🏦 Fogadóirodák", group = "slip") {
                         SlipBookmakerCard(
                             stats = bookmakerStats,
                             missing = com.example.tippscores.domain.SlipBookmakers.missing(slips),
@@ -802,26 +802,26 @@ fun SlipTab(
             val tagStats = com.example.tippscores.domain.SlipTagStats.from(slips)
             if (tagStats.isNotEmpty()) {
                 item {
-                    FoldCard("🏷 Címkék") { SlipTagStatsCard(stats = tagStats, colors = colors) }
+                    FoldCard("🏷 Címkék", group = "slip") { SlipTagStatsCard(stats = tagStats, colors = colors) }
                 }
             }
             val leagueStats = com.example.tippscores.domain.LeagueRecord.from(slips)
             if (leagueStats.any { it.units != 0.0 }) {
                 item {
-                    FoldCard("🏆 Ligák") { LeagueRecordCard(stats = leagueStats, colors = colors) }
+                    FoldCard("🏆 Ligák", group = "slip") { LeagueRecordCard(stats = leagueStats, colors = colors) }
                 }
             }
             val teamStats = com.example.tippscores.domain.TeamRecord.from(slips)
             if (teamStats.any { it.units != 0.0 }) {
                 item {
-                    FoldCard("👕 Csapatok") { TeamRecordCard(stats = teamStats, colors = colors) }
+                    FoldCard("👕 Csapatok", group = "slip") { TeamRecordCard(stats = teamStats, colors = colors) }
                 }
             }
         }
 
         // ---- Mentett fogadáskészítő-kombók ----
         item {
-            FoldCard("🧩 Mentett fogadáskészítő-kombók") {
+            FoldCard("🧩 Mentett fogadáskészítő-kombók", group = "slip") {
                 SavedComboCard(
                     matches = matches,
                     slipStore = store,
@@ -834,7 +834,7 @@ fun SlipTab(
         // ---- Sablonok ----
         if (templates.isNotEmpty()) {
             item {
-              FoldCard("📌 Mentett sablonok") {
+              FoldCard("📌 Mentett sablonok", group = "slip") {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
@@ -876,7 +876,7 @@ fun SlipTab(
 
 
         // ---- Előzmények (lezárt szelvények) ----
-        if (settledAll.isNotEmpty() || allTags.isNotEmpty()) {
+        if ((settledAll.isNotEmpty() || allTags.isNotEmpty()) && com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.SLIP_HISTORY)) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SlipSectionHeader(
@@ -904,7 +904,7 @@ fun SlipTab(
                 }
             }
         }
-        if (historyOpen) settledGroups.forEach { (groupLabel, groupSlips) ->
+        if (historyOpen && com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.SLIP_HISTORY)) settledGroups.forEach { (groupLabel, groupSlips) ->
             item(key = "grp-$groupLabel") {
                 HistoryGroupHeader(
                     label = groupLabel,

@@ -30,8 +30,11 @@ fun FoldCard(
     title: String,
     modifier: Modifier = Modifier,
     startOpen: Boolean = false,
+    group: String? = null,
     content: @Composable () -> Unit
 ) {
+    // A Megjelenés beállításban elrejtett kártya nem jelenik meg
+    if (group != null && !com.example.tippscores.data.local.UiLayout.visible("$group:$title")) return
     val colors = LocalAppColors.current
     var open by rememberSaveable { mutableStateOf(startOpen) }
     Column(modifier = modifier.fillMaxWidth()) {
