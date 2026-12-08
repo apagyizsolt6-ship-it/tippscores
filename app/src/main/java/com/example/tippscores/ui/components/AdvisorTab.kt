@@ -338,7 +338,7 @@ fun AdvisorTab(
         contentPadding = PaddingValues(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        item {
+        if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.ADV_HEADER)) item {
             AdvCard(colors) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
@@ -382,7 +382,7 @@ fun AdvisorTab(
             }
         }
 
-        item {
+        if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.ADV_FILTERS)) item {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -419,7 +419,7 @@ fun AdvisorTab(
             }
         }
 
-        item {
+        if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.ADV_BOARD)) item {
             DailyBoardCard(
                 board = if (result == null) null else board,
                 bankroll = bankroll,
@@ -525,8 +525,8 @@ fun AdvisorTab(
             }
         }
 
-        item { AdvisorMeasureCard(tick, colors) }
-        item {
+        if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.ADV_MEASURE)) item { AdvisorMeasureCard(tick, colors) }
+        if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.ADV_COUNT)) item {
             CountDataCard(
                 tick = tick,
                 matches = matches,

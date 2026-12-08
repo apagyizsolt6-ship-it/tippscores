@@ -66,7 +66,7 @@ fun GoalBannerHost(
             GoalFeedback.vibrate(context)
             SpeechCommentator.speakIfEnabled(
                 context,
-                "Gól! ${TeamNames.display(event.scorerTeam)}. ${TeamNames.display(event.homeTeam)} ${event.homeScore}, ${event.awayScore} ${TeamNames.display(event.awayTeam)}",
+                "Gól! ${TeamNames.display(event.scorerTeam)}. ${TeamNames.display(event.homeTeam)} - ${TeamNames.display(event.awayTeam)} ${event.homeScore}-${event.awayScore}",
                 background = false
             )
             delay(6000)

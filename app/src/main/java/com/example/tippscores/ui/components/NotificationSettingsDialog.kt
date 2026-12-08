@@ -228,7 +228,7 @@ fun NotificationSettingsDialog(
                     TextButton(onClick = {
                         SpeechCommentator.speak(
                             context,
-                            "Gól! Kyoto. Kyoto 3-1 Cerezo Osaka. Tanaka 75'"
+                            "Gól! Kyoto. Kyoto - Cerezo Osaka 3-1. Tanaka 75'"
                         )
                     }) {
                         Text("▶ Próba felolvasás")

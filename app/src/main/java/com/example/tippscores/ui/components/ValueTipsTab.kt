@@ -115,7 +115,7 @@ fun ValueTipsTab(
         contentPadding = PaddingValues(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        item {
+        if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.TIPS_V_INFO)) item {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
@@ -163,7 +163,7 @@ fun ValueTipsTab(
             }
         }
 
-        item {
+        if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.TIPS_V_CONFIG)) item {
             ScanConfigCard(
                 matches = matches,
                 onChanged = { reload++ }
@@ -239,7 +239,7 @@ fun ValueTipsTab(
                 )
             }
 
-            item {
+            if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.TIPS_V_FILTER)) item {
                 FilterCard(
                     filter = filter,
                     allLeagues = current.tips.map { it.leagueName }.distinct().sorted(),
@@ -271,7 +271,7 @@ fun ValueTipsTab(
             }
 
             if (shown.size >= 2) {
-                item {
+                if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.TIPS_V_SUGGEST)) item {
                     SuggestionsCard(
                         tips = shown,
                         slipVersion = slipVersion,
@@ -279,7 +279,7 @@ fun ValueTipsTab(
                         onSlipChanged = onSlipChanged
                     )
                 }
-                item {
+                if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.TIPS_V_WEEKEND)) item {
                     WeekendPlannerCard(
                         tips = shown,
                         slipVersion = slipVersion,
