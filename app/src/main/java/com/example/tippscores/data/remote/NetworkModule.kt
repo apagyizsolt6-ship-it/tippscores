@@ -1,5 +1,6 @@
 package com.example.tippscores.data.remote
 
+import com.example.tippscores.data.local.AppLog
 import com.google.gson.GsonBuilder
 import com.google.gson.JsonDeserializationContext
 import com.google.gson.JsonDeserializer
@@ -113,7 +114,8 @@ private fun <T> parseObjectOrArrayList(
                     } else {
                         context.deserialize<T>(item, classOfT)
                     }
-                } catch (_: Exception) {
+                } catch (e: Exception) {
+                    AppLog.warn("NetworkModule", e)
                     null
                 }
             }
@@ -125,7 +127,8 @@ private fun <T> parseObjectOrArrayList(
                 listOf(
                     context.deserialize<T>(element, classOfT)
                 )
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                AppLog.warn("NetworkModule", e)
                 emptyList()
             }
         }
@@ -165,7 +168,8 @@ class StatpalLeagueItemDeserializer :
             ?.let {
                 try {
                     it.asString
-                } catch (_: Exception) {
+                } catch (e: Exception) {
+                    AppLog.warn("NetworkModule", e)
                     null
                 }
             }
@@ -175,7 +179,8 @@ class StatpalLeagueItemDeserializer :
             ?.let {
                 try {
                     it.asString
-                } catch (_: Exception) {
+                } catch (e: Exception) {
+                    AppLog.warn("NetworkModule", e)
                     null
                 }
             }
@@ -185,7 +190,8 @@ class StatpalLeagueItemDeserializer :
             ?.let {
                 try {
                     it.asString
-                } catch (_: Exception) {
+                } catch (e: Exception) {
+                    AppLog.warn("NetworkModule", e)
                     null
                 }
             }
@@ -255,7 +261,8 @@ class StatpalDailyDeserializer :
                 ?.let {
                     try {
                         latestUpdated = it.asString
-                    } catch (_: Exception) {
+                    } catch (e: Exception) {
+                        AppLog.warn("NetworkModule", e)
                         // előző érték marad
                     }
                 }

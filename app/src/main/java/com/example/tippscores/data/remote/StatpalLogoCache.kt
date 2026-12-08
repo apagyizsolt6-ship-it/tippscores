@@ -1,5 +1,6 @@
 package com.example.tippscores.data.remote
 
+import com.example.tippscores.data.local.AppLog
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -93,7 +94,8 @@ object StatpalLogoCache {
                 withContext(Dispatchers.IO) { download(context, teamId, url) }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                AppLog.warn("StatpalLogoCache", e)
                 null
             }
         }

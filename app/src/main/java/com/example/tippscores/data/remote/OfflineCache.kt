@@ -1,5 +1,6 @@
 package com.example.tippscores.data.remote
 
+import com.example.tippscores.data.local.AppLog
 import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -132,7 +133,8 @@ class OfflineCacheInterceptor : Interceptor {
 
             writes++
             if (writes % 40 == 0) prune(file.parentFile)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            AppLog.warn("OfflineCache", e)
             // A mentés hibája nem akaszthatja meg a hívást.
         }
     }

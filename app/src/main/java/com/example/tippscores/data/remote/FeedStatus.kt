@@ -1,5 +1,6 @@
 package com.example.tippscores.data.remote
 
+import com.example.tippscores.data.local.AppLog
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.setValue
@@ -33,7 +34,8 @@ object FeedStatus {
                 f.timeZone = TimeZone.getTimeZone("UTC")
                 f.isLenient = false
                 return f.parse(text)?.time
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                AppLog.warn("FeedStatus", e)
             }
         }
         return null

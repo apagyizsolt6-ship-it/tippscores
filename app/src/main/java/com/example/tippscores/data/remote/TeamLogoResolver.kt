@@ -1,5 +1,6 @@
 package com.example.tippscores.data.remote
 
+import com.example.tippscores.data.local.AppLog
 import android.content.Context
 import com.example.tippscores.data.util.JsonX
 import com.google.gson.JsonParser
@@ -98,7 +99,8 @@ object TeamLogoResolver {
                     withContext(Dispatchers.IO) { fetch(query) }
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
-                } catch (_: Exception) {
+                } catch (e: Exception) {
+                    AppLog.warn("TeamLogoResolver", e)
                     null
                 } ?: return@withLock null
 
@@ -153,7 +155,8 @@ object TeamLogoResolver {
     private fun pick(body: String, key: String, countryKey: String): String {
         val root = try {
             JsonParser().parse(body)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            AppLog.warn("TeamLogoResolver", e)
             return ""
         }
         if (!root.isJsonObject) return ""
