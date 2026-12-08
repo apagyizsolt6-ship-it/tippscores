@@ -23,9 +23,52 @@ object UiLayout {
         private set
     private var loaded = false
 
+    /** A felhasználó saját, elnevezett nézetei: név -> az elrejtett elemek kulcsai. */
+    var profiles: List<Pair<String, Set<String>>> by mutableStateOf(emptyList())
+        private set
+
+    private const val PROFILES_KEY = "profiles"
+
+    private fun encodeProfiles(list: List<Pair<String, Set<String>>>): String =
+        list.joinToString("\n") { (name, set) -> name.replace("\n", " ").replace("\u0001", " ") + "\u0001" + set.joinToString("|") }
+
+    private fun decodeProfiles(raw: String): List<Pair<String, Set<String>>> =
+        raw.split("\n").filter { it.isNotBlank() }.map { line ->
+            val parts = line.split("\u0001", limit = 2)
+            parts[0] to (parts.getOrNull(1).orEmpty().split("|").filter { it.isNotEmpty() }.toSet())
+        }
+
+    private fun persistProfiles(context: Context) {
+        try {
+            context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().putString(PROFILES_KEY, encodeProfiles(profiles)).apply()
+        } catch (_: Exception) {
+        }
+    }
+
+    /** A jelenlegi beállítás mentése névvel (azonos névnél felülírja). */
+    fun saveProfile(context: Context, name: String) {
+        val clean = name.trim().take(24)
+        if (clean.isEmpty()) return
+        profiles = profiles.filter { it.first != clean } + (clean to hidden)
+        persistProfiles(context)
+    }
+
+    fun deleteProfile(context: Context, name: String) {
+        profiles = profiles.filter { it.first != name }
+        persistProfiles(context)
+    }
+
     fun ensureLoaded(context: Context) {
         if (loaded) return
         loaded = true
+        try {
+            profiles = decodeProfiles(
+                context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .getString(PROFILES_KEY, "").orEmpty()
+            )
+        } catch (_: Exception) {
+        }
         hidden = try {
             context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .getString(KEY, "").orEmpty().split("|").filter { it.isNotEmpty() }.toSet()
@@ -73,6 +116,7 @@ object UiLayout {
     const val LIVE_SUMMARY = "live_summary"
     const val LIVE_VIEW = "live_view"
     const val LIVE_SORT = "live_sort"
+    const val LIVE_SLIPS = "live_slips"
     const val TIPS_MODE_VALUE = "tips_mode_value"
     const val TIPS_MODE_ADV = "tips_mode_adv"
     const val TIPS_MODE_OWN = "tips_mode_own"
@@ -119,6 +163,7 @@ object UiLayout {
         )),
         UiGroup("🔴 Élő fül", listOf(
             UiItem(LIVE_SUMMARY, "Élő összefoglaló sáv"),
+            UiItem(LIVE_SLIPS, "Nyitott szelvényeim élőben"),
             UiItem(LIVE_VIEW, "Lista / szorzók váltó"),
             UiItem(LIVE_SORT, "Rendezés gombok")
         )),
