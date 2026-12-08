@@ -70,6 +70,9 @@ fun NotificationSettingsDialog(
     }
 
     var goal by remember { mutableStateOf(prefs.notifyGoal) }
+    var goalScorer by remember { mutableStateOf(prefs.goalShowScorer) }
+    var goalMinute by remember { mutableStateOf(prefs.goalShowMinute) }
+    var goalCancelled by remember { mutableStateOf(prefs.notifyGoalCancelled) }
     var redCard by remember { mutableStateOf(prefs.notifyRedCard) }
     var kickoff by remember { mutableStateOf(prefs.notifyKickoff) }
     var halfTime by remember { mutableStateOf(prefs.notifyHalfTime) }
@@ -132,8 +135,22 @@ fun NotificationSettingsDialog(
 
                 Spacer(Modifier.height(6.dp))
 
-                TypeRow("⚽ Gól", "Gólszerzővel és perccel", goal) {
+                TypeRow("⚽ Gól", "Gól értesítés az állással", goal) {
                     goal = it; prefs.notifyGoal = it
+                    if (it) askNotificationPermission()
+                }
+                if (goal) {
+                    Column(modifier = Modifier.padding(start = 18.dp)) {
+                        TypeRow("Gólszerző neve", "Kiírja, ki lőtte a gólt", goalScorer) {
+                            goalScorer = it; prefs.goalShowScorer = it
+                        }
+                        TypeRow("Gól perce", "Kiírja, hányadik percben esett", goalMinute) {
+                            goalMinute = it; prefs.goalShowMinute = it
+                        }
+                    }
+                }
+                TypeRow("❌ Gól visszavonva", "Ha egy gólt érvénytelenítenek (VAR)", goalCancelled) {
+                    goalCancelled = it; prefs.notifyGoalCancelled = it
                     if (it) askNotificationPermission()
                 }
                 TypeRow("🟥 Piros lap", "Kiállítás a játékos nevével", redCard) {

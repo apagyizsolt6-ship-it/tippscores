@@ -97,6 +97,8 @@ fun SlipTab(
     var selectedSystem by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     var historyFilter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
     var expandedRaw by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    // A fejlécre koppintva a szelvény teljesen összecsukható (csak a színes fej marad)
+    var foldedRaw by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     var toolsOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var tagFilter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     var deletedSlip by remember { mutableStateOf<Slip?>(null) }
@@ -210,6 +212,10 @@ fun SlipTab(
     val settledGroups = settledShown.groupBy { historyGroupLabel(it.createdAt) }
 
     val expandedIds = remember(expandedRaw) { expandedRaw.split(",").filter { it.isNotEmpty() }.toSet() }
+    val foldedIds = remember(foldedRaw) { foldedRaw.split(",").filter { it.isNotEmpty() }.toSet() }
+    fun toggleFolded(id: String) {
+        foldedRaw = (if (id in foldedIds) foldedIds - id else foldedIds + id).joinToString(",")
+    }
     fun toggleExpanded(id: String) {
         expandedRaw = (if (id in expandedIds) expandedIds - id else expandedIds + id).joinToString(",")
     }
@@ -681,6 +687,8 @@ fun SlipTab(
                     matches = matches,
                     colors = colors,
                     expanded = slip.id in expandedIds,
+                    folded = slip.id in foldedIds,
+                    onFold = { toggleFolded(slip.id) },
                     notes = notes,
                     onNote = { noteTarget = it },
                     onInfo = { infoTarget = it },
@@ -895,6 +903,8 @@ fun SlipTab(
                     matches = matches,
                     colors = colors,
                     expanded = slip.id in expandedIds,
+                    folded = slip.id in foldedIds,
+                    onFold = { toggleFolded(slip.id) },
                     notes = notes,
                     onNote = { noteTarget = it },
                     onInfo = { infoTarget = it },
@@ -1116,7 +1126,9 @@ private fun PlacedSlipCard(
     onUndoCashOut: () -> Unit,
     onVoidLeg: (SlipLeg, Boolean) -> Unit,
     onManualResult: (SlipLeg, Boolean) -> Unit,
-    dayOffset: Int = 0
+    dayOffset: Int = 0,
+    folded: Boolean = false,
+    onFold: () -> Unit = {}
 ) {
     val status = slip.status
     val states = remember(slip, matches) { legNowStates(slip, matches) }
@@ -1136,8 +1148,9 @@ private fun PlacedSlipCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .clickable { onFold() }
                     .ticketHeaderBackground(accent)
-                    .padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 8.dp),
+                    .padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = if (folded) 14.dp else 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
@@ -1178,9 +1191,16 @@ private fun PlacedSlipCard(
                         letterSpacing = if (status == SlipStatus.OPEN) 0.sp else 1.sp
                     )
                 }
+                Text(
+                    if (folded) "▼" else "▲",
+                    modifier = Modifier.padding(start = 10.dp),
+                    color = Color.White,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 13.sp
+                )
             }
 
-            Column(modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 20.dp)) {
+            if (!folded) Column(modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 20.dp)) {
                 SlipSummaryBlock(slip = slip, matches = matches, now = now, next = next, colors = colors)
                 if (status == SlipStatus.OPEN && !slip.isCashedOut) {
                     SlipLivePanel(slip = slip, insight = insight, matches = matches, colors = colors)
