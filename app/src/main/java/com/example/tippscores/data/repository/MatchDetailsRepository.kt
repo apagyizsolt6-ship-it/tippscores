@@ -867,7 +867,9 @@ class MatchDetailsRepository(
             )
             JsonX.text(JsonX.obj(root.get("prediction")), "choice", "outcome", "pick")
         } catch (e: Exception) {
-            AppLog.warn("MatchDetailsRepository", e) null }
+            AppLog.warn("MatchDetailsRepository", e)
+            null
+        }
     }
 
     private suspend fun fetchWeather(matchId: String): String? {
@@ -883,7 +885,9 @@ class MatchDetailsRepository(
             val cond = JsonX.text(forecast, "condition")
             listOfNotNull(temp, cond).joinToString(" • ").ifBlank { null }
         } catch (e: Exception) {
-            AppLog.warn("MatchDetailsRepository", e) null }
+            AppLog.warn("MatchDetailsRepository", e)
+            null
+        }
     }
 
     private class H2HBundle(
