@@ -611,10 +611,13 @@ object BetMarkets {
         lh: Double,
         la: Double,
         counts: Counts? = null,
-        limit: Int = 5
+        limit: Int = 5,
+        budgetMs: Long = 700
     ): List<Suggestion> {
         val grid = scoreGrid(lh, la)
         val found = ArrayList<Suggestion>()
+        // Időkeret: sok választható rész esetén sem tarthat sokáig a javaslatok keresése
+        val deadline = System.nanoTime() + budgetMs * 1_000_000L
 
         fun accept(parts: List<String>, p: Double) {
             if (p < 0.25 || p > 0.55) return
@@ -627,6 +630,7 @@ object BetMarkets {
         }
 
         for (i in options.indices) for (j in i + 1 until options.size) {
+            if (System.nanoTime() > deadline) break
             if (options[i].group == options[j].group) continue
             val pair = listOf(options[i].part, options[j].part)
             if (!feasible(pair)) continue
