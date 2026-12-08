@@ -397,7 +397,21 @@ object BetMarkets {
     }
 
     /** A szöglet- és lapszám várható értéke (null: nincs elég letöltött adat a bajnokságról). */
-    class Counts(val corners: CountExpectation?, val cards: CountExpectation?)
+    class Counts(
+        val corners: CountExpectation?,
+        val cards: CountExpectation?,
+        /** Igaz, ha nincs letöltött statisztika, és általános átlagokkal számolunk. */
+        val fallback: Boolean = false
+    ) {
+        companion object {
+            /** Általános átlagok (szöglet ~10, büntetőpont ~4 meccsenként), ha nincs bajnoki statisztika. */
+            val DEFAULT = Counts(
+                corners = CountExpectation(home = 5.4, away = 4.6, sample = 0),
+                cards = CountExpectation(home = 1.9, away = 2.1, sample = 0),
+                fallback = true
+            )
+        }
+    }
 
     /** Egy fajta és egység (pl. a meccs összes szöglete) részeinek együttes esélye; a vonalak tartományt alkotnak. */
     private fun countProbability(infos: List<CountPartInfo>, mean: Double, dispersion: Double): Double {
