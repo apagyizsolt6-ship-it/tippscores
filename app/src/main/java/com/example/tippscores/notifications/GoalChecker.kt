@@ -327,7 +327,7 @@ object GoalChecker {
 
         // Hangos kommentár (gól, lap, kedvenc játékos eseménye) - a beállítások szerint
         if (shouldSpeak(title)) {
-            SpeechCommentator.speakIfEnabled(context, "$title. $text", background = true)
+            SpeechCommentator.speakIfEnabled(context, "$title. ${SpeechCommentator.scoreForSpeech(text)}", background = true)
         }
 
         // „Nálam” meccs (szelvényen vagy kitűzve): a szöveg jelzi, mit jelent a szelvényednek

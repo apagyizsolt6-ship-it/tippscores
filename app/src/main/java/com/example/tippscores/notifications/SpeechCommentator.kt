@@ -97,6 +97,13 @@ object SpeechCommentator {
     }
 
     /**
+     * Az állás-sorokat felolvasáshoz átrendezi: "Barcelona 2 - 0 Manchester City" ->
+     * "Barcelona - Manchester City 2-0" (előbb a csapatok, utána az eredmény).
+     */
+    fun scoreForSpeech(text: String): String =
+        text.replace(Regex("(?m)^(.+?)\\s+(\\d+)\\s*[-–]\\s*(\\d+)\\s+(.+?)\\s*$"), "$1 - $4 $2-$3")
+
+    /**
      * "⚽ GÓL! Kyoto\nKyoto 3 - 1 Cerezo Osaka\n⚽ Tanaka 75'" ->
      * "GÓL! Kyoto. Kyoto 3, 1 Cerezo Osaka. Tanaka 75. perc"
      */
