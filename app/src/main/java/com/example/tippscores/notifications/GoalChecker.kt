@@ -160,7 +160,14 @@ object GoalChecker {
                     if ((homeGoal || awayGoal) && prefs.notifyGoal) {
 
                         val scorer = if (homeGoal) homeName else awayName
-                        val scorerInfo = lastGoalText(match, homeGoal)
+                        val parts = lastGoalParts(match, homeGoal)
+                        val scorerInfo = when {
+                            parts == null -> null
+                            prefs.goalShowScorer && prefs.goalShowMinute -> "${parts.first} ${parts.second}'"
+                            prefs.goalShowScorer -> parts.first
+                            prefs.goalShowMinute -> "${parts.second}. perc"
+                            else -> null
+                        }
 
                         notifyIfBackground(
                             context = appContext,
@@ -168,6 +175,18 @@ object GoalChecker {
                             title = "⚽ Gól! $scorer",
                             text = "$homeName ${homeScore ?: 0} - ${awayScore ?: 0} $awayName" +
                                 (scorerInfo?.let { "\n⚽ $it" } ?: "")
+                        )
+                    }
+
+                    val homeCancelled = prevHome != null && homeScore != null && homeScore < prevHome
+                    val awayCancelled = prevAway != null && awayScore != null && awayScore < prevAway
+                    if ((homeCancelled || awayCancelled) && prefs.notifyGoalCancelled) {
+                        val who = if (homeCancelled) homeName else awayName
+                        notifyIfBackground(
+                            context = appContext,
+                            notificationId = notificationBase + 6,
+                            title = "❌ Gól visszavonva! $who",
+                            text = "$homeName ${homeScore ?: 0} - ${awayScore ?: 0} $awayName"
                         )
                     }
 
@@ -453,6 +472,22 @@ object GoalChecker {
         }
 
         return result.sortedBy { it.first }.map { it.second to it.third }
+    }
+
+    /** A pontszerző csapat utolsó gólja: (játékos, perc). */
+    private fun lastGoalParts(match: StatpalMatchItem, home: Boolean): Pair<String, Int>? {
+        val side = if (home) "home" else "away"
+        var best: Pair<String, Int>? = null
+        JsonX.objects(JsonX.obj(match.events)?.get("event")).forEach { e ->
+            val type = JsonX.text(e, "type")?.lowercase().orEmpty()
+            if (!type.contains("goal") && !type.contains("pen")) return@forEach
+            if (type.contains("miss")) return@forEach
+            if (JsonX.text(e, "team")?.lowercase() != side) return@forEach
+            val player = JsonX.text(e, "player") ?: return@forEach
+            val minute = JsonX.toInt(JsonX.text(e, "minute")) ?: 0
+            if (best == null || minute >= best!!.second) best = player to minute
+        }
+        return best
     }
 
     /** A pontszerző csapat utolsó gólja a feed eseményeiből, pl. "Tanaka 75'". */
