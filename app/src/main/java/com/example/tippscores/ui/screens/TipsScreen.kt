@@ -386,7 +386,7 @@ fun OwnTipsTab(tipStore: TipStore) {
         contentPadding = PaddingValues(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        item {
+        if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.OWN_STATS)) item {
             StatsCard(stats, colors)
         }
 

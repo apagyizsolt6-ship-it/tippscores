@@ -873,13 +873,25 @@ fun MatchListScreen(
 
                 // Meccslista (Összes / Kedvencek / Bajnokságok nézettel)
                 NavigationBarItem(
-                    selected = selectedTab.isListMode(),
+                    selected = selectedTab.isListMode() && selectedTab != BottomTab.FAVORITES,
                     onClick = {
-                        if (!selectedTab.isListMode()) selectedTab = BottomTab.ALL
+                        if (!selectedTab.isListMode() || selectedTab == BottomTab.FAVORITES) selectedTab = BottomTab.ALL
                         leagueFilter = null
                     },
                     icon = { Text("⚽") },
                     label = { Text("Meccslista", fontSize = 9.sp, maxLines = 1) },
+                    alwaysShowLabel = true,
+                    colors = navItemColors
+                )
+
+                if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.NAV_FAV)) NavigationBarItem(
+                    selected = selectedTab == BottomTab.FAVORITES,
+                    onClick = {
+                        selectedTab = BottomTab.FAVORITES
+                        leagueFilter = null
+                    },
+                    icon = { Text("★") },
+                    label = { Text("Kedvencek", fontSize = 9.sp, maxLines = 1) },
                     alwaysShowLabel = true,
                     colors = navItemColors
                 )
@@ -1884,7 +1896,7 @@ fun MatchListScreen(
                             if (selectedTab == BottomTab.LIVE) {
                                 item(key = "live-overview") {
                                     Column {
-                                        com.example.tippscores.ui.components.LiveSummaryBar(
+                                        if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.LIVE_SUMMARY)) com.example.tippscores.ui.components.LiveSummaryBar(
                                             summary = com.example.tippscores.domain.LiveOverview.summary(matches),
                                             open = if (openSlipsForList.isNotEmpty()) {
                                                 com.example.tippscores.ui.components.summarizeOpen(openSlipsForList, matches)
@@ -1893,12 +1905,12 @@ fun MatchListScreen(
                                             },
                                             colors = colors
                                         )
-                                        com.example.tippscores.ui.components.LiveViewChips(
+                                        if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.LIVE_VIEW)) com.example.tippscores.ui.components.LiveViewChips(
                                             oddsMode = liveOddsMode,
                                             colors = colors,
                                             onChange = { liveOddsMode = it }
                                         )
-                                        if (!liveOddsMode) {
+                                        if (!liveOddsMode && com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.LIVE_SORT)) {
                                             com.example.tippscores.ui.components.LiveSortChips(
                                                 selected = liveSort,
                                                 colors = colors,

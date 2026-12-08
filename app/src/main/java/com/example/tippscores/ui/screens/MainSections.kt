@@ -134,22 +134,29 @@ private fun TipsSection(
     onSlipChanged: () -> Unit
 ) {
     val colors = LocalAppColors.current
-    var mode by rememberSaveable { mutableIntStateOf(0) }
+    var modeRaw by rememberSaveable { mutableIntStateOf(0) }
+    // A belső módok: 0 = értékes, 1 = saját tippjáték, 2 = esélyes (a kijelzett sorrend más)
+    val allModes = listOf(
+        Triple(0, "💎 Értékes", com.example.tippscores.data.local.UiLayout.TIPS_MODE_VALUE),
+        Triple(2, "🎯 Esélyes", com.example.tippscores.data.local.UiLayout.TIPS_MODE_ADV),
+        Triple(1, "📝 Saját tippjáték", com.example.tippscores.data.local.UiLayout.TIPS_MODE_OWN)
+    ).filter { com.example.tippscores.data.local.UiLayout.visible(it.third) }
+    // Ha a kiválasztott mód el van rejtve, az első látható mód jelenik meg
+    val mode = if (allModes.any { it.first == modeRaw }) modeRaw else allModes.firstOrNull()?.first ?: modeRaw
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Row(
+        if (allModes.size > 1) Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(start = 14.dp, end = 14.dp, top = 10.dp)
         ) {
-            // A belső módok: 0 = értékes, 1 = saját tippjáték, 2 = esélyes (a kijelzett sorrend más)
-            listOf(0 to "💎 Értékes", 2 to "🎯 Esélyes", 1 to "📝 Saját tippjáték").forEachIndexed { position, (index, title) ->
+            allModes.map { it.first to it.second }.forEachIndexed { position, (index, title) ->
                 val selected = mode == index
                 Surface(
                     modifier = Modifier
                         .weight(1f)
-                        .padding(end = if (position < 2) 6.dp else 0.dp)
-                        .clickable { mode = index },
+                        .padding(end = if (position < allModes.size - 1) 6.dp else 0.dp)
+                        .clickable { modeRaw = index },
                     shape = RoundedCornerShape(10.dp),
                     color = if (selected) ThemeSettings.accent else colors.cardBackground
                 ) {
@@ -328,7 +335,7 @@ private fun DashboardSection(
         contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 84.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        item {
+        if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.DASH_EDIT)) item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End
@@ -362,7 +369,7 @@ private fun DashboardSection(
             }
         }
 
-        val visible = cards.filter { it.enabled }.map { it.id }
+        val visible = cards.filter { it.enabled && com.example.tippscores.data.local.UiLayout.visible("dash:${it.id}") }.map { it.id }
 
         if (visible.isEmpty()) {
             item {
@@ -396,7 +403,7 @@ private fun DashboardSection(
     }
 
     // Lebegő „+ Szelvény” gomb: gyors szelvény-sablonok vagy az üres szelvény megnyitása
-    Surface(
+    if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.DASH_FAB)) Surface(
         modifier = Modifier
             .align(Alignment.BottomEnd)
             .padding(end = 16.dp, bottom = 16.dp)
