@@ -98,10 +98,25 @@ object SpeechCommentator {
 
     /**
      * Az állás-sorokat felolvasáshoz átrendezi: "Barcelona 2 - 0 Manchester City" ->
-     * "Barcelona - Manchester City 2-0" (előbb a csapatok, utána az eredmény).
+     * "Barcelona Manchester City 2-0" (előbb a csapatok, utána az eredmény).
      */
     fun scoreForSpeech(text: String): String =
-        text.replace(Regex("(?m)^(.+?)\\s+(\\d+)\\s*[-–]\\s*(\\d+)\\s+(.+?)\\s*$"), "$1 - $4 $2-$3")
+        text.replace(Regex("(?m)^(.+?)\\s+(\\d+)\\s*[-–]\\s*(\\d+)\\s+(.+?)\\s*$"), "$1 $4 $2-$3")
+
+    /**
+     * Gól felolvasása: "Gól! 56. perc. Újpest Ferencváros 2-1" (a perc és a gólszerző elhagyható).
+     */
+    fun goalSpeech(minute: Int?, home: String, away: String, homeScore: Int, awayScore: Int, scorer: String? = null): String =
+        buildString {
+            append("Gól!")
+            if (minute != null) append(" $minute. perc.")
+            append(" $home $away $homeScore-$awayScore")
+            if (!scorer.isNullOrBlank()) append(". $scorer")
+        }
+
+    /** A feed állapotából ("72'", "45+2'") a perc, ha számmal kezdődik. */
+    fun minuteOf(status: String): Int? =
+        Regex("^(\\d{1,3})(?:\\+\\d+)?\\s*['’]?$").find(status.trim())?.groupValues?.get(1)?.toIntOrNull()
 
     /**
      * "⚽ GÓL! Kyoto\nKyoto 3 - 1 Cerezo Osaka\n⚽ Tanaka 75'" ->

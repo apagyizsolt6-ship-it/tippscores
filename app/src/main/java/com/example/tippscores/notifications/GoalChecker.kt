@@ -174,7 +174,15 @@ object GoalChecker {
                             notificationId = (localId.hashCode() and 0x7FFFFFFF),
                             title = "⚽ Gól! $scorer",
                             text = "$homeName ${homeScore ?: 0} - ${awayScore ?: 0} $awayName" +
-                                (scorerInfo?.let { "\n⚽ $it" } ?: "")
+                                (scorerInfo?.let { "\n⚽ $it" } ?: ""),
+                            speech = SpeechCommentator.goalSpeech(
+                                minute = if (prefs.goalShowMinute) parts?.second else null,
+                                home = homeName,
+                                away = awayName,
+                                homeScore = homeScore ?: 0,
+                                awayScore = awayScore ?: 0,
+                                scorer = if (prefs.goalShowScorer) parts?.first else null
+                            )
                         )
                     }
 
@@ -321,13 +329,14 @@ object GoalChecker {
         context: Context,
         notificationId: Int,
         title: String,
-        text: String
+        text: String,
+        speech: String? = null
     ) {
         if (AppForeground.inForeground) return
 
         // Hangos kommentár (gól, lap, kedvenc játékos eseménye) - a beállítások szerint
         if (shouldSpeak(title)) {
-            SpeechCommentator.speakIfEnabled(context, "$title. ${SpeechCommentator.scoreForSpeech(text)}", background = true)
+            SpeechCommentator.speakIfEnabled(context, speech ?: "$title. ${SpeechCommentator.scoreForSpeech(text)}", background = true)
         }
 
         // „Nálam” meccs (szelvényen vagy kitűzve): a szöveg jelzi, mit jelent a szelvényednek
