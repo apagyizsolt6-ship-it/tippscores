@@ -202,6 +202,34 @@ fun SettingsDialog(
                     )
                 }
 
+                run {
+                    val ctx = LocalContext.current
+                    var ignoring by remember { mutableStateOf(com.example.tippscores.notifications.KeepAlive.isIgnoringBatteryOptimizations(ctx)) }
+                    androidx.compose.runtime.DisposableEffect(Unit) {
+                        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+                            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                                ignoring = com.example.tippscores.notifications.KeepAlive.isIgnoringBatteryOptimizations(ctx)
+                            }
+                        }
+                        val owner = ctx as? androidx.lifecycle.LifecycleOwner
+                        owner?.lifecycle?.addObserver(obs)
+                        onDispose { owner?.lifecycle?.removeObserver(obs) }
+                    }
+                    Text(
+                        if (ignoring) "🔋 Akku-optimalizálás: kikapcsolva ✓ (a gólértesítés zárolt kijelzőnél is gyors)"
+                        else "🔋 Zárolt kijelzőnél a telefon alvó módja késleltetheti a gólértesítést.",
+                        fontSize = 11.sp
+                    )
+                    if (!ignoring) {
+                        TextButton(onClick = {
+                            try {
+                                ctx.startActivity(com.example.tippscores.notifications.KeepAlive.requestIntent(ctx))
+                            } catch (_: Exception) {
+                            }
+                        }) { Text("🔋 Akku-optimalizálás kikapcsolása az appnak") }
+                    }
+                }
+
                 Spacer(Modifier.height(8.dp))
 
                 TextButton(onClick = { showNotificationSettings = true }) {
