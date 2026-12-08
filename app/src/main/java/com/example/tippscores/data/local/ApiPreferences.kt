@@ -142,6 +142,11 @@ class ApiPreferences(context: Context) {
         get() = prefs.getInt("sound_profile_info", 2)
         set(value) = prefs.edit().putInt("sound_profile_info", value).apply()
 
+    /** A kedvenc csapat eseményeinek (gól, piros lap, vége) saját profilja. */
+    var favSoundProfile: Int
+        get() = prefs.getInt("sound_profile_fav", 2)
+        set(value) = prefs.edit().putInt("sound_profile_fav", value).apply()
+
     /** Betűméret-szorzó (1.0 = normál). */
     var fontScale: Float
         get() = prefs.getFloat("font_scale", 1.0f)
