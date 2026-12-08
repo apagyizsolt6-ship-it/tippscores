@@ -1,5 +1,6 @@
 package com.example.tippscores.data.repository
 
+import com.example.tippscores.data.local.AppLog
 import com.example.tippscores.data.model.Match
 import com.example.tippscores.data.remote.NetworkModule
 import com.example.tippscores.data.util.JsonX
@@ -92,7 +93,8 @@ class SidelinedRepository(
             loadedAt = now
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            AppLog.warn("SidelinedRepository", e)
             failedAt = now
         }
     }

@@ -1,5 +1,6 @@
 package com.example.tippscores.data.repository
 
+import com.example.tippscores.data.local.AppLog
 import android.content.Context
 import com.example.tippscores.data.local.ApiPreferences
 import com.example.tippscores.data.local.CalibrationLogStore
@@ -103,18 +104,21 @@ object ValueScanService {
         val calibrationStore = CalibrationLogStore(appContext)
         val weights: TrustWeights = try {
             calibrationStore.learn()
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            AppLog.warn("ValueScanService", e)
             TrustWeights.EMPTY
         }
         val leagueProfiles = try {
             calibrationStore.leagueProfiles()
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            AppLog.warn("ValueScanService", e)
             com.example.tippscores.domain.LeagueProfileSet.EMPTY
         }
         val sidelinedRepo = sidelined
         val historyBefore: Map<String, List<com.example.tippscores.data.local.OddsPoint>> = try {
             OddsHistoryStore.all(appContext)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            AppLog.warn("ValueScanService", e)
             emptyMap()
         }
         val oddsToRecord = mutableListOf<Pair<String, OddsInfo>>()
@@ -155,7 +159,8 @@ object ValueScanService {
                     sidelinedRepo?.lookup(match)
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
-                } catch (_: Exception) {
+                } catch (e: Exception) {
+                    AppLog.warn("ValueScanService", e)
                     null
                 }
             },
@@ -165,11 +170,13 @@ object ValueScanService {
 
         try {
             OddsHistoryStore.recordAll(appContext, oddsToRecord)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            AppLog.warn("ValueScanService", e)
         }
         try {
             calibrationStore.recordAll(analyses)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            AppLog.warn("ValueScanService", e)
         }
         try {
             if (ApiPreferences(appContext).oddsDropNotify) {
@@ -177,21 +184,25 @@ object ValueScanService {
                     appContext, matches, scan, oddsToRecord, historyBefore
                 )
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            AppLog.warn("ValueScanService", e)
         }
 
         try {
             com.example.tippscores.data.local.ValueTipLogStore(appContext).log(scan.tips)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            AppLog.warn("ValueScanService", e)
         }
 
         try {
             com.example.tippscores.data.local.SuggestionLogStore(appContext).logFrom(scan.tips)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            AppLog.warn("ValueScanService", e)
         }
         try {
             com.example.tippscores.widget.TipsWidgetProvider.publish(appContext, scan.tips)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            AppLog.warn("ValueScanService", e)
         }
 
         cachedKey = keyOf(requested)

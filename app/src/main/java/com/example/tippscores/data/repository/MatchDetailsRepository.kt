@@ -1,5 +1,6 @@
 package com.example.tippscores.data.repository
 
+import com.example.tippscores.data.local.AppLog
 import android.util.Log
 import com.example.tippscores.data.model.FormMatch
 import com.example.tippscores.data.model.HeadToHeadMatch
@@ -316,7 +317,8 @@ class MatchDetailsRepository(
                 if (hasLineupData(json)) return json
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                AppLog.warn("MatchDetailsRepository", e)
             }
         }
         return null
@@ -712,7 +714,8 @@ class MatchDetailsRepository(
             lastStatRecordHttp = e.code()
             val body = try {
                 e.response()?.errorBody()?.string()?.replace(Regex("\\s+"), " ")?.take(110).orEmpty()
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                AppLog.warn("MatchDetailsRepository", e)
                 ""
             }
             lastStatRecordInfo = "liga=$league: HTTP ${e.code()}" + (if (body.isNotBlank()) " – $body" else "")
@@ -815,7 +818,8 @@ class MatchDetailsRepository(
             )
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            AppLog.warn("MatchDetailsRepository", e)
             null
         }
 
@@ -846,7 +850,8 @@ class MatchDetailsRepository(
                     accessKey = key
                 )
             } catch (_: HttpException) {
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                AppLog.warn("MatchDetailsRepository", e)
             }
         }
         return null
@@ -861,7 +866,8 @@ class MatchDetailsRepository(
                 accessKey = key
             )
             JsonX.text(JsonX.obj(root.get("prediction")), "choice", "outcome", "pick")
-        } catch (_: Exception) { null }
+        } catch (e: Exception) {
+            AppLog.warn("MatchDetailsRepository", e) null }
     }
 
     private suspend fun fetchWeather(matchId: String): String? {
@@ -876,7 +882,8 @@ class MatchDetailsRepository(
             val temp = JsonX.text(forecast, "temp_celsius")?.let { "$it °C" }
             val cond = JsonX.text(forecast, "condition")
             listOfNotNull(temp, cond).joinToString(" • ").ifBlank { null }
-        } catch (_: Exception) { null }
+        } catch (e: Exception) {
+            AppLog.warn("MatchDetailsRepository", e) null }
     }
 
     private class H2HBundle(
@@ -1056,7 +1063,8 @@ class MatchDetailsRepository(
         if (value == null || value.isJsonNull) return null
         return try {
             if (value.isJsonPrimitive) value.asString else null
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            AppLog.warn("MatchDetailsRepository", e)
             null
         }
     }

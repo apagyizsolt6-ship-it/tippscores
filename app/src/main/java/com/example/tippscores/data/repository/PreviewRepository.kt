@@ -1,5 +1,6 @@
 package com.example.tippscores.data.repository
 
+import com.example.tippscores.data.local.AppLog
 import com.example.tippscores.data.model.LiveOdds
 import com.example.tippscores.data.model.LiveOddsLine
 import com.example.tippscores.data.model.LiveOddsBoardResult
@@ -194,7 +195,8 @@ class PreviewRepository(
                 if (json.entrySet().isNotEmpty()) return json
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                AppLog.warn("PreviewRepository", e)
             }
         }
         return null

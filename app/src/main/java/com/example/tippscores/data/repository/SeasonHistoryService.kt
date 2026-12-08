@@ -1,5 +1,6 @@
 package com.example.tippscores.data.repository
 
+import com.example.tippscores.data.local.AppLog
 import android.content.Context
 import com.example.tippscores.data.local.ApiCallBreakdown
 import com.example.tippscores.data.local.ApiPreferences
@@ -98,7 +99,8 @@ object SeasonHistoryService {
             seasonsFor(key)
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            AppLog.warn("SeasonHistoryService", e)
             return 0
         }
         if (seasonsMap.isEmpty()) return 0
@@ -121,7 +123,8 @@ object SeasonHistoryService {
                     }
                 } catch (e: CancellationException) {
                     throw e
-                } catch (_: Exception) {
+                } catch (e: Exception) {
+                    AppLog.warn("SeasonHistoryService", e)
                     failed++
                     delay(300)
                     continue

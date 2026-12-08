@@ -1,5 +1,6 @@
 package com.example.tippscores.data.repository
 
+import com.example.tippscores.data.local.AppLog
 import com.example.tippscores.data.local.ApiPreferences
 import com.example.tippscores.data.local.MatchDao
 import com.example.tippscores.data.local.MatchEntity
@@ -146,7 +147,8 @@ class MatchRepository(
                     e.response()
                         ?.errorBody()
                         ?.string()
-                } catch (_: Exception) {
+                } catch (e: Exception) {
+                    AppLog.warn("MatchRepository", e)
                     null
                 }
 
@@ -361,7 +363,8 @@ class MatchRepository(
                 if (dominantYmd(second) == expected) return second
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                AppLog.warn("MatchRepository", e)
                 // marad az első válasz
             }
         }

@@ -1,5 +1,6 @@
 package com.example.tippscores.data.repository
 
+import com.example.tippscores.data.local.AppLog
 import android.content.Context
 import com.example.tippscores.data.local.ApiCallBreakdown
 import com.example.tippscores.data.local.ApiPreferences
@@ -116,7 +117,8 @@ object TeamStatsService {
                     ApiCallBreakdown.tag("Szöglet- és lapadatok") { repo.fetchLeagueStatRecords(leagueId, null) }
                 } catch (e: CancellationException) {
                     throw e
-                } catch (_: Exception) {
+                } catch (e: Exception) {
+                    AppLog.warn("TeamStatsService", e)
                     null
                 }
                 infos += "ma " + repo.lastStatRecordInfo
@@ -143,7 +145,8 @@ object TeamStatsService {
                     ApiCallBreakdown.tag("Szöglet- és lapadatok") { repo.fetchLeagueStatRecords(leagueId, d) }
                 } catch (e: CancellationException) {
                     throw e
-                } catch (_: Exception) {
+                } catch (e: Exception) {
+                    AppLog.warn("TeamStatsService", e)
                     null
                 }
                 infos += "$d " + repo.lastStatRecordInfo

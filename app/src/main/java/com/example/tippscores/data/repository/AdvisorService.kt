@@ -1,5 +1,6 @@
 package com.example.tippscores.data.repository
 
+import com.example.tippscores.data.local.AppLog
 import android.content.Context
 import com.example.tippscores.data.local.ApiCallBreakdown
 import com.example.tippscores.data.local.ApiPreferences
@@ -87,7 +88,8 @@ object AdvisorService {
         val blocked = LeagueBlocklist.ids(app)
         val profiles = try {
             CalibrationLogStore(app).leagueProfiles()
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            AppLog.warn("AdvisorService", e)
             null
         }
 
@@ -117,7 +119,8 @@ object AdvisorService {
                 standingsRepo.fetchStandings(leagueId)
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                AppLog.warn("AdvisorService", e)
                 emptyList()
             }
             val rows = standings.filter { it.played > 0 }
@@ -138,7 +141,8 @@ object AdvisorService {
                     sidelinedRepo.lookup(m)
                 } catch (e: CancellationException) {
                     throw e
-                } catch (_: Exception) {
+                } catch (e: Exception) {
+                    AppLog.warn("AdvisorService", e)
                     null
                 }
                 val homeText = side?.home?.describe(3).orEmpty()
@@ -167,7 +171,8 @@ object AdvisorService {
                     )
                 } catch (e: CancellationException) {
                     throw e
-                } catch (_: Exception) {
+                } catch (e: Exception) {
+                    AppLog.warn("AdvisorService", e)
                     null
                 } ?: continue
                 if (!prediction.usedStandings) continue

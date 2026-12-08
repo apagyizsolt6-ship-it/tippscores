@@ -1,5 +1,6 @@
 package com.example.tippscores.data.repository
 
+import com.example.tippscores.data.local.AppLog
 import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -139,7 +140,8 @@ object ListOddsService {
         storedLoaded = true
         val raw = try {
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_ODDS, null)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            AppLog.warn("ListOddsService", e)
             null
         } ?: return
         raw.lineSequence().forEach { line ->
@@ -183,11 +185,13 @@ object ListOddsService {
                     }
                 }
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            AppLog.warn("ListOddsService", e)
         }
         val history = try {
             OddsHistoryStore.all(app)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            AppLog.warn("ListOddsService", e)
             if (changed) version++
             return
         }
@@ -241,7 +245,8 @@ object ListOddsService {
                     }
                 } catch (e: CancellationException) {
                     throw e
-                } catch (_: Exception) {
+                } catch (e: Exception) {
+                    AppLog.warn("ListOddsService", e)
                     null
                 }
                 if (info != null) {
@@ -260,14 +265,16 @@ object ListOddsService {
             // A szorzómozgás-napló is gyarapszik (egyetlen mentés bajnokságonként)
             try {
                 OddsHistoryStore.recordAll(app, recorded)
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                AppLog.warn("ListOddsService", e)
             }
             if (gotAny) {
                 // csak a sikeres lekérés számít bele a napi keretbe
                 saveFetch(app, leagueId, System.currentTimeMillis())
                 try {
                     persist(app, fresh)
-                } catch (_: Exception) {
+                } catch (e: Exception) {
+                    AppLog.warn("ListOddsService", e)
                 }
             } else {
                 retryAfter[leagueId] = System.currentTimeMillis() + RETRY_MS
