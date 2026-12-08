@@ -66,8 +66,9 @@ fun BuilderEditDialog(
     val home = TeamNames.display(leg.homeTeam)
     val away = TeamNames.display(leg.awayTeam)
 
-    val counts by produceState<BetMarkets.Counts?>(null, leg.matchId) {
-        value = if (match == null) null else withContext(Dispatchers.Default) { BuilderModel.counts(context, match) }
+    // Szöglet/lap a letöltött statisztikától függetlenül is számolható (általános átlag, ha nincs adat)
+    val counts by produceState<BetMarkets.Counts?>(BetMarkets.Counts.DEFAULT, leg.matchId) {
+        value = if (match == null) BetMarkets.Counts.DEFAULT else withContext(Dispatchers.Default) { BuilderModel.counts(context, match) }
     }
     val grid = remember(lh, la) { BetMarkets.scoreGrid(lh, la) }
     val addable = remember(lh, la, counts) { BetMarkets.modelMarkets(lh, la, counts) }

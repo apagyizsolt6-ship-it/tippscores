@@ -114,37 +114,55 @@ fun BetBuilderCard(
         }
     }
 
-    val data by produceState<BuilderData?>(null, match.id, markets) {
+    // Stabil kulcs: a piaclista tartalma (nem a példány), hogy ne induljon újra minden újrarajzoláskor
+    val marketsKey = remember(markets) { markets.joinToString("|") { it.title + ":" + it.outcomes.size } }
+    val data by produceState<BuilderData?>(null, match.id, marketsKey) {
+        // 1. lépés (gyors): a közös esélyhez szükséges alapok; hiba esetén is van érték (általános átlagok)
+        val quick = withContext(Dispatchers.Default) {
+            try {
+                val lam = BuilderModel.lambdas(context, match, markets)
+                val counts = BuilderModel.counts(context, match)
+                BuilderData(lam, counts, BetMarkets.scoreGrid(lam.home, lam.away), emptyList(), emptyList())
+            } catch (_: Exception) {
+                val lam = BuilderLambdas(1.45, 1.15, false)
+                BuilderData(lam, BetMarkets.Counts.DEFAULT, BetMarkets.scoreGrid(lam.home, lam.away), emptyList(), emptyList())
+            }
+        }
+        value = quick
+        // 2. lépés: a modell-piacok és a javaslatok (ha ez hibázik vagy lassú, a szelvény akkor is összerakható)
         value = withContext(Dispatchers.Default) {
-            val lam = BuilderModel.lambdas(context, match, markets)
-            val counts = BuilderModel.counts(context, match)
-            val grid = BetMarkets.scoreGrid(lam.home, lam.away)
-            val extra = BetMarkets.modelMarkets(lam.home, lam.away, counts).map { mm ->
-                BuilderMarket(
-                    title = mm.title,
-                    options = mm.options.map { o ->
-                        BuilderOption(o.part, o.part.substringAfter(": ", o.part), pct(o.probability))
-                    },
-                    split = mm.splitByDirection,
-                    modelOnly = true
-                )
+            try {
+                val lam = quick.lambdas
+                val counts = quick.counts
+                val extra = BetMarkets.modelMarkets(lam.home, lam.away, counts).map { mm ->
+                    BuilderMarket(
+                        title = mm.title,
+                        options = mm.options.map { o ->
+                            BuilderOption(o.part, o.part.substringAfter(": ", o.part), pct(o.probability))
+                        },
+                        split = mm.splitByDirection,
+                        modelOnly = true
+                    )
+                }
+                // Javaslatok: a fogadóirodai és a modell-részekből (szöglet/lap is)
+                val sugg = ArrayList<BetMarkets.SuggestOption>()
+                markets.filter { !it.partMarket }.forEach { m -> m.outcomes.forEach { o -> sugg += BetMarkets.SuggestOption(m.title, o.label) } }
+                BetMarkets.modelMarkets(lam.home, lam.away, null).forEach { mm ->
+                    val bm = BuilderMarket(mm.title, emptyList(), mm.splitByDirection, true)
+                    mm.options.forEach { o -> sugg += BetMarkets.SuggestOption(bm.groupOf(o.part), o.part) }
+                }
+                if (counts != null) {
+                    BetMarkets.modelMarkets(lam.home, lam.away, counts)
+                        .filter { sectionOf(it.title).let { sec -> sec == "Szögletek" || sec == "Büntetőlapok" } }
+                        .forEach { mm ->
+                            val bm = BuilderMarket(mm.title, emptyList(), mm.splitByDirection, true)
+                            mm.options.drop(2).take(6).forEach { o -> sugg += BetMarkets.SuggestOption(bm.groupOf(o.part), o.part) }
+                        }
+                }
+                BuilderData(lam, counts, quick.grid, extra, BetMarkets.suggestions(sugg.take(120), lam.home, lam.away, counts))
+            } catch (_: Exception) {
+                quick
             }
-            // Javaslatok: a fogadóirodai és a modell-részekből (szöglet/lap is, ha van statisztika)
-            val sugg = ArrayList<BetMarkets.SuggestOption>()
-            markets.filter { !it.partMarket }.forEach { m -> m.outcomes.forEach { o -> sugg += BetMarkets.SuggestOption(m.title, o.label) } }
-            BetMarkets.modelMarkets(lam.home, lam.away, null).forEach { mm ->
-                val bm = BuilderMarket(mm.title, emptyList(), mm.splitByDirection, true)
-                mm.options.forEach { o -> sugg += BetMarkets.SuggestOption(bm.groupOf(o.part), o.part) }
-            }
-            if (counts != null) {
-                BetMarkets.modelMarkets(lam.home, lam.away, counts)
-                    .filter { sectionOf(it.title).let { sec -> sec == "Szögletek" || sec == "Büntetőlapok" } }
-                    .forEach { mm ->
-                        val bm = BuilderMarket(mm.title, emptyList(), mm.splitByDirection, true)
-                        mm.options.drop(2).take(6).forEach { o -> sugg += BetMarkets.SuggestOption(bm.groupOf(o.part), o.part) }
-                    }
-            }
-            BuilderData(lam, counts, grid, extra, BetMarkets.suggestions(sugg, lam.home, lam.away, counts))
         }
     }
 
@@ -247,18 +265,14 @@ fun BetBuilderCard(
                             modifier = Modifier
                                 .weight(1f)
                                 .clickable {
-                                    val needCounts = combo.parts.any { BetMarkets.isCountPart(it) }
-                                    if (needCounts && d?.counts == null) {
-                                        notice = "Ehhez a kombóhoz szöglet-/lapstatisztika kell, ehhez a meccshez nincs letöltve."
-                                    } else {
-                                        notice = null
-                                        added = false
-                                        customOdd = null
-                                        picked.clear()
-                                        combo.parts.forEach { part ->
-                                            val mk = allMarkets.firstOrNull { m -> m.options.any { it.part == part } }
-                                            picked.add((mk?.groupOf(part) ?: part) to part)
-                                        }
+                                    // A szöglet/lap a statisztikától függetlenül is játszható (általános átlaggal számol)
+                                    notice = null
+                                    added = false
+                                    customOdd = null
+                                    picked.clear()
+                                    combo.parts.forEach { part ->
+                                        val mk = allMarkets.firstOrNull { m -> m.options.any { it.part == part } }
+                                        picked.add((mk?.groupOf(part) ?: part) to part)
                                     }
                                 }
                                 .padding(vertical = 4.dp),

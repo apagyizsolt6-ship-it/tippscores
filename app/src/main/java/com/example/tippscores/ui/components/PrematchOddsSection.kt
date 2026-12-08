@@ -199,7 +199,7 @@ fun PrematchOddsSection(
                     MARKET_SECTIONS.forEach { section ->
                         val list = grouped[section].orEmpty()
                         if (list.isEmpty()) return@forEach
-                        val open = sectionOpen[section] ?: (section == "Végkimenetel" || section == "Gólok")
+                        val open = sectionOpen[section] ?: false
                         MarketSectionHeader(
                             title = section,
                             count = list.size,
