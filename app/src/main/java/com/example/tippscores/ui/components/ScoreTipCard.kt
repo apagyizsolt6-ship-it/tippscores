@@ -52,7 +52,8 @@ fun ScoreTipCard(
     match: Match,
     markets: List<OddsMarket>,
     slipStore: SlipStore,
-    onAdded: () -> Unit
+    onAdded: () -> Unit,
+    onOpenSlip: (() -> Unit)? = null
 ) {
     val colors = LocalAppColors.current
     val context = LocalContext.current
@@ -160,6 +161,10 @@ fun ScoreTipCard(
                     onAdded()
                 }
             ) { Text(if (added) "✓ Szelvényen" else "🎟 Szelvényre") }
+            if (added && onOpenSlip != null) {
+                Spacer(Modifier.height(6.dp))
+                SlipJumpChip("🎟 Szelvényem megnyitása  ➜", onOpenSlip, fill = true)
+            }
         }
     }
 }

@@ -90,7 +90,8 @@ fun BetBuilderCard(
     match: Match,
     markets: List<OddsMarket>,
     slipStore: SlipStore,
-    onAdded: () -> Unit
+    onAdded: () -> Unit,
+    onOpenSlip: (() -> Unit)? = null
 ) {
     val colors = LocalAppColors.current
     val context = LocalContext.current
@@ -465,6 +466,10 @@ fun BetBuilderCard(
                     }
                 }
             ) { Text(if (added) "✓ Szelvényen" else "🎟 Szelvényre (${parts.size} tipp)") }
+            if (added && onOpenSlip != null) {
+                Spacer(Modifier.height(6.dp))
+                SlipJumpChip("🎟 Szelvényem megnyitása  ➜", onOpenSlip, fill = true)
+            }
             Spacer(Modifier.height(2.dp))
         }
     }

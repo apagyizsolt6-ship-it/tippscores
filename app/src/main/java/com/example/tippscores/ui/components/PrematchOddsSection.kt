@@ -57,7 +57,9 @@ fun PrematchOddsSection(
     loading: Boolean,
     finished: Boolean,
     /** Ha meg van adva, a kimenetelekre koppintva a meccs szelvényre tehető. */
-    match: Match? = null
+    match: Match? = null,
+    /** A szelvény fülre ugrik (a kiválasztott tippek mellett és a fejlécben jelenik meg). */
+    onOpenSlip: (() -> Unit)? = null
 ) {
     val colors = LocalAppColors.current
     val context = LocalContext.current
@@ -91,6 +93,11 @@ fun PrematchOddsSection(
                     color = colors.tertiaryText,
                     fontSize = 10.sp
                 )
+
+                if (canPick && onOpenSlip != null && draft.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    SlipJumpChip("🎟 Szelvényem (${draft.size} tipp)  ➜", onOpenSlip, fill = true)
+                }
 
                 Spacer(Modifier.height(10.dp))
 
@@ -211,6 +218,7 @@ fun PrematchOddsSection(
                                     colors = colors,
                                     match = if (canPick) match else null,
                                     draft = draft,
+                                    onOpenSlip = onOpenSlip,
                                     onPick = { outcome, selected -> pick(market, outcome, selected) }
                                 )
                             }
@@ -241,21 +249,24 @@ fun PrematchOddsSection(
                         CountTipCard(
                             match = match,
                             slipStore = slipStore,
-                            onAdded = { slipVersion++ }
+                            onAdded = { slipVersion++ },
+                            onOpenSlip = onOpenSlip
                         )
                         Spacer(Modifier.height(12.dp))
                         ScoreTipCard(
                             match = match,
                             markets = odds.markets + extras,
                             slipStore = slipStore,
-                            onAdded = { slipVersion++ }
+                            onAdded = { slipVersion++ },
+                            onOpenSlip = onOpenSlip
                         )
                         Spacer(Modifier.height(12.dp))
                         BetBuilderCard(
                             match = match,
                             markets = odds.markets + extras,
                             slipStore = slipStore,
-                            onAdded = { slipVersion++ }
+                            onAdded = { slipVersion++ },
+                            onOpenSlip = onOpenSlip
                         )
                     }
                 }
@@ -271,12 +282,32 @@ fun PrematchOddsSection(
     }
 }
 
+/** Gomb, ami egyből a Szelvény fülre visz. */
+@Composable
+internal fun SlipJumpChip(label: String, onClick: () -> Unit, fill: Boolean) {
+    Surface(
+        modifier = (if (fill) Modifier.fillMaxWidth() else Modifier).clickable(onClick = onClick),
+        shape = RoundedCornerShape(10.dp),
+        color = Color(0xFF16A34A)
+    ) {
+        Text(
+            label,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = if (fill) 9.dp else 4.dp),
+            color = Color.White,
+            fontWeight = FontWeight.Bold,
+            fontSize = if (fill) 12.sp else 11.sp,
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
 @Composable
 private fun PrematchMarket(
     market: OddsMarket,
     colors: AppColorScheme,
     match: Match?,
     draft: List<SlipLeg>,
+    onOpenSlip: (() -> Unit)? = null,
     onPick: (OddsOutcome, Boolean) -> Unit
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -371,12 +402,18 @@ private fun PrematchMarket(
                 )
             }
             if (pickable) {
-                Text(
-                    if (selected) "✓ Szelvényen – koppints a kivételhez" else "+ Szelvényre",
-                    color = if (selected) Color(0xFF16A34A) else Accent,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 10.sp
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        if (selected) "✓ Szelvényen – koppints a kivételhez" else "+ Szelvényre",
+                        color = if (selected) Color(0xFF16A34A) else Accent,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 10.sp
+                    )
+                    if (selected && onOpenSlip != null) {
+                        Spacer(Modifier.weight(1f))
+                        SlipJumpChip("🎟 ➜", onOpenSlip, fill = false)
+                    }
+                }
             }
         }
     }
