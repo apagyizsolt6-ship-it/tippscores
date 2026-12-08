@@ -8,5 +8,7 @@ data class GoalEvent(
     val awayTeam: String,
     val homeScore: Int,
     val awayScore: Int,
-    val status: String
+    val status: String,
+    /** Igaz, ha a gólt visszavonták (a csapat állása csökkent). */
+    val cancelled: Boolean = false
 )
