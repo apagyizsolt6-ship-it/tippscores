@@ -1915,6 +1915,12 @@ fun MatchListScreen(
                                             },
                                             colors = colors
                                         )
+                                        if (openSlipsForList.isNotEmpty() && com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.LIVE_SLIPS)) com.example.tippscores.ui.components.LiveSlipsBar(
+                                            slips = openSlipsForList,
+                                            matches = matches,
+                                            colors = colors,
+                                            onOpen = { selectedTab = BottomTab.SLIP; leagueFilter = null }
+                                        )
                                         if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.LIVE_VIEW)) com.example.tippscores.ui.components.LiveViewChips(
                                             oddsMode = liveOddsMode,
                                             colors = colors,
