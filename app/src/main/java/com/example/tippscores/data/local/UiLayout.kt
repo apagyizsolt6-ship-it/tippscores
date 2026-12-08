@@ -69,6 +69,26 @@ object UiLayout {
     const val SLIP_OPEN = "slip_open"
     const val SLIP_HISTORY = "slip_history"
     const val SLIP_TOOLS = "slip_tools"
+    const val NAV_FAV = "nav_fav"
+    const val LIVE_SUMMARY = "live_summary"
+    const val LIVE_VIEW = "live_view"
+    const val LIVE_SORT = "live_sort"
+    const val TIPS_MODE_VALUE = "tips_mode_value"
+    const val TIPS_MODE_ADV = "tips_mode_adv"
+    const val TIPS_MODE_OWN = "tips_mode_own"
+    const val TIPS_V_INFO = "tips_v_info"
+    const val TIPS_V_CONFIG = "tips_v_config"
+    const val TIPS_V_FILTER = "tips_v_filter"
+    const val TIPS_V_SUGGEST = "tips_v_suggest"
+    const val TIPS_V_WEEKEND = "tips_v_weekend"
+    const val ADV_HEADER = "adv_header"
+    const val ADV_FILTERS = "adv_filters"
+    const val ADV_BOARD = "adv_board"
+    const val ADV_MEASURE = "adv_measure"
+    const val ADV_COUNT = "adv_count"
+    const val OWN_STATS = "own_stats"
+    const val DASH_EDIT = "dash_edit"
+    const val DASH_FAB = "dash_fab"
 
     private fun card(prefix: String, vararg titles: String) =
         titles.map { UiItem("$prefix:$it", it) }
@@ -90,12 +110,38 @@ object UiLayout {
             UiItem(SUMMARY_CARD, "Dátum / meccsszám kártya")
         )),
         UiGroup("🔻 Alsó sáv", listOf(
+            UiItem(NAV_FAV, "Kedvencek"),
             UiItem(NAV_LIVE, "Élő"),
             UiItem(NAV_SLIP, "Szelvény"),
             UiItem(NAV_TIPS, "Tippek"),
             UiItem(NAV_DASH, "Áttekintő"),
             UiItem(NAV_STATS, "Statisztika")
         )),
+        UiGroup("🔴 Élő fül", listOf(
+            UiItem(LIVE_SUMMARY, "Élő összefoglaló sáv"),
+            UiItem(LIVE_VIEW, "Lista / szorzók váltó"),
+            UiItem(LIVE_SORT, "Rendezés gombok")
+        )),
+        UiGroup("💎 Tippek fül", listOf(
+            UiItem(TIPS_MODE_VALUE, "„Értékes” gomb"),
+            UiItem(TIPS_MODE_ADV, "„Esélyes” gomb"),
+            UiItem(TIPS_MODE_OWN, "„Saját tippjáték” gomb"),
+            UiItem(TIPS_V_INFO, "Értékes: leírás és Keresés újra"),
+            UiItem(TIPS_V_CONFIG, "Értékes: beállítások kártya"),
+            UiItem(TIPS_V_FILTER, "Értékes: szűrő kártya"),
+            UiItem(TIPS_V_SUGGEST, "Értékes: javaslatok"),
+            UiItem(TIPS_V_WEEKEND, "Értékes: hétvége-tervező"),
+            UiItem(ADV_HEADER, "Esélyes: fejléc"),
+            UiItem(ADV_FILTERS, "Esélyes: szűrő gombok"),
+            UiItem(ADV_BOARD, "Esélyes: napi tábla"),
+            UiItem(ADV_MEASURE, "Esélyes: mérés kártya"),
+            UiItem(ADV_COUNT, "Esélyes: számláló adatok"),
+            UiItem(OWN_STATS, "Saját tippjáték: statisztika")
+        )),
+        UiGroup("📊 Áttekintő fül", listOf(
+            UiItem(DASH_EDIT, "Testreszabás gomb"),
+            UiItem(DASH_FAB, "Lebegő „＋ Szelvény” gomb")
+        ) + DashboardPrefs.DEFAULT_ORDER.map { UiItem("dash:$it", DashboardPrefs.title(it)) }),
         UiGroup("🎟 Szelvény fül", listOf(
             UiItem(SLIP_BANKROLL, "Bankroll"),
             UiItem(SLIP_OPEN, "Nyitott szelvények"),
