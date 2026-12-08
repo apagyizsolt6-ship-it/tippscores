@@ -263,6 +263,21 @@ class ApiPreferences(context: Context) {
         get() = prefs.getBoolean("notify_goal", true)
         set(value) = prefs.edit().putBoolean("notify_goal", value).apply()
 
+    /** Gól értesítésben szerepeljen a gólszerző neve. */
+    var goalShowScorer: Boolean
+        get() = prefs.getBoolean("goal_show_scorer", true)
+        set(value) = prefs.edit().putBoolean("goal_show_scorer", value).apply()
+
+    /** Gól értesítésben szerepeljen a gól perce. */
+    var goalShowMinute: Boolean
+        get() = prefs.getBoolean("goal_show_minute", true)
+        set(value) = prefs.edit().putBoolean("goal_show_minute", value).apply()
+
+    /** Értesítés visszavont (VAR) gólról. */
+    var notifyGoalCancelled: Boolean
+        get() = prefs.getBoolean("notify_goal_cancelled", true)
+        set(value) = prefs.edit().putBoolean("notify_goal_cancelled", value).apply()
+
     var notifyRedCard: Boolean
         get() = prefs.getBoolean("notify_red_card", true)
         set(value) = prefs.edit().putBoolean("notify_red_card", value).apply()
