@@ -967,6 +967,12 @@ fun MatchListScreen(
                     )
         ) {
 
+            // A Kedvencek nézetben a fejlécek a lista részei: induláskor látszanak, görgetéskor elmennek,
+            // és csak a tiszta meccslista marad. Más nézetben / üres állapotban fixen fent maradnak.
+            val headerInList = selectedTab == BottomTab.FAVORITES &&
+                !isLoading && errorMessage.isNullOrEmpty() && matches.isNotEmpty() && displayedMatches.isNotEmpty()
+
+            val headerContent: @Composable () -> Unit = {
             // =================================================
             // 15 NAPOS NAPTÁR
             // =================================================
@@ -1337,6 +1343,9 @@ fun MatchListScreen(
                     }
                 }
             }
+
+            }
+            if (!headerInList) headerContent()
 
             // =================================================
             // TARTALOM
@@ -1807,6 +1816,7 @@ fun MatchListScreen(
                                 )
                                 if (target != null) {
                                     var idx = 0
+                                    if (headerInList) idx += 1
                                     if (selectedTab == BottomTab.FAVORITES && searchQuery.isBlank()) idx += 1
                                     if (selectedTab == BottomTab.LIVE) idx += 1
                                     var found = -1
@@ -1888,6 +1898,12 @@ fun MatchListScreen(
                                         ),
                                         actions = rowActions
                                     )
+                                }
+                            }
+
+                            if (headerInList) {
+                                item(key = "list-header") {
+                                    Column { headerContent() }
                                 }
                             }
 
