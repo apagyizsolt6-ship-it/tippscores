@@ -128,6 +128,16 @@ fun SlipTab(
         if (store.settleFrom(matches)) localVersion++
     }
 
+    // Szögletre / lapra szóló nyitott tippek: az élő meccsek számait percenként frissíti (amíg a fül látszik)
+    val openForCounts = remember(slipVersion, localVersion) { store.slips().filter { it.status == SlipStatus.OPEN } }
+    val matchesNow by androidx.compose.runtime.rememberUpdatedState(matches)
+    LaunchedEffect(openForCounts) {
+        while (true) {
+            com.example.tippscores.data.repository.LiveCountsService.refresh(context, openForCounts, matchesNow)
+            kotlinx.coroutines.delay(30_000L)
+        }
+    }
+
     val draft = remember(slipVersion, localVersion) { store.draft() }
     val slips = remember(slipVersion, localVersion) { store.slips() }
     val stats = remember(slipVersion, localVersion) { store.stats() }
@@ -1147,10 +1157,12 @@ private fun PlacedSlipCard(
     onFold: () -> Unit = {}
 ) {
     val status = slip.status
-    val states = remember(slip, matches) { legNowStates(slip, matches) }
+    // Az élő szöglet-/lapszám frissülésekor (version) a szelvény állása újraszámolódik
+    val countsVersion = com.example.tippscores.domain.LiveCountsCache.version
+    val states = remember(slip, matches, countsVersion) { legNowStates(slip, matches) }
     val now = remember(slip, states) { com.example.tippscores.domain.SlipNow.evaluate(slip, states) }
     val next = remember(slip, matches, dayOffset) { nextEvent(slip, matches, dayOffset = dayOffset) }
-    val insight = remember(slip, matches) { com.example.tippscores.domain.SlipLiveInsights.compute(slip, matches) }
+    val insight = remember(slip, matches, countsVersion) { com.example.tippscores.domain.SlipLiveInsights.compute(slip, matches) }
     val accent = moodColor(now.mood)
 
     Surface(
@@ -1299,9 +1311,11 @@ private fun PlacedSlipCard(
                             val h = m?.homeScore
                             val a = m?.awayScore
                             if (m != null && h != null && a != null && (m.isLive || com.example.tippscores.data.local.TipStore.isFinishedStatus(m.status))) {
+                                val liveRec = com.example.tippscores.domain.LiveCountsCache.get(leg.matchId)
                                 val st = SlipLive.state(
                                     leg.market, leg.outcome, h, a,
-                                    com.example.tippscores.data.local.TipStore.isFinishedStatus(m.status)
+                                    com.example.tippscores.data.local.TipStore.isFinishedStatus(m.status),
+                                    liveRec
                                 )
                                 Text(
                                     "⚡ $h–$a (${m.status})" + (st?.let { " • ${it.label}" } ?: ""),
@@ -1314,6 +1328,16 @@ private fun PlacedSlipCard(
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )
+                                if (com.example.tippscores.domain.BetMarkets.needsStats(leg.market, leg.outcome)) {
+                                    Text(
+                                        com.example.tippscores.domain.LiveCounts.summary(liveRec)
+                                            ?: "📐 szöglet / 🟨 lap: az élő adat betöltése folyamatban…",
+                                        modifier = Modifier.padding(start = 24.dp, bottom = 2.dp),
+                                        color = colors.secondaryText,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
                             }
                         }
                         if (leg.won == null && status == SlipStatus.OPEN && !slip.isCashedOut) {

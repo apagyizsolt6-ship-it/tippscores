@@ -39,6 +39,8 @@ fun LiveSlipsBar(
     onOpen: () -> Unit
 ) {
     val context = LocalContext.current
+    // Az élő szöglet-/lapszám frissülésekor újraszámolódik
+    @Suppress("UNUSED_VARIABLE") val countsVersion = com.example.tippscores.domain.LiveCountsCache.version
     val rows = slips.mapNotNull { slip ->
         val r = SlipNow.evaluate(slip, legNowStates(slip, matches))
         if (r.winning + r.losing + r.won + r.lost == 0) null else slip to r

@@ -7,6 +7,7 @@ import com.example.tippscores.data.model.Match
 import com.example.tippscores.domain.KickoffTime
 import com.example.tippscores.domain.LegLive
 import com.example.tippscores.domain.LegNow
+import com.example.tippscores.domain.LiveCountsCache
 import com.example.tippscores.domain.SlipLive
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -24,7 +25,7 @@ fun legNowStates(slip: Slip, matches: List<Match>): List<LegNow> =
         val finished = TipStore.isFinishedStatus(m.status)
         if (h == null || a == null || !(m.isLive || finished)) return@map LegNow.PENDING
 
-        when (SlipLive.state(leg.market, leg.outcome, h, a, finished)) {
+        when (SlipLive.state(leg.market, leg.outcome, h, a, finished, LiveCountsCache.get(leg.matchId))) {
             LegLive.WON -> LegNow.WON
             LegLive.LOST -> LegNow.LOST
             LegLive.WINNING -> LegNow.WINNING
