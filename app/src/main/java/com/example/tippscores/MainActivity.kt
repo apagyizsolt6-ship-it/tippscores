@@ -835,6 +835,21 @@ class MainActivity : ComponentActivity() {
                                 viewModel.refreshMatchDetailsNow()
                             },
 
+                            // A szelvény fülre ugrás: bezárja a meccs részleteit és a fölötte lévő rétegeket
+                            onOpenSlip = {
+                                viewModel.clearMatchDetails()
+                                selectedMatchId = null
+                                calendarMatch = null
+                                selectedTeamName = null
+                                selectedCoachId = null
+                                selectedPlayerId = null
+                                selectedLeagueId = null
+                                showTips = false
+                                showCalendar = false
+                                com.example.tippscores.ui.screens.TabRequest.pending =
+                                    com.example.tippscores.ui.screens.MainSection.SLIP
+                            },
+
                             favoriteTeamNames =
                                 favoriteTeamNames,
 
