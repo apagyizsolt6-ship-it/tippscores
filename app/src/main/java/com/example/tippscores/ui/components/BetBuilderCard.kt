@@ -161,6 +161,8 @@ fun BetBuilderCard(
     var customOdd by remember(match.id) { mutableStateOf<String?>(null) }
     var added by remember(match.id) { mutableStateOf(false) }
     var showModel by remember(match.id) { mutableStateOf(false) }
+    // A szakaszok nyitása/zárása (alapból zárt; ahol van kiválasztott rész, az nyitva marad)
+    val sectionOpen = remember(match.id) { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }
     var notice by remember(match.id) { mutableStateOf<String?>(null) }
     val comboStore = remember { BuilderComboStore(context) }
     var comboVersion by remember { mutableStateOf(0) }
@@ -311,18 +313,16 @@ fun BetBuilderCard(
             SECTION_ORDER.forEach { section ->
                 val inSection = MarketOrder.sort(visible.filter { sectionOf(it.title) == section }) { it.title }
                 if (inSection.isNotEmpty()) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                        shape = RoundedCornerShape(8.dp),
-                        color = accent.copy(alpha = 0.14f)
-                    ) {
-                        Text(
-                            section.uppercase(Locale.ROOT),
-                            color = colors.primaryText, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
-                        )
-                    }
-                    inSection.forEach { market ->
+                    val hasPicked = inSection.any { m -> m.options.any { o -> picked.any { it.second == o.part } } }
+                    val open = sectionOpen[section] ?: hasPicked
+                    MarketSectionHeader(
+                        title = section,
+                        count = inSection.size,
+                        open = open,
+                        colors = colors,
+                        onToggle = { sectionOpen[section] = !open }
+                    )
+                    if (open) inSection.forEach { market ->
                         Text(market.title, color = colors.primaryText, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
                         Row(
                             modifier = Modifier.horizontalScroll(rememberScrollState()),

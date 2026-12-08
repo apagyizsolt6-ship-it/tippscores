@@ -17,6 +17,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.foundation.clickable
 import com.example.tippscores.ui.theme.ThemeSettings
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -301,6 +304,70 @@ internal fun SlipJumpChip(label: String, onClick: () -> Unit, fill: Boolean) {
     }
 }
 
+/** Egy kimenetel "chip"-je: felirat, szorzó, esély; kiválasztva kitöltött, ✓ jellel. */
+@Composable
+private fun OddsChip(
+    modifier: Modifier,
+    label: String,
+    average: Double,
+    probability: Double,
+    bestText: String?,
+    isTop: Boolean,
+    selected: Boolean,
+    pickable: Boolean,
+    colors: AppColorScheme,
+    onClick: () -> Unit
+) {
+    val accent = Accent
+    val shape = RoundedCornerShape(14.dp)
+    val bg = when {
+        selected -> Brush.verticalGradient(listOf(accent, accent.copy(alpha = 0.78f)))
+        isTop -> Brush.verticalGradient(listOf(accent.copy(alpha = 0.16f), accent.copy(alpha = 0.05f)))
+        else -> Brush.verticalGradient(listOf(colors.chipBackground.copy(alpha = 0.9f), colors.chipBackground.copy(alpha = 0.5f)))
+    }
+    val textColor = if (selected) Color.White else colors.primaryText
+    val subColor = if (selected) Color.White.copy(alpha = 0.85f) else colors.secondaryText
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(bg)
+            .border(
+                width = if (selected || isTop) 1.2.dp else 0.8.dp,
+                color = if (selected) accent else if (isTop) accent.copy(alpha = 0.6f) else colors.divider.copy(alpha = 0.6f),
+                shape = shape
+            )
+            .then(if (pickable) Modifier.clickable { onClick() } else Modifier)
+            .padding(horizontal = 8.dp, vertical = 9.dp)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                label,
+                color = textColor,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 11.sp,
+                maxLines = 2,
+                textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(3.dp))
+            Text(
+                (if (selected) "✓ " else "") + String.format(Locale.US, "%.2f", average),
+                color = textColor,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 17.sp
+            )
+            Text(
+                String.format(Locale.US, "%.0f", probability * 100) + "%",
+                color = subColor,
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.sp
+            )
+            if (bestText != null) {
+                Text(bestText, color = subColor, fontSize = 9.sp, maxLines = 1, textAlign = TextAlign.Center)
+            }
+        }
+    }
+}
+
 @Composable
 private fun PrematchMarket(
     market: OddsMarket,
@@ -327,98 +394,56 @@ private fun PrematchMarket(
     Spacer(Modifier.height(8.dp))
 
     val top = market.outcomes.maxByOrNull { it.probability }
+    val sorted = MarketOrder.sortOutcomes(market.outcomes) { it.label }
+    val perRow = if (sorted.size == 2 || sorted.size == 4) 2 else 3
+    var anySelected = false
 
-    MarketOrder.sortOutcomes(market.outcomes) { it.label }.forEach { outcome ->
-        val isTop = outcome === top
-        val legMarket = if (market.partMarket) BetMarkets.PART_SINGLE else market.title
-        val pickable = match != null &&
-            (market.partMarket ||
-                com.example.tippscores.data.local.SlipStore.evaluate(market.title, outcome.label, 1, 0) != null)
-        val selected = pickable && draft.any {
-            it.matchId == match?.id && it.market == legMarket && it.outcome == outcome.label
-        }
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(
-                    if (pickable) Modifier.clickable { onPick(outcome, selected) } else Modifier
-                )
-                .background(
-                    if (selected) Accent.copy(alpha = 0.12f) else Color.Transparent,
-                    RoundedCornerShape(8.dp)
-                )
-                .padding(vertical = 4.dp, horizontal = if (pickable) 6.dp else 0.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    if (market.partMarket) outcome.label.substringAfter(": ", outcome.label) else outcome.label,
-                    modifier = Modifier.weight(1f),
-                    color = colors.primaryText,
-                    fontWeight = if (isTop) FontWeight.ExtraBold else FontWeight.Normal,
-                    fontSize = 12.sp
-                )
-                Text(
-                    "${(outcome.probability * 100).toInt()}%",
-                    color = colors.primaryText,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 12.sp,
-                    modifier = Modifier.width(40.dp),
-                    textAlign = TextAlign.End
-                )
-                Text(
-                    String.format(Locale.US, "%.2f", outcome.average),
-                    color = colors.secondaryText,
-                    fontSize = 11.sp,
-                    modifier = Modifier.width(46.dp),
-                    textAlign = TextAlign.End
-                )
-            }
-
-            Spacer(Modifier.height(3.dp))
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp))
-                    .background(colors.divider)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(outcome.probability.toFloat().coerceIn(0f, 1f))
-                        .height(6.dp)
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(if (isTop) Accent else Color(0xFF94A3B8))
-                )
-            }
-
-            if (outcome.best > outcome.average + 0.001) {
-                Text(
-                    "legjobb: ${String.format(Locale.US, "%.2f", outcome.best)}" +
-                        (outcome.bestBookmaker?.let { " ($it)" } ?: ""),
-                    color = colors.tertiaryText,
-                    fontSize = 9.sp
-                )
-            }
-            if (pickable) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        if (selected) "✓ Szelvényen – koppints a kivételhez" else "+ Szelvényre",
-                        color = if (selected) Color(0xFF16A34A) else Accent,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 10.sp
-                    )
-                    if (selected && onOpenSlip != null) {
-                        Spacer(Modifier.weight(1f))
-                        SlipJumpChip("🎟 ➜", onOpenSlip, fill = false)
-                    }
+    sorted.chunked(perRow).forEachIndexed { rowIndex, rowItems ->
+        if (rowIndex > 0) Spacer(Modifier.height(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            rowItems.forEach { outcome ->
+                val legMarket = if (market.partMarket) BetMarkets.PART_SINGLE else market.title
+                val pickable = match != null &&
+                    (market.partMarket ||
+                        com.example.tippscores.data.local.SlipStore.evaluate(market.title, outcome.label, 1, 0) != null)
+                val selected = pickable && draft.any {
+                    it.matchId == match?.id && it.market == legMarket && it.outcome == outcome.label
                 }
+                if (selected) anySelected = true
+                OddsChip(
+                    modifier = Modifier.weight(1f),
+                    label = if (market.partMarket) outcome.label.substringAfter(": ", outcome.label) else outcome.label,
+                    average = outcome.average,
+                    probability = outcome.probability,
+                    bestText = if (outcome.best > outcome.average + 0.001)
+                        "legjobb " + String.format(Locale.US, "%.2f", outcome.best) + (outcome.bestBookmaker?.let { " · $it" } ?: "")
+                    else null,
+                    isTop = outcome === top,
+                    selected = selected,
+                    pickable = pickable,
+                    colors = colors,
+                    onClick = { onPick(outcome, selected) }
+                )
             }
+            // A sor végét üres hellyel egészítjük ki, hogy a chipek egyforma szélesek maradjanak
+            repeat(perRow - rowItems.size) { Spacer(Modifier.weight(1f)) }
+        }
+    }
+
+    if (anySelected && onOpenSlip != null) {
+        Spacer(Modifier.height(6.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "✓ Szelvényen – koppints a chipre a kivételhez",
+                color = Color(0xFF16A34A),
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 10.sp,
+                modifier = Modifier.weight(1f)
+            )
+            SlipJumpChip("🎟 ➜", onOpenSlip, fill = false)
         }
     }
 }
-
 
 private val MARKET_SECTIONS = listOf(
     "Végkimenetel", "Gólok", "Csapatgólok", "Pontos eredmény és gólszám", "Félidő", "Szögletek", "Büntetőlapok"
@@ -435,33 +460,52 @@ private fun marketSection(title: String): String = when {
     else -> "Gólok"
 }
 
+/** A piac-szakaszok ikonja (a fogadáskészítőben és a szorzók között is ugyanez). */
+internal fun sectionIcon(title: String): String = when (title) {
+    "Végkimenetel" -> "🏁"
+    "Gólok" -> "⚽"
+    "Csapatgólok" -> "🎯"
+    "Pontos eredmény és gólszám" -> "🔢"
+    "Félidő" -> "⏱"
+    "Szögletek" -> "🚩"
+    "Büntetőlapok" -> "🟨"
+    else -> "📋"
+}
+
+/** Összecsukható szakaszfejléc: ikon, név, darabszám és ▲/▼ jelzés. */
 @Composable
-private fun MarketSectionHeader(
+internal fun MarketSectionHeader(
     title: String,
     count: Int,
     open: Boolean,
     colors: AppColorScheme,
     onToggle: () -> Unit
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth().padding(top = 4.dp).clickable { onToggle() },
-        shape = RoundedCornerShape(10.dp),
-        color = Accent.copy(alpha = 0.14f)
+    val accent = Accent
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp)
+            .clip(shape)
+            .background(Brush.horizontalGradient(listOf(accent.copy(alpha = 0.24f), accent.copy(alpha = 0.06f))))
+            .border(0.8.dp, accent.copy(alpha = 0.35f), shape)
+            .clickable { onToggle() }
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                title.uppercase(Locale.ROOT),
-                modifier = Modifier.weight(1f),
-                color = colors.primaryText,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 14.sp
-            )
-            Text("$count piac", color = colors.secondaryText, fontSize = 11.sp)
-            Spacer(Modifier.width(8.dp))
-            Text(if (open) "▾" else "▸", color = Accent, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
-        }
+        Text(sectionIcon(title), fontSize = 17.sp)
+        Spacer(Modifier.width(8.dp))
+        Text(
+            title.uppercase(Locale.ROOT),
+            modifier = Modifier.weight(1f),
+            color = colors.primaryText,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 13.sp,
+            letterSpacing = 0.6.sp
+        )
+        Text("$count piac", color = colors.secondaryText, fontSize = 11.sp)
+        Spacer(Modifier.width(8.dp))
+        Text(if (open) "▲" else "▼", color = accent, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
     }
 }
