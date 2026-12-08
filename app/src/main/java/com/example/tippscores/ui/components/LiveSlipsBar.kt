@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -37,6 +38,7 @@ fun LiveSlipsBar(
     colors: AppColorScheme,
     onOpen: () -> Unit
 ) {
+    val context = LocalContext.current
     val rows = slips.mapNotNull { slip ->
         val r = SlipNow.evaluate(slip, legNowStates(slip, matches))
         if (r.winning + r.losing + r.won + r.lost == 0) null else slip to r
@@ -73,6 +75,24 @@ fun LiveSlipsBar(
                     Text("✗${r.lost + r.losing}", fontSize = 11.sp, color = bad, fontWeight = FontWeight.Bold)
                     Text("${money(r.current)} / ${money(r.best)}", fontSize = 11.sp, color = colors.secondaryText)
                     Text(r.mood.label, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = moodColor)
+                    Text(
+                        "📋",
+                        fontSize = 14.sp,
+                        modifier = Modifier.clickable {
+                            val store = com.example.tippscores.data.local.SlipStore(context)
+                            var added = 0
+                            slip.legs.forEach { leg ->
+                                if (store.addToDraft(
+                                        leg.copy(won = null, voided = false, odd = leg.originalOdd ?: leg.odd, originalOdd = null)
+                                    )
+                                ) added++
+                            }
+                            android.widget.Toast.makeText(
+                                context, "📋 $added tipp átmásolva az új szelvényre", android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                            onOpen()
+                        }.padding(start = 4.dp)
+                    )
                 }
             }
         }

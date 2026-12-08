@@ -70,6 +70,8 @@ fun PrematchOddsSection(
     var slipVersion by remember { mutableStateOf(0) }
     val sectionOpen = remember { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }
     var showFeedNames by remember { mutableStateOf(false) }
+    var soloOpen by remember { mutableStateOf(false) }
+    var soloIndex by remember { mutableStateOf(0) }
     val canPick = match != null && !finished
     val draft = remember(slipVersion) { slipStore.draft() }
 
@@ -195,6 +197,54 @@ fun PrematchOddsSection(
                     val grouped = remember(odds) {
                         (odds.markets + extras).groupBy { marketSection(it.title) }
                             .mapValues { (_, list) -> MarketOrder.sort(list) { it.title } }
+                    }
+                    val soloList = remember(grouped) { MARKET_SECTIONS.flatMap { grouped[it].orEmpty() } }
+                    if (canPick && soloList.isNotEmpty()) {
+                        SlipJumpChip("🎯 Szorzó-szóló – piacok egymás után", { soloIndex = 0; soloOpen = true }, fill = true)
+                        Spacer(Modifier.height(10.dp))
+                    }
+                    if (soloOpen && soloList.isNotEmpty()) {
+                        val idx = soloIndex.coerceIn(0, soloList.size - 1)
+                        androidx.compose.material3.AlertDialog(
+                            onDismissRequest = { soloOpen = false },
+                            confirmButton = {
+                                androidx.compose.material3.TextButton(onClick = { soloOpen = false }) { Text("Kész") }
+                            },
+                            dismissButton = {
+                                if (onOpenSlip != null && draft.isNotEmpty()) {
+                                    androidx.compose.material3.TextButton(onClick = { soloOpen = false; onOpenSlip() }) {
+                                        Text("🎟 Szelvényem (${draft.size})")
+                                    }
+                                }
+                            },
+                            title = { Text("🎯 ${idx + 1} / ${soloList.size}", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp) },
+                            text = {
+                                Column {
+                                    PrematchMarket(
+                                        market = soloList[idx],
+                                        colors = colors,
+                                        match = match,
+                                        draft = draft,
+                                        onOpenSlip = null,
+                                        onPick = { outcome, selected -> pick(soloList[idx], outcome, selected) }
+                                    )
+                                    Spacer(Modifier.height(14.dp))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        androidx.compose.material3.OutlinedButton(
+                                            onClick = { soloIndex = if (idx > 0) idx - 1 else soloList.size - 1 },
+                                            modifier = Modifier.weight(1f)
+                                        ) { Text("◀ Előző") }
+                                        androidx.compose.material3.Button(
+                                            onClick = { soloIndex = if (idx < soloList.size - 1) idx + 1 else 0 },
+                                            modifier = Modifier.weight(1f)
+                                        ) { Text("Következő ▶") }
+                                    }
+                                }
+                            }
+                        )
                     }
                     MARKET_SECTIONS.forEach { section ->
                         val list = grouped[section].orEmpty()

@@ -99,6 +99,7 @@ fun NotificationSettingsDialog(
     var goalProfile by remember { mutableStateOf(prefs.goalSoundProfile) }
     var redProfile by remember { mutableStateOf(prefs.redCardSoundProfile) }
     var infoProfile by remember { mutableStateOf(prefs.infoSoundProfile) }
+    var favProfile by remember { mutableStateOf(prefs.favSoundProfile) }
     var weeklyBackup by remember { mutableStateOf(prefs.weeklyBackupNotify) }
 
     var reminder by remember { mutableStateOf(prefs.reminderEnabled) }
@@ -353,6 +354,10 @@ fun NotificationSettingsDialog(
                 SoundProfileRow("▶ Kezdés, félidő, vége", infoProfile) {
                     infoProfile = it
                     prefs.infoSoundProfile = it
+                }
+                SoundProfileRow("⭐ Kedvenc csapat (gól, piros lap, vége)", favProfile) {
+                    favProfile = it
+                    prefs.favSoundProfile = it
                 }
                 Spacer(Modifier.height(8.dp))
 
