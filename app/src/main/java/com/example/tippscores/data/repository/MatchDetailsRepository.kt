@@ -476,6 +476,12 @@ class MatchDetailsRepository(
         return o.entrySet().sumOf { countMatches(it.value) }
     }
 
+    /** Egy élő meccs eddigi szöglet- és lapszáma egyetlen hívásból (a liga statisztikájából); null, ha nincs adat. */
+    suspend fun fetchLiveStatRecord(leagueId: String?, matchId: String): com.example.tippscores.domain.MatchStatRecord? {
+        val wrapped = fetchLeagueMatchStats(leagueId, matchId) ?: return null
+        return com.example.tippscores.domain.LiveCounts.fromStatistics(MatchDetailsParser.parseStatistics(wrapped), matchId)
+    }
+
     private suspend fun fetchLeagueMatchStats(leagueId: String?, matchId: String): JsonObject? {
         val key = statpalKeyProvider().trim()
         val league = leagueId?.trim().orEmpty()
