@@ -89,6 +89,19 @@
                 android:resource="@xml/widget_slips_info" />
         </receiver>
 
+        <!-- Kezdőképernyő widget: a kedvenc csapat következő meccse -->
+        <receiver
+            android:name=".widget.FavMatchWidgetProvider"
+            android:exported="false"
+            android:label="TippScores – kedvenc csapat meccse">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_fav_match_info" />
+        </receiver>
+
         <receiver
             android:name=".notifications.BootReceiver"
             android:exported="true">
