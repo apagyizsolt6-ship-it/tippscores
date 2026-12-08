@@ -308,20 +308,26 @@ fun BetBuilderCard(
             val extras = modelExtras
             val visible = feedMarkets + (if (showModel) extras else emptyList())
             SECTION_ORDER.forEach { section ->
-                val inSection = visible.filter { sectionOf(it.title) == section }
+                val inSection = MarketOrder.sort(visible.filter { sectionOf(it.title) == section }) { it.title }
                 if (inSection.isNotEmpty()) {
-                    Text(
-                        section.uppercase(Locale.ROOT),
-                        color = accent, fontWeight = FontWeight.ExtraBold, fontSize = 11.sp,
-                        modifier = Modifier.padding(top = 4.dp)
-                    )
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                        shape = RoundedCornerShape(8.dp),
+                        color = accent.copy(alpha = 0.14f)
+                    ) {
+                        Text(
+                            section.uppercase(Locale.ROOT),
+                            color = colors.primaryText, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                        )
+                    }
                     inSection.forEach { market ->
-                        Text(market.title, color = colors.secondaryText, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                        Text(market.title, color = colors.primaryText, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
                         Row(
                             modifier = Modifier.horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            market.options.forEach { o ->
+                            MarketOrder.sortOutcomes(market.options) { it.label }.forEach { o ->
                                 val g = market.groupOf(o.part)
                                 Chip(picked.any { it.first == g && it.second == o.part }, o.label + "  " + o.hint) { toggle(g, o.part) }
                             }

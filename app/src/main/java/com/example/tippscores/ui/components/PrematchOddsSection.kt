@@ -63,7 +63,7 @@ fun PrematchOddsSection(
     val context = LocalContext.current
     val slipStore = remember { SlipStore(context) }
     var slipVersion by remember { mutableStateOf(0) }
-    var showExtras by remember { mutableStateOf(false) }
+    val sectionOpen = remember { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }
     var showFeedNames by remember { mutableStateOf(false) }
     val canPick = match != null && !finished
     val draft = remember(slipVersion) { slipStore.draft() }
@@ -181,31 +181,31 @@ fun PrematchOddsSection(
                         slipVersion++
                     }
 
-                    odds.markets.forEachIndexed { index, market ->
-                        if (index > 0) Spacer(Modifier.height(14.dp))
-                        PrematchMarket(
-                            market = market,
-                            colors = colors,
-                            match = if (canPick) match else null,
-                            draft = draft,
-                            onPick = { outcome, selected -> pick(market, outcome, selected) }
-                        )
-                    }
-
                     val extras = odds.extraMarkets.orEmpty()
-                    if (extras.isNotEmpty()) {
-                        Spacer(Modifier.height(12.dp))
-                        Text(
-                            if (showExtras) "▾ További piacok (kétesélyes, gólszám, csapatgól, szöglet, pontos eredmény…)"
-                            else "▸ További piacok (kétesélyes, gólszám, csapatgól, szöglet, pontos eredmény…)",
-                            color = Accent,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp,
-                            modifier = Modifier.clickable { showExtras = !showExtras }.padding(vertical = 4.dp)
+                    val grouped = remember(odds) {
+                        (odds.markets + extras).groupBy { marketSection(it.title) }
+                            .mapValues { (_, list) -> MarketOrder.sort(list) { it.title } }
+                    }
+                    MARKET_SECTIONS.forEach { section ->
+                        val list = grouped[section].orEmpty()
+                        if (list.isEmpty()) return@forEach
+                        val open = sectionOpen[section] ?: (section == "Végkimenetel" || section == "Gólok")
+                        MarketSectionHeader(
+                            title = section,
+                            count = list.size,
+                            open = open,
+                            colors = colors,
+                            onToggle = { sectionOpen[section] = !open }
                         )
-                        if (showExtras) {
-                            extras.forEach { market ->
-                                Spacer(Modifier.height(10.dp))
+                        if (open) {
+                            list.forEachIndexed { index, market ->
+                                if (index > 0) {
+                                    Spacer(Modifier.height(10.dp))
+                                    androidx.compose.material3.HorizontalDivider(color = colors.divider.copy(alpha = 0.35f))
+                                    Spacer(Modifier.height(10.dp))
+                                } else {
+                                    Spacer(Modifier.height(6.dp))
+                                }
                                 PrematchMarket(
                                     market = market,
                                     colors = colors,
@@ -215,6 +215,7 @@ fun PrematchOddsSection(
                                 )
                             }
                         }
+                        Spacer(Modifier.height(12.dp))
                     }
 
                     val feedNames = odds.feedMarkets.orEmpty()
@@ -278,17 +279,25 @@ private fun PrematchMarket(
     draft: List<SlipLeg>,
     onPick: (OddsOutcome, Boolean) -> Unit
 ) {
-    Text(
-        market.title,
-        color = colors.secondaryText,
-        fontWeight = FontWeight.Bold,
-        fontSize = 11.sp
-    )
-    Spacer(Modifier.height(6.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Surface(
+            modifier = Modifier.width(4.dp).height(16.dp),
+            shape = RoundedCornerShape(2.dp),
+            color = Accent
+        ) {}
+        Spacer(Modifier.width(8.dp))
+        Text(
+            market.title,
+            color = colors.primaryText,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 14.sp
+        )
+    }
+    Spacer(Modifier.height(8.dp))
 
     val top = market.outcomes.maxByOrNull { it.probability }
 
-    market.outcomes.forEach { outcome ->
+    MarketOrder.sortOutcomes(market.outcomes) { it.label }.forEach { outcome ->
         val isTop = outcome === top
         val legMarket = if (market.partMarket) BetMarkets.PART_SINGLE else market.title
         val pickable = match != null &&
@@ -369,6 +378,53 @@ private fun PrematchMarket(
                     fontSize = 10.sp
                 )
             }
+        }
+    }
+}
+
+
+private val MARKET_SECTIONS = listOf(
+    "Végkimenetel", "Gólok", "Csapatgólok", "Pontos eredmény és gólszám", "Félidő", "Szögletek", "Büntetőlapok"
+)
+
+/** Tippmix-szerű csoportosítás a piac címe alapján. */
+private fun marketSection(title: String): String = when {
+    title.startsWith("1. félidő") || title.startsWith("2. félidő") || title.startsWith("Félidő/") -> "Félidő"
+    title.startsWith("Szögletek") || title.contains("szögletei") -> "Szögletek"
+    title.startsWith("Büntetőlapok") || title.contains("büntetőlapjai") -> "Büntetőlapok"
+    title.startsWith("Pontos") || title.contains("csapat gólszáma") -> "Pontos eredmény és gólszám"
+    title.contains("csapat gólja") || title.contains("szerez gólt") || title.contains("kapott gól nélkül") -> "Csapatgólok"
+    title.contains("1X2") || title.contains("Kétesélyes") || title.contains("Nyerési különbség") -> "Végkimenetel"
+    else -> "Gólok"
+}
+
+@Composable
+private fun MarketSectionHeader(
+    title: String,
+    count: Int,
+    open: Boolean,
+    colors: AppColorScheme,
+    onToggle: () -> Unit
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(top = 4.dp).clickable { onToggle() },
+        shape = RoundedCornerShape(10.dp),
+        color = Accent.copy(alpha = 0.14f)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                title.uppercase(Locale.ROOT),
+                modifier = Modifier.weight(1f),
+                color = colors.primaryText,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 14.sp
+            )
+            Text("$count piac", color = colors.secondaryText, fontSize = 11.sp)
+            Spacer(Modifier.width(8.dp))
+            Text(if (open) "▾" else "▸", color = Accent, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
         }
     }
 }
