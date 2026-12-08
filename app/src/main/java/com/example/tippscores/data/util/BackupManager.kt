@@ -59,7 +59,10 @@ object BackupManager {
         "tippscores_dashboard",
         "tippscores_ui",
         "tippscores_slip_ui",
-        "tippscores_strong_alerts"
+        "tippscores_strong_alerts",
+        // Megjelenés (rejtett elemek, saját nézetek) és az utoljára használt szorzók
+        "tippscores_ui_layout",
+        "tippscores_recent_odds"
     )
 
     /** Az API-kulcs és a gépfüggő állapotok kimaradnak. */
