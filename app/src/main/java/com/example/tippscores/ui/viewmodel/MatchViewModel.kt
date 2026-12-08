@@ -445,7 +445,11 @@ class MatchViewModel(
 
                 val homeGoal = cur.first > prev.first
                 val awayGoal = cur.second > prev.second
-                if (!homeGoal && !awayGoal) return@forEach
+                // Visszavont gól: valamelyik csapat állása csökkent
+                val homeCancelled = cur.first < prev.first
+                val awayCancelled = cur.second < prev.second
+                val cancelled = (homeCancelled || awayCancelled) && !homeGoal && !awayGoal
+                if (!homeGoal && !awayGoal && !cancelled) return@forEach
 
                 val relevant =
                     favIds.contains(m.id) ||
@@ -457,12 +461,15 @@ class MatchViewModel(
                     _goalEvents.tryEmit(
                         GoalEvent(
                             matchId = m.id,
-                            scorerTeam = if (homeGoal) m.homeTeam else m.awayTeam,
+                            scorerTeam = if (cancelled) {
+                                if (homeCancelled) m.homeTeam else m.awayTeam
+                            } else if (homeGoal) m.homeTeam else m.awayTeam,
                             homeTeam = m.homeTeam,
                             awayTeam = m.awayTeam,
                             homeScore = cur.first,
                             awayScore = cur.second,
-                            status = m.status
+                            status = m.status,
+                            cancelled = cancelled
                         )
                     )
                 }
