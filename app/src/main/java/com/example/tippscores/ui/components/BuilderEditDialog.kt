@@ -188,6 +188,7 @@ fun BuilderEditDialog(
                         modifier = Modifier.width(110.dp)
                     )
                 }
+                OddQuickRow(onPick = { customOdd = it })
                 if (!unchanged && probability != null) {
                     Text("A szorzó becslés: írd át a fogadóirodád valós szorzójára!", color = colors.tertiaryText, fontSize = 10.sp)
                 }

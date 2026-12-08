@@ -443,6 +443,7 @@ fun BetBuilderCard(
                         modifier = Modifier.width(110.dp)
                     )
                 }
+                OddQuickRow(onPick = { customOdd = it }, version = comboVersion)
                 if (probability != null && odd != null && probability > 0.0) {
                     val value = probability * odd - 1.0
                     Text(
@@ -480,6 +481,7 @@ fun BetBuilderCard(
                 onClick = {
                     val p = probability ?: return@Button
                     val o = odd ?: return@Button
+                    com.example.tippscores.data.local.RecentOdds.add(context, o)
                     val lam = d?.lambdas
                     val ok = slipStore.addToDraft(
                         SlipLeg(

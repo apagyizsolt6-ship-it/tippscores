@@ -425,14 +425,30 @@ fun MatchRow(
                 if (showOdds) {
                     Spacer(modifier = Modifier.width(8.dp))
                     extras.odds?.let { o ->
-                        // A szorzókra koppintva egyből a meccs Szorzók füle nyílik meg
-                        Box(
-                            modifier = Modifier.clickable {
+                        val rowContext = androidx.compose.ui.platform.LocalContext.current
+                        val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+                        // Koppintás: a meccs Szorzók füle; hosszú nyomás egy szorzón: egyből a szelvényre
+                        RowOddsCells(
+                            odds = o,
+                            colors = colors,
+                            move = extras.oddsMove,
+                            onClick = {
                                 com.example.tippscores.ui.screens.DetailTabRequest.pending =
                                     com.example.tippscores.ui.screens.DetailTabRequest.ODDS
                                 onMatchClick(match.id)
+                            },
+                            onLongClick = { index ->
+                                val name = listOf("Hazai", "Döntetlen", "Vendég")[index]
+                                val value = listOf(o.home, o.draw, o.away)[index]
+                                actions.onAddLeg(match, name, value)
+                                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                                android.widget.Toast.makeText(
+                                    rowContext,
+                                    "🎟 $name ${String.format(java.util.Locale.US, "%.2f", value)} a szelvényre került",
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show()
                             }
-                        ) { RowOddsCells(o, colors, extras.oddsMove) }
+                        )
                     }
                 }
 

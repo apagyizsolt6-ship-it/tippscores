@@ -3,6 +3,7 @@ package com.example.tippscores.ui.components
 import com.example.tippscores.data.localization.TeamNames
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -108,14 +109,34 @@ private fun oddText(v: Double): String =
     if (v >= 10.0) String.format(Locale.US, "%.1f", v) else String.format(Locale.US, "%.2f", v)
 
 /** Az 1 / X / 2 szorzók három kis cellában, a favorit kiemelve. */
+/**
+ * Az 1 / X / 2 szorzók a soron. [onClick]: koppintás (a Szorzók fül megnyitása);
+ * [onLongClick]: hosszú nyomás egy szorzón (0 = hazai, 1 = döntetlen, 2 = vendég) – egyből a szelvényre.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun RowOddsCells(odds: ListOdds, colors: AppColorScheme, move: OddsMove? = null) {
+fun RowOddsCells(
+    odds: ListOdds,
+    colors: AppColorScheme,
+    move: OddsMove? = null,
+    onClick: (() -> Unit)? = null,
+    onLongClick: ((Int) -> Unit)? = null
+) {
     val values = listOf("1" to odds.home, "X" to odds.draw, "2" to odds.away)
     Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         values.forEachIndexed { index, (label, value) ->
             val fav = index == odds.favourite
             Column(
-                modifier = Modifier.width(32.dp),
+                modifier = Modifier
+                    .width(32.dp)
+                    .then(
+                        if (onClick != null || onLongClick != null) {
+                            Modifier.combinedClickable(
+                                onClick = { onClick?.invoke() },
+                                onLongClick = { onLongClick?.invoke(index) }
+                            )
+                        } else Modifier
+                    ),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 val dir = move?.at(index) ?: 0

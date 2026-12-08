@@ -61,12 +61,19 @@ fun GoalBannerHost(
 
     LaunchedEffect(events) {
         events.collectLatest { event ->
+            // Visszavont gól: a beállítás szerint (alapból be van kapcsolva)
+            if (event.cancelled && !com.example.tippscores.data.local.ApiPreferences(context).notifyGoalCancelled) {
+                return@collectLatest
+            }
             current = event
             visible = true
             GoalFeedback.vibrate(context)
             SpeechCommentator.speakIfEnabled(
                 context,
-                SpeechCommentator.goalSpeech(
+                if (event.cancelled) {
+                    "Gól visszavonva! " + TeamNames.display(event.homeTeam) + " " + TeamNames.display(event.awayTeam) +
+                        " " + event.homeScore + "-" + event.awayScore
+                } else SpeechCommentator.goalSpeech(
                     minute = SpeechCommentator.minuteOf(event.status),
                     home = TeamNames.display(event.homeTeam),
                     away = TeamNames.display(event.awayTeam),
@@ -121,7 +128,8 @@ private fun GoalBannerCard(
             .clip(RoundedCornerShape(18.dp))
             .background(
                 Brush.horizontalGradient(
-                    listOf(Color(0xFF15803D), Color(0xFF22C55E))
+                    if (event.cancelled) listOf(Color(0xFFB91C1C), Color(0xFFEF4444))
+                    else listOf(Color(0xFF15803D), Color(0xFF22C55E))
                 )
             )
             .clickable(onClick = onClick)
@@ -129,7 +137,7 @@ private fun GoalBannerCard(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            "⚽",
+            if (event.cancelled) "❌" else "⚽",
             fontSize = 30.sp,
             modifier = Modifier.scale(scale)
         )
@@ -138,7 +146,8 @@ private fun GoalBannerCard(
 
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                "GÓÓÓL! ${TeamNames.display(event.scorerTeam)}",
+                if (event.cancelled) "Gól visszavonva! ${TeamNames.display(event.scorerTeam)}"
+                else "GÓÓÓL! ${TeamNames.display(event.scorerTeam)}",
                 color = Color.White,
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 16.sp,

@@ -18,6 +18,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -38,6 +40,7 @@ fun AppearanceDialog(
 ) {
     val context = LocalContext.current
     val hidden = UiLayout.hidden
+    var newName by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -70,6 +73,52 @@ fun AppearanceDialog(
                             )
                         }
                     }
+                }
+
+                Spacer(Modifier.height(12.dp))
+                Text("Saját nézeteim", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Spacer(Modifier.height(4.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    UiLayout.profiles.forEach { (name, set) ->
+                        val chosen = UiLayout.isPreset(hidden, set)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Surface(
+                                modifier = Modifier.weight(1f).clickable { UiLayout.replace(context, set) },
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (chosen) ThemeSettings.accent.copy(alpha = 0.18f)
+                                else MaterialTheme.colorScheme.surfaceVariant
+                            ) {
+                                Text(
+                                    (if (chosen) "✔ " else "") + name,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                    fontWeight = if (chosen) FontWeight.Bold else FontWeight.Normal,
+                                    fontSize = 13.sp
+                                )
+                            }
+                            TextButton(onClick = { UiLayout.deleteProfile(context, name) }) { Text("🗑") }
+                        }
+                    }
+                    if (UiLayout.profiles.isEmpty()) {
+                        Text(
+                            "Még nincs saját nézeted. Állítsd be az elemeket, majd mentsd el névvel.",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    androidx.compose.material3.OutlinedTextField(
+                        value = newName,
+                        onValueChange = { newName = it },
+                        singleLine = true,
+                        label = { Text("Új nézet neve (pl. Meccsnap)") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    TextButton(
+                        enabled = newName.isNotBlank(),
+                        onClick = {
+                            UiLayout.saveProfile(context, newName)
+                            newName = ""
+                        }
+                    ) { Text("💾 A jelenlegi beállítás mentése") }
                 }
 
                 Spacer(Modifier.height(12.dp))

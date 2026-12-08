@@ -99,6 +99,44 @@ fun DiagnosticsSection() {
     Text(com.example.tippscores.data.local.CrashLog.memoryLine(), fontSize = 10.sp, color = Color(0xFF6B7280))
     Spacer(Modifier.height(8.dp))
 
+    // Csendben elnyelt hibák (az app nem állt meg, de valami nem sikerült)
+    val silent = remember(version) { com.example.tippscores.data.local.AppLog.all() }
+    Text("⚠ Elnyelt hibák (nem okoztak leállást)", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+    if (silent.isEmpty()) {
+        Text("Nincs rögzített elnyelt hiba.", fontSize = 11.sp)
+    } else {
+        silent.take(12).forEach { Text("• " + it.describe(), fontSize = 10.sp) }
+        if (silent.size > 12) Text("… és még ${silent.size - 12} tétel", fontSize = 10.sp, color = Color(0xFF6B7280))
+        Text(
+            "📤 Elnyelt hibák megosztása",
+            modifier = Modifier.padding(top = 6.dp).clickable {
+                val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(android.content.Intent.EXTRA_SUBJECT, "TippScores elnyelt hibák")
+                    putExtra(android.content.Intent.EXTRA_TEXT, com.example.tippscores.data.local.AppLog.asText())
+                }
+                context.startActivity(
+                    android.content.Intent.createChooser(send, "Napló megosztása")
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            },
+            color = ThemeSettings.accent,
+            fontWeight = FontWeight.Bold,
+            fontSize = 11.sp
+        )
+        Text(
+            "🗑 Elnyelt hibák törlése",
+            modifier = Modifier.padding(top = 4.dp).clickable {
+                com.example.tippscores.data.local.AppLog.clear()
+                version++
+            },
+            color = Color(0xFFDC2626),
+            fontWeight = FontWeight.Bold,
+            fontSize = 11.sp
+        )
+    }
+    Spacer(Modifier.height(8.dp))
+
     Text(
         "API-hívás ma: $calls" + (if (budget > 0) " / $budget" else "") +
             "  •  hiba ma: $today  •  napló: ${errors.size} tétel",
