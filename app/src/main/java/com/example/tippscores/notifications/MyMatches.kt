@@ -38,12 +38,18 @@ object MyMatches {
     /** Az értesítés kiegészítése, ha a meccs nálad van; null, ha nem. */
     fun note(context: Context, text: String): String? {
         return try {
-            val legs = SlipStore(context).slips()
-                .filter { it.status == SlipStatus.OPEN }
-                .flatMap { slip -> slip.legs.filter { it.won == null } }
-            val onSlip = legsIn(text, legs).distinctBy { it.matchId + it.outcome }
-            if (onSlip.isNotEmpty()) {
-                "🎟 Szelvényeden: " + onSlip.take(3).joinToString(", ") { legText(it) }
+            val open = SlipStore(context).slips().filter { it.status == SlipStatus.OPEN }
+            val lines = ArrayList<String>()
+            for (slip in open) {
+                val here = legsIn(text, slip.legs.filter { it.won == null }).distinctBy { it.matchId + it.outcome }
+                if (here.isEmpty()) continue
+                val good = slip.legs.count { it.won == true }
+                val total = slip.legs.size
+                val tail = if (total > 1) " · $good/$total láb már jó" else ""
+                lines.add(here.take(2).joinToString(", ") { legText(it) } + tail)
+            }
+            if (lines.isNotEmpty()) {
+                "🎟 Szelvényeden: " + lines.take(3).joinToString(" | ")
             } else {
                 val pinned = PinnedMatchStore(context).all().map { it.homeTeam to it.awayTeam }
                 if (pinnedIn(text, pinned)) "📌 Kitűzött meccsed" else null

@@ -369,8 +369,27 @@ object GoalChecker {
             context = context,
             notificationId = notificationId,
             title = if (mine != null && mine.startsWith("🎟")) "🎟 $title" else title,
-            text = if (mine != null) "$text\n$mine" else text
+            text = if (mine != null) "$text\n$mine" else text,
+            kind = if (isFavoriteEvent(context, title, text)) EventKind.FAV else NotificationHelper.kindFromTitle(title)
         )
+    }
+
+    /** Kedvenc csapat gólja, visszavont gólja, piros lapja vagy a meccs vége: saját hang/rezgés. */
+    private fun isFavoriteEvent(context: Context, title: String, text: String): Boolean {
+        return try {
+            val relevant = title.contains("⚽") || title.contains("🟥") || title.contains("❌") || title.contains("🏁")
+            if (!relevant) return false
+            val teams = com.example.tippscores.data.local.ApiPreferences(context).favoriteTeamNames
+            if (teams.isEmpty()) return false
+            val low = text.lowercase()
+            teams.any { t ->
+                t.isNotBlank() && (low.contains(t.lowercase()) ||
+                    low.contains(com.example.tippscores.data.localization.TeamNames.display(t).lowercase()))
+            }
+        } catch (e: Exception) {
+            AppLog.warn("GoalChecker", e)
+            false
+        }
     }
 
     /**

@@ -17,7 +17,9 @@ import com.example.tippscores.data.local.ApiPreferences
 enum class EventKind(val label: String, val pattern: LongArray) {
     GOAL("Gól", GoalFeedback.PATTERN),
     RED("Piros lap", longArrayOf(0, 500, 150, 500)),
-    INFO("Kezdés, félidő, vége", longArrayOf(0, 200))
+    INFO("Kezdés, félidő, vége", longArrayOf(0, 200)),
+    /** A kedvenc csapatod gólja, piros lapja, vége: saját, jól megkülönböztethető rezgés. */
+    FAV("Kedvenc csapat", longArrayOf(0, 120, 80, 120, 80, 400))
 }
 
 object NotificationHelper {
@@ -38,6 +40,7 @@ object NotificationHelper {
             EventKind.GOAL -> prefs.goalSoundProfile
             EventKind.RED -> prefs.redCardSoundProfile
             EventKind.INFO -> prefs.infoSoundProfile
+            EventKind.FAV -> prefs.favSoundProfile
         }.coerceIn(0, 3)
     }
 
