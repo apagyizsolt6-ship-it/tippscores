@@ -102,8 +102,20 @@ fun SlipActionRow(
 
 /** Szakaszcím számlálóval és opcionális jobb oldali kiegészítéssel. */
 @Composable
-fun SlipSectionHeader(title: String, count: Int?, trailing: String?, colors: AppColorScheme) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+fun SlipSectionHeader(
+    title: String,
+    count: Int?,
+    trailing: String?,
+    colors: AppColorScheme,
+    open: Boolean? = null,
+    onToggle: (() -> Unit)? = null
+) {
+    Row(
+        modifier = if (onToggle != null) {
+            Modifier.fillMaxWidth().clickable { onToggle() }.padding(vertical = 4.dp)
+        } else Modifier,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
         Text(
             title,
             color = colors.primaryText,
@@ -125,6 +137,10 @@ fun SlipSectionHeader(title: String, count: Int?, trailing: String?, colors: App
         if (trailing != null) {
             Spacer(Modifier.weight(1f))
             Text(trailing, color = colors.tertiaryText, fontSize = 11.sp)
+        }
+        if (open != null) {
+            Spacer(Modifier.weight(1f))
+            Text(if (open) "▲" else "▼", color = colors.secondaryText, fontSize = 12.sp)
         }
     }
 }

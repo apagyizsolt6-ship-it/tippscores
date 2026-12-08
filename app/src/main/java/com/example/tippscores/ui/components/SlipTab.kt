@@ -97,8 +97,10 @@ fun SlipTab(
     var selectedSystem by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     var historyFilter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
     var expandedRaw by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
-    // A fejlécre koppintva a szelvény teljesen összecsukható (csak a színes fej marad)
+    // Alapból minden szelvény zárt (csak a színes fej látszik); a fejlécre koppintva nyílik
     var foldedRaw by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var openSlipsOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var historyOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var toolsOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var tagFilter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     var deletedSlip by remember { mutableStateOf<Slip?>(null) }
@@ -212,9 +214,9 @@ fun SlipTab(
     val settledGroups = settledShown.groupBy { historyGroupLabel(it.createdAt) }
 
     val expandedIds = remember(expandedRaw) { expandedRaw.split(",").filter { it.isNotEmpty() }.toSet() }
-    val foldedIds = remember(foldedRaw) { foldedRaw.split(",").filter { it.isNotEmpty() }.toSet() }
+    val openedIds = remember(foldedRaw) { foldedRaw.split(",").filter { it.isNotEmpty() }.toSet() }
     fun toggleFolded(id: String) {
-        foldedRaw = (if (id in foldedIds) foldedIds - id else foldedIds + id).joinToString(",")
+        foldedRaw = (if (id in openedIds) openedIds - id else openedIds + id).joinToString(",")
     }
     fun toggleExpanded(id: String) {
         expandedRaw = (if (id in expandedIds) expandedIds - id else expandedIds + id).joinToString(",")
@@ -252,12 +254,14 @@ fun SlipTab(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
-            BankrollCard(
-                store = bankrollStore,
-                slips = slips,
-                version = bankrollVersion,
-                onChanged = { bankrollVersion++ }
-            )
+            FoldCard("💰 Bankroll") {
+                BankrollCard(
+                    store = bankrollStore,
+                    slips = slips,
+                    version = bankrollVersion,
+                    onChanged = { bankrollVersion++ }
+                )
+            }
         }
 
         // ---- Hero kártya: a készülő szelvény fő számai ----
@@ -677,17 +681,20 @@ fun SlipTab(
         if (openSlips.isNotEmpty()) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SlipSectionHeader("🟢 Nyitott szelvények", openSlips.size, null, colors)
+                    SlipSectionHeader(
+                        "🟢 Nyitott szelvények", openSlips.size, null, colors,
+                        open = openSlipsOpen, onToggle = { openSlipsOpen = !openSlipsOpen }
+                    )
                     OpenSlipsStrip(openSum, colors)
                 }
             }
-            items(openSlips, key = { "open-" + it.id }) { slip ->
+            if (openSlipsOpen) items(openSlips, key = { "open-" + it.id }) { slip ->
                 PlacedSlipCard(
                     slip = slip,
                     matches = matches,
                     colors = colors,
                     expanded = slip.id in expandedIds,
-                    folded = slip.id in foldedIds,
+                    folded = slip.id !in openedIds,
                     onFold = { toggleFolded(slip.id) },
                     notes = notes,
                     onNote = { noteTarget = it },
@@ -767,62 +774,67 @@ fun SlipTab(
         // ---- Összesítés ----
         if (stats.settled > 0) {
             item {
-                SlipPerformanceCard(slips = slips, stats = stats, colors = colors)
+                FoldCard("📊 Összesítés") { SlipPerformanceCard(slips = slips, stats = stats, colors = colors) }
             }
             item {
-                BetJournalCard(slips = slips, colors = colors)
+                FoldCard("📓 Fogadási napló") { BetJournalCard(slips = slips, colors = colors) }
             }
             if (slips.any { sl -> sl.legs.any { it.market == com.example.tippscores.domain.BetMarkets.BUILDER && it.won != null } }) {
                 item {
-                    BuilderStatsCard(slips = slips, colors = colors)
+                    FoldCard("🧩 Fogadáskészítő statisztika") { BuilderStatsCard(slips = slips, colors = colors) }
                 }
             }
             item {
-                ProfitCalendarCard(slips = slips, colors = colors)
+                FoldCard("📅 Profit naptár") { ProfitCalendarCard(slips = slips, colors = colors) }
             }
             val bookmakerStats = com.example.tippscores.domain.SlipBookmakers.from(slips)
             if (bookmakerStats.isNotEmpty()) {
                 item {
-                    SlipBookmakerCard(
-                        stats = bookmakerStats,
-                        missing = com.example.tippscores.domain.SlipBookmakers.missing(slips),
-                        colors = colors
-                    )
+                    FoldCard("🏦 Fogadóirodák") {
+                        SlipBookmakerCard(
+                            stats = bookmakerStats,
+                            missing = com.example.tippscores.domain.SlipBookmakers.missing(slips),
+                            colors = colors
+                        )
+                    }
                 }
             }
             val tagStats = com.example.tippscores.domain.SlipTagStats.from(slips)
             if (tagStats.isNotEmpty()) {
                 item {
-                    SlipTagStatsCard(stats = tagStats, colors = colors)
+                    FoldCard("🏷 Címkék") { SlipTagStatsCard(stats = tagStats, colors = colors) }
                 }
             }
             val leagueStats = com.example.tippscores.domain.LeagueRecord.from(slips)
             if (leagueStats.any { it.units != 0.0 }) {
                 item {
-                    LeagueRecordCard(stats = leagueStats, colors = colors)
+                    FoldCard("🏆 Ligák") { LeagueRecordCard(stats = leagueStats, colors = colors) }
                 }
             }
             val teamStats = com.example.tippscores.domain.TeamRecord.from(slips)
             if (teamStats.any { it.units != 0.0 }) {
                 item {
-                    TeamRecordCard(stats = teamStats, colors = colors)
+                    FoldCard("👕 Csapatok") { TeamRecordCard(stats = teamStats, colors = colors) }
                 }
             }
         }
 
         // ---- Mentett fogadáskészítő-kombók ----
         item {
-            SavedComboCard(
-                matches = matches,
-                slipStore = store,
-                colors = colors,
-                onChanged = { changed() }
-            )
+            FoldCard("🧩 Mentett fogadáskészítő-kombók") {
+                SavedComboCard(
+                    matches = matches,
+                    slipStore = store,
+                    colors = colors,
+                    onChanged = { changed() }
+                )
+            }
         }
 
         // ---- Sablonok ----
         if (templates.isNotEmpty()) {
             item {
+              FoldCard("📌 Mentett sablonok") {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
@@ -858,6 +870,7 @@ fun SlipTab(
                         }
                     }
                 }
+              }
             }
         }
 
@@ -866,14 +879,17 @@ fun SlipTab(
         if (settledAll.isNotEmpty() || allTags.isNotEmpty()) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SlipSectionHeader("📜 Előzmények", settledAll.size, null, colors)
-                    SlipTagFilterRow(
+                    SlipSectionHeader(
+                        "📜 Előzmények", settledAll.size, null, colors,
+                        open = historyOpen, onToggle = { historyOpen = !historyOpen }
+                    )
+                    if (historyOpen) SlipTagFilterRow(
                         tags = allTags,
                         selected = tagFilter,
                         colors = colors,
                         onSelect = { tagFilter = it }
                     )
-                    if (settledAll.isNotEmpty()) {
+                    if (historyOpen && settledAll.isNotEmpty()) {
                         SlipHistoryFilterRow(
                             selected = historyFilter,
                             counts = listOf(
@@ -888,7 +904,7 @@ fun SlipTab(
                 }
             }
         }
-        settledGroups.forEach { (groupLabel, groupSlips) ->
+        if (historyOpen) settledGroups.forEach { (groupLabel, groupSlips) ->
             item(key = "grp-$groupLabel") {
                 HistoryGroupHeader(
                     label = groupLabel,
@@ -903,7 +919,7 @@ fun SlipTab(
                     matches = matches,
                     colors = colors,
                     expanded = slip.id in expandedIds,
-                    folded = slip.id in foldedIds,
+                    folded = slip.id !in openedIds,
                     onFold = { toggleFolded(slip.id) },
                     notes = notes,
                     onNote = { noteTarget = it },
