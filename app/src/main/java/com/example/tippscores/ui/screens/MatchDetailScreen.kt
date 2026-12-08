@@ -202,7 +202,15 @@ fun MatchDetailScreen(
     onOpenSlip: (() -> Unit)? = null
 ) {
     val colors = LocalAppColors.current
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedTab by remember { mutableIntStateOf(DetailTabRequest.pending ?: 0) }
+    // Másik képernyőről kért fül (pl. a lista szorzóira koppintva a Szorzók)
+    val requestedDetailTab = DetailTabRequest.pending
+    LaunchedEffect(requestedDetailTab) {
+        if (requestedDetailTab != null) {
+            selectedTab = requestedDetailTab
+            DetailTabRequest.pending = null
+        }
+    }
 
     // A kezdőcsapat-pálya szezonstatisztikái (a bajnoki statisztikából, játékos-azonosító szerint).
     var pitchStats by remember(match?.id) {

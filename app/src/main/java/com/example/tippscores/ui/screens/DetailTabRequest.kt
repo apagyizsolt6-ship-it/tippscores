@@ -1,0 +1,16 @@
+package com.example.tippscores.ui.screens
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+
+/**
+ * A meccs részleteinek megnyitásakor kért fül (pl. a meccslista szorzóira koppintva a Szorzók fül).
+ * A meccs-részletek képernyő felhasználja, majd törli.
+ */
+object DetailTabRequest {
+    /** A "Szorzók" fül sorszáma a meccs részletei fülsorában. */
+    const val ODDS = 6
+
+    var pending: Int? by mutableStateOf(null)
+}
