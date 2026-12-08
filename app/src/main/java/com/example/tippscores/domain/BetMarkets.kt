@@ -151,6 +151,25 @@ object BetMarkets {
 
     fun isCountPart(part: String): Boolean = parseCountPart(part) != null
 
+    /** A szöglet-/lapszám rész jelenlegi értéke az élő rekordból; null, ha nem ilyen rész vagy nincs adat. */
+    fun countValue(part: String, rec: com.example.tippscores.domain.MatchStatRecord?): Int? {
+        val c = parseCountPart(part) ?: return null
+        if (rec == null) return null
+        return if (c.kind == CORNER) {
+            when (c.unit) { 'T' -> rec.corners; 'H' -> rec.homeCorners; else -> rec.awayCorners }
+        } else {
+            when (c.unit) { 'T' -> rec.cards; 'H' -> rec.homeCards; else -> rec.awayCards }
+        }
+    }
+
+    /** Igaz, ha a „kevesebb mint” rész vonalát az élő szám már átlépte (a számláló nem csökkenhet): elbukott. */
+    private fun impossibleCount(part: String, rec: com.example.tippscores.domain.MatchStatRecord?): Boolean {
+        val c = parseCountPart(part) ?: return false
+        if (c.over) return false
+        val v = countValue(part, rec) ?: return false
+        return v > c.line
+    }
+
     /** A szöglet-/lapszám rész fajtája (CORNER / CARD) és egysége ('T', 'H', 'A'); null, ha nem ilyen rész. */
     fun countKindUnit(part: String): Pair<String, Char>? = parseCountPart(part)?.let { it.kind to it.unit }
 
@@ -342,19 +361,37 @@ object BetMarkets {
     fun impossibleParts(outcome: String, h: Int, a: Int, home: String, away: String): List<String> =
         parts(outcome).filter { impossible(it, h, a) }.map { describePart(it, home, away) }
 
-    fun anyImpossible(outcome: String, h: Int, a: Int): Boolean =
-        parts(outcome).any { impossible(it, h, a) }
+    fun anyImpossible(outcome: String, h: Int, a: Int, rec: com.example.tippscores.domain.MatchStatRecord? = null): Boolean =
+        parts(outcome).any { impossible(it, h, a) || impossibleCount(it, rec) }
 
-    /** „Mi kell még": soronként ✓ (most teljesül), … (még teljesülhet), ✗ (már nem teljesülhet), ? (nincs élő adat). */
-    fun needText(outcome: String, h: Int, a: Int, home: String, away: String): String =
+    /**
+     * „Mi kell még": soronként ✓ (most teljesül / biztosan teljesült), … (még teljesülhet), ✗ (már nem teljesülhet),
+     * ? (nincs élő adat). Szöglet-/lapszámnál zárójelben a jelenlegi szám, ha van élő adat ([rec]).
+     */
+    fun needText(
+        outcome: String,
+        h: Int,
+        a: Int,
+        home: String,
+        away: String,
+        rec: com.example.tippscores.domain.MatchStatRecord? = null
+    ): String =
         parts(outcome).joinToString(" · ") { p ->
+            val info = parseCountPart(p)
+            val cv = if (info != null) countValue(p, rec) else null
             val sym = when {
+                info != null -> when {
+                    cv == null -> "?"
+                    impossibleCount(p, rec) -> "✗"
+                    info.over && partWins(p, h, a, rec) == true -> "✓"
+                    else -> "…"
+                }
                 !isGoalPart(p) -> "?"
                 impossible(p, h, a) -> "✗"
                 partWins(p, h, a) == true -> "✓"
                 else -> "…"
             }
-            sym + " " + describePart(p, home, away)
+            sym + " " + describePart(p, home, away) + (if (cv != null) " (jelenleg $cv)" else "")
         }
 
     /** A fogadáskészítő élő esélye a hátralévő várható gólokból; null, ha szöglet-/lapszám is van benne. */

@@ -169,7 +169,12 @@ object SlipLiveInsights {
                 else -> null
             }
             market == BetMarkets.BUILDER ->
-                BetMarkets.needText(leg.outcome, h, a, leg.homeTeam, leg.awayTeam)
+                BetMarkets.needText(leg.outcome, h, a, leg.homeTeam, leg.awayTeam, LiveCountsCache.get(leg.matchId))
+            BetMarkets.isCountMarket(market) ->
+                BetMarkets.needText(
+                    BetMarkets.countMarketPart(market, leg.outcome), h, a, leg.homeTeam, leg.awayTeam,
+                    LiveCountsCache.get(leg.matchId)
+                )
             market.contains("Mindkét") -> {
                 val both = h > 0 && a > 0
                 when (leg.outcome) {
