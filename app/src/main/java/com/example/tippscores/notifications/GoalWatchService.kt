@@ -70,10 +70,14 @@ class GoalWatchService : Service() {
             val text = try {
                 // Kezdőcsapat-ellenőrzés csak ~2 percenként (hogy ne fogyjon az API-keret).
                 val watched = GoalChecker.run(applicationContext, withLineups = tick % 6 == 0)
-                if (watched > 0) "Élő követett meccsek: $watched" else "Nincs élő követett meccs"
+                // Élő követett meccs alatt ébren tartja a processzort és a Wi-Fit (kikapcsolt kijelzőnél is)
+                if (watched > 0) KeepAlive.hold(applicationContext) else KeepAlive.release()
+                val clock = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date())
+                (if (watched > 0) "Élő követett meccsek: $watched" else "Nincs élő követett meccs") + " · $clock"
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                KeepAlive.release()
                 "Nincs kapcsolat – újrapróbálom…"
             }
 
@@ -137,6 +141,7 @@ class GoalWatchService : Service() {
     }
 
     override fun onDestroy() {
+        KeepAlive.release()
         loopJob?.cancel()
         scope.cancel()
         super.onDestroy()
