@@ -2,6 +2,8 @@ package com.example.tippscores.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -223,11 +225,11 @@ fun BetBuilderCard(
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(16.dp),
         color = colors.cardBackground,
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.55f))
+        border = BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
     ) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("🧩 Fogadáskészítő", color = colors.primaryText, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
             Text(
                 "Válassz ki ${BetMarkets.MIN_PARTS}–${BetMarkets.MAX_PARTS} kimenetelt ebből a meccsből (mint a Tippmixnél). " +
@@ -282,6 +284,8 @@ fun BetBuilderCard(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(colors.chipBackground.copy(alpha = 0.7f))
                             .clickable {
                                 added = false
                                 customOdd = null
@@ -291,7 +295,7 @@ fun BetBuilderCard(
                                     picked.add((mk?.groupOf(part) ?: part) to part)
                                 }
                             }
-                            .padding(vertical = 3.dp),
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
@@ -322,15 +326,39 @@ fun BetBuilderCard(
                         colors = colors,
                         onToggle = { sectionOpen[section] = !open }
                     )
-                    if (open) inSection.forEach { market ->
-                        Text(market.title, color = colors.primaryText, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
-                        Row(
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            MarketOrder.sortOutcomes(market.options) { it.label }.forEach { o ->
-                                val g = market.groupOf(o.part)
-                                Chip(picked.any { it.first == g && it.second == o.part }, o.label + "  " + o.hint) { toggle(g, o.part) }
+                    if (open) inSection.forEachIndexed { marketIndex, market ->
+                        if (marketIndex > 0) {
+                            androidx.compose.material3.HorizontalDivider(color = colors.divider.copy(alpha = 0.35f))
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Surface(
+                                modifier = Modifier.width(4.dp).height(16.dp),
+                                shape = RoundedCornerShape(2.dp),
+                                color = accent
+                            ) {}
+                            Spacer(Modifier.width(8.dp))
+                            Text(market.title, color = colors.primaryText, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+                        }
+                        val sortedOptions = MarketOrder.sortOutcomes(market.options) { it.label }
+                        val perRow = if (sortedOptions.size == 2 || sortedOptions.size == 4) 2 else 3
+                        sortedOptions.chunked(perRow).forEach { rowItems ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                rowItems.forEach { o ->
+                                    val g = market.groupOf(o.part)
+                                    ChipCard(
+                                        modifier = Modifier.weight(1f),
+                                        label = o.label,
+                                        mainText = o.hint,
+                                        subText = null,
+                                        bestText = null,
+                                        isTop = false,
+                                        selected = picked.any { it.first == g && it.second == o.part },
+                                        pickable = true,
+                                        colors = colors,
+                                        onClick = { toggle(g, o.part) }
+                                    )
+                                }
+                                repeat(perRow - rowItems.size) { Spacer(Modifier.weight(1f)) }
                             }
                         }
                     }
@@ -349,9 +377,9 @@ fun BetBuilderCard(
                         "Ezekhez nincs fogadóirodai szorzó az adatforrásban: a % a modell becslése, a szorzót te adod meg.",
                         color = colors.tertiaryText, fontSize = 10.sp
                     )
-                    if (d != null && d.counts == null) {
+                    if (d != null && d.counts?.fallback == true) {
                         Text(
-                            "Szöglet és lap: ehhez a bajnoksághoz még nincs letöltött statisztika (az Esélyes fül tölti le).",
+                            "Szöglet és lap: ehhez a bajnoksághoz nincs letöltött statisztika, ezért általános átlaggal számol (szöglet ~10, büntetőpont ~4 meccsenként). A szorzót te adod meg.",
                             color = colors.tertiaryText, fontSize = 10.sp
                         )
                     }

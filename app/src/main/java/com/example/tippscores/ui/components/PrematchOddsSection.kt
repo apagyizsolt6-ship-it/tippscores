@@ -317,6 +317,32 @@ private fun OddsChip(
     pickable: Boolean,
     colors: AppColorScheme,
     onClick: () -> Unit
+) = ChipCard(
+    modifier = modifier,
+    label = label,
+    mainText = String.format(Locale.US, "%.2f", average),
+    subText = String.format(Locale.US, "%.0f", probability * 100) + "%",
+    bestText = bestText,
+    isTop = isTop,
+    selected = selected,
+    pickable = pickable,
+    colors = colors,
+    onClick = onClick
+)
+
+/** A szorzók és a fogadáskészítő közös chip-kártyája. */
+@Composable
+internal fun ChipCard(
+    modifier: Modifier,
+    label: String,
+    mainText: String,
+    subText: String?,
+    bestText: String?,
+    isTop: Boolean,
+    selected: Boolean,
+    pickable: Boolean,
+    colors: AppColorScheme,
+    onClick: () -> Unit
 ) {
     val accent = Accent
     val shape = RoundedCornerShape(14.dp)
@@ -350,17 +376,14 @@ private fun OddsChip(
             )
             Spacer(Modifier.height(3.dp))
             Text(
-                (if (selected) "✓ " else "") + String.format(Locale.US, "%.2f", average),
+                (if (selected) "✓ " else "") + mainText,
                 color = textColor,
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 17.sp
             )
-            Text(
-                String.format(Locale.US, "%.0f", probability * 100) + "%",
-                color = subColor,
-                fontWeight = FontWeight.Bold,
-                fontSize = 11.sp
-            )
+            if (subText != null) {
+                Text(subText, color = subColor, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+            }
             if (bestText != null) {
                 Text(bestText, color = subColor, fontSize = 9.sp, maxLines = 1, textAlign = TextAlign.Center)
             }

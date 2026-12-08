@@ -61,7 +61,7 @@ fun CountTipCard(
     val accent = ThemeSettings.accent
 
     val counts by produceState<BetMarkets.Counts?>(null, match.id) {
-        value = withContext(Dispatchers.Default) { BuilderModel.counts(context, match) }
+        value = withContext(Dispatchers.Default) { BuilderModel.realCounts(context, match) }
     }
     val c = counts ?: return
     if (c.corners == null && c.cards == null) return

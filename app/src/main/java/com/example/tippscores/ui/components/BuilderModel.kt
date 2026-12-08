@@ -51,8 +51,15 @@ internal object BuilderModel {
         return BuilderLambdas(1.45, 1.15, false)
     }
 
+    /**
+     * A fogadáskészítő számára mindig van szöglet-/lapmodell: a letöltött statisztika, ennek híján általános átlagok.
+     * Így a szöglet és a lap a statisztika letöltésétől függetlenül is fogadható.
+     */
+    fun counts(context: Context, match: Match): BetMarkets.Counts =
+        realCounts(context, match) ?: BetMarkets.Counts.DEFAULT
+
     /** A szöglet- és lapszám várható értéke a már letöltött bajnoki statisztikából; null, ha nincs. */
-    fun counts(context: Context, match: Match): BetMarkets.Counts? {
+    fun realCounts(context: Context, match: Match): BetMarkets.Counts? {
         return try {
             TeamStatsStore.ensureLoaded(context)
             val idx = TeamStatPriors.get(match.leagueId) ?: return null

@@ -424,7 +424,16 @@ fun MatchRow(
 
                 if (showOdds) {
                     Spacer(modifier = Modifier.width(8.dp))
-                    extras.odds?.let { RowOddsCells(it, colors, extras.oddsMove) }
+                    extras.odds?.let { o ->
+                        // A szorzókra koppintva egyből a meccs Szorzók füle nyílik meg
+                        Box(
+                            modifier = Modifier.clickable {
+                                com.example.tippscores.ui.screens.DetailTabRequest.pending =
+                                    com.example.tippscores.ui.screens.DetailTabRequest.ODDS
+                                onMatchClick(match.id)
+                            }
+                        ) { RowOddsCells(o, colors, extras.oddsMove) }
+                    }
                 }
 
                 if (hasIcons) {
