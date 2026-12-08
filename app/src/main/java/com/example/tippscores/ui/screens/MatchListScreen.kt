@@ -312,6 +312,16 @@ fun MatchListScreen(
         }
     }
 
+    // Másik képernyőről (pl. a meccs részleteiből) kért fülváltás
+    val requestedTab = com.example.tippscores.ui.screens.TabRequest.pending
+    LaunchedEffect(requestedTab) {
+        if (requestedTab != null) {
+            selectedTab = tabForKey(requestedTab)
+            leagueFilter = null
+            com.example.tippscores.ui.screens.TabRequest.pending = null
+        }
+    }
+
     // A frissítő ciklus mindig a legfrissebb listát és takart-állapotot lássa.
     val matchesNow by androidx.compose.runtime.rememberUpdatedState(matches)
     val coveredNow by androidx.compose.runtime.rememberUpdatedState(isCovered)

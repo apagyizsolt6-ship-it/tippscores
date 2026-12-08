@@ -198,7 +198,8 @@ fun MatchDetailScreen(
     onOpenPlayerProfile: (String, String) -> Unit = { _, _ -> },
     detailsUpdatedAt: Long? = null,
     detailsRefreshing: Boolean = false,
-    onRefreshNow: () -> Unit = {}
+    onRefreshNow: () -> Unit = {},
+    onOpenSlip: (() -> Unit)? = null
 ) {
     val colors = LocalAppColors.current
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -793,7 +794,8 @@ fun MatchDetailScreen(
                                     odds = preview?.odds,
                                     loading = previewLoading,
                                     finished = TipStore.isFinishedStatus(match.status),
-                                    match = match
+                                    match = match,
+                                    onOpenSlip = onOpenSlip
                                 )
 
                                 if (!TipStore.isFinishedStatus(match.status)) {
