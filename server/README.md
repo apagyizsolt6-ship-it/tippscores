@@ -22,6 +22,21 @@ A `/v1/...` hívásokhoz az `X-Family-Code` fejléc kell (a közös családi kó
 5. Indítás: `docker compose up -d --build`
 6. Ellenőrzés: böngészőben nyisd meg `https://a-neved.duckdns.org/health` – `"ok": true` kell.
 
+## Beüzemelés Renderen (nincs szükség SSH-ra és saját gépre)
+A szervernek folyamatosan futnia kell, ezért **fizetős (Starter) példány** kell: az ingyenes 15 perc forgalom nélkül
+leáll, és a helyi fájlokat (az SQLite adatbázist) is elveszti. A Starter nem áll le, és mellé csatolható tartós lemez.
+1. render.com → fiók → **New → Web Service** → kösd össze a GitHub-fiókoddal, és válaszd a projekt tárolóját.
+2. **Root Directory:** `server` · **Language / Runtime:** Docker · **Region:** Frankfurt · **Instance Type:** Starter.
+3. **Disks → Add Disk:** Mount Path `/data`, 1 GB.
+4. **Environment Variables:**
+   - `STATPAL_KEY` = a StatPal kulcsod
+   - `FAMILY_CODE` = a közös családi kód (hosszú, egyedi)
+   - `FCM_SERVICE_ACCOUNT_FILE` = `/etc/secrets/firebase.json`
+5. **Secret Files → Add Secret File:** Filename `firebase.json`, a tartalom a Firebase-ből letöltött szolgáltatásfiók-kulcs.
+6. **Health Check Path:** `/health`
+7. Deploy. A kapott cím (pl. `https://tippscores-server.onrender.com`) az, amit az appba a „Szerver címe” mezőbe írsz.
+A DuckDNS és a Caddy ilyenkor nem kell (a Render maga adja a címet és a titkosítást).
+
 ## Helyi próba (Docker nélkül)
 ```
 pip install -r requirements.txt
