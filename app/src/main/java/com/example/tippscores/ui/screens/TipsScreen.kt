@@ -1,6 +1,11 @@
 package com.example.tippscores.ui.screens
 
 import com.example.tippscores.ui.components.premiumTopBar
+import androidx.compose.animation.animateContentSize
+import com.example.tippscores.ui.components.TipsRevealBar
+import com.example.tippscores.ui.components.bounceClickable
+import com.example.tippscores.ui.components.tierStripe
+import com.example.tippscores.ui.theme.ThemeSettings
 import com.example.tippscores.data.localization.TeamNames
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -279,19 +284,31 @@ internal fun StatsCard(stats: com.example.tippscores.data.local.TipStats, colors
         color = colors.cardBackground,
         border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(
+        Column(modifier = Modifier.tierStripe(ThemeSettings.accent).padding(start = 19.dp, top = 16.dp, end = 16.dp, bottom = 16.dp)) {
+            com.example.tippscores.ui.components.CountUpText(
                 "${stats.points} pont",
-                color = colors.primaryText,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 28.sp
+                style = androidx.compose.ui.text.TextStyle(
+                    color = colors.primaryText,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 28.sp
+                )
             )
             Text(
                 "${stats.total} tipp • ${stats.settled} kiértékelve",
                 color = colors.secondaryText,
                 fontSize = 12.sp
             )
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
+            if (stats.settled > 0) {
+                TipsRevealBar(
+                    fraction = stats.hitRatePercent / 100f,
+                    color = if (stats.hitRatePercent >= 50) Good else Pending,
+                    track = colors.chipBackground,
+                    key = "own-hit-${stats.settled}-${stats.outcomeHits}",
+                    height = 6.dp
+                )
+                Spacer(Modifier.height(10.dp))
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -328,7 +345,10 @@ internal fun TipRow(tip: Tip, colors: AppColorScheme, onDelete: () -> Unit) {
         border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
     ) {
         Row(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier
+                .animateContentSize()
+                .tierStripe(accent)
+                .padding(start = 17.dp, top = 14.dp, end = 14.dp, bottom = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
@@ -353,13 +373,23 @@ internal fun TipRow(tip: Tip, colors: AppColorScheme, onDelete: () -> Unit) {
                     Text(
                         "Törlés",
                         color = Bad,
-                        fontSize = 10.sp,
-                        modifier = Modifier.clickable(onClick = onDelete)
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 11.sp,
+                        modifier = Modifier
+                            .bounceClickable(onClick = onDelete)
+                            .padding(vertical = 2.dp)
                     )
                 }
             }
 
-            Surface(shape = RoundedCornerShape(10.dp), color = accent) {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = androidx.compose.animation.animateColorAsState(
+                    accent,
+                    androidx.compose.animation.core.tween(300),
+                    label = "tipBadge"
+                ).value
+            ) {
                 Text(
                     if (points == null) "függő" else "$points p",
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -398,13 +428,27 @@ fun OwnTipsTab(tipStore: TipStore) {
                     color = colors.cardBackground,
         border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
                 ) {
-                    Text(
-                        "Még nincs tipped. Nyiss meg egy mérkőzést, és a „Tipp” fülön add le az első tippedet!",
-                        modifier = Modifier.padding(18.dp),
-                        color = colors.secondaryText,
-                        fontSize = 12.sp,
-                        textAlign = TextAlign.Center
-                    )
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text("📝", fontSize = 30.sp)
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "Még nincs tipped",
+                            color = colors.primaryText,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "Nyiss meg egy mérkőzést, és a „Tipp” fülön add le az első tippedet. " +
+                                "A végeredmény után automatikusan kiértékeljük, és itt gyűlnek a pontjaid.",
+                            color = colors.secondaryText,
+                            fontSize = 12.sp,
+                            textAlign = TextAlign.Center
+                        )
+                    }
                 }
             }
         }
