@@ -2,6 +2,7 @@ package com.example.tippscores.ui.components
 
 import com.example.tippscores.data.localization.TeamNames
 import androidx.compose.foundation.background
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -754,7 +755,8 @@ private fun AdvPill(text: String, bg: Color, fg: Color) {
 }
 
 @Composable
-private fun AdvBar(frac: Double, color: Color, colors: AppColorScheme) {
+private fun AdvBar(frac: Double, color: Color, colors: AppColorScheme, key: String = "") {
+    val reveal = rememberRevealOnce(if (key.isEmpty()) "adv-anon" else key, 550)
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -766,6 +768,7 @@ private fun AdvBar(frac: Double, color: Color, colors: AppColorScheme) {
             modifier = Modifier
                 .fillMaxWidth(frac.coerceIn(0.02, 1.0).toFloat())
                 .fillMaxHeight()
+                .revealFromStart(reveal)
                 .clip(RoundedCornerShape(50))
                 .background(color)
         )
@@ -794,7 +797,7 @@ private fun PickRow(p: AdvisorPick, big: Boolean, open: Boolean, colors: AppColo
             Text(if (open) "  ▲" else "  ▼", color = colors.tertiaryText, fontSize = 10.sp)
         }
         Spacer(Modifier.height(5.dp))
-        AdvBar(p.prob, tone, colors)
+        AdvBar(p.prob, tone, colors, "ab-${p.label}-${p.group}-${(p.prob * 1000).toInt()}")
         Row(modifier = Modifier.padding(top = 5.dp), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
             AdvPill(p.conviction.stars + " " + p.conviction.label, tone.copy(alpha = 0.15f), tone)
             AdvPill(p.tier.label, advTierColor(p.tier, colors).copy(alpha = 0.15f), advTierColor(p.tier, colors))
@@ -816,7 +819,7 @@ private fun PickDetail(p: AdvisorPick, colors: AppColorScheme, onPro: () -> Unit
         Spacer(Modifier.height(6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Surface(
-                modifier = Modifier.clickable(onClick = onPro),
+                modifier = Modifier.bounceClickable(onClick = onPro),
                 shape = RoundedCornerShape(50),
                 color = colors.chipBackground
             ) {
@@ -830,7 +833,7 @@ private fun PickDetail(p: AdvisorPick, colors: AppColorScheme, onPro: () -> Unit
             }
         if (p.slipMarket != null) {
             Surface(
-                modifier = Modifier.clickable(onClick = onSlip),
+                modifier = Modifier.bounceClickable(onClick = onSlip),
                 shape = RoundedCornerShape(50),
                 color = ThemeSettings.accent
             ) {
@@ -858,16 +861,20 @@ private fun AdvGroupChips(selected: Int, colors: AppColorScheme, onSelect: (Int)
 private fun AdvCard(colors: AppColorScheme, content: @Composable () -> Unit) {
     Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = colors.cardBackground,
         border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))) {
-        Column(modifier = Modifier.padding(14.dp)) { content() }
+        Column(modifier = Modifier.animateContentSize().padding(14.dp)) { content() }
     }
 }
 
 @Composable
 private fun AdvChip(text: String, selected: Boolean, colors: AppColorScheme, onClick: () -> Unit) {
     Surface(
-        modifier = Modifier.clickable(onClick = onClick),
+        modifier = Modifier.bounceClickable(onClick = onClick),
         shape = RoundedCornerShape(50),
-        color = if (selected) ThemeSettings.accent else colors.cardBackground
+        color = androidx.compose.animation.animateColorAsState(
+            if (selected) ThemeSettings.accent else colors.cardBackground,
+            androidx.compose.animation.core.tween(200),
+            label = "advChip"
+        ).value
     ) {
         Text(
             text,

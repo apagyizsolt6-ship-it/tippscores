@@ -2,6 +2,7 @@ package com.example.tippscores.ui.components
 
 import com.example.tippscores.data.localization.TeamNames
 import com.example.tippscores.ui.theme.ThemeSettings
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -187,6 +188,7 @@ fun ValueTipsTab(
                     )
                 }
             }
+            if (progressTotal > 0) item { TipsScanProgress(progressDone, progressTotal) }
         }
 
         val current = scan
@@ -741,17 +743,14 @@ private fun InfoText(text: String) {
 /** Összefoglaló sor a lista tetején: hány tipp, milyen megbízhatósággal. */
 @Composable
 private fun TipSummary(tips: List<ValueTip>, shown: Int, suspicious: Int) {
-    val colors = LocalAppColors.current
     if (tips.isNotEmpty()) {
         val strong = tips.count { it.tier == ValueTier.STRONG }
-        val medium = tips.size - strong
-        Text(
-            "💎 ${tips.size} megbízható tipp: $strong erős, $medium közepes" +
-                (if (shown < tips.size) " • a szűrő után $shown látszik" else "") +
-                (if (suspicious > 0) " • $suspicious gyanús elrejtve" else ""),
-            color = colors.secondaryText,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 11.sp
+        TipsSummaryStrip(
+            total = tips.size,
+            strong = strong,
+            medium = tips.size - strong,
+            shown = shown,
+            suspicious = suspicious
         )
     }
 }
@@ -794,7 +793,12 @@ private fun ValueTipCard(
         color = colors.cardBackground,
         border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(
+            modifier = Modifier
+                .animateContentSize()
+                .tierStripe(tierColor)
+                .padding(start = 17.dp, top = 14.dp, end = 14.dp, bottom = 14.dp)
+        ) {
             Text(
                 "${TeamNames.display(tip.homeTeam)} – ${TeamNames.display(tip.awayTeam)}",
                 color = colors.primaryText,
@@ -839,19 +843,13 @@ private fun ValueTipCard(
                     fontSize = 11.sp
                 )
                 Spacer(Modifier.width(8.dp))
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(5.dp)
-                        .background(colors.chipBackground, RoundedCornerShape(3.dp))
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(tip.confidence.coerceIn(3, 100) / 100f)
-                            .height(5.dp)
-                            .background(tierColor, RoundedCornerShape(3.dp))
-                    )
-                }
+                TipsRevealBar(
+                    fraction = tip.confidence.coerceIn(3, 100) / 100f,
+                    color = tierColor,
+                    track = colors.chipBackground,
+                    key = "vt-${tip.matchId}-${tip.market}-${tip.outcome}",
+                    modifier = Modifier.weight(1f)
+                )
                 Spacer(Modifier.width(8.dp))
                 Text(
                     "${tip.confidence}/100",
@@ -969,7 +967,7 @@ private fun ValueTipCard(
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable {
+                        .bounceClickable {
                             if (onSlip) {
                                 slipStore.removeFromDraft(tip.matchId)
                             } else {
@@ -991,7 +989,11 @@ private fun ValueTipCard(
                             onSlipChanged()
                         },
                     shape = RoundedCornerShape(10.dp),
-                    color = if (onSlip) colors.statusChipBackground else Accent
+                    color = androidx.compose.animation.animateColorAsState(
+                        if (onSlip) colors.statusChipBackground else Accent,
+                        androidx.compose.animation.core.tween(220),
+                        label = "slipBtn"
+                    ).value
                 ) {
                     Text(
                         if (onSlip) "✓ Szelvényen (koppints az eltávolításhoz)" else "+ Szelvényhez",
