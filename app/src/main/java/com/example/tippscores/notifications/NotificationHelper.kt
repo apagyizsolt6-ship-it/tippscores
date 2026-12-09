@@ -131,6 +131,8 @@ object NotificationHelper {
         kind: EventKind = kindFromTitle(title)
     ) {
         if (com.example.tippscores.data.local.QuietHours.mutes(context, goal = true)) return
+        // Ha ugyanez az esemény a helyi ellenőrzésből és a szerverről is megjön, csak az első jelenik meg
+        if (NotificationDedupe.isDuplicate(notificationId, text)) return
         val profile = profileFor(context, kind)
         val channelId = ensureEventChannel(context, kind, profile)
         show(
