@@ -57,7 +57,7 @@ object SlipLiveInsights {
                 val remA = LiveModel.remainingLambda(fa, minute ?: 45)
                 val hh = h!!
                 val aa = a!!
-                val p = liveProbability(leg, hh, aa, remH, remA)
+                val p = liveProbability(leg, hh, aa, remH, remA, LiveCountsCache.get(leg.matchId), minute ?: 45)
                 Raw(leg, need(leg, hh, aa), p ?: leg.blendedProb, p != null)
             } else {
                 Raw(leg, null, leg.blendedProb, false)
@@ -101,7 +101,15 @@ object SlipLiveInsights {
     // Élő esély
     // ---------------------------------------------------------------
 
-    internal fun liveProbability(leg: SlipLeg, h: Int, a: Int, remH: Double, remA: Double): Double? {
+    internal fun liveProbability(
+        leg: SlipLeg,
+        h: Int,
+        a: Int,
+        remH: Double,
+        remA: Double,
+        rec: MatchStatRecord? = null,
+        minute: Int? = null
+    ): Double? {
         val market = leg.market
         return when {
             market.contains("1X2") -> {
@@ -121,7 +129,10 @@ object SlipLiveInsights {
                     else -> null
                 }
             }
-            market == BetMarkets.BUILDER -> BetMarkets.liveProbability(leg.outcome, h, a, remH, remA)
+            market == BetMarkets.BUILDER || market == BetMarkets.PART_SINGLE ->
+                BetMarkets.liveProbability(leg.outcome, h, a, remH, remA, rec, minute)
+            BetMarkets.isCountMarket(market) ->
+                BetMarkets.liveProbability(BetMarkets.countMarketPart(market, leg.outcome), h, a, remH, remA, rec, minute)
             market.contains("Mindkét") -> {
                 val both = WinProbCurveBuilder.bothScore(h, a, remH, remA)
                 when (leg.outcome) {

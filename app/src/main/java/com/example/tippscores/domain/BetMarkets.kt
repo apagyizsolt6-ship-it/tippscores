@@ -394,16 +394,88 @@ object BetMarkets {
             sym + " " + describePart(p, home, away) + (if (cv != null) " (jelenleg $cv)" else "")
         }
 
-    /** A fogadáskészítő élő esélye a hátralévő várható gólokból; null, ha szöglet-/lapszám is van benne. */
-    fun liveProbability(outcome: String, h: Int, a: Int, remH: Double, remA: Double): Double? {
-        val parts = parts(outcome)
-        if (parts.any { !isGoalPart(it) }) return null
-        val g = scoreGrid(remH, remA)
-        var p = 0.0
-        for (i in 0 until N) for (j in 0 until N) {
-            if (parts.all { partWins(it, h + i, a + j) == true }) p += g[i][j]
+    /** A szöglet-/lapszám rész iránya és vonala: (több mint?, vonal); null, ha nem ilyen rész. */
+    fun countOverLine(part: String): Pair<Boolean, Double>? = parseCountPart(part)?.let { it.over to it.line }
+
+    /**
+     * Élő esély a szöglet-/lapszám részekre: az eddigi szám ([rec]) + a hátralévő idő várható darabszáma.
+     * A várható végső szám az általános átlag és az eddigi tempó keveréke (a meccs haladtával a tempó súlya nő).
+     * Null, ha valamelyik részhez nincs élő adat.
+     */
+    private fun liveCountsProbability(
+        parts: List<String>,
+        rec: com.example.tippscores.domain.MatchStatRecord,
+        minute: Int
+    ): Double? {
+        val prior = Counts.DEFAULT
+        val min = minute.coerceIn(0, 90)
+        val remFrac = maxOf(90 - min, 2) / 90.0
+        val w = minOf(min, 60) / 90.0
+        var p = 1.0
+        val groups = parts.mapNotNull { part -> parseCountPart(part)?.let { it to part } }.groupBy { it.first.kind to it.first.unit }
+        for ((key, list) in groups) {
+            val v = countValue(list.first().second, rec) ?: return null
+            val e = (if (key.first == CORNER) prior.corners else prior.cards) ?: return null
+            val priorMean = when (key.second) { 'T' -> e.total; 'H' -> e.home; else -> e.away }
+            val pace = if (min >= 10) v * 90.0 / min else priorMean
+            val full = (1 - w) * priorMean + w * pace
+            val rm = (full * remFrac).coerceAtLeast(0.05)
+            val disp = if (key.first == CORNER) CountModel.CORNER_DISPERSION else CountModel.CARD_DISPERSION
+            fun overT(line: Double): Double {
+                val t = line - v
+                return if (t < 0) 1.0 else CountModel.over(rm, t, disp)
+            }
+            var lower: Double? = null
+            var upper: Double? = null
+            for ((c, _) in list) {
+                if (c.over) { if (lower == null || c.line > lower) lower = c.line }
+                else { if (upper == null || c.line < upper) upper = c.line }
+            }
+            val lo = lower
+            val up = upper
+            p *= when {
+                lo != null && up != null -> if (up <= lo) 0.0 else (overT(lo) - overT(up)).coerceIn(0.0, 1.0)
+                lo != null -> overT(lo)
+                up != null -> (1.0 - overT(up)).coerceIn(0.0, 1.0)
+                else -> 1.0
+            }
         }
-        return p.coerceIn(0.0, 1.0)
+        return p
+    }
+
+    /**
+     * A fogadáskészítő élő esélye a hátralévő várható gólokból. Szöglet-/lapszám résznél az élő számlálóból
+     * ([rec], [minute]) is számol; ha az hiányzik, vagy más típusú rész (félidős stb.) van benne, null.
+     */
+    fun liveProbability(
+        outcome: String,
+        h: Int,
+        a: Int,
+        remH: Double,
+        remA: Double,
+        rec: com.example.tippscores.domain.MatchStatRecord? = null,
+        minute: Int? = null
+    ): Double? {
+        val parts = parts(outcome)
+        val goalParts = parts.filter { isGoalPart(it) }
+        val countParts = parts.filter { isCountPart(it) }
+        if (goalParts.size + countParts.size != parts.size) return null
+
+        var pc = 1.0
+        if (countParts.isNotEmpty()) {
+            if (rec == null || minute == null) return null
+            pc = liveCountsProbability(countParts, rec, minute) ?: return null
+        }
+        var pg = 1.0
+        if (goalParts.isNotEmpty()) {
+            val g = scoreGrid(remH, remA)
+            var sum = 0.0
+            for (i in 0 until N) for (j in 0 until N) {
+                if (goalParts.all { partWins(it, h + i, a + j) == true }) sum += g[i][j]
+            }
+            pg = sum
+        }
+        return (pg * pc).coerceIn(0.0, 1.0)
     }
 
     // ------------------------------------------------------------------
