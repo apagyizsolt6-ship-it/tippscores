@@ -10,6 +10,11 @@ class PushPrefs(context: Context) {
         get() = prefs.getBoolean("enabled", false)
         set(v) = prefs.edit().putBoolean("enabled", v).apply()
 
+    /** Az adatlekérések (StatPal) a szerver közös gyorsítótárán át menjenek (kevesebb API-hívás). */
+    var useProxy: Boolean
+        get() = prefs.getBoolean("use_proxy", true)
+        set(v) = prefs.edit().putBoolean("use_proxy", v).apply()
+
     var serverUrl: String
         get() = prefs.getString("server_url", "") ?: ""
         set(v) = prefs.edit().putString("server_url", v.trim()).apply()
