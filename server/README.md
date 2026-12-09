@@ -51,3 +51,12 @@ python -m unittest discover -s tests
 ## Adatforrás cseréje
 A `tippserver/provider.py`-ban a `LiveProvider` az egyetlen hely, amely a StatPalt ismeri. Másik szolgáltatónál csak ezt
 az osztályt kell megírni; az eseményfelismerés (`detector.py`) és a push változatlan marad.
+
+## Közös StatPal gyorsítótár (proxy)
+
+`GET /statpal/<StatPal útvonal>?<paraméterek>` + `X-Family-Code` fejléc. A szerver adja az `access_key`-t,
+a válaszokat útvonal-típus szerinti TTL-lel tárolja (élő 15 mp, napi lista 60 mp, tabella 10 perc, csapat/játékos 6 óra, szezonlista 1 nap),
+az egyidejű azonos kéréseket egyesíti, hibát nem tárol, upstream hiba esetén régi választ ad (`X-Cache: STALE`).
+A `/health` `proxy` blokkja mutatja a mai upstream hívásszámot és a találati arányt.
+
+Környezeti változók (mind opcionális): `PROXY_ENABLED` (1/0), `PROXY_DAILY_LIMIT` (0 = nincs plafon), `PROXY_CACHE_MB` (40).
