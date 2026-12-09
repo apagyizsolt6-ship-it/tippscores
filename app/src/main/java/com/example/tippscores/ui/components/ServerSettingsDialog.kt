@@ -1,0 +1,168 @@
+package com.example.tippscores.ui.components
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.tippscores.push.PushPrefs
+import com.example.tippscores.push.PushSync
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * A családi szerver beállításai: kapcsoló, a szerver címe, a közös családi kód, mentés + szinkron
+ * és próba-értesítés. A szerver a telefon kijelzőjétől függetlenül, a Google push rendszerén küld értesítést.
+ */
+@Composable
+fun ServerSettingsDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val prefs = remember { PushPrefs(context) }
+    val scope = rememberCoroutineScope()
+
+    var enabled by remember { mutableStateOf(prefs.enabled) }
+    var url by remember { mutableStateOf(prefs.serverUrl) }
+    var code by remember { mutableStateOf(prefs.familyCode) }
+    var showCode by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf(prefs.lastStatus) }
+    var busy by remember { mutableStateOf(false) }
+
+    fun persist() {
+        prefs.serverUrl = url
+        prefs.familyCode = code
+        prefs.enabled = enabled
+    }
+
+    AlertDialog(
+        onDismissRequest = {
+            persist()
+            onDismiss()
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                persist()
+                if (enabled) PushSync.syncAsync(context, force = true)
+                onDismiss()
+            }) { Text("Kész") }
+        },
+        title = { Text("🛰 Családi szerver (push)") },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    "A szerver a telefon kijelzőjétől függetlenül, a Google értesítési rendszerén küldi a " +
+                        "gól-, piros lap-, félidő- és végeredmény-értesítéseket, ezért zárolt telefonnál is időben jönnek. " +
+                        "A szerver címét és a családi kódot attól kapod, aki a szervert üzemelteti.",
+                    fontSize = 12.sp
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Szerver használata",
+                        modifier = Modifier.weight(1f),
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp
+                    )
+                    Switch(checked = enabled, onCheckedChange = { enabled = it })
+                }
+                Spacer(Modifier.height(6.dp))
+                OutlinedTextField(
+                    value = url,
+                    onValueChange = { url = it },
+                    label = { Text("Szerver címe") },
+                    placeholder = { Text("pl. csaladi-tipp.duckdns.org") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(6.dp))
+                OutlinedTextField(
+                    value = code,
+                    onValueChange = { code = it },
+                    label = { Text("Családi kód") },
+                    singleLine = true,
+                    visualTransformation = if (showCode) VisualTransformation.None else PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                TextButton(onClick = { showCode = !showCode }) {
+                    Text(if (showCode) "🙈 Kód elrejtése" else "👁 Kód megjelenítése")
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(
+                        enabled = !busy,
+                        onClick = {
+                            persist()
+                            if (!enabled) {
+                                status = "⚠️ Előbb kapcsold be a „Szerver használata” kapcsolót"
+                            } else {
+                                busy = true
+                                status = "Szinkron folyamatban…"
+                                scope.launch {
+                                    val result = withContext(Dispatchers.IO) { PushSync.sync(context) }
+                                    status = if (result.ok) PushPrefs(context).lastStatus else "⚠️ " + result.message
+                                    busy = false
+                                }
+                            }
+                        }
+                    ) { Text("💾 Mentés és szinkron") }
+                    TextButton(
+                        enabled = !busy,
+                        onClick = {
+                            persist()
+                            if (!enabled) {
+                                status = "⚠️ Előbb kapcsold be a „Szerver használata” kapcsolót"
+                            } else {
+                                busy = true
+                                status = "Próba-értesítés kérése…"
+                                scope.launch {
+                                    val result = withContext(Dispatchers.IO) { PushSync.testPush(context) }
+                                    status = (if (result.ok) "✅ " else "⚠️ ") + result.message
+                                    busy = false
+                                }
+                            }
+                        }
+                    ) { Text("🔔 Teszt értesítés") }
+                }
+                if (status.isNotBlank()) {
+                    Text(
+                        status,
+                        modifier = Modifier.padding(top = 4.dp),
+                        fontSize = 12.sp
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Tipp: a szerver címe https-sel működik (pl. csaladi-tipp.duckdns.org). " +
+                        "Az értesítés-típusokat (gól, piros lap, félidő…) az „Értesítések részletesen” ablakban állítod, " +
+                        "azok a szerverre is átmennek.",
+                    fontSize = 11.sp
+                )
+            }
+        }
+    )
+}

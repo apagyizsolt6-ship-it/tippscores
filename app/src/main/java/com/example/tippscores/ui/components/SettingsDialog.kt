@@ -59,6 +59,11 @@ fun SettingsDialog(
 
     var showNotificationSettings by remember { mutableStateOf(false) }
     var showUpdateDialog by remember { mutableStateOf(false) }
+    var showServerSettings by remember { mutableStateOf(false) }
+
+    if (showServerSettings) {
+        ServerSettingsDialog(onDismiss = { showServerSettings = false })
+    }
 
     if (showUpdateDialog) {
         UpdateDialog(onDismiss = { showUpdateDialog = false })
@@ -234,6 +239,10 @@ fun SettingsDialog(
 
                 TextButton(onClick = { showNotificationSettings = true }) {
                     Text("🔔 Értesítések részletesen (típusok, emlékeztető)")
+                }
+
+                TextButton(onClick = { showServerSettings = true }) {
+                    Text("🛰 Családi szerver (megbízható push)")
                 }
 
                 TextButton(onClick = onOpenAppearance) {
