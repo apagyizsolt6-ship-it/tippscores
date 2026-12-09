@@ -68,6 +68,7 @@ fun MatchRow(
     val colors = LocalAppColors.current
     var menuOpen by remember { mutableStateOf(false) }
     var slipOpen by remember { mutableStateOf(false) }
+    val goalFlash = remember { Animatable(0f) }
     val compact = extras.compact
     val finishedNow = !match.isLive && match.status.trim().uppercase() in setOf("FT", "AET", "PEN", "AP", "FINISHED")
     val showOdds = extras.odds != null && !match.isLive && !finishedNow
@@ -111,7 +112,7 @@ fun MatchRow(
                 colors.cardBackground
     ) {
 
-        Column(modifier = Modifier.liveRowAccent(match.isLive)) {
+        Column(modifier = Modifier.liveRowAccent(match.isLive).goalFlashGlow(goalFlash.asState())) {
 
             Row(
                 modifier =
@@ -383,9 +384,11 @@ fun MatchRow(
                     seenScore[0] = h
                     seenScore[1] = a2
                     if (changed && match.isLive) {
+                        goalFlash.snapTo(1f)
                         scorePop.snapTo(1f)
                         scorePop.animateTo(1.4f, tween(120))
                         scorePop.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
+                        goalFlash.animateTo(0f, tween(1500))
                     }
                 }
                 val popModifier = Modifier.graphicsLayer {
