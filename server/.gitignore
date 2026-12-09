@@ -1,0 +1,5 @@
+.env
+firebase.json
+data/
+__pycache__/
+*.db
