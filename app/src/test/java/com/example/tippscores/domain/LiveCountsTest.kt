@@ -64,4 +64,31 @@ class LiveCountsTest {
         // Nincs élő adat: nincs becslés
         assertNull(BetMarkets.liveProbability("Szöglet: Több mint 9,5", 0, 0, 0.8, 0.6, null, 40))
     }
+
+    @Test
+    fun projectionByPace() {
+        // 7 szöglet a 45. percben → ~14 a végére; 5 büntetőpont → ~10
+        val t = LiveCounts.projection(rec(), 45)!!
+        assert(t.contains("~14 szöglet")) { t }
+        assert(t.contains("~10 lappont")) { t }
+        assertNull(LiveCounts.projection(rec(), 10))
+        assertNull(LiveCounts.projection(null, 60))
+    }
+
+    private fun leg(market: String, outcome: String) = com.example.tippscores.data.local.SlipLeg(
+        matchId = "m", homeTeam = "A", awayTeam = "B", market = market, outcome = outcome,
+        odd = 2.0, modelProb = 0.5, marketProb = 0.5, won = true
+    )
+
+    @Test
+    fun marketCategories() {
+        assertEquals("1X2", MarketBalance.categoryOf(leg("Mérkőzés kimenetele (1X2)", "Hazai")))
+        assertEquals("Szöglet", MarketBalance.categoryOf(leg(BetMarkets.CORNER_MARKET, "Több mint 8,5")))
+        assertEquals("Lap", MarketBalance.categoryOf(leg(BetMarkets.CARD_MARKET, "Több mint 3,5")))
+        assertEquals(
+            "Szöglet + lap",
+            MarketBalance.categoryOf(leg(BetMarkets.BUILDER, "Szöglet: Több mint 8,5" + BetMarkets.PART_SEP + "Lap: Több mint 3,5"))
+        )
+        assertEquals("Fogadáskészítő (gól)", MarketBalance.categoryOf(leg(BetMarkets.BUILDER, "Hazai" + BetMarkets.PART_SEP + "Igen")))
+    }
 }
