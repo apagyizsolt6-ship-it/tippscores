@@ -40,6 +40,16 @@ object GoalChecker {
             val response = NetworkModule.statpalApi.getLiveMatches(statpalKey)
             val leagues = response.data?.leagues.orEmpty()
 
+            // Szögletre / lapra szóló nyitott tippek mérföldkövei (bejött / elbukott / már csak 1 kell)
+            CountAlerts.check(
+                appContext,
+                leagues.flatMap { l ->
+                    l.matches.orEmpty().map { m ->
+                        LiveRef(localMatchId(m), l.id, m.home?.name.orEmpty(), m.away?.name.orEmpty())
+                    }
+                }
+            )
+
             val favoriteMatchIds = prefs.favoriteMatchIds
             val favoriteTeamNames = prefs.favoriteTeamNames
             val previousScores = prefs.lastKnownScores
