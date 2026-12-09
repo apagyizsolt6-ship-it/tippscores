@@ -112,6 +112,15 @@
             </intent-filter>
         </receiver>
 
+        <!-- Családi szerver: Google (FCM) push-üzenetek fogadása -->
+        <service
+            android:name=".push.TippFirebaseService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+
         <service
             android:name=".notifications.LiveScoreService"
             android:exported="false"
