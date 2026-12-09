@@ -279,6 +279,11 @@ class ApiPreferences(context: Context) {
         set(value) = prefs.edit().putBoolean("goal_show_minute", value).apply()
 
     /** Értesítés visszavont (VAR) gólról. */
+    /** Szöglet-/lapszám mérföldkövek a nyitott szelvényeken (bejött / elbukott / már csak 1 kell). */
+    var notifyCountMilestones: Boolean
+        get() = prefs.getBoolean("notify_count_milestones", true)
+        set(value) = prefs.edit().putBoolean("notify_count_milestones", value).apply()
+
     var notifyGoalCancelled: Boolean
         get() = prefs.getBoolean("notify_goal_cancelled", true)
         set(value) = prefs.edit().putBoolean("notify_goal_cancelled", value).apply()
