@@ -145,38 +145,20 @@ private fun TipsSection(
     val mode = if (allModes.any { it.first == modeRaw }) modeRaw else allModes.firstOrNull()?.first ?: modeRaw
 
     Column(modifier = Modifier.fillMaxSize()) {
-        if (allModes.size > 1) Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 14.dp, end = 14.dp, top = 10.dp)
-        ) {
-            allModes.map { it.first to it.second }.forEachIndexed { position, (index, title) ->
-                val selected = mode == index
-                Surface(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = if (position < allModes.size - 1) 6.dp else 0.dp)
-                        .clickable { modeRaw = index },
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (selected) ThemeSettings.accent else colors.cardBackground
-                ) {
-                    Text(
-                        title,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 9.dp),
-                        color = if (selected) Color.White else colors.primaryText,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 11.sp,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1
-                    )
-                }
-            }
-        }
+        if (allModes.size > 1) com.example.tippscores.ui.components.PremiumSegmentedTabs(
+            titles = allModes.map { it.second },
+            selected = allModes.indexOfFirst { it.first == mode }.coerceAtLeast(0),
+            onSelect = { modeRaw = allModes[it].first },
+            modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp)
+        )
 
         Box(modifier = Modifier.weight(1f)) {
-            if (mode == 0) {
+          androidx.compose.animation.Crossfade(
+            targetState = mode,
+            animationSpec = androidx.compose.animation.core.tween(180),
+            label = "tipsMode"
+          ) { m ->
+            if (m == 0) {
                 com.example.tippscores.ui.components.DayScoped(day) { dayMatches, dayOffset ->
                     ValueTipsTab(
                         matches = dayMatches,
@@ -184,7 +166,7 @@ private fun TipsSection(
                         onSlipChanged = onSlipChanged
                     )
                 }
-            } else if (mode == 2) {
+            } else if (m == 2) {
                 com.example.tippscores.ui.components.DayScoped(day) { dayMatches, dayOffset ->
                     com.example.tippscores.ui.components.AdvisorTab(
                         matches = dayMatches,
@@ -195,6 +177,7 @@ private fun TipsSection(
             } else {
                 OwnTipsTab(tipStore = tipStore)
             }
+          }
         }
     }
 }
