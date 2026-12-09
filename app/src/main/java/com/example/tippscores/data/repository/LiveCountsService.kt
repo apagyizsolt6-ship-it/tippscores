@@ -30,29 +30,36 @@ object LiveCountsService {
 
     /** @return a frissített meccsek száma */
     suspend fun refresh(context: Context, slips: List<Slip>, matches: List<Match>): Int {
-        val app = context.applicationContext
-        val prefs = ApiPreferences(app)
-        if (prefs.statpalApiKey.trim().isEmpty() || ApiUsageStats.overBudget(app)) return 0
-
         val byId = matches.associateBy { it.id }
         val targets = slips.asSequence()
             .flatMap { it.legs.asSequence() }
             .filter { it.won == null && BetMarkets.needsStats(it.market, it.outcome) }
             .mapNotNull { byId[it.matchId] }
             .filter { it.isLive }
-            .distinctBy { it.id }
-            .filter { (LiveCountsCache.ageMs(it.id) ?: Long.MAX_VALUE) > TTL_MS }
-            .take(MAX_MATCHES)
+            .map { it.id to it.leagueId }
+            .distinctBy { it.first }
             .toList()
+        return refreshIds(context, targets)
+    }
+
+    /** A megadott (meccs-azonosító, liga-azonosító) párok élő számlálói; meccsenként legfeljebb percenként. */
+    suspend fun refreshIds(context: Context, targetsIn: List<Pair<String, String?>>): Int {
+        val app = context.applicationContext
+        val prefs = ApiPreferences(app)
+        if (prefs.statpalApiKey.trim().isEmpty() || ApiUsageStats.overBudget(app)) return 0
+
+        val targets = targetsIn
+            .filter { (LiveCountsCache.ageMs(it.first) ?: Long.MAX_VALUE) > TTL_MS }
+            .take(MAX_MATCHES)
         if (targets.isEmpty()) return 0
 
         val repo = MatchDetailsRepository { prefs.statpalApiKey }
         var updated = 0
-        for (m in targets) {
+        for ((id, leagueId) in targets) {
             if (ApiUsageStats.overBudget(app)) break
             val rec = try {
                 withContext(Dispatchers.IO) {
-                    ApiCallBreakdown.tag("Élő szöglet- és lapszám") { repo.fetchLiveStatRecord(m.leagueId, m.id) }
+                    ApiCallBreakdown.tag("Élő szöglet- és lapszám") { repo.fetchLiveStatRecord(leagueId, id) }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -61,7 +68,7 @@ object LiveCountsService {
                 null
             }
             if (rec != null) {
-                LiveCountsCache.put(m.id, rec)
+                LiveCountsCache.put(id, rec)
                 updated++
             }
             delay(200)
