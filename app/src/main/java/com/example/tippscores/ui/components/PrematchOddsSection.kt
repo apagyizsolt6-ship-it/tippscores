@@ -299,6 +299,8 @@ fun PrematchOddsSection(
 
                     if (canPick && match != null) {
                         Spacer(Modifier.height(16.dp))
+                        TeamCountTrendCard(match = match, colors = colors)
+                        Spacer(Modifier.height(12.dp))
                         CountTipCard(
                             match = match,
                             slipStore = slipStore,

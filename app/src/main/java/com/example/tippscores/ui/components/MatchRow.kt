@@ -332,6 +332,24 @@ fun MatchRow(
                             onToggleFollowTeam(match.awayTeam)
                         }
                     )
+
+                    // Várható szöglet / lap (a letöltött bajnoki statisztikából) a még el nem kezdődött meccseknél
+                    if (!compact && !match.isLive && !finishedNow &&
+                        com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.ROW_FORECAST)
+                    ) {
+                        val forecast = remember(match.id, com.example.tippscores.domain.TeamStatPriors.loaded) {
+                            com.example.tippscores.domain.CountForecast.text(match)
+                        }
+                        if (forecast != null) {
+                            Text(
+                                text = forecast,
+                                modifier = Modifier.padding(top = 3.dp),
+                                color = colors.tertiaryText,
+                                fontSize = 10.sp,
+                                maxLines = 1
+                            )
+                        }
+                    }
                 }
 
                 Spacer(

@@ -153,7 +153,12 @@ data class OpenSummary(
     /** A még elérhető legtöbb összesen. */
     val best: Double,
     /** Legalább egy láb elkezdődött vagy eldőlt. */
-    val started: Boolean
+    val started: Boolean,
+    /** Hány szelvény áll nyerésre / vesztésre / vegyesen / vár (a SlipNow hangulata szerint). */
+    val slipsGood: Int = 0,
+    val slipsBad: Int = 0,
+    val slipsMixed: Int = 0,
+    val slipsWaiting: Int = 0
 )
 
 fun summarizeOpen(slips: List<Slip>, matches: List<Match>): OpenSummary {
@@ -161,14 +166,24 @@ fun summarizeOpen(slips: List<Slip>, matches: List<Match>): OpenSummary {
     var current = 0.0
     var best = 0.0
     var started = false
+    var good = 0
+    var bad = 0
+    var mixed = 0
+    var waiting = 0
     slips.forEach { slip ->
         val r = SlipNow.evaluate(slip, legNowStates(slip, matches))
+        when (r.mood) {
+            com.example.tippscores.domain.SlipMood.SAFE, com.example.tippscores.domain.SlipMood.WON -> good++
+            com.example.tippscores.domain.SlipMood.DANGER, com.example.tippscores.domain.SlipMood.LOST -> bad++
+            com.example.tippscores.domain.SlipMood.MIXED -> mixed++
+            com.example.tippscores.domain.SlipMood.WAITING -> waiting++
+        }
         stake += slip.stake
         current += r.current
         best += r.best
         if (r.started) started = true
     }
-    return OpenSummary(stake, current, best, started)
+    return OpenSummary(stake, current, best, started, good, bad, mixed, waiting)
 }
 
 /** Sáv a nyitott szelvények fölött: játékban lévő tét, jelenlegi állás és a még elérhető legtöbb. */
@@ -180,6 +195,7 @@ fun OpenSlipsStrip(summary: OpenSummary, colors: AppColorScheme) {
         color = colors.cardBackground,
         border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
     ) {
+        Column {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -199,6 +215,23 @@ fun OpenSlipsStrip(summary: OpenSummary, colors: AppColorScheme) {
                 )
             }
             StripCell("Még elérhető", pMoney(summary.best), colors.primaryText, colors, Modifier.weight(1f))
+        }
+        if (summary.started) {
+            val bits = ArrayList<String>()
+            if (summary.slipsGood > 0) bits += "🟢 ${summary.slipsGood} nyerésre áll"
+            if (summary.slipsMixed > 0) bits += "🟠 ${summary.slipsMixed} vegyes"
+            if (summary.slipsBad > 0) bits += "🔴 ${summary.slipsBad} vesztésre áll"
+            if (summary.slipsWaiting > 0) bits += "⏳ ${summary.slipsWaiting} vár"
+            if (bits.isNotEmpty()) {
+                Text(
+                    bits.joinToString("  ·  "),
+                    modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
+                    color = colors.secondaryText,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
         }
     }
 }

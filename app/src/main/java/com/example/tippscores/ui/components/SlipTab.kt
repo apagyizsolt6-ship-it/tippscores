@@ -219,7 +219,8 @@ fun SlipTab(
         2 -> settledAll.filter { it.status == SlipStatus.LOST }
         else -> settledAll
     }
-    val openSum = remember(openSlips, matches) { summarizeOpen(openSlips, matches) }
+    val openCountsVersion = com.example.tippscores.domain.LiveCountsCache.version
+    val openSum = remember(openSlips, matches, openCountsVersion) { summarizeOpen(openSlips, matches) }
     // Az előzmények időszakok szerint csoportosítva (a lista időrendben fordított, így a csoportok összefüggőek)
     val settledGroups = settledShown.groupBy { historyGroupLabel(it.createdAt) }
 
@@ -795,6 +796,9 @@ fun SlipTab(
                 }
             }
             item {
+                FoldCard("📐 Piac-mérleg", group = "slip") { MarketBalanceCard(slips = slips, colors = colors) }
+            }
+            item {
                 FoldCard("📅 Profit naptár", group = "slip") { ProfitCalendarCard(slips = slips, colors = colors) }
             }
             val bookmakerStats = com.example.tippscores.domain.SlipBookmakers.from(slips)
@@ -1329,9 +1333,13 @@ private fun PlacedSlipCard(
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 if (com.example.tippscores.domain.BetMarkets.needsStats(leg.market, leg.outcome)) {
+                                    val minuteNow = com.example.tippscores.domain.LiveModel.parseMinute(m.status)
+                                        ?: if (m.status.contains("HT", true) || m.status.contains("Szünet", true)) 45 else null
+                                    val tempo = com.example.tippscores.domain.LiveCounts.projection(liveRec, minuteNow)
                                     Text(
-                                        com.example.tippscores.domain.LiveCounts.summary(liveRec)
-                                            ?: "📐 szöglet / 🟨 lap: az élő adat betöltése folyamatban…",
+                                        (com.example.tippscores.domain.LiveCounts.summary(liveRec)
+                                            ?: "📐 szöglet / 🟨 lap: az élő adat betöltése folyamatban…") +
+                                            (tempo?.let { "\n$it" } ?: ""),
                                         modifier = Modifier.padding(start = 24.dp, bottom = 2.dp),
                                         color = colors.secondaryText,
                                         fontSize = 10.sp,
