@@ -46,4 +46,22 @@ class LiveCountsTest {
         val st = SlipLive.state(BetMarkets.BUILDER, "Lap: Kevesebb mint 4,5", 1, 0, false, rec())
         assertEquals(LegLive.LOST, st)
     }
+
+    private fun recWithCorners(h: Int, a: Int) = LiveCounts.fromStatistics(
+        listOf(MatchStatistic("Szögletek", "$h", "$a"), MatchStatistic("Sárga lapok", "1", "1")), "m2"
+    )!!
+
+    @Test
+    fun liveProbabilityUsesCounts() {
+        // Már átlépett „több mint” vonal: biztos
+        assertEquals(1.0, BetMarkets.liveProbability("Szöglet: Több mint 6,5", 0, 0, 0.5, 0.5, rec(), 60)!!, 1e-9)
+        // Már átlépett „kevesebb mint” vonal: lehetetlen
+        assertEquals(0.0, BetMarkets.liveProbability("Lap: Kevesebb mint 4,5", 0, 0, 0.5, 0.5, rec(), 60)!!, 1e-9)
+        // Ugyanaz az állás később: kevesebb idő maradt, kisebb az esély
+        val early = BetMarkets.liveProbability("Szöglet: Több mint 9,5", 0, 0, 0.8, 0.6, recWithCorners(4, 3), 40)!!
+        val late = BetMarkets.liveProbability("Szöglet: Több mint 9,5", 0, 0, 0.1, 0.1, recWithCorners(4, 3), 80)!!
+        assert(early > late) { "early=$early late=$late" }
+        // Nincs élő adat: nincs becslés
+        assertNull(BetMarkets.liveProbability("Szöglet: Több mint 9,5", 0, 0, 0.8, 0.6, null, 40))
+    }
 }
