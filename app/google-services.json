@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "433791190540",
+    "project_id": "tippscores-csalad-e542a",
+    "storage_bucket": "tippscores-csalad-e542a.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:433791190540:android:2dcd5e555ab8856a549029",
+        "android_client_info": {
+          "package_name": "com.example.tippscores"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAbzYX9dHxVYVZqawoI4KPLPiZax-0ToGM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
