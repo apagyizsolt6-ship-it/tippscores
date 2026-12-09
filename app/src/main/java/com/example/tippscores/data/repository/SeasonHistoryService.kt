@@ -34,8 +34,17 @@ object SeasonHistoryService {
     /** Legfeljebb ennyi szezont kérünk le egy bajnokságnál, mire megvan a [USE_SEASONS] lezárt. */
     private const val MAX_FETCH = 4
 
+    /** Hibás (pl. 5xx) bajnokságot ennyi ideig nem próbálunk újra: így nem fogy hiába az API-keret. */
+    private const val FAIL_BLOCK_MS = 6L * 60 * 60 * 1000
+
+    /** Egy bajnokságnál ennyi hiba után abbahagyjuk a szezonok lekérését. */
+    private const val MAX_FAILS_PER_LEAGUE = 2
+
     @Volatile
     private var running = false
+
+    /** Bajnokság azonosító → eddig nem próbáljuk újra (a futás védelme miatt egyszerre csak egy szál használja). */
+    private val blockedUntil = HashMap<String, Long>()
 
     private var seasonsCache: Map<String, List<String>> = emptyMap()
     private var seasonsAt = 0L
@@ -92,6 +101,7 @@ object SeasonHistoryService {
 
         val due = leagueIds.filter { it.isNotBlank() }.distinct()
             .filter { force || now - (stored[it]?.updatedAt ?: 0L) > TTL_MS }
+            .filter { force || (blockedUntil[it] ?: 0L) <= now }
             .take(maxLeagues)
         if (due.isEmpty()) return 0
 
@@ -127,6 +137,8 @@ object SeasonHistoryService {
                     AppLog.warn("SeasonHistoryService", e)
                     failed++
                     delay(300)
+                    // Két hiba után a bajnokság további szezonjait sem kérjük (a kiszolgáló valószínűleg nem tudja adni)
+                    if (failed >= MAX_FAILS_PER_LEAGUE) break
                     continue
                 }
                 val parsed = SeasonParser.parse(json)
@@ -139,7 +151,10 @@ object SeasonHistoryService {
             }
 
             // Hálózati hiba után nem jelöljük késznek a bajnokságot: a következő futás újra próbálja
-            if (completed.isEmpty() && failed > 0) continue
+            if (completed.isEmpty() && failed > 0) {
+                blockedUntil[leagueId] = System.currentTimeMillis() + FAIL_BLOCK_MS
+                continue
+            }
             stored[leagueId] = SeasonAggregator.aggregate(leagueId, leagueName, completed, System.currentTimeMillis())
             updated++
         }
