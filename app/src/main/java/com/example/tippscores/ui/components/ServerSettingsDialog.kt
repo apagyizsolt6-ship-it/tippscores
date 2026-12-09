@@ -49,6 +49,7 @@ fun ServerSettingsDialog(onDismiss: () -> Unit) {
     var enabled by remember { mutableStateOf(prefs.enabled) }
     var url by remember { mutableStateOf(prefs.serverUrl) }
     var code by remember { mutableStateOf(prefs.familyCode) }
+    var useProxy by remember { mutableStateOf(prefs.useProxy) }
     var showCode by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf(prefs.lastStatus) }
     var busy by remember { mutableStateOf(false) }
@@ -57,6 +58,7 @@ fun ServerSettingsDialog(onDismiss: () -> Unit) {
         prefs.serverUrl = url
         prefs.familyCode = code
         prefs.enabled = enabled
+        prefs.useProxy = useProxy
     }
 
     AlertDialog(
@@ -89,6 +91,18 @@ fun ServerSettingsDialog(onDismiss: () -> Unit) {
                         fontSize = 14.sp
                     )
                     Switch(checked = enabled, onCheckedChange = { enabled = it })
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Közös adat-gyorsítótár", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text(
+                            "Az adatlekéréseket a szerver osztja meg a családi telefonok között, így sokkal " +
+                                "kevesebb StatPal-hívás fogy. Ha a szerver nem érhető el, az app közvetlenül kérdez.",
+                            fontSize = 11.sp
+                        )
+                    }
+                    Switch(checked = useProxy, onCheckedChange = { useProxy = it })
                 }
                 Spacer(Modifier.height(6.dp))
                 OutlinedTextField(
