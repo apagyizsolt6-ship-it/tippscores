@@ -14,6 +14,9 @@ class Config:
     idle_poll_seconds: int = 120    # ha nincs
     statpal_base: str = "https://statpal.io/api/v2/soccer"
     run_worker: bool = True
+    proxy_enabled: bool = True
+    proxy_daily_limit: int = 0      # 0 = nincs plafon
+    proxy_cache_mb: int = 40
 
     @staticmethod
     def from_env() -> "Config":
@@ -28,4 +31,7 @@ class Config:
             idle_poll_seconds=int(e("IDLE_POLL_SECONDS", "120")),
             statpal_base=e("STATPAL_BASE", "https://statpal.io/api/v2/soccer"),
             run_worker=e("RUN_WORKER", "1") != "0",
+            proxy_enabled=e("PROXY_ENABLED", "1") != "0",
+            proxy_daily_limit=int(e("PROXY_DAILY_LIMIT", "0")),
+            proxy_cache_mb=int(e("PROXY_CACHE_MB", "40")),
         )

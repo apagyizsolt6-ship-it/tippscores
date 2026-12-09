@@ -3,10 +3,11 @@ import logging
 import time
 from typing import Optional
 
-from flask import Flask, jsonify, request
+from flask import Flask, Response, jsonify, request
 
 from .config import Config
 from .fcm import DryRunSender, FcmSender, Sender
+from .proxy import CachedProxy
 from .provider import LiveProvider, StatpalProvider
 from .store import Store
 from .worker import Worker
@@ -31,7 +32,13 @@ def create_app(
     if cfg.run_worker:
         worker.start()
 
+    proxy = CachedProxy(
+        cfg.statpal_base, cfg.statpal_key, max_bytes=cfg.proxy_cache_mb * 1024 * 1024,
+        daily_limit=cfg.proxy_daily_limit,
+    )
+
     app = Flask(__name__)
+    app.config["proxy"] = proxy
     app.config["worker"] = worker
     app.config["store"] = store
 
@@ -51,9 +58,23 @@ def create_app(
                 "last_cycle_age_s": None if worker.last_cycle is None else int(time.time() - worker.last_cycle),
                 "last_fetch_ok": worker.last_ok,
                 "pushes_sent": worker.sent_total,
+                "proxy": proxy.stats(),
                 "push_mode": "dry-run" if isinstance(sender, DryRunSender) else "fcm",
             }
         )
+
+    @app.get("/statpal/<path:sub>")
+    def statpal_proxy(sub):
+        if not authorized():
+            return deny()
+        if not cfg.proxy_enabled:
+            return jsonify({"error": "proxy disabled"}), 503
+        if not CachedProxy.valid_path(sub):
+            return jsonify({"error": "bad path"}), 400
+        code, body, ctype, state = proxy.fetch(sub, list(request.args.items(multi=True)))
+        resp = Response(body, status=code, content_type=ctype)
+        resp.headers["X-Cache"] = state
+        return resp
 
     @app.post("/v1/register")
     def register():
