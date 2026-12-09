@@ -1,0 +1,38 @@
+# Tippscores családi szerver
+
+A szerver 20 másodpercenként lekéri a StatPaltól az élő meccseket, és **push-értesítést** küld a család telefonjaira
+(gól, gól visszavonva, piros lap, félidő, vége, kezdés). Az értesítés a Google rendszerén (FCM) érkezik, ezért zárolt
+kijelzőnél is azonnal átjön. Csak azokat a meccseket figyeli, amelyeket valaki követ.
+
+## Mit tud
+- `GET  /health` – állapot (hány eszköz, utolsó sikeres kör, push-mód)
+- `POST /v1/register` – eszköz regisztrálása (`token`, opcionális `prefs`)
+- `POST /v1/follow` – követett meccsek / csapatok / ligák és értesítés-beállítások megadása
+- `POST /v1/unregister` – eszköz törlése
+- `POST /v1/test-push` – próba-értesítés egy eszköznek
+A `/v1/...` hívásokhoz az `X-Family-Code` fejléc kell (a közös családi kód).
+
+## Beüzemelés (egyszer, kb. 30 perc)
+1. **Firebase-projekt:** console.firebase.google.com → Projekt létrehozása → Projektbeállítások → Szolgáltatásfiókok →
+   „Új privát kulcs létrehozása”. A letöltött JSON-t nevezd át `firebase.json`-ra, és tedd ide a `server` mappába.
+   (Az appos rész – `google-services.json` – külön lépés, azt az app-csomagnál kéred.)
+2. **Szerver:** bérelj egy kis Linux gépet (2 GB RAM bőven elég), telepítsd rá a Dockert.
+3. **Név:** igényelj ingyenes nevet a duckdns.org-on, és mutasd a szerver IP-címére.
+4. Másold a `server` mappát a gépre, majd: `cp .env.example .env`, és töltsd ki (StatPal kulcs, családi kód, domain).
+5. Indítás: `docker compose up -d --build`
+6. Ellenőrzés: böngészőben nyisd meg `https://a-neved.duckdns.org/health` – `"ok": true` kell.
+
+## Helyi próba (Docker nélkül)
+```
+pip install -r requirements.txt
+python -m unittest discover -s tests
+```
+
+## Biztonság
+- A StatPal kulcs csak a szerveren van, az appban nincs.
+- A családi kód nélkül egyik hívás sem működik. Ha kiszivárog, cseréld a `.env`-ben, és indítsd újra.
+- A `.env` és a `firebase.json` titkos, ne kerüljön fel a GitHubra (a `.gitignore` kizárja).
+
+## Adatforrás cseréje
+A `tippserver/provider.py`-ban a `LiveProvider` az egyetlen hely, amely a StatPalt ismeri. Másik szolgáltatónál csak ezt
+az osztályt kell megírni; az eseményfelismerés (`detector.py`) és a push változatlan marad.

@@ -1,0 +1,29 @@
+services:
+  tippserver:
+    build: .
+    restart: always
+    env_file: .env
+    environment:
+      FCM_SERVICE_ACCOUNT_FILE: /secrets/firebase.json
+    volumes:
+      - ./data:/data
+      - ./firebase.json:/secrets/firebase.json:ro
+    expose:
+      - "8080"
+
+  # Automatikus HTTPS (az Android csak titkosított kapcsolatot enged). A DOMAIN a .env-ben van.
+  caddy:
+    image: caddy:2
+    restart: always
+    env_file: .env
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on:
+      - tippserver
+
+volumes:
+  caddy_data:
