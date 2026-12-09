@@ -117,6 +117,7 @@ object UiLayout {
     const val LIVE_VIEW = "live_view"
     const val LIVE_SORT = "live_sort"
     const val LIVE_SLIPS = "live_slips"
+    const val ROW_FORECAST = "row_forecast"
     const val TIPS_MODE_VALUE = "tips_mode_value"
     const val TIPS_MODE_ADV = "tips_mode_adv"
     const val TIPS_MODE_OWN = "tips_mode_own"
@@ -151,7 +152,8 @@ object UiLayout {
             UiItem(STATUS_CHIPS, "Szűrőgombok (Élő, Hamarosan…)"),
             UiItem(SAVED_VIEWS, "Mentett nézetek"),
             UiItem(SEARCH, "Keresősáv"),
-            UiItem(SUMMARY_CARD, "Dátum / meccsszám kártya")
+            UiItem(SUMMARY_CARD, "Dátum / meccsszám kártya"),
+            UiItem(ROW_FORECAST, "Meccssor: várható szöglet / lap")
         )),
         UiGroup("🔻 Alsó sáv", listOf(
             UiItem(NAV_FAV, "Kedvencek"),
