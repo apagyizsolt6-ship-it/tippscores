@@ -74,6 +74,7 @@ fun NotificationSettingsDialog(
     var goalMinute by remember { mutableStateOf(prefs.goalShowMinute) }
     var goalCancelled by remember { mutableStateOf(prefs.notifyGoalCancelled) }
     var redCard by remember { mutableStateOf(prefs.notifyRedCard) }
+    var countMilestones by remember { mutableStateOf(prefs.notifyCountMilestones) }
     var kickoff by remember { mutableStateOf(prefs.notifyKickoff) }
     var halfTime by remember { mutableStateOf(prefs.notifyHalfTime) }
     var fullTime by remember { mutableStateOf(prefs.notifyFullTime) }
@@ -152,6 +153,10 @@ fun NotificationSettingsDialog(
                 }
                 TypeRow("❌ Gól visszavonva", "Ha egy gólt érvénytelenítenek (VAR)", goalCancelled) {
                     goalCancelled = it; prefs.notifyGoalCancelled = it
+                    if (it) askNotificationPermission()
+                }
+                TypeRow("📐 Szöglet / lap a szelvényemen", "Bejött, elbukott vagy már csak 1 kell", countMilestones) {
+                    countMilestones = it; prefs.notifyCountMilestones = it
                     if (it) askNotificationPermission()
                 }
                 TypeRow("🟥 Piros lap", "Kiállítás a játékos nevével", redCard) {
