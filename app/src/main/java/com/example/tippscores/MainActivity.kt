@@ -224,11 +224,15 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         AppForeground.inForeground = true
         viewModel.setAppInForeground(true)
+        // Családi szerver: a követett meccsek szinkronja (korlátozott gyakoriságú, háttérben fut)
+        com.example.tippscores.push.PushSync.syncAsync(this)
     }
 
     override fun onStop() {
         AppForeground.inForeground = false
         viewModel.setAppInForeground(false)
+        // A használat közben módosított kedvencek / szelvények átadása a szervernek
+        com.example.tippscores.push.PushSync.syncAsync(this, force = true)
         try {
             com.example.tippscores.widget.FavMatchWidgetProvider.refresh(this)
         } catch (_: Exception) {
