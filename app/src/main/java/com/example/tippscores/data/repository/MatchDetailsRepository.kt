@@ -476,6 +476,13 @@ class MatchDetailsRepository(
         return o.entrySet().sumOf { countMatches(it.value) }
     }
 
+    /** "dd.MM.yyyy" → "yyyyMMdd"; a dátum nélküli (mai) lekérésnél a mai nap. */
+    private fun dayKey(date: String?): String {
+        val m = Regex("(\\d{2})\\.(\\d{2})\\.(\\d{4})").matchEntire(date.orEmpty().trim())
+        return if (m != null) m.groupValues[3] + m.groupValues[2] + m.groupValues[1]
+        else java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date())
+    }
+
     /** Egy élő meccs eddigi szöglet- és lapszáma egyetlen hívásból (a liga statisztikájából); null, ha nincs adat. */
     suspend fun fetchLiveStatRecord(leagueId: String?, matchId: String): com.example.tippscores.domain.MatchStatRecord? {
         val wrapped = fetchLeagueMatchStats(leagueId, matchId) ?: return null
@@ -702,7 +709,8 @@ class MatchDetailsRepository(
                     homeYellow = if (hy != null && ay != null) hy else null,
                     awayYellow = if (hy != null && ay != null) ay else null,
                     homeRed = if (hy != null && ay != null) (hr ?: 0) else null,
-                    awayRed = if (hy != null && ay != null) (ar ?: 0) else null
+                    awayRed = if (hy != null && ay != null) (ar ?: 0) else null,
+                    playedOn = dayKey(date)
                 )
             }
             val sample = when {
