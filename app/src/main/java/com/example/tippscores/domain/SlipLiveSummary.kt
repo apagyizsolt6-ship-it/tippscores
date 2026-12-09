@@ -58,7 +58,7 @@ object SlipLiveSummary {
                     detail = " (nincs élő adat)"
                 }
                 else -> {
-                    val live = SlipLive.state(leg.market, leg.outcome, score.home, score.away, score.finished)
+                    val live = SlipLive.state(leg.market, leg.outcome, score.home, score.away, score.finished, LiveCountsCache.get(leg.matchId))
                     state = when (live) {
                         LegLive.WON -> State.WON
                         LegLive.LOST -> State.LOST

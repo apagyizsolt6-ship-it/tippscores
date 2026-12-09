@@ -18,7 +18,9 @@ data class MatchStatRecord(
     val awayRed: Int? = null,
     /** Félidei állás (csak kézi megadásból; a félidős piacok kiértékeléséhez). */
     val htHome: Int? = null,
-    val htAway: Int? = null
+    val htAway: Int? = null,
+    /** A lejátszás napja (yyyyMMdd); a régebben letöltött rekordokban hiányzik (a trendhez). */
+    val playedOn: String? = null
 ) {
     val corners: Int? get() = if (homeCorners != null && awayCorners != null) homeCorners + awayCorners else null
 

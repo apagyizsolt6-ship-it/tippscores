@@ -42,6 +42,18 @@ object LiveCounts {
         )
     }
 
+    /**
+     * Tempó szerinti várható végszám: „📈 tempó: ~11 szöglet, ~5 lap a végére”. Csak 15. perc után, és csak
+     * addig, amíg van még hátra a meccsből; null, ha nincs értelmezhető adat.
+     */
+    fun projection(rec: MatchStatRecord?, minute: Int?): String? {
+        if (rec == null || minute == null || minute < 15 || minute >= 90) return null
+        val parts = ArrayList<String>()
+        rec.corners?.let { parts += "~" + Math.round(it * 90.0 / minute) + " szöglet" }
+        rec.cards?.let { parts += "~" + Math.round(it * 90.0 / minute) + " lappont" }
+        return if (parts.isEmpty()) null else "📈 tempó szerint " + parts.joinToString(", ") + " a végére"
+    }
+
     /** Rövid, olvasható összegzés a szelvényre: „📐 szöglet 7 (4–3) · 🟨 lap 3 pont (1–2)”; null, ha nincs adat. */
     fun summary(rec: MatchStatRecord?): String? {
         if (rec == null) return null
