@@ -48,7 +48,7 @@ class OfflineCacheInterceptor : Interceptor {
         try {
             val response = chain.proceed(request)
 
-            if (context != null && isStatpal) {
+            if (context != null && isStatpal && response.header("X-Proxy") == null) {
                 ApiUsageStats.record(context)
                 ApiCallBreakdown.record(context, url.encodedPath)
             }

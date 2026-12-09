@@ -357,6 +357,7 @@ object NetworkModule {
     private val okHttpClient =
         OkHttpClient.Builder()
             .addInterceptor(OfflineCacheInterceptor())
+            .addInterceptor(ProxyInterceptor())
             .addInterceptor(loggingInterceptor)
             .build()
 
