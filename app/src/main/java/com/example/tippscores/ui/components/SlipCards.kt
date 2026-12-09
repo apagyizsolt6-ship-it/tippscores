@@ -226,7 +226,7 @@ fun CollapsibleTools(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onToggle),
+                .bounceClickable(onClick = onToggle),
             shape = RoundedCornerShape(14.dp),
             color = colors.cardBackground,
         border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
@@ -247,16 +247,28 @@ fun CollapsibleTools(
                     color = colors.tertiaryText,
                     fontSize = 10.sp
                 )
+                val arrowRot = androidx.compose.animation.core.animateFloatAsState(
+                    if (expanded) 180f else 0f,
+                    tween(250),
+                    label = "toolsArrow"
+                )
                 Text(
-                    if (expanded) "  ▴" else "  ▾",
+                    "  ▾",
+                    modifier = Modifier.graphicsLayer { rotationZ = arrowRot.value },
                     color = colors.secondaryText,
                     fontSize = 14.sp
                 )
             }
         }
-        if (expanded) {
-            Spacer(Modifier.height(10.dp))
-            content()
+        androidx.compose.animation.AnimatedVisibility(
+            visible = expanded,
+            enter = androidx.compose.animation.expandVertically(tween(250)) + androidx.compose.animation.fadeIn(tween(250)),
+            exit = androidx.compose.animation.shrinkVertically(tween(200)) + androidx.compose.animation.fadeOut(tween(150))
+        ) {
+            Column {
+                Spacer(Modifier.height(10.dp))
+                content()
+            }
         }
     }
 }
@@ -285,9 +297,13 @@ fun SlipTagFilterRow(
             Surface(
                 modifier = Modifier
                     .padding(end = 6.dp)
-                    .clickable { onSelect(tag) },
+                    .bounceClickable { onSelect(tag) },
                 shape = RoundedCornerShape(10.dp),
-                color = if (chosen) ThemeSettings.accent else colors.cardBackground
+                color = androidx.compose.animation.animateColorAsState(
+                    if (chosen) ThemeSettings.accent else colors.cardBackground,
+                    tween(200),
+                    label = "tagChip"
+                ).value
             ) {
                 Text(
                     if (tag.isEmpty()) "Mind" else "#$tag",
@@ -412,10 +428,15 @@ fun SlipMetaDialog(
 
 @Composable
 fun UndoBar(message: String, onUndo: () -> Unit, modifier: Modifier = Modifier) {
+    val reveal = rememberReveal(280)
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .padding(14.dp),
+            .padding(14.dp)
+            .graphicsLayer {
+                alpha = reveal.value
+                translationY = (1f - reveal.value) * 48f
+            },
         shape = RoundedCornerShape(14.dp),
         color = Color(0xFF1F2937),
         shadowElevation = 6.dp

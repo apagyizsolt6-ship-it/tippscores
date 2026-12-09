@@ -3,6 +3,9 @@ package com.example.tippscores.ui.components
 import com.example.tippscores.data.localization.TeamNames
 import com.example.tippscores.ui.theme.ThemeSettings
 import androidx.compose.foundation.background
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -1087,8 +1090,16 @@ private fun LegRow(leg: SlipLeg, colors: AppColorScheme, onRemove: (() -> Unit)?
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = 6.dp)
-            .background(colors.statusChipBackground, RoundedCornerShape(10.dp))
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .clip(RoundedCornerShape(10.dp))
+            .background(colors.statusChipBackground)
+            .tierStripe(
+                when (leg.won) {
+                    true -> Good
+                    false -> Bad
+                    null -> Color.Transparent
+                }
+            )
+            .padding(start = 13.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         val mark = when (leg.won) {
@@ -1099,11 +1110,15 @@ private fun LegRow(leg: SlipLeg, colors: AppColorScheme, onRemove: (() -> Unit)?
         Text(
             mark,
             modifier = Modifier.width(18.dp),
-            color = when (leg.won) {
-                true -> Good
-                false -> Bad
-                null -> Pending
-            },
+            color = androidx.compose.animation.animateColorAsState(
+                when (leg.won) {
+                    true -> Good
+                    false -> Bad
+                    null -> Pending
+                },
+                tween(300),
+                label = "legMark"
+            ).value,
             fontWeight = FontWeight.Bold,
             fontSize = 13.sp
         )
@@ -1167,7 +1182,11 @@ private fun PlacedSlipCard(
     val now = remember(slip, states) { com.example.tippscores.domain.SlipNow.evaluate(slip, states) }
     val next = remember(slip, matches, dayOffset) { nextEvent(slip, matches, dayOffset = dayOffset) }
     val insight = remember(slip, matches, countsVersion) { com.example.tippscores.domain.SlipLiveInsights.compute(slip, matches) }
-    val accent = moodColor(now.mood)
+    val accent = androidx.compose.animation.animateColorAsState(
+        moodColor(now.mood),
+        tween(500),
+        label = "ticketMood"
+    ).value
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -1175,7 +1194,7 @@ private fun PlacedSlipCard(
         color = colors.cardBackground,
         shadowElevation = 5.dp
     ) {
-        Column {
+        Column(modifier = Modifier.animateContentSize()) {
             // Színes jegyfej: a szelvény hangulata (jó állás / vegyes / veszélyben / vár / nyert / vesztes)
             Row(
                 modifier = Modifier
