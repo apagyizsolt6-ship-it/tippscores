@@ -1,0 +1,109 @@
+import hmac
+import logging
+import time
+from typing import Optional
+
+from flask import Flask, jsonify, request
+
+from .config import Config
+from .fcm import DryRunSender, FcmSender, Sender
+from .provider import LiveProvider, StatpalProvider
+from .store import Store
+from .worker import Worker
+
+log = logging.getLogger("tippserver.api")
+
+
+def create_app(
+    config: Optional[Config] = None,
+    provider: Optional[LiveProvider] = None,
+    sender: Optional[Sender] = None,
+) -> Flask:
+    cfg = config or Config.from_env()
+    store = Store(cfg.db_path)
+    if sender is None:
+        sender = FcmSender.from_config(cfg.fcm_service_account_file, cfg.fcm_service_account_json) or DryRunSender()
+        if isinstance(sender, DryRunSender):
+            log.warning("Nincs FCM szolgáltatásfiók: push helyett csak naplózás (DRY-RUN)")
+    if provider is None:
+        provider = StatpalProvider(cfg.statpal_base, cfg.statpal_key)
+    worker = Worker(store, provider, sender, cfg.poll_seconds, cfg.idle_poll_seconds)
+    if cfg.run_worker:
+        worker.start()
+
+    app = Flask(__name__)
+    app.config["worker"] = worker
+    app.config["store"] = store
+
+    def authorized() -> bool:
+        code = request.headers.get("X-Family-Code", "")
+        return bool(cfg.family_code) and hmac.compare_digest(code.encode(), cfg.family_code.encode())
+
+    def deny():
+        return jsonify({"error": "unauthorized"}), 401
+
+    @app.get("/health")
+    def health():
+        return jsonify(
+            {
+                "ok": True,
+                "devices": len(store.devices()),
+                "last_cycle_age_s": None if worker.last_cycle is None else int(time.time() - worker.last_cycle),
+                "last_fetch_ok": worker.last_ok,
+                "pushes_sent": worker.sent_total,
+                "push_mode": "dry-run" if isinstance(sender, DryRunSender) else "fcm",
+            }
+        )
+
+    @app.post("/v1/register")
+    def register():
+        if not authorized():
+            return deny()
+        j = request.get_json(silent=True) or {}
+        token = str(j.get("token", "")).strip()
+        if not token:
+            return jsonify({"error": "token required"}), 400
+        store.upsert_device(token, j.get("prefs") if isinstance(j.get("prefs"), dict) else None)
+        return jsonify({"ok": True})
+
+    @app.post("/v1/follow")
+    def follow():
+        if not authorized():
+            return deny()
+        j = request.get_json(silent=True) or {}
+        token = str(j.get("token", "")).strip()
+        if not token:
+            return jsonify({"error": "token required"}), 400
+
+        def lst(k):
+            v = j.get(k)
+            return [str(x) for x in v] if isinstance(v, list) else []
+
+        store.upsert_device(token, j.get("prefs") if isinstance(j.get("prefs"), dict) else None)
+        store.set_follows(token, lst("matches"), lst("teams"), lst("leagues"))
+        return jsonify({"ok": True})
+
+    @app.post("/v1/unregister")
+    def unregister():
+        if not authorized():
+            return deny()
+        token = str((request.get_json(silent=True) or {}).get("token", "")).strip()
+        if token:
+            store.remove_device(token)
+        return jsonify({"ok": True})
+
+    @app.post("/v1/test-push")
+    def test_push():
+        if not authorized():
+            return deny()
+        token = str((request.get_json(silent=True) or {}).get("token", "")).strip()
+        if not token:
+            return jsonify({"error": "token required"}), 400
+        res = sender.send(
+            token,
+            {"kind": "INFO", "type": "test", "title": "✅ Szerver teszt", "body": "A szerver értesítése működik.",
+             "match_id": "test", "notif_id": "1", "force": "1", "source": "server"},
+        )
+        return jsonify({"result": res})
+
+    return app
