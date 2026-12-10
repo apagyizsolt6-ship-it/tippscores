@@ -1,6 +1,8 @@
 package com.example.tippscores.ui.components
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
@@ -130,21 +132,26 @@ fun SettingsDialog(
             ) {
 
                 // ==================================================
-                // MEGJELENÉS
+                // CSOPORTOK (nyit/csuk, alapból zárva)
                 // ==================================================
 
-                ThemeSection()
+                SettingsGroup(icon = "🎨", title = "Megjelenés", subtitle = "Téma, színek, indító animáció, csapatnevek") {
+                    ThemeSection()
 
-                Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(10.dp))
 
-                StartupAnimationRow()
+                    StartupAnimationRow()
 
-                Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(10.dp))
 
-                TeamNamesRow()
+                    TeamNamesRow()
 
-                Spacer(Modifier.height(10.dp))
+                    TextButton(onClick = onOpenAppearance) {
+                        Text("🎨 Megjelenés (mit lássak az appban)")
+                    }
+                }
 
+                SettingsGroup(icon = "🔔", title = "Értesítések", subtitle = "Gólpush, valós idejű értesítés, szerver") {
                 Row(
                     modifier =
                         Modifier.fillMaxWidth(),
@@ -237,56 +244,41 @@ fun SettingsDialog(
 
                 Spacer(Modifier.height(8.dp))
 
-                TextButton(onClick = { showNotificationSettings = true }) {
-                    Text("🔔 Értesítések részletesen (típusok, emlékeztető)")
+                    TextButton(onClick = { showNotificationSettings = true }) {
+                        Text("🔔 Értesítések részletesen (típusok, emlékeztető)")
+                    }
+
+                    TextButton(onClick = { showServerSettings = true }) {
+                        Text("🛰 Családi szerver (megbízható push)")
+                    }
                 }
 
-                TextButton(onClick = { showServerSettings = true }) {
-                    Text("🛰 Családi szerver (megbízható push)")
+                SettingsGroup(icon = "🔄", title = "Frissítés és adatforgalom", subtitle = "Lista frissítése, API-használat, napi keret") {
+                    ListRefreshSection()
+
+                    Spacer(Modifier.height(10.dp))
+                    HorizontalDivider()
+                    Spacer(Modifier.height(10.dp))
+                    ApiUsageSection()
+
+                    TextButton(onClick = { showUpdateDialog = true }) {
+                        Text("🔄 Frissítés keresése")
+                    }
                 }
 
-                TextButton(onClick = onOpenAppearance) {
-                    Text("🎨 Megjelenés (mit lássak az appban)")
+                SettingsGroup(icon = "🩺", title = "Hibanapló és diagnosztika", subtitle = "Összeomlások, elnyelt hibák, adatfeed") {
+                    DiagnosticsSection()
                 }
 
-                TextButton(onClick = { showUpdateDialog = true }) {
-                    Text("🔄 Frissítés keresése")
+                SettingsGroup(icon = "💾", title = "Mentés és export", subtitle = "Biztonsági mentés, adatok exportja") {
+                    BackupSection()
+
+                    Spacer(Modifier.height(12.dp))
+
+                    ExportSection()
                 }
 
-                Spacer(Modifier.height(8.dp))
-                HorizontalDivider()
-                Spacer(Modifier.height(10.dp))
-                ListRefreshSection()
-
-                Spacer(Modifier.height(10.dp))
-                HorizontalDivider()
-                Spacer(Modifier.height(10.dp))
-                ApiUsageSection()
-
-                Spacer(Modifier.height(10.dp))
-                HorizontalDivider()
-                Spacer(Modifier.height(10.dp))
-                DiagnosticsSection()
-
-                Spacer(Modifier.height(10.dp))
-                HorizontalDivider()
-                Spacer(Modifier.height(10.dp))
-                BackupSection()
-
-                Spacer(Modifier.height(12.dp))
-
-                ExportSection()
-
-                Spacer(Modifier.height(12.dp))
-
-                HorizontalDivider()
-
-                Spacer(Modifier.height(12.dp))
-
-                // ==================================================
-                // API KULCSOK
-                // ==================================================
-
+                SettingsGroup(icon = "🔑", title = "API-kulcs", subtitle = "StatPal hozzáférés") {
                 Text(
                     text =
                         "Az alkalmazás a StatPal API-t használja a mérkőzésekhez.",
@@ -325,6 +317,7 @@ fun SettingsDialog(
                     modifier =
                         Modifier.fillMaxWidth()
                 )
+                }
 
             }
         },
@@ -432,6 +425,7 @@ private fun StartupAnimationRow() {
 @Composable
 private fun ThemeSection() {
     Column {
+        SettingsGroup(icon = "🌗", title = "Téma, betűméret, akcentszín", level = 1) {
         Text(
             text = "Téma",
             fontWeight = FontWeight.SemiBold,
@@ -511,6 +505,8 @@ private fun ThemeSection() {
 
         Spacer(Modifier.height(12.dp))
 
+        }
+        SettingsGroup(icon = "🟥", title = "Meccs- és listaszínek", subtitle = "Élő keret, meccssorok, liga-fejlécek", level = 1) {
         Text(
             text = "Élő meccs keretének színe",
             fontWeight = FontWeight.SemiBold,
@@ -582,6 +578,8 @@ private fun ThemeSection() {
 
         Spacer(Modifier.height(12.dp))
 
+        }
+        SettingsGroup(icon = "🗂", title = "Fülek színe", subtitle = "Háttér és akcent fülenként", level = 1) {
         Text(
             text = "Fülek színe",
             fontWeight = FontWeight.SemiBold,
@@ -624,6 +622,7 @@ private fun ThemeSection() {
                 checked = ThemeSettings.tabAccentFollow,
                 onCheckedChange = { ThemeSettings.updateTabAccentFollow(it) }
             )
+        }
         }
     }
 }
@@ -974,4 +973,71 @@ private fun ListRefreshSection() {
             prefs.listRefreshSeconds = choices[it]
         }
     )
+}
+
+
+// ====================================================================
+// Összecsukható beállítás-csoport (alapból zárva)
+// ====================================================================
+
+/**
+ * Fejléces, nyit/csuk csoport a Beállításokban. [level] 0 = főcsoport, 1 = beágyazott alcsoport.
+ * Az állapot a címhez kötött és fülváltáskor / forgatáskor is megmarad.
+ */
+@Composable
+internal fun SettingsGroup(
+    icon: String,
+    title: String,
+    subtitle: String = "",
+    level: Int = 0,
+    content: @Composable () -> Unit
+) {
+    var open by androidx.compose.runtime.saveable.rememberSaveable(title) { mutableStateOf(false) }
+    val arrow = androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (open) 180f else 0f,
+        animationSpec = androidx.compose.animation.core.tween(220),
+        label = "settingsArrow"
+    )
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = if (level == 0) 8.dp else 6.dp),
+        shape = RoundedCornerShape(if (level == 0) 14.dp else 10.dp),
+        color = if (level == 0) Color(0x1494A3B8) else Color(0x0F94A3B8),
+        border = androidx.compose.foundation.BorderStroke(0.8.dp, Color(0x3394A3B8))
+    ) {
+        Column(modifier = Modifier.animateContentSize()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { open = !open }
+                    .padding(horizontal = 12.dp, vertical = if (level == 0) 12.dp else 9.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(icon, fontSize = if (level == 0) 18.sp else 15.sp)
+                Spacer(Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        title,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = if (level == 0) 15.sp else 13.sp
+                    )
+                    if (subtitle.isNotEmpty() && !open) {
+                        Text(subtitle, fontSize = 10.sp, color = Color(0xFF94A3B8))
+                    }
+                }
+                Text(
+                    "▾",
+                    fontSize = 16.sp,
+                    color = Color(0xFF94A3B8),
+                    modifier = Modifier.graphicsLayer { rotationZ = arrow.value }
+                )
+            }
+            if (open) {
+                Column(modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) {
+                    content()
+                }
+            }
+        }
+    }
 }
