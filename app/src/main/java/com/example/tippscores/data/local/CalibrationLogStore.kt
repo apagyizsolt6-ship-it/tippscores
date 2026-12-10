@@ -128,6 +128,10 @@ class CalibrationLogStore(context: Context) {
     /** A lezárt meccsekből tanult modell-súlyok. */
     fun learn(): TrustWeights = TrustLearner.learn(all())
 
+    /** A lezárt meccsekből tanult második réteg a piac fölött (kitartott mintán ellenőrizve). */
+    fun learnStack(): com.example.tippscores.domain.StackModel =
+        com.example.tippscores.domain.StackLearner.learn(all())
+
     /** A lezárt meccsekből tanult bajnokság-profilok (a jelenlegi globális hangoláshoz képest). */
     fun leagueProfiles(): LeagueProfileSet =
         LeagueProfiles.build(all(), MatchPredictor.calibration)
