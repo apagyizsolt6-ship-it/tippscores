@@ -6,6 +6,13 @@ import com.example.tippscores.ui.components.premiumTopBar
 import com.example.tippscores.data.localization.TeamNames
 import com.example.tippscores.ui.theme.ThemeSettings
 import android.content.Intent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.drawBehind
+import com.example.tippscores.ui.components.LivePulseDot
+import com.example.tippscores.ui.components.popScale
+import com.example.tippscores.ui.components.rememberChangeFlash
+import com.example.tippscores.ui.components.rememberChangePop
 import android.net.Uri
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -1066,22 +1073,35 @@ private fun MatchHeaderCard(
             if (match.isLive) Color(0xFFDC2626).copy(alpha = 0.55f) else Color.White.copy(alpha = 0.10f)
         )
     ) {
+        val goalFlash = rememberChangeFlash((match.homeScore ?: -1) + 1000 * (match.awayScore ?: -1))
         Column(
             modifier = Modifier
                 .background(heroBrush(match.isLive))
+                .drawBehind {
+                    val a = goalFlash.value
+                    if (a > 0f) drawRect(Color.White.copy(alpha = 0.20f * a))
+                }
                 .padding(18.dp)
         ) {
             Surface(
                 shape = RoundedCornerShape(10.dp),
                 color = if (match.isLive) Color(0xFFDC2626) else Color.White.copy(alpha = 0.12f)
             ) {
-                Text(
-                    text = match.status,
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                )
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (match.isLive) {
+                        LivePulseDot()
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    Text(
+                        text = match.status,
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp
+                    )
+                }
             }
 
             Spacer(Modifier.height(14.dp))
@@ -1167,12 +1187,14 @@ private fun TeamDetailRow(
             )
         }
 
+        val scorePop = rememberChangePop(score)
         Text(
             text = score?.toString() ?: "-",
             color = primaryText,
             fontWeight = FontWeight.ExtraBold,
             fontSize = 24.sp,
             modifier = Modifier
+                .popScale(scorePop)
                 .background(Color.White.copy(alpha = 0.10f), RoundedCornerShape(12.dp))
                 .padding(horizontal = 14.dp, vertical = 4.dp)
         )
@@ -1357,20 +1379,19 @@ private fun ProfessionalStatisticRow(
 
         if (homeNum != null && awayNum != null && total > 0f) {
             Spacer(Modifier.height(6.dp))
+            val barAnim = remember { Animatable(0f) }
+            LaunchedEffect(homeRatio) { barAnim.animateTo(homeRatio, tween(600)) }
+            val barColor = ThemeSettings.accent
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(6.dp)
                     .clip(RoundedCornerShape(3.dp))
                     .background(colors.divider.copy(alpha = 0.3f))
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .fillMaxWidth(homeRatio)
-                        .background(ThemeSettings.accent)
-                )
-            }
+                    .drawBehind {
+                        drawRect(barColor, size = Size(size.width * barAnim.value, size.height))
+                    }
+            )
         }
     }
 }
