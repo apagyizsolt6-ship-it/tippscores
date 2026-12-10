@@ -34,8 +34,15 @@ object SeasonHistoryService {
     /** Legfeljebb ennyi szezont kérünk le egy bajnokságnál, mire megvan a [USE_SEASONS] lezárt. */
     private const val MAX_FETCH = 4
 
-    /** Hibás (pl. 5xx) bajnokságot ennyi ideig nem próbálunk újra: így nem fogy hiába az API-keret. */
-    private const val FAIL_BLOCK_MS = 6L * 60 * 60 * 1000
+    /** Hibás (pl. 5xx) bajnokságot ennyi ideig nem próbálunk újra; ismételt hibánál a várakozás nő (6 ó, 24 ó, 72 ó). */
+    private val FAIL_BLOCK_STEPS_MS = longArrayOf(6L, 24L, 72L).map { it * 60 * 60 * 1000 }
+
+    /** Ennyi egymás utáni hiba után az egész futást leállítjuk és egy ideig semmit nem kérünk (a kiszolgáló hibázik). */
+    private const val MAX_RUN_FAILS = 3
+    private const val GLOBAL_BLOCK_MS = 60L * 60 * 1000
+
+    private const val PREFS = "season_history_blocks"
+    private const val KEY_GLOBAL = "global_until"
 
     /** Egy bajnokságnál ennyi hiba után abbahagyjuk a szezonok lekérését. */
     private const val MAX_FAILS_PER_LEAGUE = 2
@@ -45,6 +52,33 @@ object SeasonHistoryService {
 
     /** Bajnokság azonosító → eddig nem próbáljuk újra (a futás védelme miatt egyszerre csak egy szál használja). */
     private val blockedUntil = HashMap<String, Long>()
+
+    /** Bajnokság azonosító → egymás utáni hibás futások száma. */
+    private val failCount = HashMap<String, Int>()
+
+    private var globalBlockedUntil = 0L
+    private var blocksLoaded = false
+
+    /** A tiltások az app újraindítása után is megmaradnak (korábban elvesztek, és újra 200 hibás hívás lett belőle). */
+    private fun loadBlocks(app: Context) {
+        if (blocksLoaded) return
+        blocksLoaded = true
+        val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        globalBlockedUntil = prefs.getLong(KEY_GLOBAL, 0L)
+        prefs.all.forEach { (k, v) ->
+            if (k.startsWith("b_") && v is Long) blockedUntil[k.removePrefix("b_")] = v
+            if (k.startsWith("f_") && v is Int) failCount[k.removePrefix("f_")] = v
+        }
+    }
+
+    private fun saveBlocks(app: Context) {
+        val e = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear()
+        e.putLong(KEY_GLOBAL, globalBlockedUntil)
+        val now = System.currentTimeMillis()
+        blockedUntil.forEach { (k, v) -> if (v > now) e.putLong("b_$k", v) }
+        failCount.forEach { (k, v) -> e.putInt("f_$k", v) }
+        e.apply()
+    }
 
     private var seasonsCache: Map<String, List<String>> = emptyMap()
     private var seasonsAt = 0L
@@ -96,6 +130,9 @@ object SeasonHistoryService {
         force: Boolean
     ): Int {
         SeasonHistoryStore.ensureLoaded(app)
+        loadBlocks(app)
+        if (!force && globalBlockedUntil > System.currentTimeMillis()) return 0
+        var runFails = 0
         val stored = SeasonHistoryStore.load(app).associateBy { it.leagueId }.toMutableMap()
         val now = System.currentTimeMillis()
 
@@ -111,6 +148,9 @@ object SeasonHistoryService {
             throw e
         } catch (e: Exception) {
             AppLog.warn("SeasonHistoryService", e)
+            // A szezonlista sem jön: egy órán át nem próbálkozunk
+            globalBlockedUntil = System.currentTimeMillis() + GLOBAL_BLOCK_MS
+            saveBlocks(app)
             return 0
         }
         if (seasonsMap.isEmpty()) return 0
@@ -124,6 +164,7 @@ object SeasonHistoryService {
             var failed = 0
 
             for (season in names) {
+                if (runFails >= MAX_RUN_FAILS) break
                 if (completed.size >= USE_SEASONS) break
                 val json = try {
                     ApiCallBreakdown.tag("Szezon-adatok: meccsek") {
@@ -136,6 +177,7 @@ object SeasonHistoryService {
                 } catch (e: Exception) {
                     AppLog.warn("SeasonHistoryService", e)
                     failed++
+                    runFails++
                     delay(300)
                     // Két hiba után a bajnokság további szezonjait sem kérjük (a kiszolgáló valószínűleg nem tudja adni)
                     if (failed >= MAX_FAILS_PER_LEAGUE) break
@@ -152,13 +194,21 @@ object SeasonHistoryService {
 
             // Hálózati hiba után nem jelöljük késznek a bajnokságot: a következő futás újra próbálja
             if (completed.isEmpty() && failed > 0) {
-                blockedUntil[leagueId] = System.currentTimeMillis() + FAIL_BLOCK_MS
+                val n = (failCount[leagueId] ?: 0) + 1
+                failCount[leagueId] = n
+                blockedUntil[leagueId] =
+                    System.currentTimeMillis() + FAIL_BLOCK_STEPS_MS[minOf(n, FAIL_BLOCK_STEPS_MS.size) - 1]
+                if (runFails >= MAX_RUN_FAILS) break
                 continue
             }
+            failCount.remove(leagueId)
+            blockedUntil.remove(leagueId)
             stored[leagueId] = SeasonAggregator.aggregate(leagueId, leagueName, completed, System.currentTimeMillis())
             updated++
         }
 
+        if (runFails >= MAX_RUN_FAILS) globalBlockedUntil = System.currentTimeMillis() + GLOBAL_BLOCK_MS
+        saveBlocks(app)
         SeasonHistoryStore.save(app, stored.values)
         HistoryPriors.set(stored.values)
         return updated
