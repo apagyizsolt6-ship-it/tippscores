@@ -305,6 +305,30 @@ private fun EmptyStep(number: Int, text: String, colors: AppColorScheme) {
 // Előzmények csoportosítása
 // ============================================================
 
+private val ACCENT_MARKS = Regex("\\p{M}+")
+
+private fun foldText(s: String): String =
+    java.text.Normalizer.normalize(s.lowercase(Locale.ROOT), java.text.Normalizer.Form.NFD).replace(ACCENT_MARKS, "")
+
+/** Igaz, ha a szelvény neve, címkéi, azonosítója, iroda-neve vagy valamelyik tippje (csapat, bajnokság, piac) tartalmazza a keresett szöveget (ékezet nélkül, kis/nagybetű nélkül; több szó mind kell). */
+fun slipMatchesQuery(slip: Slip, query: String): Boolean {
+    val words = foldText(query).split(' ', ',').filter { it.isNotBlank() }
+    if (words.isEmpty()) return true
+    val hay = foldText(
+        buildString {
+            append(slip.name.orEmpty()).append(' ')
+            append(slip.id).append(' ')
+            append(slip.bookmaker.orEmpty()).append(' ')
+            slip.tags.forEach { append(it).append(' ') }
+            slip.legs.forEach {
+                append(it.homeTeam).append(' ').append(it.awayTeam).append(' ')
+                append(it.leagueName).append(' ').append(it.market).append(' ').append(it.outcome).append(' ')
+            }
+        }
+    )
+    return words.all { it in hay }
+}
+
 /** Az előzmények csoportosítási módjai. */
 val HISTORY_GROUP_MODES = listOf("Napok", "Hetek", "Hónapok")
 
@@ -400,7 +424,10 @@ fun HistoryGroupHeader(
     profit: Double,
     colors: AppColorScheme,
     open: Boolean = true,
-    onToggle: (() -> Unit)? = null
+    onToggle: (() -> Unit)? = null,
+    won: Int = 0,
+    lost: Int = 0,
+    staked: Double = 0.0
 ) {
     Surface(
         modifier = Modifier
@@ -421,8 +448,20 @@ fun HistoryGroupHeader(
                     fontWeight = FontWeight.Bold,
                     fontSize = 12.sp
                 )
+                val decided = won + lost
+                val stats = buildString {
+                    append("$count szelvény")
+                    if (decided > 0) {
+                        append("  •  $won nyert / $lost vesztes")
+                        append("  •  találat ").append((won * 100.0 / decided).roundToInt()).append("%")
+                    }
+                    if (staked > 0) {
+                        val roi = profit / staked * 100.0
+                        append("  •  ROI ").append(if (roi >= 0) "+" else "−").append(abs(roi).roundToInt()).append("%")
+                    }
+                }
                 Text(
-                    "$count szelvény",
+                    stats,
                     color = colors.tertiaryText,
                     fontSize = 11.sp
                 )

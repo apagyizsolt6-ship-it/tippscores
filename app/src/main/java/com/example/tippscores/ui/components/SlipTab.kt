@@ -105,6 +105,7 @@ fun SlipTab(
     var openSlipsOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var historyOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var toolsOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var historySearch by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     var historyGroupMode by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
     var openGroupsRaw by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     var tagFilter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
@@ -218,7 +219,8 @@ fun SlipTab(
             )
             .map { it.first }
     }
-    val settledAll = tagged.filter { it.status != SlipStatus.OPEN }
+    val settledBase = tagged.filter { it.status != SlipStatus.OPEN }
+    val settledAll = if (historySearch.isBlank()) settledBase else settledBase.filter { slipMatchesQuery(it, historySearch) }
     val settledShown = when (historyFilter) {
         1 -> settledAll.filter { it.status == SlipStatus.WON }
         2 -> settledAll.filter { it.status == SlipStatus.LOST }
@@ -912,7 +914,7 @@ fun SlipTab(
 
 
         // ---- Előzmények (lezárt szelvények) ----
-        if ((settledAll.isNotEmpty() || allTags.isNotEmpty()) && com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.SLIP_HISTORY)) {
+        if ((settledBase.isNotEmpty() || allTags.isNotEmpty()) && com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.SLIP_HISTORY)) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SlipSectionHeader(
@@ -925,6 +927,27 @@ fun SlipTab(
                         colors = colors,
                         onSelect = { tagFilter = it }
                     )
+                    if (historyOpen && settledBase.isNotEmpty()) {
+                        OutlinedTextField(
+                            value = historySearch,
+                            onValueChange = { historySearch = it.take(40) },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            label = { Text("Keresés (csapat, bajnokság, név, címke…)", fontSize = 11.sp) },
+                            trailingIcon = {
+                                if (historySearch.isNotEmpty()) {
+                                    Text("✕", modifier = Modifier.clickable { historySearch = "" }.padding(12.dp), color = colors.secondaryText)
+                                }
+                            }
+                        )
+                        if (historySearch.isNotBlank()) {
+                            Text(
+                                "${settledAll.size} találat  •  " + signedFt(settledAll.sumOf { it.profit ?: 0.0 }),
+                                color = colors.tertiaryText,
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
                     if (historyOpen && settledAll.isNotEmpty()) {
                         HistoryGroupModeRow(
                             selected = historyGroupMode,
@@ -953,6 +976,9 @@ fun SlipTab(
                     profit = groupSlips.sumOf { it.profit ?: 0.0 },
                     colors = colors,
                     open = groupLabel in openGroups,
+                    won = groupSlips.count { it.status == SlipStatus.WON },
+                    lost = groupSlips.count { it.status == SlipStatus.LOST },
+                    staked = groupSlips.sumOf { it.stake.toDouble() },
                     onToggle = {
                         openGroupsRaw = (if (groupLabel in openGroups) openGroups - groupLabel else openGroups + groupLabel)
                             .joinToString("|")

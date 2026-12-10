@@ -44,7 +44,7 @@ fun BacktestCard(version: Int = 0) {
 
     val stackLines = remember(version) {
         try {
-            val m = CalibrationLogStore(context).learnStack()
+            val m = CalibrationLogStore(context).learnStack(ValueTipLogStore(context).all())
             if (m.isEmpty) emptyList() else m.summaryLines()
         } catch (_: Exception) {
             emptyList<String>()
