@@ -1,5 +1,6 @@
 package com.example.tippscores.ui.components
 
+import com.example.tippscores.domain.pickText
 import com.example.tippscores.data.localization.TeamNames
 import com.example.tippscores.ui.theme.ThemeSettings
 import androidx.compose.animation.animateContentSize
@@ -593,7 +594,7 @@ private fun FilterCard(
                 Spacer(Modifier.height(8.dp))
                 Text("Piac", color = colors.secondaryText, fontSize = 11.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("1X2" to "1X2", "Gólok" to "Gólok", "BTTS" to "Mindkét csapat").forEach { (key, label) ->
+                    listOf("1X2" to "1X2", "Gólok" to "Gólok", "BTTS" to "Mindkét csapat", "Egyéb" to "Dupla esély / vonal").forEach { (key, label) ->
                         FilterChip(label, key in filter.markets) {
                             val next = if (key in filter.markets) filter.markets - key else filter.markets + key
                             onChange(filter.copy(markets = next))
@@ -777,15 +778,7 @@ private fun ValueTipCard(
         ValueTier.SUSPICIOUS -> Bad
     }
 
-    val outcomeText = when {
-        tip.market.contains("1X2") -> when (tip.outcome) {
-            "Hazai" -> "${TeamNames.display(tip.homeTeam)} nyer"
-            "Vendég" -> "${TeamNames.display(tip.awayTeam)} nyer"
-            else -> "Döntetlen"
-        }
-        tip.market.contains("Gólok") -> "Gólok: ${tip.outcome}"
-        else -> "Mindkét csapat szerez gólt: ${tip.outcome}"
-    }
+    val outcomeText = tip.pickText(TeamNames.display(tip.homeTeam), TeamNames.display(tip.awayTeam))
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -1239,15 +1232,7 @@ private fun SuggestionItem(
             Text(slip.description, color = colors.tertiaryText, fontSize = 10.sp)
             Spacer(Modifier.height(4.dp))
             slip.legs.forEach { tip ->
-                val pick = when {
-                    tip.market.contains("1X2") -> when (tip.outcome) {
-                        "Hazai" -> "${TeamNames.display(tip.homeTeam)} nyer"
-                        "Vendég" -> "${TeamNames.display(tip.awayTeam)} nyer"
-                        else -> "Döntetlen"
-                    }
-                    tip.market.contains("Gólok") -> tip.outcome
-                    else -> "Mindkét csapat szerez gólt: ${tip.outcome}"
-                }
+                val pick = tip.pickText(TeamNames.display(tip.homeTeam), TeamNames.display(tip.awayTeam))
                 Text(
                     "• ${TeamNames.display(tip.homeTeam)} – ${TeamNames.display(tip.awayTeam)}: $pick @ ${String.format(Locale.US, "%.2f", tip.odd)}",
                     color = colors.secondaryText,
