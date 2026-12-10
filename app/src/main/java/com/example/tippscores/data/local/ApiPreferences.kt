@@ -144,6 +144,21 @@ class ApiPreferences(context: Context) {
         get() = prefs.getInt("header_color_index", -1)
         set(value) = prefs.edit().putInt("header_color_index", value).apply()
 
+    /** Fülenkénti színek: "kulcs=index" párok vesszővel (index: ThemeSettings.FRAME_COLORS, -1 = alap). */
+    var tabColors: String
+        get() = prefs.getString("tab_colors", "") ?: ""
+        set(value) = prefs.edit().putString("tab_colors", value).apply()
+
+    /** Az akcentszín is kövesse az aktív fül színét. */
+    var tabAccentFollow: Boolean
+        get() = prefs.getBoolean("tab_accent_follow", true)
+        set(value) = prefs.edit().putBoolean("tab_accent_follow", value).apply()
+
+    /** A fülek háttér-árnyalatának erőssége: 0 = halvány, 1 = közepes, 2 = erős. */
+    var tabTintLevel: Int
+        get() = prefs.getInt("tab_tint_level", 1)
+        set(value) = prefs.edit().putInt("tab_tint_level", value).apply()
+
     /** Hang/rezgés profil eseményenként: 0 = néma, 1 = rezgés, 2 = hang + rezgés, 3 = csak hang. */
     var goalSoundProfile: Int
         get() = prefs.getInt("sound_profile_goal", 2)
