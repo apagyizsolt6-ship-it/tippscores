@@ -138,6 +138,7 @@ object ValueScanService {
             },
             maxLeagues = config.maxLeagues,
             onlyLeagueIds = config.selectedLeagueIds,
+            countsLookup = { m -> realCounts(appContext, m) },
             trustLookup = { group, marketProb -> weights.lookup(group, marketProb) },
             oddsMovement = { matchId, market, outcome, current ->
                 val key = OddsHistoryStore.key(market, outcome)
@@ -233,4 +234,16 @@ object ValueScanService {
 
     private fun keyOf(matches: List<Match>): String =
         matches.map { it.id }.sorted().joinToString(",")
+
+    /** A szöglet-/lapszám várható értéke a letöltött bajnoki statisztikából; null, ha nincs (általános átlagot nem használunk). */
+    private fun realCounts(context: Context, match: Match): com.example.tippscores.domain.BetMarkets.Counts? =
+        try {
+            com.example.tippscores.data.local.TeamStatsStore.ensureLoaded(context)
+            val idx = com.example.tippscores.domain.TeamStatPriors.get(match.leagueId)
+            val c = idx?.corners(match.homeTeam, match.awayTeam, match.homeTeamId, match.awayTeamId)
+            val k = idx?.cards(match.homeTeam, match.awayTeam, match.homeTeamId, match.awayTeamId)
+            if (c == null && k == null) null else com.example.tippscores.domain.BetMarkets.Counts(c, k)
+        } catch (_: Exception) {
+            null
+        }
 }
