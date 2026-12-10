@@ -29,6 +29,9 @@ import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
 
+/** Ennyi ideig marad a listában egy korábban élő meccs, ha a StatPal félidőben kihagyja a hírfolyamból. */
+private const val MISSING_LIVE_GRACE_MS = 20L * 60 * 1000
+
 class MatchRepository(
     private val matchDao: MatchDao,
     private val apiPreferences: ApiPreferences
@@ -168,6 +171,10 @@ class MatchRepository(
                     AppLog.warn("MatchRepository", e)
                     // A pótlás hibája nem akaszthatja meg a napi lista betöltését.
                 }
+
+                val present = matchDao.getAllMatchesSnapshot().map { it.id }.toHashSet()
+                val keep = retainMissingLive(previousById, present)
+                if (keep.isNotEmpty()) matchDao.insertMatches(keep)
             }
 
         } catch (e: HttpException) {
@@ -324,6 +331,12 @@ class MatchRepository(
                     entities
                 )
             }
+
+            val keep = retainMissingLive(
+                previousById,
+                entities.map { it.id }.toHashSet()
+            )
+            if (keep.isNotEmpty()) matchDao.insertMatches(keep)
 
         } catch (e: HttpException) {
 
@@ -656,6 +669,28 @@ class MatchRepository(
     // ========================================================
     // ELŐZŐ ÁLLAPOT
     // ========================================================
+
+    /**
+     * A StatPal a félidő idejére kiveheti a meccset a hírfolyamból. Ami az előző listában élő volt,
+     * de most egyik forrásban sincs, azt legfeljebb 20 percig megtartjuk (amíg vissza nem kerül).
+     */
+    private val missingLiveSince = HashMap<String, Long>()
+
+    private fun retainMissingLive(
+        previousById: Map<String, MatchEntity>,
+        presentIds: Set<String>
+    ): List<MatchEntity> {
+        val now = System.currentTimeMillis()
+        synchronized(missingLiveSince) {
+            missingLiveSince.keys.removeAll(presentIds)
+            return previousById.values.filter {
+                it.isLive &&
+                    it.id !in presentIds &&
+                    !TipStore.isFinishedStatus(it.status) &&
+                    now - missingLiveSince.getOrPut(it.id) { now } < MISSING_LIVE_GRACE_MS
+            }
+        }
+    }
 
     private suspend fun snapshotPreviousMatches():
         Map<String, MatchEntity> {
