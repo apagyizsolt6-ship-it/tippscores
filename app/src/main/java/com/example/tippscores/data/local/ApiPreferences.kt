@@ -177,6 +177,11 @@ class ApiPreferences(context: Context) {
         get() = prefs.getInt("sound_profile_fav", 2)
         set(value) = prefs.edit().putInt("sound_profile_fav", value).apply()
 
+    /** A nyitott szelvényen szereplő meccsek eseményeinek saját profilja (a jó/rossz hír külön rezgést kap). */
+    var slipSoundProfile: Int
+        get() = prefs.getInt("sound_profile_slip", 2)
+        set(value) = prefs.edit().putInt("sound_profile_slip", value).apply()
+
     /** Betűméret-szorzó (1.0 = normál). */
     var fontScale: Float
         get() = prefs.getFloat("font_scale", 1.0f)
