@@ -183,8 +183,8 @@ object ValueTipFinder {
 
     /** Szöglet / lap: legalább ennyi meccs adatából legyen a várható érték, és nagyobb várható érték kell. */
     private const val COUNT_MIN_SAMPLE = 8
-    private const val COUNT_MIN_EDGE = 0.06
-    private const val COUNT_MAX_GAP = 0.10
+    private const val COUNT_MIN_EDGE = 0.05
+    private const val COUNT_MAX_GAP = 0.12
     private const val MAX_TIPS = 120
     private const val MAX_SUSPICIOUS = 15
 
@@ -233,7 +233,9 @@ object ValueTipFinder {
         /** Haladás: (kész bajnokságok, összes bajnokság). Háttérszálról hívódik. */
         onProgress: (Int, Int) -> Unit = { _, _ -> },
         /** A meccs szöglet-/lapszám várható értéke a letöltött bajnoki statisztikából; null = nincs (akkor nem ajánlunk ilyen tippet). */
-        countsLookup: (Match) -> BetMarkets.Counts? = { null }
+        countsLookup: (Match) -> BetMarkets.Counts? = { null },
+        /** A saját lezárt meccsekből tanult második réteg (üres = nincs). */
+        stack: StackModel = StackModel.EMPTY
     ): ValueScan {
         com.example.tippscores.data.remote.OddsFeedStatus.reset()
 
@@ -323,7 +325,7 @@ object ValueTipFinder {
                         prediction = prediction,
                         tips = evaluate(
                             match, odds, prediction, false, trustLookup, oddsMovement, sidelined,
-                            countsLookup(match)
+                            countsLookup(match), stack
                         ),
                         sidelined = sidelined,
                         leagueFactors = factors
@@ -404,7 +406,7 @@ object ValueTipFinder {
                     candidate.prediction = full
                     candidate.tips = evaluate(
                         match, candidate.odds, full, true, trustLookup, oddsMovement,
-                        candidate.sidelined, countsLookup(match)
+                        candidate.sidelined, countsLookup(match), stack
                     )
                     candidate.enriched = true
                     enrichedCount++
@@ -504,7 +506,8 @@ object ValueTipFinder {
         trustLookup: (String, Double) -> TrustEstimate?,
         oddsMovement: (String, String, String, Double) -> Double?,
         sidelined: MatchSidelined?,
-        counts: BetMarkets.Counts? = null
+        counts: BetMarkets.Counts? = null,
+        stack: StackModel = StackModel.EMPTY
     ): List<ValueTip> {
         // A piac által "várt" összgólszám ellenőrzi, hogy a modell gólszint-becslése életszerű-e.
         val marketGoals = marketGoalsOf(odds)
@@ -574,8 +577,22 @@ object ValueTipFinder {
                 }
                 val trust = (effective / BLEND_MODEL_WEIGHT).coerceIn(0.0, 1.0)
 
+                // Tanuló réteg: ha a saját adataidon bizonyított, ez adja a becslést a súlyozott keverék helyett
+                val stackProb: Double? = if (stack.isEmpty || BetMarkets.isExtra(market.title)) null else {
+                    modelProbability(market.title, outcome.label, prediction)?.let { unanchored ->
+                        stack.predict(
+                            groupOf(market.title), unanchored, fair,
+                            StackModel.richnessOf(SourceReport.mask(prediction))
+                        )
+                    }
+                }
+
                 val clamped = raw.coerceIn(fair - MAX_GAP, fair + MAX_GAP)
-                val adjusted = (fair + trust * (clamped - fair)).coerceIn(0.01, 0.99)
+                val adjusted = if (stackProb != null) {
+                    stackProb.coerceIn(fair - MAX_GAP, fair + MAX_GAP).coerceIn(0.01, 0.99)
+                } else {
+                    (fair + trust * (clamped - fair)).coerceIn(0.01, 0.99)
+                }
 
                 val move = oddsMovement(match.id, market.title, outcome.label, outcome.best)
 
@@ -642,6 +659,10 @@ object ValueTipFinder {
                 )
                 if (base.edge < MIN_EDGE && confidence < STRONG_EDGE_CONF) return@forEach
                 val restReasons = mutableListOf<String>()
+                if (stackProb != null) {
+                    restReasons += "🤖 A saját lezárt meccseiden tanult modell: ${(stackProb * 100).roundToInt()}% " +
+                        "(piac: ${(fair * 100).roundToInt()}%)"
+                }
                 if (market.title.contains("1X2") && (outcome.label == "Hazai" || outcome.label == "Vendég")) {
                     val backedRest = if (outcome.label == "Hazai") prediction.restHome else prediction.restAway
                     val oppRest = if (outcome.label == "Hazai") prediction.restAway else prediction.restHome
@@ -711,7 +732,7 @@ object ValueTipFinder {
                     if (raw <= 0.0 || raw - fair < MIN_PROB_GAP) continue
 
                     // A szöglet-/lapmodell kevésbé megbízható: kisebb súly és szűkebb eltérés
-                    val trust = (0.30 * longshotFactor(outcome.best)).coerceIn(0.0, 1.0)
+                    val trust = (0.50 * longshotFactor(outcome.best)).coerceIn(0.0, 1.0)
                     val clamped = raw.coerceIn(fair - COUNT_MAX_GAP, fair + COUNT_MAX_GAP)
                     val adjusted = (fair + trust * (clamped - fair)).coerceIn(0.01, 0.99)
 
