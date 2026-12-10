@@ -403,7 +403,10 @@ object GoalChecker {
             notificationId = notificationId,
             title = if (mine != null && mine.startsWith("🎟")) "🎟 $title" else title,
             text = if (mine != null) "$text\n$mine" else text,
-            kind = if (isFavoriteEvent(context, title, text)) EventKind.FAV else NotificationHelper.kindFromTitle(title)
+            kind = MyMatches.kindFor(
+                context, title, text,
+                fallback = if (isFavoriteEvent(context, title, text)) EventKind.FAV else NotificationHelper.kindFromTitle(title)
+            )
         )
     }
 

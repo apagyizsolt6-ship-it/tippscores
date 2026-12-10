@@ -19,7 +19,13 @@ enum class EventKind(val label: String, val pattern: LongArray) {
     RED("Piros lap", longArrayOf(0, 500, 150, 500)),
     INFO("Kezdés, félidő, vége", longArrayOf(0, 200)),
     /** A kedvenc csapatod gólja, piros lapja, vége: saját, jól megkülönböztethető rezgés. */
-    FAV("Kedvenc csapat", longArrayOf(0, 120, 80, 120, 80, 400))
+    FAV("Kedvenc csapat", longArrayOf(0, 120, 80, 120, 80, 400)),
+    /** Olyan meccs eseménye, amely a nyitott szelvényeden szerepel (nincs egyértelmű irány): hosszabb, nyomatékos minta. */
+    SLIP("Szelvényes meccs", longArrayOf(0, 300, 100, 300, 100, 600)),
+    /** A szelvényed javára esett (pl. a tipped felé vivő gól): rövid, emelkedő, vidám minta. */
+    SLIP_GOOD("Szelvényes meccs: jó hír", longArrayOf(0, 80, 60, 80, 60, 220)),
+    /** A szelvényed ellen esett: lassabb, nehéz, kettős minta. */
+    SLIP_BAD("Szelvényes meccs: rossz hír", longArrayOf(0, 450, 220, 450))
 }
 
 object NotificationHelper {
@@ -41,6 +47,7 @@ object NotificationHelper {
             EventKind.RED -> prefs.redCardSoundProfile
             EventKind.INFO -> prefs.infoSoundProfile
             EventKind.FAV -> prefs.favSoundProfile
+            EventKind.SLIP, EventKind.SLIP_GOOD, EventKind.SLIP_BAD -> prefs.slipSoundProfile
         }.coerceIn(0, 3)
     }
 

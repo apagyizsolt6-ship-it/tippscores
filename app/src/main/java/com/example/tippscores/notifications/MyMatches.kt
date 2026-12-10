@@ -6,6 +6,8 @@ import com.example.tippscores.data.local.PinnedMatchStore
 import com.example.tippscores.data.local.SlipLeg
 import com.example.tippscores.data.local.SlipStatus
 import com.example.tippscores.data.local.SlipStore
+import com.example.tippscores.domain.LegLive
+import com.example.tippscores.domain.SlipLive
 import java.util.Locale
 
 /**
@@ -34,6 +36,39 @@ object MyMatches {
                 (away.isNotBlank() && low.contains(away.lowercase()))
         }
     }
+
+    /**
+     * Az esemény fajtája, ha a meccs a nyitott szelvényeden szerepel: jó hír, rossz hír vagy semleges.
+     * Gólnál / visszavont gólnál a szövegben lévő állásból megnézi a szelvény érintett lábait:
+     * ha valamelyik vesztésre áll vagy elbukott, rossz hír; ha mind nyerésre áll vagy bejött, jó hír.
+     * Más esemény (pl. piros lap) vagy ismeretlen irány: SLIP. Ha a meccs nincs a szelvényeden: [fallback].
+     */
+    fun kindFor(context: Context, title: String, text: String, fallback: EventKind): EventKind {
+        return try {
+            val relevant = title.contains("⚽") || title.contains("🟥") || title.contains("❌")
+            if (!relevant) return fallback
+            val open = SlipStore(context).slips().filter { it.status == SlipStatus.OPEN }
+            val legs = open.flatMap { slip -> legsIn(text, slip.legs.filter { it.won == null }) }
+            if (legs.isEmpty()) return fallback
+            if (!title.contains("⚽") && !title.contains("❌")) return EventKind.SLIP
+
+            val m = SCORE.find(text) ?: return EventKind.SLIP
+            val h = m.groupValues[1].toIntOrNull() ?: return EventKind.SLIP
+            val a = m.groupValues[2].toIntOrNull() ?: return EventKind.SLIP
+            val states = legs.mapNotNull { SlipLive.state(it.market, it.outcome, h, a, false, null) }
+            when {
+                states.isEmpty() -> EventKind.SLIP
+                states.any { it == LegLive.LOST || it == LegLive.LOSING } -> EventKind.SLIP_BAD
+                states.all { it == LegLive.WON || it == LegLive.WINNING } -> EventKind.SLIP_GOOD
+                else -> EventKind.SLIP
+            }
+        } catch (e: Exception) {
+            AppLog.warn("MyMatches", e)
+            fallback
+        }
+    }
+
+    private val SCORE = Regex("(\\d+)\\s*[-–]\\s*(\\d+)")
 
     /** Az értesítés kiegészítése, ha a meccs nálad van; null, ha nem. */
     fun note(context: Context, text: String): String? {
