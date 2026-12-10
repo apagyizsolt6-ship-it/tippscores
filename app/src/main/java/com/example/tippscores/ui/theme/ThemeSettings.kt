@@ -85,7 +85,8 @@ object ThemeSettings {
         "SLIP" to "Szelvény",
         "TIPS" to "Tippek",
         "DASH" to "Áttekintő",
-        "STATS" to "Statisztika"
+        "STATS" to "Statisztika",
+        "DETAIL" to "Meccsrészletek"
     )
 
     private val tabColorMap = mutableStateMapOf<String, Int>()
@@ -112,6 +113,12 @@ object ThemeSettings {
     fun tintAlpha(isDark: Boolean): Float {
         val base = when (tabTintLevel) { 0 -> 0.06f; 2 -> 0.20f; else -> 0.12f }
         return if (isDark) base * 1.3f else base
+    }
+
+    /** Egy adott fül háttere (az aktív fültől függetlenül). */
+    fun tabBackgroundFor(key: String, base: Color, isDark: Boolean): Color {
+        val t = tabColor(key) ?: return base
+        return t.copy(alpha = tintAlpha(isDark)).compositeOver(base)
     }
 
     /** Az aktív fül háttere: az alapszín + a fül színének halvány árnyalata. */
