@@ -29,8 +29,11 @@ import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
 
+/** Naplózási célú kivétel-típus (a Diagnosztika „csendes hibák” listájában jelenik meg). */
+private class LiveDropout(message: String) : Exception(message)
+
 /** Ennyi ideig marad a listában egy korábban élő meccs, ha a StatPal félidőben kihagyja a hírfolyamból. */
-private const val MISSING_LIVE_GRACE_MS = 20L * 60 * 1000
+private const val MISSING_LIVE_GRACE_MS = 40L * 60 * 1000
 
 class MatchRepository(
     private val matchDao: MatchDao,
@@ -672,7 +675,7 @@ class MatchRepository(
 
     /**
      * A StatPal a félidő idejére kiveheti a meccset a hírfolyamból. Ami az előző listában élő volt,
-     * de most egyik forrásban sincs, azt legfeljebb 20 percig megtartjuk (amíg vissza nem kerül).
+     * de most egyik forrásban sincs, azt legfeljebb 40 percig megtartjuk (amíg vissza nem kerül).
      */
     private val missingLiveSince = HashMap<String, Long>()
 
@@ -682,13 +685,31 @@ class MatchRepository(
     ): List<MatchEntity> {
         val now = System.currentTimeMillis()
         synchronized(missingLiveSince) {
-            missingLiveSince.keys.removeAll(presentIds)
-            return previousById.values.filter {
-                it.isLive &&
-                    it.id !in presentIds &&
-                    !TipStore.isFinishedStatus(it.status) &&
-                    now - missingLiveSince.getOrPut(it.id) { now } < MISSING_LIVE_GRACE_MS
+            // Visszatért meccsek naplózása (a Diagnosztikában látszik, mennyi ideig hiányzott).
+            missingLiveSince.entries.filter { it.key in presentIds }.forEach { (id, since) ->
+                val m = previousById[id]
+                val minutes = (now - since) / 60_000
+                AppLog.warn(
+                    "ÉlőKiesés",
+                    LiveDropout("visszatért ~$minutes perc után: ${m?.homeTeam} – ${m?.awayTeam}")
+                )
             }
+            missingLiveSince.keys.removeAll(presentIds)
+
+            val keep = ArrayList<MatchEntity>()
+            for (m in previousById.values) {
+                if (!m.isLive || m.id in presentIds || TipStore.isFinishedStatus(m.status)) continue
+                val isNew = !missingLiveSince.containsKey(m.id)
+                val since = missingLiveSince.getOrPut(m.id) { now }
+                if (isNew) {
+                    AppLog.warn(
+                        "ÉlőKiesés",
+                        LiveDropout("kiesett a hírfolyamból: ${m.homeTeam} – ${m.awayTeam} (${m.status})")
+                    )
+                }
+                if (now - since < MISSING_LIVE_GRACE_MS) keep.add(m)
+            }
+            return keep
         }
     }
 
