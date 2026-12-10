@@ -1,6 +1,7 @@
 package com.example.tippscores.domain
 
 import com.example.tippscores.data.local.CalibrationEntry
+import com.example.tippscores.data.local.LoggedValueTip
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.exp
@@ -27,9 +28,28 @@ class StackFit(
     val useful: Boolean
 )
 
-class StackModel(private val fits: Map<String, StackFit>) {
+/**
+ * A szöglet-/lappiac tanult modell-súlya: a végső esély = piac + súly · (nyers modell − piac).
+ * [tau] a súly (0 = a modell semmit sem ér a piachoz képest, 1 = teljesen hihető).
+ */
+class CountFit(
+    val tau: Double,
+    val tips: Int,
+    val brierBase: Double,
+    val brierFit: Double,
+    val useful: Boolean
+)
 
-    val isEmpty: Boolean get() = fits.isEmpty()
+class StackModel(
+    private val fits: Map<String, StackFit>,
+    private val countFits: Map<String, CountFit> = emptyMap()
+) {
+
+    val isEmpty: Boolean get() = fits.isEmpty() && countFits.isEmpty()
+
+    /** A szöglet- (true) vagy lap- (false) tippek tanult súlya, vagy null, ha még nem bizonyított. */
+    fun countTrust(corner: Boolean): Double? =
+        countFits[if (corner) StackLearner.CORNERS else StackLearner.CARDS]?.takeIf { it.useful }?.tau
 
     /** A tanult esély, vagy null, ha ennél a piaccsoportnál a modell nem (még nem) bizonyított. */
     fun predict(group: String, modelProb: Double, marketProb: Double, richness: Double): Double? {
@@ -39,7 +59,7 @@ class StackModel(private val fits: Map<String, StackFit>) {
     }
 
     /** Emberi összefoglaló a Riportra. */
-    fun summaryLines(): List<String> = fits.entries.sortedBy { it.key }.map { (group, f) ->
+    fun summaryLines(): List<String> = countSummary() + fits.entries.sortedBy { it.key }.map { (group, f) ->
         val label = TrustWeights.groupLabel(group)
         if (f.useful) {
             val gain = (f.brierMarket - f.brierStack) / f.brierMarket * 100.0
@@ -47,6 +67,15 @@ class StackModel(private val fits: Map<String, StackFit>) {
                 String.format(Locale.US, "%.1f", gain) + "%-kal kisebb hiba, mint a piacé"
         } else {
             "$label: ${f.matches} meccsből tanulva, de a kitartott mintán nem jobb a piacnál – még nem használja"
+        }
+    }
+
+    private fun countSummary(): List<String> = countFits.entries.sortedBy { it.key }.map { (kind, f) ->
+        val w = String.format(Locale.US, "%.0f", f.tau * 100.0)
+        if (f.useful) {
+            "$kind: használatban – ${f.tips} lezárt tippből tanulva a modell súlya $w% (a piaccal szemben)"
+        } else {
+            "$kind: ${f.tips} lezárt tippből tanulva, de a kitartott mintán nem jobb az alapértéknél – még nem használja"
         }
     }
 
@@ -87,9 +116,69 @@ object StackLearner {
 
     private class Sample(val x: DoubleArray, val y: Double, val q: Double)
 
-    fun learn(entries: List<CalibrationEntry>): StackModel {
+    const val CORNERS = "Szögletek"
+    const val CARDS = "Büntetőlapok"
+
+    private const val COUNT_MIN_TIPS = 40
+    private const val COUNT_PRIOR_TAU = 0.5
+    private const val COUNT_PRIOR_WEIGHT = 40.0
+
+    /** A szöglet-/laptippek tanult modell-súlya a saját lezárt tippjeidből. */
+    private fun learnCounts(tips: List<LoggedValueTip>): Map<String, CountFit> {
+        val out = HashMap<String, CountFit>()
+        for (kind in listOf(CORNERS, CARDS)) {
+            val list = tips.filter {
+                it.isCount && it.isSettled && it.won != null && it.rawProb > 0.0 &&
+                    it.marketProb > 0.0 && it.marketProb < 1.0 &&
+                    (BetMarkets.isCardMarket(it.market) == (kind == CARDS))
+            }.sortedBy { it.createdAt }
+            if (list.size < COUNT_MIN_TIPS) continue
+
+            fun y(t: LoggedValueTip) = if (t.won == true) 1.0 else 0.0
+            fun d(t: LoggedValueTip) = t.rawProb - t.marketProb
+
+            fun fitTau(sample: List<LoggedValueTip>): Double {
+                var num = 0.0
+                var den = 0.0
+                for (t in sample) {
+                    num += (y(t) - t.marketProb) * d(t)
+                    den += d(t) * d(t)
+                }
+                val lambda = COUNT_PRIOR_WEIGHT * (den / sample.size)
+                return ((num + lambda * COUNT_PRIOR_TAU) / (den + lambda)).coerceIn(0.0, 0.9)
+            }
+
+            fun brier(sample: List<LoggedValueTip>, tau: Double): Double =
+                sample.sumOf { t ->
+                    val p = (t.marketProb + tau * d(t)).coerceIn(0.01, 0.99)
+                    (p - y(t)) * (p - y(t))
+                } / sample.size
+
+            val split = (list.size * 0.75).toInt()
+            val train = list.take(split)
+            val test = list.drop(split)
+            if (train.isEmpty() || test.isEmpty()) continue
+
+            val trialTau = fitTau(train)
+            val base = brier(test, COUNT_PRIOR_TAU)
+            val fit = brier(test, trialTau)
+            out[kind] = CountFit(
+                tau = fitTau(list),
+                tips = list.size,
+                brierBase = base,
+                brierFit = fit,
+                useful = base - fit >= MIN_GAIN
+            )
+        }
+        return out
+    }
+
+    fun learn(entries: List<CalibrationEntry>, tips: List<LoggedValueTip> = emptyList()): StackModel {
+        val countFits = learnCounts(tips)
         val settled = entries.filter { it.isSettled }.sortedBy { it.createdAt }
-        if (settled.size < StackModel.MIN_MATCHES) return StackModel.EMPTY
+        if (settled.size < StackModel.MIN_MATCHES) {
+            return if (countFits.isEmpty()) StackModel.EMPTY else StackModel(emptyMap(), countFits)
+        }
 
         // Piaccsoportonként: meccsenkénti minták (időrendben)
         val perGroup = HashMap<String, MutableList<List<Sample>>>()
@@ -147,7 +236,7 @@ object StackLearner {
                 useful = brierMarket - brierStack >= MIN_GAIN
             )
         }
-        return StackModel(fits)
+        return StackModel(fits, countFits)
     }
 
     private fun predictFrom(b: DoubleArray, x: DoubleArray): Double {

@@ -681,7 +681,7 @@ object ValueTipFinder {
             }
         }
 
-        found += evaluateCounts(match, odds, usable, enriched, counts, modelGoals, marketGoals, absenceNote)
+        found += evaluateCounts(match, odds, usable, enriched, counts, modelGoals, marketGoals, absenceNote, stack)
 
         // Családonként a legjobb, így nem kerül ugyanarra az eredményre két korrelált tipp
         return found.sortedByDescending { it.rank }
@@ -698,7 +698,8 @@ object ValueTipFinder {
         counts: BetMarkets.Counts?,
         modelGoals: Double,
         marketGoals: Double,
-        absenceNote: String?
+        absenceNote: String?,
+        stack: StackModel = StackModel.EMPTY
     ): List<ValueTip> {
         if (counts == null || counts.fallback) return emptyList()
         val out = mutableListOf<ValueTip>()
@@ -732,7 +733,8 @@ object ValueTipFinder {
                     if (raw <= 0.0 || raw - fair < MIN_PROB_GAP) continue
 
                     // A szöglet-/lapmodell kevésbé megbízható: kisebb súly és szűkebb eltérés
-                    val trust = (0.50 * longshotFactor(outcome.best)).coerceIn(0.0, 1.0)
+                    val learnedTau = stack.countTrust(isCorner)
+                    val trust = ((learnedTau ?: 0.50) * longshotFactor(outcome.best)).coerceIn(0.0, 1.0)
                     val clamped = raw.coerceIn(fair - COUNT_MAX_GAP, fair + COUNT_MAX_GAP)
                     val adjusted = (fair + trust * (clamped - fair)).coerceIn(0.01, 0.99)
 
@@ -779,9 +781,14 @@ object ValueTipFinder {
                         opponentAbsence = 0.0
                     )
                     // A statisztika-alapú modell nincs a saját eredményeiden mérve: pontlevonás
-                    val penalty = if (expectation.sample < 15) 14 else 10
-                    val note = "⚠ ${if (isCorner) "Szöglet" else "Lap"}: bajnoki átlagokból számol a modell " +
-                        "(${expectation.sample} meccs), nincs rajta mért eredményed"
+                    val penalty = if (learnedTau != null) 4 else if (expectation.sample < 15) 14 else 10
+                    val note = if (learnedTau != null) {
+                        "🤖 ${if (isCorner) "Szöglet" else "Lap"}: a modell súlya a saját lezárt tippjeid alapján " +
+                            "${(learnedTau * 100).roundToInt()}% (${expectation.sample} meccses bajnoki átlagból)"
+                    } else {
+                        "⚠ ${if (isCorner) "Szöglet" else "Lap"}: bajnoki átlagokból számol a modell " +
+                            "(${expectation.sample} meccs), nincs rajta mért eredményed"
+                    }
                     val finalConfidence = (confidence - penalty).coerceIn(0, 100)
                     if (finalConfidence < ValueTip.MEDIUM_MIN) continue
                     out += base.copy(confidence = finalConfidence, reasons = listOf(note) + reasons)
