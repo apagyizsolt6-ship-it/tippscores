@@ -56,13 +56,13 @@ fun Modifier.premiumTopBar(): Modifier = drawBehind {
     )
 }
 
-/** Élő meccssor: vékony piros sáv bal oldalon és halvány piros fény balról. Nem élő soron nem rajzol semmit. */
-fun Modifier.liveRowAccent(isLive: Boolean): Modifier =
+/** Élő meccssor: vékony színes sáv bal oldalon és halvány fény balról (a szín a beállításokban választható). */
+fun Modifier.liveRowAccent(isLive: Boolean, color: Color = ThemeSettings.liveColor): Modifier =
     if (!isLive) this else drawBehind {
         drawRect(
-            Brush.horizontalGradient(listOf(Color(0x26DC2626), Color.Transparent), endX = size.width * 0.55f)
+            Brush.horizontalGradient(listOf(color.copy(alpha = 0.15f), Color.Transparent), endX = size.width * 0.55f)
         )
-        drawRect(Color(0xFFDC2626), size = Size(3.dp.toPx(), size.height))
+        drawRect(color, size = Size(3.dp.toPx(), size.height))
     }
 
 /** A meccsoldal hősz-kártyájának háttere: élőnél sötét vörös, egyébként mély kék színátmenet. */

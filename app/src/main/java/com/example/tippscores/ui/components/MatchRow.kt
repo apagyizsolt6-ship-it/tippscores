@@ -46,6 +46,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -68,7 +70,18 @@ fun MatchRow(
     val colors = LocalAppColors.current
     var menuOpen by remember { mutableStateOf(false) }
     var slipOpen by remember { mutableStateOf(false) }
-    val goalFlash = remember { Animatable(0f) }
+    val liveColor = ThemeSettings.liveColor
+    // Gól utáni zöld pulzálás: 0 = most esett, 1 = vége. Ha a sor görgetéssel visszatér, folytatja.
+    val goalPulse = remember(match.id) {
+        val elapsed = GoalPulseMemory.elapsedMs(match.id)
+        Animatable(if (elapsed < GOAL_PULSE_MS) elapsed / GOAL_PULSE_MS.toFloat() else 1f)
+    }
+    LaunchedEffect(match.id) {
+        val v = goalPulse.value
+        if (v < 1f) {
+            goalPulse.animateTo(1f, tween(((1f - v) * GOAL_PULSE_MS).toInt().coerceAtLeast(1), easing = LinearEasing))
+        }
+    }
     val compact = extras.compact
     val finishedNow = !match.isLive && match.status.trim().uppercase() in setOf("FT", "AET", "PEN", "AP", "FINISHED")
     val showOdds = extras.odds != null && !match.isLive && !finishedNow
@@ -107,12 +120,13 @@ fun MatchRow(
 
         color =
             if (match.isLive)
-                colors.cardBackgroundLive
+                liveColor.copy(alpha = if (colors.cardBackground.luminance() < 0.5f) 0.16f else 0.07f)
+                    .compositeOver(colors.cardBackground)
             else
                 colors.cardBackground
     ) {
 
-        Column(modifier = Modifier.liveRowAccent(match.isLive).goalFlashGlow(goalFlash.asState())) {
+        Column(modifier = Modifier.liveRowAccent(match.isLive, liveColor).goalPulseFrame(goalPulse.asState())) {
 
             Row(
                 modifier =
@@ -205,7 +219,7 @@ fun MatchRow(
 
                         color =
                             if (match.isLive)
-                                Color(0xFFDC2626)
+                                liveColor
                             else
                                 colors.statusChipBackground
                     ) {
@@ -366,11 +380,11 @@ fun MatchRow(
                 val aws = match.awayScore
                 val settled = finishedNow && hs != null && aws != null && hs != aws
                 val homeColor =
-                    if (match.isLive) Color(0xFFDC2626)
+                    if (match.isLive) liveColor
                     else if (settled && hs!! < aws!!) colors.tertiaryText
                     else colors.primaryText
                 val awayColor =
-                    if (match.isLive) Color(0xFFDC2626)
+                    if (match.isLive) liveColor
                     else if (settled && aws!! < hs!!) colors.tertiaryText
                     else colors.primaryText
 
@@ -381,14 +395,21 @@ fun MatchRow(
                     val h = hs ?: -1
                     val a2 = aws ?: -1
                     val changed = h != seenScore[0] || a2 != seenScore[1]
+                    val scored = h.coerceAtLeast(0) + a2.coerceAtLeast(0) >
+                        seenScore[0].coerceAtLeast(0) + seenScore[1].coerceAtLeast(0)
                     seenScore[0] = h
                     seenScore[1] = a2
                     if (changed && match.isLive) {
-                        goalFlash.snapTo(1f)
                         scorePop.snapTo(1f)
+                        if (scored) {
+                            GoalPulseMemory.mark(match.id)
+                            goalPulse.snapTo(0f)
+                        }
                         scorePop.animateTo(1.4f, tween(120))
                         scorePop.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
-                        goalFlash.animateTo(0f, tween(1500))
+                        if (scored) {
+                            goalPulse.animateTo(1f, tween(GOAL_PULSE_MS.toInt(), easing = LinearEasing))
+                        }
                     }
                 }
                 val popModifier = Modifier.graphicsLayer {

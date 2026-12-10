@@ -508,6 +508,43 @@ private fun ThemeSection() {
                 }
             }
         }
+
+        Spacer(Modifier.height(12.dp))
+
+        Text(
+            text = "Élő meccs keretének színe",
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 14.sp
+        )
+        Text(
+            text = "Az élő meccssorok kiemelése a listában (gólnál a keret zölden pulzál)",
+            fontSize = 11.sp
+        )
+        Spacer(Modifier.height(6.dp))
+
+        Row(modifier = Modifier.fillMaxWidth()) {
+            ThemeSettings.LIVE_COLORS.forEachIndexed { index, (_, color) ->
+                val selected = index == ThemeSettings.liveColorIndex
+                Surface(
+                    modifier = Modifier
+                        .padding(end = 8.dp)
+                        .size(30.dp)
+                        .clickable { ThemeSettings.updateLiveColor(index) },
+                    shape = androidx.compose.foundation.shape.CircleShape,
+                    color = color,
+                    border = if (selected) androidx.compose.foundation.BorderStroke(3.dp, Color(0xFF94A3B8)) else null
+                ) {
+                    Text(
+                        text = if (selected) "✓" else "",
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.padding(top = 5.dp)
+                    )
+                }
+            }
+        }
     }
 }
 
