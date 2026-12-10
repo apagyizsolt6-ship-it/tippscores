@@ -42,6 +42,15 @@ fun BacktestCard(version: Int = 0) {
         }
     }
 
+    val stackLines = remember(version) {
+        try {
+            val m = CalibrationLogStore(context).learnStack()
+            if (m.isEmpty) emptyList() else m.summaryLines()
+        } catch (_: Exception) {
+            emptyList<String>()
+        }
+    }
+
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -143,6 +152,14 @@ fun BacktestCard(version: Int = 0) {
             } else {
                 calibration.first.forEach { line ->
                     Text(line, color = colors.primaryText, fontSize = 11.sp)
+                }
+                if (stackLines.isNotEmpty()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text("🤖 Tanuló modell (a saját meccseidből)", color = colors.secondaryText, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
+                    stackLines.forEach { line -> Text(line, color = colors.primaryText, fontSize = 11.sp) }
+                } else {
+                    Spacer(Modifier.height(6.dp))
+                    Text("🤖 Tanuló modell: még kevés a lezárt meccs (kb. 100 kell piaccsaládonként).", color = colors.tertiaryText, fontSize = 10.sp)
                 }
                 Text(
                     "Minél kisebb a súly, annál kevésbé hisz a motor a modellnek az adott piacon. " +

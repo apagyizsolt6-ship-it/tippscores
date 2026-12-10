@@ -513,34 +513,16 @@ private fun ThemeSection() {
             fontSize = 14.sp
         )
         Text(
-            text = "Az élő meccssorok kiemelése a listában (gólnál a keret zölden pulzál)",
+            text = "Az élő meccssorok és liga-fejlécek kiemelése (Alap: nincs külön keret/fejléc-szín; gólnál a keret zölden pulzál)",
             fontSize = 11.sp
         )
         Spacer(Modifier.height(6.dp))
 
-        Row(modifier = Modifier.fillMaxWidth()) {
-            ThemeSettings.LIVE_COLORS.forEachIndexed { index, (_, color) ->
-                val selected = index == ThemeSettings.liveColorIndex
-                Surface(
-                    modifier = Modifier
-                        .padding(end = 8.dp)
-                        .size(30.dp)
-                        .clickable { ThemeSettings.updateLiveColor(index) },
-                    shape = androidx.compose.foundation.shape.CircleShape,
-                    color = color,
-                    border = if (selected) androidx.compose.foundation.BorderStroke(3.dp, Color(0xFF94A3B8)) else null
-                ) {
-                    Text(
-                        text = if (selected) "✓" else "",
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        modifier = Modifier.padding(top = 5.dp)
-                    )
-                }
-            }
-        }
+        FrameColorRow(
+            selectedIndex = ThemeSettings.liveColorIndex,
+            onSelect = { ThemeSettings.updateLiveColor(it) },
+            count = ThemeSettings.LIVE_COLORS.size
+        )
 
         Spacer(Modifier.height(12.dp))
 
@@ -629,7 +611,7 @@ private fun ThemeSection() {
 
 /** Színválasztó sor „Alap” (-1) lehetőséggel. */
 @Composable
-internal fun FrameColorRow(selectedIndex: Int, onSelect: (Int) -> Unit) {
+internal fun FrameColorRow(selectedIndex: Int, onSelect: (Int) -> Unit, count: Int = ThemeSettings.FRAME_COLORS.size) {
     Row(modifier = Modifier.fillMaxWidth()) {
         Surface(
             modifier = Modifier
@@ -652,7 +634,7 @@ internal fun FrameColorRow(selectedIndex: Int, onSelect: (Int) -> Unit) {
                 modifier = Modifier.padding(top = 5.dp)
             )
         }
-        ThemeSettings.FRAME_COLORS.forEachIndexed { index, (_, color) ->
+        ThemeSettings.FRAME_COLORS.take(count).forEachIndexed { index, (_, color) ->
             val selected = index == selectedIndex
             Surface(
                 modifier = Modifier

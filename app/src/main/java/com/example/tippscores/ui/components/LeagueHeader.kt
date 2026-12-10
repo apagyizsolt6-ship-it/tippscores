@@ -46,7 +46,9 @@ fun LeagueHeader(
 
     val colors = LocalAppColors.current
     val isHot = liveCount > 0
-    val onStrong = isFeatured || isHot
+    // „Alap” élő szín: a fejléc élő meccsnél sem kap külön erős színt (csak az élő darabszám jelzi)
+    val hotStyle = isHot && ThemeSettings.liveFrameColor != null
+    val onStrong = isFeatured || hotStyle
     val liveColor = ThemeSettings.liveColor
 
     // Gól utáni zöld pulzálás a fejlécen is (a liga bármelyik meccsén esett gól, 15 mp).
@@ -142,7 +144,7 @@ fun LeagueHeader(
         )
     val accentBar =
         when {
-            isHot -> Color.White.copy(alpha = 0.9f)
+            hotStyle -> Color.White.copy(alpha = 0.9f)
             isFeatured -> Color(0xFFFBBF24)
             customColor != null -> customColor
             else -> ThemeSettings.accent
@@ -150,7 +152,7 @@ fun LeagueHeader(
 
     val backgroundModifier =
         (when {
-            isHot -> Modifier.background(liveBrush)
+            hotStyle -> Modifier.background(liveBrush)
             isFeatured -> Modifier.background(featuredBrush)
             else -> Modifier.background(plainBrush)
         })
@@ -164,7 +166,7 @@ fun LeagueHeader(
 
     val countryTextColor =
         when {
-            isHot -> Color.White.copy(alpha = 0.92f)
+            hotStyle -> Color.White.copy(alpha = 0.92f)
             isFeatured -> Color(0xFFDCEBFF)
             else -> colors.secondaryText
         }
@@ -212,7 +214,7 @@ fun LeagueHeader(
                 "  •  ",
 
             color =
-                if (isHot) Color.White.copy(alpha = 0.6f)
+                if (hotStyle) Color.White.copy(alpha = 0.6f)
                 else if (isFeatured) Color(0xFFBFDBFE) else colors.tertiaryText,
 
             fontSize = 10.sp
@@ -237,10 +239,10 @@ fun LeagueHeader(
         )
 
         if (isHot) {
-            LivePulseDot(color = Color.White, size = 7.dp)
+            LivePulseDot(color = if (hotStyle) Color.White else liveColor, size = 7.dp)
             Text(
                 text = " $liveCount",
-                color = Color.White,
+                color = if (hotStyle) Color.White else liveColor,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.ExtraBold,
                 modifier = Modifier.padding(end = 4.dp)
@@ -266,7 +268,7 @@ fun LeagueHeader(
 
             color =
                 if (isFeatured) Color(0xFFFBBF24)
-                else if (isHot) Color.White.copy(alpha = 0.85f)
+                else if (hotStyle) Color.White.copy(alpha = 0.85f)
                 else colors.tertiaryText,
 
             fontSize = 15.sp,

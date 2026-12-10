@@ -119,14 +119,14 @@ fun MatchRow(
                 ),
 
         color =
-            if (match.isLive)
+            if (match.isLive && ThemeSettings.liveFrameColor != null)
                 liveColor.copy(alpha = if (colors.cardBackground.luminance() < 0.5f) 0.16f else 0.07f)
                     .compositeOver(colors.cardBackground)
             else
                 colors.cardBackground
     ) {
 
-        Column(modifier = Modifier.liveRowAccent(match.isLive, liveColor).frameRowAccent(if (match.isLive) null else ThemeSettings.frameColor).goalPulseFrame(goalPulse.asState())) {
+        Column(modifier = Modifier.liveRowAccent(match.isLive && ThemeSettings.liveFrameColor != null, liveColor).frameRowAccent(if (match.isLive && ThemeSettings.liveFrameColor != null) null else ThemeSettings.frameColor).goalPulseFrame(goalPulse.asState())) {
 
             Row(
                 modifier =
