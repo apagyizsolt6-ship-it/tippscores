@@ -150,11 +150,19 @@ data class ValueScan(
 object ValueTipFinder {
 
     private const val MAX_LEAGUES = 1000
-    private const val ENRICH_TOP = 8
+    /** Ennyi legjobb jelöltnél kérjük le a formát és az egymás elleni meccseket (korábban 8). */
+    private const val ENRICH_TOP = 14
 
     /** Ennyi bajnokság lekérdezése futhat egyszerre. */
     private const val PARALLEL_LEAGUES = 4
     private const val MIN_EDGE = 0.04
+
+    /** Nagyon megbízható tippnél (>= STRONG_EDGE_CONF pont) már ez a kisebb várható érték is elég. */
+    private const val MIN_EDGE_STRONG = 0.025
+    private const val STRONG_EDGE_CONF = 76
+
+    /** Az éles piac (Pinnacle) ennyivel kisebb esélyt ad → a tippet eldobjuk (a legjobb előrejelző ellenünk szól). */
+    private const val SHARP_VETO = 0.03
     private const val MIN_PROB_GAP = 0.03
     private const val MIN_ODD = 1.30
     private const val MAX_ODD = 6.0
@@ -171,7 +179,12 @@ object ValueTipFinder {
 
     /** A blendedProb a modellt 0,7 súllyal veszi figyelembe: a hatékony súly ennek a szorzata. */
     private const val BLEND_MODEL_WEIGHT = 0.7
-    private const val MAX_TIPS_PER_MATCH = 2
+    private const val MAX_TIPS_PER_MATCH = 3
+
+    /** Szöglet / lap: legalább ennyi meccs adatából legyen a várható érték, és nagyobb várható érték kell. */
+    private const val COUNT_MIN_SAMPLE = 8
+    private const val COUNT_MIN_EDGE = 0.06
+    private const val COUNT_MAX_GAP = 0.10
     private const val MAX_TIPS = 120
     private const val MAX_SUSPICIOUS = 15
 
@@ -218,7 +231,9 @@ object ValueTipFinder {
         /** A bajnokság tanult korrekciója (bajnokság-azonosító alapján); null = nincs elég minta. */
         leagueFactorsLookup: (String?) -> LeagueFactors? = { null },
         /** Haladás: (kész bajnokságok, összes bajnokság). Háttérszálról hívódik. */
-        onProgress: (Int, Int) -> Unit = { _, _ -> }
+        onProgress: (Int, Int) -> Unit = { _, _ -> },
+        /** A meccs szöglet-/lapszám várható értéke a letöltött bajnoki statisztikából; null = nincs (akkor nem ajánlunk ilyen tippet). */
+        countsLookup: (Match) -> BetMarkets.Counts? = { null }
     ): ValueScan {
         com.example.tippscores.data.remote.OddsFeedStatus.reset()
 
@@ -307,7 +322,8 @@ object ValueTipFinder {
                         standings = standings,
                         prediction = prediction,
                         tips = evaluate(
-                            match, odds, prediction, false, trustLookup, oddsMovement, sidelined
+                            match, odds, prediction, false, trustLookup, oddsMovement, sidelined,
+                            countsLookup(match)
                         ),
                         sidelined = sidelined,
                         leagueFactors = factors
@@ -388,7 +404,7 @@ object ValueTipFinder {
                     candidate.prediction = full
                     candidate.tips = evaluate(
                         match, candidate.odds, full, true, trustLookup, oddsMovement,
-                        candidate.sidelined
+                        candidate.sidelined, countsLookup(match)
                     )
                     candidate.enriched = true
                     enrichedCount++
@@ -460,6 +476,16 @@ object ValueTipFinder {
     private fun groupOf(marketTitle: String): String = when {
         marketTitle.contains("1X2") -> "1X2"
         marketTitle.contains("Gólok") -> "Gólok"
+        BetMarkets.isExtra(marketTitle) -> "Egyéb"
+        else -> "BTTS"
+    }
+
+    /** Piaccsalád: egy meccsen egy családból csak egy tipp (a kétesélyes az 1X2-vel, a gólvonal a 2,5-tel erősen korrelál). */
+    private fun familyOf(marketTitle: String): String = when {
+        marketTitle.contains("1X2") || marketTitle == BetMarkets.DOUBLE_CHANCE -> "RESULT"
+        marketTitle.contains("Gólok") || BetMarkets.isLineMarket(marketTitle) -> "GOALS"
+        marketTitle == BetMarkets.CORNER_MARKET -> "CORNERS"
+        BetMarkets.isCardMarket(marketTitle) -> "CARDS"
         else -> "BTTS"
     }
 
@@ -477,7 +503,8 @@ object ValueTipFinder {
         enriched: Boolean,
         trustLookup: (String, Double) -> TrustEstimate?,
         oddsMovement: (String, String, String, Double) -> Double?,
-        sidelined: MatchSidelined?
+        sidelined: MatchSidelined?,
+        counts: BetMarkets.Counts? = null
     ): List<ValueTip> {
         // A piac által "várt" összgólszám ellenőrzi, hogy a modell gólszint-becslése életszerű-e.
         val marketGoals = marketGoalsOf(odds)
@@ -515,10 +542,20 @@ object ValueTipFinder {
 
         val found = mutableListOf<ValueTip>()
 
-        odds.markets.forEach { market ->
+        // A fő piacok + a kétesélyes és a gólvonalak (1,5 / 3,5 stb.), utóbbiakat a modell gólszámaiból árazzuk
+        val extra = odds.extraMarkets.orEmpty().filter {
+            it.title == BetMarkets.DOUBLE_CHANCE || BetMarkets.isLineMarket(it.title)
+        }
+        (odds.markets + extra).forEach { market ->
             market.outcomes.forEach { outcome ->
-                val raw = modelProbability(market.title, outcome.label, usable)
-                    ?: return@forEach
+                val raw = (if (BetMarkets.isExtra(market.title)) {
+                    BetMarkets.modelProbability(
+                        market.title, outcome.label,
+                        usable.expectedHomeGoals, usable.expectedAwayGoals
+                    )
+                } else {
+                    modelProbability(market.title, outcome.label, usable)
+                }) ?: return@forEach
 
                 val fair = outcome.probability
                 if (outcome.bookmakerCount < MIN_BOOKMAKERS) return@forEach
@@ -582,7 +619,12 @@ object ValueTipFinder {
                         it.label + "=" + String.format(java.util.Locale.US, "%.2f", it.best)
                     }
                 )
-                if (base.edge < MIN_EDGE) return@forEach
+                // Hirtelen kis érték: csak a nagyon megbízható tippeknél engedjük a kisebb küszöböt
+                if (base.edge < MIN_EDGE_STRONG) return@forEach
+
+                // Az éles piac ellenünk szól: nem ajánljuk
+                val sharpDiff = outcome.sharpProbability?.let { it - fair }
+                if (sharpDiff != null && sharpDiff <= -SHARP_VETO) return@forEach
 
                 val (confidence, reasons) = assess(
                     outcome = outcome,
@@ -598,6 +640,7 @@ object ValueTipFinder {
                     backedAbsence = backedLoad,
                     opponentAbsence = opponentLoad
                 )
+                if (base.edge < MIN_EDGE && confidence < STRONG_EDGE_CONF) return@forEach
                 val restReasons = mutableListOf<String>()
                 if (market.title.contains("1X2") && (outcome.label == "Hazai" || outcome.label == "Vendég")) {
                     val backedRest = if (outcome.label == "Hazai") prediction.restHome else prediction.restAway
@@ -617,7 +660,113 @@ object ValueTipFinder {
             }
         }
 
-        return found.sortedByDescending { it.rank }.take(MAX_TIPS_PER_MATCH)
+        found += evaluateCounts(match, odds, usable, enriched, counts, modelGoals, marketGoals, absenceNote)
+
+        // Családonként a legjobb, így nem kerül ugyanarra az eredményre két korrelált tipp
+        return found.sortedByDescending { it.rank }
+            .distinctBy { familyOf(it.market) }
+            .take(MAX_TIPS_PER_MATCH)
+    }
+
+    /** Szöglet és büntetőlap (összesen) piacok: csak ha van letöltött bajnoki statisztika, és szigorúbb küszöbökkel. */
+    private fun evaluateCounts(
+        match: Match,
+        odds: OddsInfo,
+        usable: ModelPrediction,
+        enriched: Boolean,
+        counts: BetMarkets.Counts?,
+        modelGoals: Double,
+        marketGoals: Double,
+        absenceNote: String?
+    ): List<ValueTip> {
+        if (counts == null || counts.fallback) return emptyList()
+        val out = mutableListOf<ValueTip>()
+
+        odds.extraMarkets.orEmpty()
+            .filter { it.partMarket && (it.title.startsWith("Szögletek száma ") || it.title.startsWith("Büntetőlapok száma ")) }
+            .forEach { market ->
+                val isCorner = market.title.startsWith("Szögletek")
+                val expectation = (if (isCorner) counts.corners else counts.cards) ?: return@forEach
+                if (expectation.sample < COUNT_MIN_SAMPLE) return@forEach
+
+                val over = market.outcomes.firstOrNull { it.label.contains("Több mint") }
+                val under = market.outcomes.firstOrNull { it.label.contains("Kevesebb mint") }
+                if (over == null || under == null) return@forEach // egyoldalas piacot nem tudunk árrés nélkülivé tenni
+
+                val invOver = 1.0 / over.average
+                val invUnder = 1.0 / under.average
+                val sum = invOver + invUnder
+                if (sum <= 0.0) return@forEach
+                val fairOf = mapOf(over to invOver / sum, under to invUnder / sum)
+
+                val marketKind = if (isCorner) BetMarkets.CORNER_MARKET else BetMarkets.CARD_MARKET
+                for (outcome in listOf(over, under)) {
+                    val fair = fairOf.getValue(outcome)
+                    if (outcome.bookmakerCount < MIN_BOOKMAKERS) continue
+                    if (outcome.best < MIN_ODD || outcome.best > MAX_ODD) continue
+
+                    val raw = BetMarkets.jointProbability(
+                        listOf(outcome.label), usable.expectedHomeGoals, usable.expectedAwayGoals, counts
+                    )
+                    if (raw <= 0.0 || raw - fair < MIN_PROB_GAP) continue
+
+                    // A szöglet-/lapmodell kevésbé megbízható: kisebb súly és szűkebb eltérés
+                    val trust = (0.30 * longshotFactor(outcome.best)).coerceIn(0.0, 1.0)
+                    val clamped = raw.coerceIn(fair - COUNT_MAX_GAP, fair + COUNT_MAX_GAP)
+                    val adjusted = (fair + trust * (clamped - fair)).coerceIn(0.01, 0.99)
+
+                    val shortLabel = outcome.label.substringAfter(": ")
+                    val base = ValueTip(
+                        matchId = match.id,
+                        leagueName = match.leagueName,
+                        country = match.leagueCountry,
+                        homeTeam = match.homeTeam,
+                        awayTeam = match.awayTeam,
+                        kickoff = match.status,
+                        market = marketKind,
+                        outcome = shortLabel,
+                        modelProb = adjusted,
+                        marketProb = fair,
+                        odd = outcome.best,
+                        bookmaker = outcome.bestBookmaker,
+                        enriched = enriched,
+                        rawModelProb = raw,
+                        bookmakerCount = outcome.bookmakerCount,
+                        consensusOdd = outcome.median,
+                        modelGoals = modelGoals,
+                        marketGoals = marketGoals,
+                        leagueId = match.leagueId,
+                        absenceNote = absenceNote,
+                        marketOdds = listOf(over, under).joinToString(";") {
+                            it.label.substringAfter(": ") + "=" + String.format(java.util.Locale.US, "%.2f", it.best)
+                        }
+                    )
+                    if (base.edge < COUNT_MIN_EDGE) continue
+
+                    val (confidence, reasons) = assess(
+                        outcome = outcome,
+                        raw = raw,
+                        fair = fair,
+                        edge = base.edge,
+                        modelGoals = modelGoals,
+                        marketGoals = marketGoals,
+                        dataScore = 3,
+                        move = null,
+                        learned = null,
+                        odd = outcome.best,
+                        backedAbsence = 0.0,
+                        opponentAbsence = 0.0
+                    )
+                    // A statisztika-alapú modell nincs a saját eredményeiden mérve: pontlevonás
+                    val penalty = if (expectation.sample < 15) 14 else 10
+                    val note = "⚠ ${if (isCorner) "Szöglet" else "Lap"}: bajnoki átlagokból számol a modell " +
+                        "(${expectation.sample} meccs), nincs rajta mért eredményed"
+                    val finalConfidence = (confidence - penalty).coerceIn(0, 100)
+                    if (finalConfidence < ValueTip.MEDIUM_MIN) continue
+                    out += base.copy(confidence = finalConfidence, reasons = listOf(note) + reasons)
+                }
+            }
+        return out
     }
 
     private fun signedGoals(v: Double): String =

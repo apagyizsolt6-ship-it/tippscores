@@ -23,6 +23,7 @@ data class StrategyRule(
     private fun groupOf(market: String): String = when {
         market.contains("1X2") -> "1X2"
         market.contains("Gólok") -> "Gólok"
+        BetMarkets.isExtra(market) -> "Egyéb"
         else -> "BTTS"
     }
 
