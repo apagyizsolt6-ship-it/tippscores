@@ -436,6 +436,19 @@ fun SlipTab(
                             }
                         }
 
+                        var draftNameText by remember { mutableStateOf(store.draftName()) }
+                        OutlinedTextField(
+                            value = draftNameText,
+                            onValueChange = {
+                                draftNameText = it.take(40)
+                                store.setDraftName(draftNameText)
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            label = { Text("Szelvény neve (nem kötelező)", fontSize = 11.sp) }
+                        )
+                        Spacer(Modifier.height(8.dp))
+
                         OutlinedTextField(
                             value = stakeText,
                             onValueChange = { stakeText = it.filter { c -> c.isDigit() }.take(7) },
