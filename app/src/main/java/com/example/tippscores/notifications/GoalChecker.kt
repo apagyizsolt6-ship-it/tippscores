@@ -162,6 +162,7 @@ object GoalChecker {
                     val prevHome = previous?.getOrNull(0)?.toIntOrNull()
                     val prevAway = previous?.getOrNull(1)?.toIntOrNull()
 
+                    var suppressCancelEvents = false
                     val homeGoal =
                         prevHome != null && homeScore != null && homeScore > prevHome
 
@@ -197,8 +198,28 @@ object GoalChecker {
                         )
                     }
 
-                    val homeCancelled = prevHome != null && homeScore != null && homeScore < prevHome
-                    val awayCancelled = prevAway != null && awayScore != null && awayScore < prevAway
+                    var homeCancelled = prevHome != null && homeScore != null && homeScore < prevHome
+                    var awayCancelled = prevAway != null && awayScore != null && awayScore < prevAway
+                    // Kezdéskor a feed néha ingadozik: a csökkenést csak akkor hisszük el, ha a meccs már
+                    // korábban is futott, és a csökkent állás a következő ellenőrzésnél is ugyanaz.
+                    val pendingKey = "cpend:$localId"
+                    seenStatusKeys.add(pendingKey)
+                    if (homeCancelled || awayCancelled) {
+                        val nowText = "${homeScore ?: -1}-${awayScore ?: -1}"
+                        val confirmed = statusBefore != null && state.getString(pendingKey, null) == nowText
+                        if (confirmed) {
+                            stateEditor.remove(pendingKey)
+                        } else {
+                            stateEditor.putString(pendingKey, nowText)
+                            homeCancelled = false
+                            awayCancelled = false
+                            // A régi állás marad az alap, így a következő ellenőrzés újra összeveti
+                            newScores[localId] = "${prevHome ?: -1}-${prevAway ?: -1}"
+                            suppressCancelEvents = true
+                        }
+                    } else {
+                        stateEditor.remove(pendingKey)
+                    }
                     if ((homeCancelled || awayCancelled) && prefs.notifyGoalCancelled) {
                         val who = if (homeCancelled) homeName else awayName
                         notifyIfBackground(
@@ -213,9 +234,11 @@ object GoalChecker {
                     // A feed visszavonás-eseményei (VAR): akkor is jelez, ha az állás még nem változott,
                     // vagy a gól és a visszavonás két ellenőrzés között történt
                     val cancelEvents = cancelEventCount(match)
+                    val suppressVar = suppressCancelEvents
+                    suppressCancelEvents = false
                     val cancelBefore = state.getInt("varc:$localId", -1)
-                    if (prefs.notifyGoalCancelled && !(homeCancelled || awayCancelled) &&
-                        cancelBefore >= 0 && cancelEvents > cancelBefore
+                    if (prefs.notifyGoalCancelled && !(homeCancelled || awayCancelled) && !suppressVar &&
+                        statusBefore != null && cancelBefore >= 0 && cancelEvents > cancelBefore
                     ) {
                         notifyIfBackground(
                             context = appContext,
@@ -546,11 +569,13 @@ object GoalChecker {
         return n
     }
 
+    private val VAR_WORD = Regex("\\bvar\\b")
+
     internal fun isCancelText(text: String): Boolean {
         val t = text.lowercase()
         return t.contains("cancel") || t.contains("disallow") || t.contains("annul") ||
             t.contains("no goal") || t.contains("overturn") ||
-            (t.contains("var") && (t.contains("goal") || t.contains("revoked")))
+            (VAR_WORD.containsMatchIn(t) && (t.contains("goal") || t.contains("revoked")))
     }
 
     /** A pontszerző csapat utolsó gólja: (játékos, perc). */
