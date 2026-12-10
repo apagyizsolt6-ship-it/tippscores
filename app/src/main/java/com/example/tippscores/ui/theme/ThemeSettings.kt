@@ -38,6 +38,23 @@ object ThemeSettings {
         "Arany" to Color(0xFFB45309)
     )
 
+    /** Választható élő-keretszínek (a zöld a góllövés jelzése, ezért nincs a listában). */
+    val LIVE_COLORS: List<Pair<String, Color>> = listOf(
+        "Piros" to Color(0xFFDC2626),
+        "Kék" to Color(0xFF2563EB),
+        "Narancs" to Color(0xFFEA580C),
+        "Sárga" to Color(0xFFCA8A04),
+        "Türkiz" to Color(0xFF0D9488),
+        "Lila" to Color(0xFF7C3AED),
+        "Rózsaszín" to Color(0xFFDB2777)
+    )
+
+    var liveColorIndex by mutableIntStateOf(0)
+        private set
+
+    /** Az élő meccssor keretének színe; Compose-állapot, a váltás azonnal látszik. */
+    val liveColor: Color get() = LIVE_COLORS.getOrElse(liveColorIndex) { LIVE_COLORS[0] }.second
+
     var accentIndex by mutableIntStateOf(0)
         private set
 
@@ -59,6 +76,7 @@ object ThemeSettings {
         mode = p.themeMode
         fontScale = p.fontScale
         accentIndex = p.accentIndex
+        liveColorIndex = p.liveColorIndex
     }
 
     fun updateMode(value: Int) {
@@ -69,6 +87,11 @@ object ThemeSettings {
     fun updateAccent(value: Int) {
         accentIndex = value
         prefs?.accentIndex = value
+    }
+
+    fun updateLiveColor(value: Int) {
+        liveColorIndex = value
+        prefs?.liveColorIndex = value
     }
 
     fun updateFontScale(value: Float) {
