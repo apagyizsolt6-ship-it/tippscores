@@ -129,8 +129,8 @@ class CalibrationLogStore(context: Context) {
     fun learn(): TrustWeights = TrustLearner.learn(all())
 
     /** A lezárt meccsekből tanult második réteg a piac fölött (kitartott mintán ellenőrizve). */
-    fun learnStack(): com.example.tippscores.domain.StackModel =
-        com.example.tippscores.domain.StackLearner.learn(all())
+    fun learnStack(tips: List<LoggedValueTip> = emptyList()): com.example.tippscores.domain.StackModel =
+        com.example.tippscores.domain.StackLearner.learn(all(), tips)
 
     /** A lezárt meccsekből tanult bajnokság-profilok (a jelenlegi globális hangoláshoz képest). */
     fun leagueProfiles(): LeagueProfileSet =

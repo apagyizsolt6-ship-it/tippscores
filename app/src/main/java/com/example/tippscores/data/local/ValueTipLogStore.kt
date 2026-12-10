@@ -31,8 +31,37 @@ data class LoggedValueTip(
     /** Az utolsó látás ideje. */
     val updatedAt: Long = 0L,
     /** A legjobb szorzót adó fogadóiroda a naplózáskor (null = régi bejegyzés). */
-    val bookmaker: String? = null
+    val bookmaker: String? = null,
+    /** A bajnokság azonosítója (a szöglet-/lapadat utólagos lekéréséhez); null = régi bejegyzés. */
+    val leagueId: String? = null,
+    /** A tényleges szögletek csapatonként (csak szöglet-piacnál). */
+    val homeCorners: Int? = null,
+    val awayCorners: Int? = null,
+    /** A tényleges büntetőpontok csapatonként (csak lap-piacnál; sárga 1, piros 2). */
+    val homeCards: Int? = null,
+    val awayCards: Int? = null,
+    /** A nyers modell- és a piaci (árrés nélküli) esély a naplózáskor (0 = régi bejegyzés): a szöglet-/laptanuláshoz. */
+    val rawProb: Double = 0.0,
+    val marketProb: Double = 0.0
 ) {
+    /** Megvan-e a szöglet-/lapszám a kiértékeléshez (a nem darabszám-piacnál mindig igaz). */
+    val hasCounts: Boolean
+        get() = when {
+            com.example.tippscores.domain.BetMarkets.isCardMarket(market) -> homeCards != null && awayCards != null
+            com.example.tippscores.domain.BetMarkets.isCountMarket(market) -> homeCorners != null && awayCorners != null
+            else -> true
+        }
+
+    val isCount: Boolean get() = com.example.tippscores.domain.BetMarkets.isCountMarket(market)
+
+    private fun statRecord() =
+        com.example.tippscores.domain.MatchStatRecord(
+            matchId = matchId, homeId = "", homeName = "", awayId = "", awayName = "",
+            homeCorners = homeCorners, awayCorners = awayCorners,
+            // A büntetőpont a sárga mezőben (a piros 0): a képlet így pont a megadott pontot adja
+            homeYellow = homeCards, awayYellow = awayCards
+        )
+
     /**
      * A szorzó mozgása az első látás óta: firstOdd / legutóbbi szorzó − 1.
      * Pozitív = a szorzó esett, vagyis a piac egyetértett a tippel (jó "closing line value").
@@ -45,16 +74,16 @@ data class LoggedValueTip(
             return firstOdd / odd - 1.0
         }
 
-    /** A szöglet-/lappiac a végeredményből nem értékelhető ki, ezért a Riport nem számolja (nem veszteségként sem). */
+    /** A szöglet-/lappiac csak akkor értékelhető ki, ha a meccs szöglet-/lapszáma is megvan. */
     val isSettled: Boolean
-        get() = finalHome != null && finalAway != null &&
-            !com.example.tippscores.domain.BetMarkets.isCountMarket(market)
+        get() = finalHome != null && finalAway != null && hasCounts
 
     val won: Boolean?
         get() {
             val h = finalHome ?: return null
             val a = finalAway ?: return null
-            return SlipStore.evaluate(market, outcome, h, a)
+            return if (isCount) SlipStore.evaluateWithStats(market, outcome, h, a, statRecord())
+            else SlipStore.evaluate(market, outcome, h, a)
         }
 
     val edge: Double get() = prob * odd - 1.0
@@ -63,6 +92,8 @@ data class LoggedValueTip(
         get() = when {
             market.contains("1X2") -> "1X2"
             market.contains("Gólok") -> "Gólok (2,5)"
+            com.example.tippscores.domain.BetMarkets.isCountMarket(market) ->
+                if (com.example.tippscores.domain.BetMarkets.isCardMarket(market)) "Büntetőlapok" else "Szögletek"
             com.example.tippscores.domain.BetMarkets.isExtra(market) -> "Dupla esély / gólvonalak"
             else -> "Mindkét csapat"
         }
@@ -149,7 +180,16 @@ class ValueTipLogStore(context: Context) {
                 firstOdd = old?.firstOdd?.takeIf { it > 0.0 } ?: old?.odd ?: tip.odd,
                 seen = (old?.seen ?: 0) + 1,
                 updatedAt = now,
-                bookmaker = tip.bookmaker ?: old?.bookmaker
+                bookmaker = tip.bookmaker ?: old?.bookmaker,
+                leagueId = tip.leagueId ?: old?.leagueId,
+                rawProb = tip.rawModelProb,
+                marketProb = tip.marketProb,
+                finalHome = old?.finalHome,
+                finalAway = old?.finalAway,
+                homeCorners = old?.homeCorners,
+                awayCorners = old?.awayCorners,
+                homeCards = old?.homeCards,
+                awayCards = old?.awayCards
             )
         }
 
@@ -157,7 +197,8 @@ class ValueTipLogStore(context: Context) {
         if (list.size > MAX_ENTRIES) {
             // A legrégebbi lezártakat dobjuk el először
             val drop = list.size - MAX_ENTRIES
-            val oldSettled = list.filter { it.isSettled }.sortedBy { it.createdAt }.take(drop).map { it.key }.toSet()
+            val staleCount = list.filter { it.isCount && !it.isSettled && now - it.createdAt > 7 * 86_400_000L }
+            val oldSettled = (staleCount + list.filter { it.isSettled }).sortedBy { it.createdAt }.take(drop).map { it.key }.toSet()
             list = list.filter { it.key !in oldSettled }
         }
         write(list)
@@ -175,13 +216,36 @@ class ValueTipLogStore(context: Context) {
 
         var changed = false
         val updated = current.map { entry ->
-            if (entry.isSettled) return@map entry
+            if (entry.isSettled || entry.finalHome != null) return@map entry
             val m = matches.firstOrNull { it.id == entry.matchId } ?: return@map entry
             val h = m.homeScore
             val a = m.awayScore
             if (!TipStore.isFinishedStatus(m.status) || h == null || a == null) return@map entry
             changed = true
-            entry.copy(finalHome = h, finalAway = a)
+            entry.copy(finalHome = h, finalAway = a, leagueId = entry.leagueId ?: m.leagueId)
+        }
+        if (changed) write(updated)
+        return changed
+    }
+
+    /** Lezárult meccsű, de szöglet-/lapszám nélküli tippek (legfeljebb [maxAgeMs] korúak). */
+    fun pendingCounts(maxAgeMs: Long = 3 * 86_400_000L): List<LoggedValueTip> {
+        val now = System.currentTimeMillis()
+        return all().filter { it.isCount && it.finalHome != null && !it.hasCounts && now - it.createdAt <= maxAgeMs }
+    }
+
+    /** Beírja egy meccs tényleges szöglet-/lapszámát a hozzá tartozó tippekbe. Igaz, ha változott valami. */
+    fun applyCounts(matchId: String, rec: com.example.tippscores.domain.MatchStatRecord): Boolean {
+        var changed = false
+        val updated = all().map { e ->
+            if (e.matchId != matchId || !e.isCount || e.hasCounts) return@map e
+            val isCard = com.example.tippscores.domain.BetMarkets.isCardMarket(e.market)
+            val ok = if (isCard) rec.homeCards != null && rec.awayCards != null
+            else rec.homeCorners != null && rec.awayCorners != null
+            if (!ok) return@map e
+            changed = true
+            if (isCard) e.copy(homeCards = rec.homeCards, awayCards = rec.awayCards)
+            else e.copy(homeCorners = rec.homeCorners, awayCorners = rec.awayCorners)
         }
         if (changed) write(updated)
         return changed
