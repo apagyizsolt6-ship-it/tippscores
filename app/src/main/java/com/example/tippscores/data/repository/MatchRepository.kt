@@ -136,6 +136,40 @@ class MatchRepository(
                 sortedEntities
             )
 
+            // A napi hírfolyam szünetben / napváltáskor kihagyhat egy még futó meccset:
+            // az élő hírfolyamból pótoljuk a hiányzó, valóban élő meccseket.
+            if (safeOffset == 0) {
+                try {
+                    val liveResponse =
+                        NetworkModule.statpalApi.getLiveMatches(statpalKey)
+
+                    val have =
+                        sortedEntities.map { it.id }.toHashSet()
+
+                    val extra =
+                        buildEntities(
+                            leagues = liveResponse.data?.leagues.orEmpty(),
+                            offsetDays = 0,
+                            forceLive = false,
+                            previousById = previousById,
+                            teamLogos = emptyMap()
+                        ).filter {
+                            it.id !in have &&
+                                it.isLive &&
+                                !TipStore.isFinishedStatus(it.status)
+                        }
+
+                    if (extra.isNotEmpty()) {
+                        matchDao.insertMatches(extra)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    AppLog.warn("MatchRepository", e)
+                    // A pótlás hibája nem akaszthatja meg a napi lista betöltését.
+                }
+            }
+
         } catch (e: HttpException) {
 
             e.printStackTrace()
@@ -1222,7 +1256,10 @@ class MatchRepository(
                 normalized == "FINISHED" ->
                 "Vége"
 
-            normalized == "HT" ->
+            normalized == "HT" ||
+                (normalized == "HALF TIME" || normalized == "HALFTIME" || normalized == "HALF-TIME") ||
+                normalized == "BREAK" ||
+                normalized == "PAUSE" ->
                 "SZÜNET"
 
             isLive -> {
@@ -1370,6 +1407,9 @@ class MatchRepository(
             normalized == "1H" ||
             normalized == "2H" ||
             normalized == "HT" ||
+            (normalized == "HALF TIME" || normalized == "HALFTIME" || normalized == "HALF-TIME") ||
+            normalized == "BREAK" ||
+            normalized == "PAUSE" ||
             normalized == "ET" ||
             normalized.matches(
                 Regex("\\d{1,3}'?")
