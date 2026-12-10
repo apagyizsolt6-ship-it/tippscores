@@ -37,7 +37,10 @@ object PushReceiver {
             AppLog.warn("PushReceiver", e)
             null
         }
-        val kind = if (isFavoriteEvent(app, title, body)) EventKind.FAV else NotificationHelper.kindFromTitle(title)
+        val kind = MyMatches.kindFor(
+            app, title, body,
+            fallback = if (isFavoriteEvent(app, title, body)) EventKind.FAV else NotificationHelper.kindFromTitle(title)
+        )
 
         NotificationHelper.showGoalNotification(
             context = app,
