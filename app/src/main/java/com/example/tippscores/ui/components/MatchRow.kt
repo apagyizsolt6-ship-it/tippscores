@@ -76,11 +76,16 @@ fun MatchRow(
         val elapsed = GoalPulseMemory.elapsedMs(match.id)
         Animatable(if (elapsed < GOAL_PULSE_MS) elapsed / GOAL_PULSE_MS.toFloat() else 1f)
     }
+    // Ki szerzett gólt (1 = hazai, 2 = vendég): a „GÓL" jelzés a pulzálás teljes ideje alatt látszik
+    var scorerSide by remember(match.id) {
+        mutableStateOf(if (GoalPulseMemory.elapsedMs(match.id) < GOAL_PULSE_MS) GoalPulseMemory.side(match.id) else 0)
+    }
     LaunchedEffect(match.id) {
         val v = goalPulse.value
         if (v < 1f) {
             goalPulse.animateTo(1f, tween(((1f - v) * GOAL_PULSE_MS).toInt().coerceAtLeast(1), easing = LinearEasing))
         }
+        scorerSide = 0
     }
     val compact = extras.compact
     val finishedNow = !match.isLive && match.status.trim().uppercase() in setOf("FT", "AET", "PEN", "AP", "FINISHED")
@@ -299,7 +304,7 @@ fun MatchRow(
                             match.homeTeamLogo,
 
                         justScored =
-                            match.homeJustScored,
+                            scorerSide == 1,
 
                         isFollowed =
                             match.isHomeTeamFollowed,
@@ -333,7 +338,7 @@ fun MatchRow(
                             match.awayTeamLogo,
 
                         justScored =
-                            match.awayJustScored,
+                            scorerSide == 2,
 
                         isFollowed =
                             match.isAwayTeamFollowed,
@@ -394,6 +399,7 @@ fun MatchRow(
                 LaunchedEffect(hs, aws) {
                     val h = hs ?: -1
                     val a2 = aws ?: -1
+                    val homeUp = h > seenScore[0] && seenScore[0] >= 0
                     val changed = h != seenScore[0] || a2 != seenScore[1]
                     val scored = h.coerceAtLeast(0) + a2.coerceAtLeast(0) >
                         seenScore[0].coerceAtLeast(0) + seenScore[1].coerceAtLeast(0)
@@ -402,13 +408,16 @@ fun MatchRow(
                     if (changed && match.isLive) {
                         scorePop.snapTo(1f)
                         if (scored) {
-                            GoalPulseMemory.mark(match.id)
+                            val side = if (homeUp) 1 else 2
+                            GoalPulseMemory.mark(match.id, side)
+                            scorerSide = side
                             goalPulse.snapTo(0f)
                         }
                         scorePop.animateTo(1.4f, tween(120))
                         scorePop.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
                         if (scored) {
                             goalPulse.animateTo(1f, tween(GOAL_PULSE_MS.toInt(), easing = LinearEasing))
+                            scorerSide = 0
                         }
                     }
                 }
@@ -707,7 +716,7 @@ private fun TeamItem(
 }
 
 // ================================================================
-// "NAGY ESÉLY" VILLOGÓ JELZÉS (gólesemény, mint az eredmenyek.com-nál)
+// „GÓL" VILLOGÓ JELZÉS (a gól utáni ~25 másodpercben, a zöld pulzálással együtt)
 // ================================================================
 
 @Composable
@@ -740,14 +749,14 @@ private fun GoalFlashBadge() {
             RoundedCornerShape(5.dp),
 
         color =
-            Color(0xFFEF4444).copy(
+            Color(0xFF16A34A).copy(
                 alpha = flashAlpha
             )
     ) {
 
         Text(
             text =
-                "NAGY ESÉLY",
+                "GÓL",
 
             color =
                 Color.White.copy(

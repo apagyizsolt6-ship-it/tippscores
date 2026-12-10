@@ -30,19 +30,21 @@ fun Modifier.goalFlashGlow(flash: State<Float>): Modifier = drawBehind {
 }
 
 /** A gól utáni zöld pulzálás hossza (ms). */
-const val GOAL_PULSE_MS = 15_000L
+const val GOAL_PULSE_MS = 25_000L
 
 /** Mikor esett az utolsó gól meccsenként, hogy a görgetéssel kikerülő és visszatérő sor is folytassa a pulzálást. */
 object GoalPulseMemory {
     private val at = HashMap<String, Long>()
+    private val sideOf = HashMap<String, Int>()
 
     /** Minden új gólnál nő; aki olvassa (pl. a liga fejléce), újrarajzolja magát. */
     val version = mutableIntStateOf(0)
 
     @Synchronized
-    fun mark(matchId: String) {
-        if (at.size > 500) at.clear()
+    fun mark(matchId: String, side: Int = 0) {
+        if (at.size > 500) { at.clear(); sideOf.clear() }
         at[matchId] = System.currentTimeMillis()
+        sideOf[matchId] = side
         version.intValue = version.intValue + 1
     }
 
@@ -57,6 +59,10 @@ object GoalPulseMemory {
         return best
     }
 
+    /** Ki szerzett gólt a legutóbb: 1 = hazai, 2 = vendég, 0 = ismeretlen. */
+    @Synchronized
+    fun side(matchId: String): Int = sideOf[matchId] ?: 0
+
     /** A gól óta eltelt idő; ha nincs ismert gól, nagyon nagy szám. */
     @Synchronized
     fun elapsedMs(matchId: String): Long =
@@ -64,7 +70,7 @@ object GoalPulseMemory {
 }
 
 /**
- * Gól után az egész sor kerete zölden pulzál ~15 másodpercig, majd elhalványul.
+ * Gól után az egész sor kerete zölden pulzál ~25 másodpercig, majd elhalványul.
  * [progress]: 0 = most esett a gól, 1 = vége (nyugalmi állapot, ilyenkor nem rajzol semmit).
  * Az érték olvasása csak a rajzolási fázisban történik, így nincs recomposition és a görgetés sem lassul.
  */
