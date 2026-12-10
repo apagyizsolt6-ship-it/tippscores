@@ -74,6 +74,9 @@ object ThemeSettings {
     /** Az élő meccssor keretének színe; Compose-állapot, a váltás azonnal látszik. */
     val liveColor: Color get() = LIVE_COLORS.getOrElse(liveColorIndex) { LIVE_COLORS[0] }.second
 
+    /** Az élő keret/fejléc kiemelésének színe, vagy null („Alap”: az élő meccs nem kap külön keretet). */
+    val liveFrameColor: Color? get() = LIVE_COLORS.getOrNull(liveColorIndex)?.second
+
     var accentIndex by mutableIntStateOf(0)
         private set
 
