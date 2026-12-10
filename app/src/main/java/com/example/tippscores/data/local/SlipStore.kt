@@ -187,7 +187,14 @@ class SlipStore(context: Context) {
     }
 
     fun clearDraft() {
-        prefs.edit().remove(KEY_DRAFT).apply()
+        prefs.edit().remove(KEY_DRAFT).remove(KEY_DRAFT_NAME).apply()
+    }
+
+    /** A készülő szelvény neve (a rögzítéskor a leadott szelvény neve lesz). */
+    fun draftName(): String = prefs.getString(KEY_DRAFT_NAME, "") ?: ""
+
+    fun setDraftName(name: String) {
+        prefs.edit().putString(KEY_DRAFT_NAME, name.take(40)).apply()
     }
 
     /** A piszkozatot leadott szelvénnyé alakítja. */
@@ -201,6 +208,7 @@ class SlipStore(context: Context) {
         if (legs.isEmpty() || stake <= 0) return null
 
         val slip = Slip(
+            name = draftName().trim().takeIf { it.isNotEmpty() },
             id = "slip-${System.currentTimeMillis()}",
             createdAt = System.currentTimeMillis(),
             stake = stake,
@@ -429,6 +437,7 @@ class SlipStore(context: Context) {
     companion object {
         private const val PREFS = "tippscores_slips"
         private const val KEY_DRAFT = "draft"
+        private const val KEY_DRAFT_NAME = "draft_name"
         private const val KEY_SLIPS = "slips"
 
         /**
