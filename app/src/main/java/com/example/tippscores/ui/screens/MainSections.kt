@@ -77,7 +77,9 @@ fun MainSectionHost(
     /** A főoldalon kiválasztott nap (0 = ma); a [matches] ennek a meccseit tartalmazza. */
     baseOffset: Int = 0,
     /** Másik nap meccseinek betöltése (offset, kényszerített frissítés); null: nincs napválasztó. */
-    dayLoader: (suspend (Int, Boolean) -> List<Match>)? = null
+    dayLoader: (suspend (Int, Boolean) -> List<Match>)? = null,
+    /** A főlista automatikus frissítésének állapota (a Szelvény fül sávjához); null = nincs. */
+    listRefresh: com.example.tippscores.ui.components.ListRefreshInfo? = null
 ) {
     var slipVersion by remember { mutableIntStateOf(0) }
     val day = com.example.tippscores.ui.components.rememberDayScope(matches, baseOffset, dayLoader)
@@ -89,7 +91,9 @@ fun MainSectionHost(
                     matches = dayMatches,
                     slipVersion = slipVersion,
                     onSlipChanged = { slipVersion++ },
-                    dayOffset = dayOffset
+                    dayOffset = dayOffset,
+                    // Az automatikus frissítés csak a főlistán kiválasztott napra fut
+                    listRefresh = if (dayOffset == baseOffset) listRefresh else null
                 )
             }
         }

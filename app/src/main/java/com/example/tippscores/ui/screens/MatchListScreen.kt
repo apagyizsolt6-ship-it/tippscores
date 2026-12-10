@@ -2234,7 +2234,7 @@ private fun SkeletonMatchRow(alpha: Float) {
 // ============================================================
 
 @Composable
-private fun PullToRefreshArea(
+fun PullToRefreshArea(
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
