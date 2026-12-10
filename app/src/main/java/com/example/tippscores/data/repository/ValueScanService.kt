@@ -108,6 +108,12 @@ object ValueScanService {
             AppLog.warn("ValueScanService", e)
             TrustWeights.EMPTY
         }
+        val stack = try {
+            calibrationStore.learnStack()
+        } catch (e: Exception) {
+            AppLog.warn("ValueScanService", e)
+            com.example.tippscores.domain.StackModel.EMPTY
+        }
         val leagueProfiles = try {
             calibrationStore.leagueProfiles()
         } catch (e: Exception) {
@@ -139,6 +145,7 @@ object ValueScanService {
             maxLeagues = config.maxLeagues,
             onlyLeagueIds = config.selectedLeagueIds,
             countsLookup = { m -> realCounts(appContext, m) },
+            stack = stack,
             trustLookup = { group, marketProb -> weights.lookup(group, marketProb) },
             oddsMovement = { matchId, market, outcome, current ->
                 val key = OddsHistoryStore.key(market, outcome)
