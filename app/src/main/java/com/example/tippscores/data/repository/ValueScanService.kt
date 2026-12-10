@@ -109,7 +109,7 @@ object ValueScanService {
             TrustWeights.EMPTY
         }
         val stack = try {
-            calibrationStore.learnStack()
+            calibrationStore.learnStack(com.example.tippscores.data.local.ValueTipLogStore(appContext).all())
         } catch (e: Exception) {
             AppLog.warn("ValueScanService", e)
             com.example.tippscores.domain.StackModel.EMPTY
@@ -198,6 +198,15 @@ object ValueScanService {
 
         try {
             com.example.tippscores.data.local.ValueTipLogStore(appContext).log(scan.tips)
+        } catch (e: Exception) {
+            AppLog.warn("ValueScanService", e)
+        }
+
+        // A lejátszott meccsek szöglet-/lapszáma a naplózott tippekhez (Riport + tanulás)
+        try {
+            TipCountSettler.run(appContext)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             AppLog.warn("ValueScanService", e)
         }
