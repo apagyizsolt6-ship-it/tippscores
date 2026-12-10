@@ -545,6 +545,89 @@ private fun ThemeSection() {
                 }
             }
         }
+
+        Spacer(Modifier.height(12.dp))
+
+        Text(
+            text = "Meccssorok keretének színe",
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 14.sp
+        )
+        Text(
+            text = "A nem élő meccssorok bal sávja és halvány háttere (Alap: nincs külön szín)",
+            fontSize = 11.sp
+        )
+        Spacer(Modifier.height(6.dp))
+        FrameColorRow(
+            selectedIndex = ThemeSettings.frameColorIndex,
+            onSelect = { ThemeSettings.updateFrameColor(it) }
+        )
+
+        Spacer(Modifier.height(12.dp))
+
+        Text(
+            text = "Liga-fejlécek színe",
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 14.sp
+        )
+        Text(
+            text = "A bajnokságok fejlécei a listában (Alap: kék a kedvenceknél, egyébként halvány)",
+            fontSize = 11.sp
+        )
+        Spacer(Modifier.height(6.dp))
+        FrameColorRow(
+            selectedIndex = ThemeSettings.headerColorIndex,
+            onSelect = { ThemeSettings.updateHeaderColor(it) }
+        )
+    }
+}
+
+/** Színválasztó sor „Alap” (-1) lehetőséggel. */
+@Composable
+private fun FrameColorRow(selectedIndex: Int, onSelect: (Int) -> Unit) {
+    Row(modifier = Modifier.fillMaxWidth()) {
+        Surface(
+            modifier = Modifier
+                .padding(end = 8.dp)
+                .size(30.dp)
+                .clickable { onSelect(-1) },
+            shape = androidx.compose.foundation.shape.CircleShape,
+            color = Color(0x2294A3B8),
+            border = androidx.compose.foundation.BorderStroke(
+                if (selectedIndex < 0) 3.dp else 1.dp,
+                Color(0xFF94A3B8)
+            )
+        ) {
+            Text(
+                text = if (selectedIndex < 0) "✓" else "∅",
+                color = Color(0xFF64748B),
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.padding(top = 5.dp)
+            )
+        }
+        ThemeSettings.FRAME_COLORS.forEachIndexed { index, (_, color) ->
+            val selected = index == selectedIndex
+            Surface(
+                modifier = Modifier
+                    .padding(end = 8.dp)
+                    .size(30.dp)
+                    .clickable { onSelect(index) },
+                shape = androidx.compose.foundation.shape.CircleShape,
+                color = color,
+                border = if (selected) androidx.compose.foundation.BorderStroke(3.dp, Color(0xFF94A3B8)) else null
+            ) {
+                Text(
+                    text = if (selected) "✓" else "",
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.padding(top = 5.dp)
+                )
+            }
+        }
     }
 }
 

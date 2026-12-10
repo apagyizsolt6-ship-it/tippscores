@@ -102,23 +102,39 @@ fun LeagueHeader(
 
     // "Üveghatás": áttetsző kék színátmenet, sötétebb kékkel a
     // jobb alsó sarok felé - ettől tűnik üvegesnek/rétegesnek.
+    val customColor = ThemeSettings.headerColor
     val featuredBrush =
-        Brush.horizontalGradient(
-            colors = listOf(
-                Color(0xFF2563EB),
-                Color(0xFF1D4ED8),
-                Color(0xFF1E3A8A)
+        if (customColor != null) {
+            Brush.horizontalGradient(
+                colors = listOf(customColor, lerp(customColor, Color.Black, 0.30f))
             )
-        )
+        } else {
+            Brush.horizontalGradient(
+                colors = listOf(
+                    Color(0xFF2563EB),
+                    Color(0xFF1D4ED8),
+                    Color(0xFF1E3A8A)
+                )
+            )
+        }
 
     // Prémium: a háttér balról jobbra elhalványul, bal szélén vékony akcentus-sáv ül
     val plainBrush =
-        Brush.horizontalGradient(
-            colors = listOf(
-                fallbackColor,
-                fallbackColor.copy(alpha = if (colors.isDark) 0.45f else 0.35f)
+        if (customColor != null) {
+            Brush.horizontalGradient(
+                colors = listOf(
+                    customColor.copy(alpha = if (colors.isDark) 0.38f else 0.22f),
+                    customColor.copy(alpha = 0.06f)
+                )
             )
-        )
+        } else {
+            Brush.horizontalGradient(
+                colors = listOf(
+                    fallbackColor,
+                    fallbackColor.copy(alpha = if (colors.isDark) 0.45f else 0.35f)
+                )
+            )
+        }
     // Élő meccs van a ligában: erős, a választott élő színű fejléc (a kedvenc-kék helyett).
     val liveBrush =
         Brush.horizontalGradient(
@@ -128,6 +144,7 @@ fun LeagueHeader(
         when {
             isHot -> Color.White.copy(alpha = 0.9f)
             isFeatured -> Color(0xFFFBBF24)
+            customColor != null -> customColor
             else -> ThemeSettings.accent
         }
 

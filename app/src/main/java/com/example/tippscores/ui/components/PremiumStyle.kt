@@ -65,6 +65,13 @@ fun Modifier.liveRowAccent(isLive: Boolean, color: Color = ThemeSettings.liveCol
         drawRect(color, size = Size(3.dp.toPx(), size.height))
     }
 
+/** Nem élő meccssor: a választott színű bal sáv és halvány háttér (null = alap, nem rajzol semmit). */
+fun Modifier.frameRowAccent(color: Color?): Modifier =
+    if (color == null) this else drawBehind {
+        drawRect(color.copy(alpha = 0.07f))
+        drawRect(color, size = Size(3.dp.toPx(), size.height))
+    }
+
 /** A meccsoldal hősz-kártyájának háttere: élőnél sötét vörös, egyébként mély kék színátmenet. */
 fun heroBrush(isLive: Boolean): Brush =
     if (isLive) {

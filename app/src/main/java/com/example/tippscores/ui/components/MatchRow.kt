@@ -126,7 +126,7 @@ fun MatchRow(
                 colors.cardBackground
     ) {
 
-        Column(modifier = Modifier.liveRowAccent(match.isLive, liveColor).goalPulseFrame(goalPulse.asState())) {
+        Column(modifier = Modifier.liveRowAccent(match.isLive, liveColor).frameRowAccent(if (match.isLive) null else ThemeSettings.frameColor).goalPulseFrame(goalPulse.asState())) {
 
             Row(
                 modifier =
