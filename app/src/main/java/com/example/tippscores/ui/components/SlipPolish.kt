@@ -305,59 +305,138 @@ private fun EmptyStep(number: Int, text: String, colors: AppColorScheme) {
 // Előzmények csoportosítása
 // ============================================================
 
-/** A lezárt szelvény csoportja: Ma, Tegnap, Elmúlt 7 nap, Ebben a hónapban, majd hónapok szerint. */
-fun historyGroupLabel(createdAt: Long, now: Long = System.currentTimeMillis()): String {
-    fun dayStart(t: Long): Long {
-        val c = Calendar.getInstance()
-        c.timeInMillis = t
-        c.set(Calendar.HOUR_OF_DAY, 0)
-        c.set(Calendar.MINUTE, 0)
-        c.set(Calendar.SECOND, 0)
-        c.set(Calendar.MILLISECOND, 0)
-        return c.timeInMillis
-    }
+/** Az előzmények csoportosítási módjai. */
+val HISTORY_GROUP_MODES = listOf("Napok", "Hetek", "Hónapok")
 
-    val days = Math.round((dayStart(now) - dayStart(createdAt)) / 86_400_000.0).toInt()
-    val a = Calendar.getInstance().apply { timeInMillis = createdAt }
-    val b = Calendar.getInstance().apply { timeInMillis = now }
-    val sameMonth = a.get(Calendar.YEAR) == b.get(Calendar.YEAR) && a.get(Calendar.MONTH) == b.get(Calendar.MONTH)
+private fun histDayStart(t: Long): Calendar {
+    val c = Calendar.getInstance()
+    c.timeInMillis = t
+    c.set(Calendar.HOUR_OF_DAY, 0)
+    c.set(Calendar.MINUTE, 0)
+    c.set(Calendar.SECOND, 0)
+    c.set(Calendar.MILLISECOND, 0)
+    return c
+}
 
-    return when {
-        days <= 0 -> "Ma"
-        days == 1 -> "Tegnap"
-        days <= 7 -> "Elmúlt 7 nap"
-        sameMonth -> "Ebben a hónapban"
-        else -> SimpleDateFormat("yyyy. MMMM", Locale("hu", "HU")).format(java.util.Date(createdAt))
-            .replaceFirstChar { it.uppercase() }
+/**
+ * A lezárt szelvény csoportja a kiválasztott mód szerint (0 = nap, 1 = hét, 2 = hónap).
+ * A címke egyben a csoport azonosítója is, ezért minden időszaknál egyedi.
+ */
+fun historyGroupLabel(createdAt: Long, mode: Int = 0, now: Long = System.currentTimeMillis()): String {
+    val hu = Locale("hu", "HU")
+    val day = histDayStart(createdAt)
+    val today = histDayStart(now)
+    val days = Math.round((today.timeInMillis - day.timeInMillis) / 86_400_000.0).toInt()
+
+    return when (mode) {
+        1 -> {
+            // Hétfőtől vasárnapig
+            fun monday(c: Calendar): Calendar {
+                val m = c.clone() as Calendar
+                val back = (m.get(Calendar.DAY_OF_WEEK) + 5) % 7 // hétfő = 0
+                m.add(Calendar.DAY_OF_MONTH, -back)
+                return m
+            }
+            val start = monday(day)
+            val end = start.clone() as Calendar
+            end.add(Calendar.DAY_OF_MONTH, 6)
+            val weeksAgo = Math.round((monday(today).timeInMillis - start.timeInMillis) / (7 * 86_400_000.0)).toInt()
+            val range = SimpleDateFormat("yyyy.MM.dd.", hu).format(start.time) + " – " +
+                SimpleDateFormat("MM.dd.", hu).format(end.time)
+            when {
+                weeksAgo <= 0 -> "Ez a hét  •  $range"
+                weeksAgo == 1 -> "Múlt hét  •  $range"
+                else -> range
+            }
+        }
+        2 -> SimpleDateFormat("yyyy. MMMM", hu).format(day.time).replaceFirstChar { it.uppercase() }
+        else -> {
+            val text = SimpleDateFormat("yyyy.MM.dd. EEEE", hu).format(day.time)
+            when {
+                days <= 0 -> "Ma  •  $text"
+                days == 1 -> "Tegnap  •  $text"
+                else -> text
+            }
+        }
     }
 }
 
-/** Csoportfejléc az előzményekben: név, darabszám és a csoport eredménye. */
+/** Csoportosítás-választó az előzményekhez (Napok / Hetek / Hónapok). */
 @Composable
-fun HistoryGroupHeader(label: String, count: Int, profit: Double, colors: AppColorScheme) {
+fun HistoryGroupModeRow(selected: Int, colors: AppColorScheme, onSelect: (Int) -> Unit) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 4.dp),
+        modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            label,
-            color = colors.secondaryText,
-            fontWeight = FontWeight.Bold,
-            fontSize = 12.sp
-        )
-        Text(
-            "  •  $count szelvény",
-            color = colors.tertiaryText,
-            fontSize = 11.sp
-        )
-        Spacer(Modifier.weight(1f))
-        Text(
-            signedFt(profit),
-            color = if (profit >= 0) PGood else PBad,
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = 12.sp
-        )
+        Text("Csoportosítás:", color = colors.tertiaryText, fontSize = 11.sp)
+        Spacer(Modifier.width(8.dp))
+        HISTORY_GROUP_MODES.forEachIndexed { index, label ->
+            val chosen = selected == index
+            Surface(
+                modifier = Modifier
+                    .padding(end = 6.dp)
+                    .clickable { onSelect(index) },
+                shape = RoundedCornerShape(10.dp),
+                color = if (chosen) ThemeSettings.accent else colors.cardBackground
+            ) {
+                Text(
+                    label,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    color = if (chosen) Color.White else colors.primaryText,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+/** Nyitható/csukható csoportfejléc az előzményekben: név, darabszám, a csoport eredménye és nyíl. */
+@Composable
+fun HistoryGroupHeader(
+    label: String,
+    count: Int,
+    profit: Double,
+    colors: AppColorScheme,
+    open: Boolean = true,
+    onToggle: (() -> Unit)? = null
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp)
+            .then(if (onToggle != null) Modifier.clickable { onToggle() } else Modifier),
+        shape = RoundedCornerShape(12.dp),
+        color = colors.cardBackground
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    label,
+                    color = colors.primaryText,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp
+                )
+                Text(
+                    "$count szelvény",
+                    color = colors.tertiaryText,
+                    fontSize = 11.sp
+                )
+            }
+            Text(
+                signedFt(profit),
+                color = if (profit >= 0) PGood else PBad,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 12.sp
+            )
+            if (onToggle != null) {
+                Spacer(Modifier.width(10.dp))
+                Text(if (open) "▲" else "▼", color = colors.secondaryText, fontSize = 12.sp)
+            }
+        }
     }
 }

@@ -105,6 +105,8 @@ fun SlipTab(
     var openSlipsOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var historyOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var toolsOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var historyGroupMode by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
+    var openGroupsRaw by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     var tagFilter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     var deletedSlip by remember { mutableStateOf<Slip?>(null) }
     var celebrateSlip by remember { mutableStateOf<Slip?>(null) }
@@ -225,7 +227,8 @@ fun SlipTab(
     val openCountsVersion = com.example.tippscores.domain.LiveCountsCache.version
     val openSum = remember(openSlips, matches, openCountsVersion) { summarizeOpen(openSlips, matches) }
     // Az előzmények időszakok szerint csoportosítva (a lista időrendben fordított, így a csoportok összefüggőek)
-    val settledGroups = settledShown.groupBy { historyGroupLabel(it.createdAt) }
+    val settledGroups = settledShown.sortedByDescending { it.createdAt }.groupBy { historyGroupLabel(it.createdAt, historyGroupMode) }
+    val openGroups = openGroupsRaw.split("|").filter { it.isNotEmpty() }.toSet()
 
     val expandedIds = remember(expandedRaw) { expandedRaw.split(",").filter { it.isNotEmpty() }.toSet() }
     val openedIds = remember(foldedRaw) { foldedRaw.split(",").filter { it.isNotEmpty() }.toSet() }
@@ -923,6 +926,11 @@ fun SlipTab(
                         onSelect = { tagFilter = it }
                     )
                     if (historyOpen && settledAll.isNotEmpty()) {
+                        HistoryGroupModeRow(
+                            selected = historyGroupMode,
+                            colors = colors,
+                            onSelect = { historyGroupMode = it }
+                        )
                         SlipHistoryFilterRow(
                             selected = historyFilter,
                             counts = listOf(
@@ -943,10 +951,15 @@ fun SlipTab(
                     label = groupLabel,
                     count = groupSlips.size,
                     profit = groupSlips.sumOf { it.profit ?: 0.0 },
-                    colors = colors
+                    colors = colors,
+                    open = groupLabel in openGroups,
+                    onToggle = {
+                        openGroupsRaw = (if (groupLabel in openGroups) openGroups - groupLabel else openGroups + groupLabel)
+                            .joinToString("|")
+                    }
                 )
             }
-            items(groupSlips, key = { "done-" + it.id }) { slip ->
+            if (groupLabel in openGroups) items(groupSlips, key = { "done-" + it.id }) { slip ->
                 PlacedSlipCard(
                     slip = slip,
                     matches = matches,
