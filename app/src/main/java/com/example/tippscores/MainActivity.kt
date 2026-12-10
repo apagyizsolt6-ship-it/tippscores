@@ -305,6 +305,12 @@ class MainActivity : ComponentActivity() {
             val lastUpdated by
                 viewModel.lastUpdated.collectAsState()
 
+            val listUpdatedAt by
+                viewModel.listUpdatedAt.collectAsState()
+
+            val listRefreshingBg by
+                viewModel.listRefreshingFlow.collectAsState()
+
             val selectedOffset by
                 viewModel.selectedOffset.collectAsState()
 
@@ -592,7 +598,13 @@ class MainActivity : ComponentActivity() {
                                     navigate = navigate,
                                     openMatch = openMatch,
                                     baseOffset = selectedOffset,
-                                    dayLoader = { offset, force -> viewModel.loadMatchesForDay(offset, force) }
+                                    dayLoader = { offset, force -> viewModel.loadMatchesForDay(offset, force) },
+                                    listRefresh = com.example.tippscores.ui.components.ListRefreshInfo(
+                                        updatedAt = listUpdatedAt,
+                                        refreshing = isLoading || listRefreshingBg,
+                                        intervalSeconds = viewModel.listRefreshIntervalSeconds(),
+                                        onRefresh = { viewModel.refreshData() }
+                                    )
                                 )
                             },
 
