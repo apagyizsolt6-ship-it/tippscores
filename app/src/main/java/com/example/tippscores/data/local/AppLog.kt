@@ -46,7 +46,10 @@ object AppLog {
         try {
             ensureLoaded()
             val type = error.javaClass.simpleName.ifBlank { "Exception" }
-            val message = (error.message ?: "").take(160)
+            // A 404 itt szinte mindig „ehhez a meccshez/bajnoksághoz nincs adat”: nem hiba, így jelöljük
+            val benign404 = error is retrofit2.HttpException && error.code() == 404
+            val message = if (benign404) "HTTP 404 – nincs adat ehhez a meccshez (ártalmatlan)"
+            else (error.message ?: "").take(160)
             val key = "$tag|$type|$message"
             val old = entries.remove(key)
             entries[key] = SilentError(tag, type, message, (old?.count ?: 0) + 1, System.currentTimeMillis())
