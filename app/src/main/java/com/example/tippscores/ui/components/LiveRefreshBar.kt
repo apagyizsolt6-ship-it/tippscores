@@ -142,3 +142,13 @@ fun LiveRefreshBar(
         }
     }
 }
+
+
+/** A főlista automatikus frissítésének állapota a Szelvény fülhöz (a sávhoz és a húzós frissítéshez). */
+class ListRefreshInfo(
+    val updatedAt: Long?,
+    val refreshing: Boolean,
+    /** Az automatikus frissítés időköze másodpercben (0 = ki). */
+    val intervalSeconds: Int,
+    val onRefresh: () -> Unit
+)

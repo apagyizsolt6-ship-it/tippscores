@@ -101,6 +101,7 @@ fun NotificationSettingsDialog(
     var redProfile by remember { mutableStateOf(prefs.redCardSoundProfile) }
     var infoProfile by remember { mutableStateOf(prefs.infoSoundProfile) }
     var favProfile by remember { mutableStateOf(prefs.favSoundProfile) }
+    var slipProfile by remember { mutableStateOf(prefs.slipSoundProfile) }
     var weeklyBackup by remember { mutableStateOf(prefs.weeklyBackupNotify) }
 
     var reminder by remember { mutableStateOf(prefs.reminderEnabled) }
@@ -364,6 +365,16 @@ fun NotificationSettingsDialog(
                     favProfile = it
                     prefs.favSoundProfile = it
                 }
+                SoundProfileRow("🎟 Szelvényes meccs (gól, piros lap)", slipProfile) {
+                    slipProfile = it
+                    prefs.slipSoundProfile = it
+                }
+                Text(
+                    "A szelvényeden lévő meccsnél a rezgés jelzi az irányt: rövid, emelkedő minta = a szelvényednek jó hír, " +
+                        "lassú, kettős nehéz minta = rossz hír, hosszabb hármas = piros lap vagy nem egyértelmű.",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 Spacer(Modifier.height(8.dp))
 
                 TypeRow(

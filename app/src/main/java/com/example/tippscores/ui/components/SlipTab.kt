@@ -33,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -83,10 +84,13 @@ fun SlipTab(
     slipVersion: Int,
     onSlipChanged: () -> Unit,
     /** A megjelenített nap a mai naphoz képest (0 = ma). */
-    dayOffset: Int = 0
+    dayOffset: Int = 0,
+    /** A főlista automatikus frissítésének állapota (frissítő sáv + húzós frissítés); null = nincs. */
+    listRefresh: ListRefreshInfo? = null
 ) {
     val colors = LocalAppColors.current
     val context = LocalContext.current
+    val refreshScope = androidx.compose.runtime.rememberCoroutineScope()
     val store = remember { SlipStore(context) }
     val bankrollStore = remember { BankrollStore(context) }
     var bankrollVersion by remember { mutableStateOf(0) }
@@ -266,12 +270,45 @@ fun SlipTab(
         }
     }
 
+    // Húzós frissítés és a sáv gombja: a lista és az élő szöglet-/lapszámok azonnali frissítése
+    val refreshNow: () -> Unit = {
+        listRefresh?.onRefresh?.invoke()
+        refreshScope.launch {
+            try {
+                com.example.tippscores.data.repository.LiveCountsService.refresh(context, openForCounts, matchesNow)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                com.example.tippscores.data.local.AppLog.warn("SlipTab", e)
+            }
+        }
+    }
+
+    com.example.tippscores.ui.screens.PullToRefreshArea(
+        onRefresh = refreshNow,
+        modifier = Modifier.fillMaxSize()
+    ) {
     androidx.compose.foundation.layout.Box(modifier = Modifier.fillMaxSize()) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        // Frissítő sáv: csak ha van nyitott szelvény és fut az automatikus frissítés
+        if (listRefresh != null && listRefresh.intervalSeconds > 0 && openSlips.isNotEmpty()) {
+            item {
+                val anyLive = openSlips.any { s ->
+                    s.legs.any { l -> matches.firstOrNull { it.id == l.matchId }?.isLive == true }
+                }
+                LiveRefreshBar(
+                    isLive = anyLive,
+                    intervalSeconds = listRefresh.intervalSeconds,
+                    updatedAt = listRefresh.updatedAt,
+                    refreshing = listRefresh.refreshing,
+                    onRefresh = refreshNow
+                )
+            }
+        }
         item {
             FoldCard("💰 Bankroll", group = "slip") {
                 BankrollCard(
@@ -1135,6 +1172,7 @@ fun SlipTab(
             },
             onDismiss = { celebrateSlip = null }
         )
+    }
     }
     }
 }
