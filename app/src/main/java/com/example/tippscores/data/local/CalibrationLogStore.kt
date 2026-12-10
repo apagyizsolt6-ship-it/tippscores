@@ -38,7 +38,10 @@ data class CalibrationEntry(
     val rawH: Double = -1.0,
     val rawA: Double = -1.0,
     /** Mely adatforrásra épült a jóslat (bitmaszk, lásd SourceReport); null = régi bejegyzés. */
-    val src: Int? = null
+    val src: Int? = null,
+    /** Hány napja játszott utoljára a hazai / vendég csapat a jóslat idején (null = nem ismert). */
+    val restH: Int? = null,
+    val restA: Int? = null
 ) {
     val isSettled: Boolean get() = finalHome != null && finalAway != null
 }
@@ -93,7 +96,9 @@ class CalibrationLogStore(context: Context) {
                 leagueId = match.leagueId.orEmpty(),
                 rawH = prediction.rawExpectedHome,
                 rawA = prediction.rawExpectedAway,
-                src = com.example.tippscores.domain.SourceReport.mask(prediction)
+                src = com.example.tippscores.domain.SourceReport.mask(prediction),
+                restH = prediction.restHome,
+                restA = prediction.restAway
             )
         }
 
