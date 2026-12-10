@@ -2012,6 +2012,12 @@ fun MatchListScreen(
                                         isFeatured =
                                             leagueFeatured,
 
+                                        liveCount =
+                                            matchGroup.count { it.isLive },
+
+                                        matchIds =
+                                            matchGroup.map { it.id },
+
                                         onToggleCollapse = {
                                             collapsedLeagues =
                                                 if (key in collapsedLeagues) {
