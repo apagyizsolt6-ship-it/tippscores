@@ -129,6 +129,11 @@ class ApiPreferences(context: Context) {
         get() = prefs.getInt("accent_index", 0)
         set(value) = prefs.edit().putInt("accent_index", value).apply()
 
+    /** Az élő meccssor keretszínének sorszáma a ThemeSettings.LIVE_COLORS listában (0 = piros). */
+    var liveColorIndex: Int
+        get() = prefs.getInt("live_color_index", 0)
+        set(value) = prefs.edit().putInt("live_color_index", value).apply()
+
     /** Hang/rezgés profil eseményenként: 0 = néma, 1 = rezgés, 2 = hang + rezgés, 3 = csak hang. */
     var goalSoundProfile: Int
         get() = prefs.getInt("sound_profile_goal", 2)
