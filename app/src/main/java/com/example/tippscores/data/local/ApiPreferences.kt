@@ -134,6 +134,16 @@ class ApiPreferences(context: Context) {
         get() = prefs.getInt("live_color_index", 0)
         set(value) = prefs.edit().putInt("live_color_index", value).apply()
 
+    /** A nem élő meccssorok keretszíne (ThemeSettings.FRAME_COLORS sorszáma; -1 = alap, nincs külön szín). */
+    var frameColorIndex: Int
+        get() = prefs.getInt("frame_color_index", -1)
+        set(value) = prefs.edit().putInt("frame_color_index", value).apply()
+
+    /** A liga-fejlécek színe (ThemeSettings.FRAME_COLORS sorszáma; -1 = alap). */
+    var headerColorIndex: Int
+        get() = prefs.getInt("header_color_index", -1)
+        set(value) = prefs.edit().putInt("header_color_index", value).apply()
+
     /** Hang/rezgés profil eseményenként: 0 = néma, 1 = rezgés, 2 = hang + rezgés, 3 = csak hang. */
     var goalSoundProfile: Int
         get() = prefs.getInt("sound_profile_goal", 2)
