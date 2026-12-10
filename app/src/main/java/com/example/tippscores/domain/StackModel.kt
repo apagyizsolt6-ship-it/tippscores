@@ -52,10 +52,10 @@ class StackModel(
         countFits[if (corner) StackLearner.CORNERS else StackLearner.CARDS]?.takeIf { it.useful }?.tau
 
     /** A tanult esély, vagy null, ha ennél a piaccsoportnál a modell nem (még nem) bizonyított. */
-    fun predict(group: String, modelProb: Double, marketProb: Double, richness: Double): Double? {
+    fun predict(group: String, modelProb: Double, marketProb: Double, richness: Double, rest: Double = 0.0): Double? {
         val f = fits[group]?.takeIf { it.useful } ?: return null
         if (modelProb <= 0.0 || modelProb >= 1.0 || marketProb <= 0.0 || marketProb >= 1.0) return null
-        return StackMath.predict(f.b, modelProb, marketProb, richness)
+        return StackMath.predict(f.b, modelProb, marketProb, richness, rest)
     }
 
     /** Emberi összefoglaló a Riportra. */
@@ -85,6 +85,17 @@ class StackModel(
 
         /** Az adatforrás-maszkból (SourceReport.mask) 0..1 érték. */
         fun richnessOf(mask: Int): Double = Integer.bitCount(mask and 0x1F) / 5.0
+
+        /**
+         * A pihenőnap-különbség az adott kimenetel szemszögéből, −1..1: a hazai győzelemnél a hazai pihentebb,
+         * a vendég győzelemnél a vendég pihentebb → pozitív. Döntetlennél és gólpiacoknál 0.
+         * A 5 napnál hosszabb pihenő már nem számít előnynek.
+         */
+        fun restSignal(restHome: Int?, restAway: Int?, side: Int): Double {
+            if (side == 0 || restHome == null || restAway == null) return 0.0
+            val diff = (minOf(restHome, 5) - minOf(restAway, 5)) / 4.0
+            return (side * diff).coerceIn(-1.0, 1.0)
+        }
     }
 }
 
@@ -92,14 +103,14 @@ internal object StackMath {
     fun logit(p: Double): Double = ln(p / (1.0 - p))
     fun sigmoid(x: Double): Double = 1.0 / (1.0 + exp(-x))
 
-    fun features(p: Double, q: Double, r: Double): DoubleArray {
+    fun features(p: Double, q: Double, r: Double, rest: Double = 0.0): DoubleArray {
         val z = logit(q.coerceIn(0.005, 0.995))
         val d = (logit(p.coerceIn(0.005, 0.995)) - z).coerceIn(-1.5, 1.5)
-        return doubleArrayOf(1.0, z, d, d * r)
+        return doubleArrayOf(1.0, z, d, d * r, rest)
     }
 
-    fun predict(b: DoubleArray, p: Double, q: Double, r: Double): Double {
-        val x = features(p, q, r)
+    fun predict(b: DoubleArray, p: Double, q: Double, r: Double, rest: Double = 0.0): Double {
+        val x = features(p, q, r, rest)
         var s = 0.0
         for (i in x.indices) s += b[i] * x[i]
         return sigmoid(s).coerceIn(0.01, 0.99)
@@ -108,7 +119,7 @@ internal object StackMath {
 
 object StackLearner {
 
-    private val PRIOR = doubleArrayOf(0.0, 1.0, 0.0, 0.0)
+    private val PRIOR = doubleArrayOf(0.0, 1.0, 0.0, 0.0, 0.0)
 
     /** Regularizáció a piac (PRIOR) felé; minél nagyobb, annál óvatosabb a tanulás. */
     private const val LAMBDA = 8.0
@@ -187,14 +198,14 @@ object StackLearner {
             val a = e.finalAway ?: continue
             val r = StackModel.richnessOf(e.src ?: 0)
 
-            fun one(p: Double, q: Double, y: Double): Sample? =
+            fun one(p: Double, q: Double, y: Double, side: Int = 0): Sample? =
                 if (p <= 0.0 || p >= 1.0 || q <= 0.0 || q >= 1.0) null
-                else Sample(StackMath.features(p, q, r), y, q)
+                else Sample(StackMath.features(p, q, r, StackModel.restSignal(e.restH, e.restA, side)), y, q)
 
             val g1 = listOfNotNull(
-                one(e.pH, e.qH, if (h > a) 1.0 else 0.0),
+                one(e.pH, e.qH, if (h > a) 1.0 else 0.0, 1),
                 one(e.pD, e.qD, if (h == a) 1.0 else 0.0),
-                one(e.pA, e.qA, if (a > h) 1.0 else 0.0)
+                one(e.pA, e.qA, if (a > h) 1.0 else 0.0, -1)
             )
             if (g1.isNotEmpty()) perGroup.getOrPut("1X2") { mutableListOf() }.add(g1)
 

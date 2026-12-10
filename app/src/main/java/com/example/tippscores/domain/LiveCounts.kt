@@ -68,7 +68,17 @@ object LiveCounts {
 object LiveCountsCache {
     private class Entry(val rec: MatchStatRecord, val at: Long)
 
+    /** Egy mintavétel az élő számokból (az utolsó percek üteméhez). */
+    class Sample(val at: Long, val rec: MatchStatRecord)
+
     private val map = ConcurrentHashMap<String, Entry>()
+    private val history = ConcurrentHashMap<String, java.util.ArrayDeque<Sample>>()
+
+    /** A meccs mintái időrendben (legfeljebb ~40 perc, másolat). */
+    fun samples(matchId: String): List<Sample> {
+        val d = history[matchId] ?: return emptyList()
+        synchronized(d) { return d.toList() }
+    }
 
     var version: Int by mutableStateOf(0)
         private set
@@ -80,7 +90,55 @@ object LiveCountsCache {
 
     /** A fő szálról hívd (a Compose-állapot miatt). */
     fun put(matchId: String, rec: MatchStatRecord) {
-        map[matchId] = Entry(rec, System.currentTimeMillis())
+        val now = System.currentTimeMillis()
+        map[matchId] = Entry(rec, now)
+        if (history.size > 60) history.clear()
+        val d = history.getOrPut(matchId) { java.util.ArrayDeque() }
+        synchronized(d) {
+            d.addLast(Sample(now, rec))
+            while (d.isNotEmpty() && (now - d.first.at > 40 * 60_000L || d.size > 60)) d.removeFirst()
+        }
         version++
     }
+}
+
+
+/**
+ * Élő nyomásjelző: az utolsó ~10 perc szöglet- és lapüteme a mintavételekből.
+ * Csak akkor ad szöveget, ha van legalább 8 perccel korábbi minta (és az sem régebbi 25 percnél).
+ */
+object LivePressure {
+
+    private const val MIN_WINDOW_MS = 8 * 60_000L
+    private const val MAX_WINDOW_MS = 25 * 60_000L
+
+    fun describe(matchId: String, homeTeam: String, awayTeam: String): String? {
+        val samples = LiveCountsCache.samples(matchId)
+        if (samples.size < 2) return null
+        val last = samples.last()
+        val base = samples.lastOrNull { last.at - it.at >= MIN_WINDOW_MS } ?: return null
+        if (last.at - base.at > MAX_WINDOW_MS) return null
+        val minutes = Math.round((last.at - base.at) / 60_000.0).toInt()
+
+        val lines = ArrayList<String>()
+        val hc = delta(last.rec.homeCorners, base.rec.homeCorners)
+        val ac = delta(last.rec.awayCorners, base.rec.awayCorners)
+        if (hc != null && ac != null) {
+            val total = hc + ac
+            when {
+                hc >= 3 && hc >= ac + 2 -> lines += "🔥 $homeTeam nyomása: $hc szöglet az utolsó ~$minutes percben (vendég: $ac)"
+                ac >= 3 && ac >= hc + 2 -> lines += "🔥 $awayTeam nyomása: $ac szöglet az utolsó ~$minutes percben (hazai: $hc)"
+                total >= 4 -> lines += "🔥 Pörgős szöglet-ütem: $total szöglet az utolsó ~$minutes percben"
+                total == 0 && minutes >= 10 -> lines += "😴 Lassú tempó: nincs szöglet az utolsó ~$minutes percben"
+            }
+        }
+        val cards = delta(last.rec.cards, base.rec.cards)
+        if (cards != null && cards >= 2) {
+            lines += "🟨 Durvul a meccs: +$cards lappont az utolsó ~$minutes percben"
+        }
+        return if (lines.isEmpty()) null else lines.joinToString("\n")
+    }
+
+    private fun delta(now: Int?, before: Int?): Int? =
+        if (now == null || before == null || now < before) null else now - before
 }

@@ -582,7 +582,15 @@ object ValueTipFinder {
                     modelProbability(market.title, outcome.label, prediction)?.let { unanchored ->
                         stack.predict(
                             groupOf(market.title), unanchored, fair,
-                            StackModel.richnessOf(SourceReport.mask(prediction))
+                            StackModel.richnessOf(SourceReport.mask(prediction)),
+                            StackModel.restSignal(
+                                prediction.restHome, prediction.restAway,
+                                if (groupOf(market.title) != "1X2") 0 else when (outcome.label) {
+                                    "Hazai" -> 1
+                                    "Vendég" -> -1
+                                    else -> 0
+                                }
+                            )
                         )
                     }
                 }
