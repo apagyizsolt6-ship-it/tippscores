@@ -75,7 +75,10 @@ fun Modifier.frameRowAccent(color: Color?): Modifier =
 /** A meccsoldal hősz-kártyájának háttere: élőnél sötét vörös, egyébként mély kék színátmenet. */
 fun heroBrush(isLive: Boolean): Brush =
     if (isLive) {
-        Brush.linearGradient(listOf(Color(0xFF3A0F16), Color(0xFF1A0B14)))
+        // Az élő szín (Beállítások) sötét árnyalata
+        val base = ThemeSettings.liveColor
+        fun mix(f: Float) = Color(base.red * f + 0.04f * (1f - f), base.green * f + 0.04f * (1f - f), base.blue * f + 0.06f * (1f - f))
+        Brush.linearGradient(listOf(mix(0.26f), mix(0.10f)))
     } else {
         Brush.linearGradient(listOf(Color(0xFF0F1D3D), Color(0xFF0B3A52)))
     }

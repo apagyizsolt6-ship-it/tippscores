@@ -132,6 +132,35 @@ fun SlipSummaryBlock(
         }
     }
 
+    // Cash-out figyelmeztetés: csak nyitott, hagyományos szelvényen, ha a becslés érdemi
+    if (status == SlipStatus.OPEN && cash != null && !slip.isSystem) {
+        val states = legNowStates(slip, matches)
+        val wonLegs = states.count { it == com.example.tippscores.domain.LegNow.WON }
+        val losingLegs = states.count { it == com.example.tippscores.domain.LegNow.LOSING }
+        val full = slip.stake * slip.combinedOdd
+        val hint: Pair<String, Color>? = when {
+            wonLegs >= 1 && losingLegs == 0 && cash >= slip.stake * 1.2 && cash >= full * 0.45 ->
+                "💰 Megfontolható a kiszállás: becsült ${cMoney(cash)} (tét: ${cMoney(slip.stake.toDouble())}). " +
+                    "Nézd meg az iroda ajánlatát!" to CGood
+            wonLegs >= 1 && losingLegs >= 1 && cash >= slip.stake * 0.5 ->
+                "⚠ $losingLegs láb vesztésre áll: becsült kiszállás ${cMoney(cash)}. " +
+                    "Ha az iroda ennyit ad, érdemes mérlegelni." to CWarn
+            else -> null
+        }
+        hint?.let { (text, color) ->
+            Spacer(Modifier.height(8.dp))
+            Surface(shape = RoundedCornerShape(10.dp), color = color.copy(alpha = 0.12f)) {
+                Text(
+                    text,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                    color = color,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 11.sp
+                )
+            }
+        }
+    }
+
     Spacer(Modifier.height(8.dp))
 
     // Pénz: tét, lehetséges nyeremény, és az élő „ha most lenne vége” érték

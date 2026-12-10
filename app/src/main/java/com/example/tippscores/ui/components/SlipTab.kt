@@ -760,6 +760,9 @@ fun SlipTab(
             }
         }
 
+        // ---- Heti nézet (összecsukható, alapból zárt) ----
+        item { SlipWeekSection(slips = slips, colors = colors) }
+
         // ---- Eszközök (összecsukható) ----
         if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.SLIP_TOOLS)) item {
             CollapsibleTools(
