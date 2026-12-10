@@ -14,6 +14,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,10 +39,33 @@ fun LeagueHeader(
     isFeatured: Boolean = false,
     onToggleCollapse: () -> Unit = {},
     onToggleFeatured: () -> Unit = {},
-    onOpenLeague: (() -> Unit)? = null
+    onOpenLeague: (() -> Unit)? = null,
+    liveCount: Int = 0,
+    matchIds: List<String> = emptyList()
 ) {
 
     val colors = LocalAppColors.current
+    val isHot = liveCount > 0
+    val onStrong = isFeatured || isHot
+    val liveColor = ThemeSettings.liveColor
+
+    // Gól utáni zöld pulzálás a fejlécen is (a liga bármelyik meccsén esett gól, 15 mp).
+    val goalMark =
+        if (matchIds.isEmpty()) 0L
+        else {
+            GoalPulseMemory.version.intValue
+            GoalPulseMemory.latestMark(matchIds)
+        }
+    val goalPulse = remember(goalMark) {
+        val elapsed = System.currentTimeMillis() - goalMark
+        Animatable(if (goalMark > 0L && elapsed < GOAL_PULSE_MS) elapsed / GOAL_PULSE_MS.toFloat() else 1f)
+    }
+    LaunchedEffect(goalMark) {
+        val v = goalPulse.value
+        if (v < 1f) {
+            goalPulse.animateTo(1f, tween(((1f - v) * GOAL_PULSE_MS).toInt().coerceAtLeast(1), easing = LinearEasing))
+        }
+    }
 
     // Világos módban országonként eltérő pasztell háttér, sötét
     // módban egyetlen egységes sötét kártyaszín - így nem kell 5
@@ -91,19 +119,38 @@ fun LeagueHeader(
                 fallbackColor.copy(alpha = if (colors.isDark) 0.45f else 0.35f)
             )
         )
-    val accentBar = if (isFeatured) Color(0xFFFBBF24) else ThemeSettings.accent
+    // Élő meccs van a ligában: erős, a választott élő színű fejléc (a kedvenc-kék helyett).
+    val liveBrush =
+        Brush.horizontalGradient(
+            colors = listOf(liveColor, lerp(liveColor, Color.Black, 0.30f))
+        )
+    val accentBar =
+        when {
+            isHot -> Color.White.copy(alpha = 0.9f)
+            isFeatured -> Color(0xFFFBBF24)
+            else -> ThemeSettings.accent
+        }
 
     val backgroundModifier =
-        (if (isFeatured) Modifier.background(featuredBrush) else Modifier.background(plainBrush))
+        (when {
+            isHot -> Modifier.background(liveBrush)
+            isFeatured -> Modifier.background(featuredBrush)
+            else -> Modifier.background(plainBrush)
+        })
             .drawBehind {
                 drawRect(accentBar, size = Size(3.dp.toPx(), size.height))
             }
+            .goalPulseFrame(goalPulse.asState())
 
     val textColor =
-        if (isFeatured) Color.White else colors.primaryText
+        if (onStrong) Color.White else colors.primaryText
 
     val countryTextColor =
-        if (isFeatured) Color(0xFFDCEBFF) else colors.secondaryText
+        when {
+            isHot -> Color.White.copy(alpha = 0.92f)
+            isFeatured -> Color(0xFFDCEBFF)
+            else -> colors.secondaryText
+        }
 
     Row(
         modifier =
@@ -148,7 +195,8 @@ fun LeagueHeader(
                 "  •  ",
 
             color =
-                if (isFeatured) Color(0xFFBFDBFE) else colors.tertiaryText,
+                if (isHot) Color.White.copy(alpha = 0.6f)
+                else if (isFeatured) Color(0xFFBFDBFE) else colors.tertiaryText,
 
             fontSize = 10.sp
         )
@@ -171,6 +219,17 @@ fun LeagueHeader(
                 Modifier.weight(1f)
         )
 
+        if (isHot) {
+            LivePulseDot(color = Color.White, size = 7.dp)
+            Text(
+                text = " $liveCount",
+                color = Color.White,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.ExtraBold,
+                modifier = Modifier.padding(end = 4.dp)
+            )
+        }
+
         if (onOpenLeague != null) {
             Text(
                 text = "📊",
@@ -189,7 +248,9 @@ fun LeagueHeader(
                 if (isFeatured) "★" else "☆",
 
             color =
-                if (isFeatured) Color(0xFFFBBF24) else colors.tertiaryText,
+                if (isFeatured) Color(0xFFFBBF24)
+                else if (isHot) Color.White.copy(alpha = 0.85f)
+                else colors.tertiaryText,
 
             fontSize = 15.sp,
 
@@ -212,7 +273,7 @@ fun LeagueHeader(
             text = "▾",
 
             color =
-                if (isFeatured) Color(0xFFDCEBFF) else colors.tertiaryText,
+                if (onStrong) Color(0xFFDCEBFF) else colors.tertiaryText,
 
             fontSize = 12.sp,
 

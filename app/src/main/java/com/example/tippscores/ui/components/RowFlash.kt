@@ -1,6 +1,7 @@
 package com.example.tippscores.ui.components
 
 import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -35,10 +36,25 @@ const val GOAL_PULSE_MS = 15_000L
 object GoalPulseMemory {
     private val at = HashMap<String, Long>()
 
+    /** Minden új gólnál nő; aki olvassa (pl. a liga fejléce), újrarajzolja magát. */
+    val version = mutableIntStateOf(0)
+
     @Synchronized
     fun mark(matchId: String) {
         if (at.size > 500) at.clear()
         at[matchId] = System.currentTimeMillis()
+        version.intValue = version.intValue + 1
+    }
+
+    /** A megadott meccsek közül a legutóbbi gól időpontja (0, ha egyiknél sincs ismert gól). */
+    @Synchronized
+    fun latestMark(matchIds: List<String>): Long {
+        var best = 0L
+        for (id in matchIds) {
+            val t = at[id] ?: continue
+            if (t > best) best = t
+        }
+        return best
     }
 
     /** A gól óta eltelt idő; ha nincs ismert gól, nagyon nagy szám. */
