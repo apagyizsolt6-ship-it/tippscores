@@ -417,6 +417,9 @@ class MatchViewModel(
     private var lastLiveScores: Map<String, Pair<Int, Int>> = emptyMap()
     private var liveScoresPrimed = false
 
+    /** Gyanús állás-csökkenés megerősítésre vár (kezdéskor a feed néha ingadozik): meccs → új állás. */
+    private val pendingCancel = HashMap<String, Pair<Int, Int>>()
+
     private fun startGoalDetection() {
         viewModelScope.launch {
             repository.allMatches.collect { list ->
@@ -435,6 +438,7 @@ class MatchViewModel(
             }
         }
 
+        val hold = HashMap<String, Pair<Int, Int>>()
         if (liveScoresPrimed && _goalNotificationsEnabled.value && appInForeground) {
             val favIds = _favoriteIds.value
             val favTeams = _favoriteTeamNames.value
@@ -449,6 +453,18 @@ class MatchViewModel(
                 val homeCancelled = cur.first < prev.first
                 val awayCancelled = cur.second < prev.second
                 val cancelled = (homeCancelled || awayCancelled) && !homeGoal && !awayGoal
+                if (cancelled) {
+                    // Csak akkor jelezzük, ha a csökkent állás a következő frissítésnél is ugyanaz;
+                    // addig a régi állás marad az összehasonlítás alapja.
+                    if (pendingCancel[m.id] != cur) {
+                        pendingCancel[m.id] = cur
+                        hold[m.id] = prev
+                        return@forEach
+                    }
+                    pendingCancel.remove(m.id)
+                } else {
+                    pendingCancel.remove(m.id)
+                }
                 if (!homeGoal && !awayGoal && !cancelled) return@forEach
 
                 val relevant =
@@ -476,7 +492,7 @@ class MatchViewModel(
             }
         }
 
-        lastLiveScores = current
+        lastLiveScores = if (hold.isEmpty()) current else current + hold
         liveScoresPrimed = true
     }
 
