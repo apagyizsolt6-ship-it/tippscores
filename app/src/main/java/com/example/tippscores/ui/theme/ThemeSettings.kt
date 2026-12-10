@@ -49,6 +49,22 @@ object ThemeSettings {
         "Rózsaszín" to Color(0xFFDB2777)
     )
 
+    /** Meccssor-keret és liga-fejléc színei: az élő színek + zöld (itt a zöld nem ütközik a gól jelzésével). */
+    val FRAME_COLORS: List<Pair<String, Color>> =
+        LIVE_COLORS + listOf("Zöld" to Color(0xFF16A34A))
+
+    var frameColorIndex by mutableIntStateOf(-1)
+        private set
+
+    var headerColorIndex by mutableIntStateOf(-1)
+        private set
+
+    /** A nem élő meccssorok keretszíne, vagy null (alap). */
+    val frameColor: Color? get() = FRAME_COLORS.getOrNull(frameColorIndex)?.second
+
+    /** A liga-fejlécek színe, vagy null (alap). */
+    val headerColor: Color? get() = FRAME_COLORS.getOrNull(headerColorIndex)?.second
+
     var liveColorIndex by mutableIntStateOf(0)
         private set
 
@@ -77,6 +93,8 @@ object ThemeSettings {
         fontScale = p.fontScale
         accentIndex = p.accentIndex
         liveColorIndex = p.liveColorIndex
+        frameColorIndex = p.frameColorIndex
+        headerColorIndex = p.headerColorIndex
     }
 
     fun updateMode(value: Int) {
@@ -87,6 +105,16 @@ object ThemeSettings {
     fun updateAccent(value: Int) {
         accentIndex = value
         prefs?.accentIndex = value
+    }
+
+    fun updateFrameColor(value: Int) {
+        frameColorIndex = value
+        prefs?.frameColorIndex = value
+    }
+
+    fun updateHeaderColor(value: Int) {
+        headerColorIndex = value
+        prefs?.headerColorIndex = value
     }
 
     fun updateLiveColor(value: Int) {
