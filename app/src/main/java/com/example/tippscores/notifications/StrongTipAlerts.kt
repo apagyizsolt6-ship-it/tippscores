@@ -1,5 +1,6 @@
 package com.example.tippscores.notifications
 
+import com.example.tippscores.domain.pickText
 import com.example.tippscores.data.local.AppLog
 import android.content.Context
 import com.example.tippscores.domain.ValueScan
@@ -121,15 +122,7 @@ object StrongTipAlerts {
         if (fresh.isNotEmpty() || vanished.isNotEmpty()) save(prefs, state)
     }
 
-    private fun pickLabel(tip: ValueTip): String = when {
-        tip.market.contains("1X2") -> when (tip.outcome) {
-            "Hazai" -> "${tip.homeTeam} nyer"
-            "Vendég" -> "${tip.awayTeam} nyer"
-            else -> "Döntetlen"
-        }
-        tip.market.contains("Gólok") -> tip.outcome
-        else -> "Mindkét csapat szerez gólt: ${tip.outcome}"
-    }
+    private fun pickLabel(tip: ValueTip): String = tip.pickText()
 
     private fun load(prefs: android.content.SharedPreferences): State {
         val raw = prefs.getString(KEY, null) ?: return State()
