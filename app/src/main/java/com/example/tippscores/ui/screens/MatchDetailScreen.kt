@@ -297,8 +297,22 @@ fun MatchDetailScreen(
     var selectedPlayer by remember { mutableStateOf<LineupPlayer?>(null) }
     var selectedPlayerTeam by remember { mutableStateOf("") }
 
+    var showDetailColor by remember { mutableStateOf(false) }
+    if (showDetailColor) {
+        com.example.tippscores.ui.components.TabColorDialog(
+            tabKey = "DETAIL",
+            onDismiss = { showDetailColor = false }
+        )
+    }
+    // A részletek saját színe követi az akcentet is, amíg az oldal nyitva van
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        val previous = ThemeSettings.activeTabKey
+        ThemeSettings.activeTabKey = "DETAIL"
+        onDispose { ThemeSettings.activeTabKey = previous }
+    }
+
     Scaffold(
-        containerColor = colors.screenBackground,
+        containerColor = ThemeSettings.tabBackgroundFor("DETAIL", colors.screenBackground, colors.isDark),
         topBar = {
             Row(
                 modifier = Modifier
@@ -320,7 +334,15 @@ fun MatchDetailScreen(
                     text = "Mérkőzés részletei",
                     color = Color.White,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp
+                    fontSize = 16.sp,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = "🎨",
+                    fontSize = 18.sp,
+                    modifier = Modifier
+                        .padding(horizontal = 8.dp)
+                        .clickable { showDetailColor = true }
                 )
             }
         }
