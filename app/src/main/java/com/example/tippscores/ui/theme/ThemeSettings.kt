@@ -4,8 +4,11 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import com.example.tippscores.data.local.ApiPreferences
 
 /**
@@ -74,8 +77,72 @@ object ThemeSettings {
     var accentIndex by mutableIntStateOf(0)
         private set
 
+    /** A színezhető fülek: kulcs + felirat. */
+    val TAB_COLOR_TABS: List<Pair<String, String>> = listOf(
+        "ALL" to "Meccslista",
+        "FAVORITES" to "Kedvencek",
+        "LIVE" to "Élő",
+        "SLIP" to "Szelvény",
+        "TIPS" to "Tippek",
+        "DASH" to "Áttekintő",
+        "STATS" to "Statisztika"
+    )
+
+    private val tabColorMap = mutableStateMapOf<String, Int>()
+
+    /** Az épp látható fül kulcsa (a MatchListScreen állítja). */
+    var activeTabKey by mutableStateOf("ALL")
+
+    var tabAccentFollow by mutableStateOf(true)
+        private set
+
+    var tabTintLevel by mutableIntStateOf(1)
+        private set
+
+    /** Egy fül színének sorszáma (-1 = alap). */
+    fun tabColorIndex(key: String): Int = tabColorMap[key] ?: -1
+
+    /** Egy fül színe, vagy null (alap). */
+    fun tabColor(key: String): Color? = FRAME_COLORS.getOrNull(tabColorIndex(key))?.second
+
+    /** Az aktív fül színe, vagy null. */
+    val activeTabColor: Color? get() = tabColor(activeTabKey)
+
+    /** A háttér-árnyalat átlátszósága az erősség és a világos/sötét mód szerint. */
+    fun tintAlpha(isDark: Boolean): Float {
+        val base = when (tabTintLevel) { 0 -> 0.06f; 2 -> 0.20f; else -> 0.12f }
+        return if (isDark) base * 1.3f else base
+    }
+
+    /** Az aktív fül háttere: az alapszín + a fül színének halvány árnyalata. */
+    fun tabBackground(base: Color, isDark: Boolean): Color {
+        val t = activeTabColor ?: return base
+        return t.copy(alpha = tintAlpha(isDark)).compositeOver(base)
+    }
+
     /** Az aktuális akcentszín; Compose-állapot, a váltás azonnal látszik. */
-    val accent: Color get() = ACCENTS.getOrElse(accentIndex) { ACCENTS[0] }.second
+    val accent: Color get() {
+        if (tabAccentFollow) {
+            val t = activeTabColor
+            if (t != null) return t
+        }
+        return ACCENTS.getOrElse(accentIndex) { ACCENTS[0] }.second
+    }
+
+    fun updateTabColor(key: String, value: Int) {
+        tabColorMap[key] = value
+        prefs?.tabColors = tabColorMap.entries.joinToString(",") { "${it.key}=${it.value}" }
+    }
+
+    fun updateTabAccentFollow(value: Boolean) {
+        tabAccentFollow = value
+        prefs?.tabAccentFollow = value
+    }
+
+    fun updateTabTintLevel(value: Int) {
+        tabTintLevel = value
+        prefs?.tabTintLevel = value
+    }
 
     var mode by mutableIntStateOf(MODE_SYSTEM)
         private set
@@ -95,6 +162,14 @@ object ThemeSettings {
         liveColorIndex = p.liveColorIndex
         frameColorIndex = p.frameColorIndex
         headerColorIndex = p.headerColorIndex
+        tabAccentFollow = p.tabAccentFollow
+        tabTintLevel = p.tabTintLevel
+        tabColorMap.clear()
+        p.tabColors.split(",").forEach { pair ->
+            val kv = pair.split("=")
+            val v = kv.getOrNull(1)?.toIntOrNull()
+            if (kv.size == 2 && v != null) tabColorMap[kv[0]] = v
+        }
     }
 
     fun updateMode(value: Int) {
