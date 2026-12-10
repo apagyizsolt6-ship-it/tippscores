@@ -1092,7 +1092,7 @@ private fun MatchHeaderCard(
         color = Color.Transparent,
         border = androidx.compose.foundation.BorderStroke(
             1.dp,
-            if (match.isLive) Color(0xFFDC2626).copy(alpha = 0.55f) else Color.White.copy(alpha = 0.10f)
+            if (match.isLive) ThemeSettings.liveColor.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.10f)
         )
     ) {
         val goalFlash = rememberChangeFlash((match.homeScore ?: -1) + 1000 * (match.awayScore ?: -1))
@@ -1107,7 +1107,7 @@ private fun MatchHeaderCard(
         ) {
             Surface(
                 shape = RoundedCornerShape(10.dp),
-                color = if (match.isLive) Color(0xFFDC2626) else Color.White.copy(alpha = 0.12f)
+                color = if (match.isLive) ThemeSettings.liveColor else Color.White.copy(alpha = 0.12f)
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -1331,28 +1331,36 @@ private fun PossessionCard(
 
             Spacer(Modifier.height(8.dp))
 
-            Row(
+            // Animált sáv: a hányad rajzolási fázisban olvasódik, így élő változáskor sem épül újra képkockánként
+            val total = (home + away).takeIf { it > 0f } ?: 100f
+            val target = (home / total).coerceIn(0.08f, 0.92f)
+            val frac = remember { androidx.compose.animation.core.Animatable(target) }
+            androidx.compose.runtime.LaunchedEffect(target) {
+                frac.animateTo(target, androidx.compose.animation.core.tween(700))
+            }
+            val homeColor = ThemeSettings.accent
+            val awayColor = Color(0xFFDC2626)
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(32.dp)
                     .clip(RoundedCornerShape(8.dp))
+                    .drawBehind {
+                        val split = size.width * frac.value
+                        drawRect(homeColor, size = androidx.compose.ui.geometry.Size(split, size.height))
+                        drawRect(
+                            awayColor,
+                            topLeft = androidx.compose.ui.geometry.Offset(split, 0f),
+                            size = androidx.compose.ui.geometry.Size(size.width - split, size.height)
+                        )
+                    }
             ) {
-                Box(
-                    modifier = Modifier
-                        .weight(home.coerceAtLeast(8f))
-                        .fillMaxHeight()
-                        .background(ThemeSettings.accent),
-                    contentAlignment = Alignment.Center
+                Row(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text("${home.toInt()}%", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                }
-                Box(
-                    modifier = Modifier
-                        .weight(away.coerceAtLeast(8f))
-                        .fillMaxHeight()
-                        .background(Color(0xFFDC2626)),
-                    contentAlignment = Alignment.Center
-                ) {
                     Text("${away.toInt()}%", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 }
             }

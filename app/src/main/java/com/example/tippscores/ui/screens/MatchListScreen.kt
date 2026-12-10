@@ -940,9 +940,11 @@ fun MatchListScreen(
                     },
                     icon = {
                         if (liveBadge > 0) {
-                            BadgedBox(badge = { Badge { Text(liveBadge.toString()) } }) { Text("🔴") }
+                            BadgedBox(badge = {
+                                Badge(containerColor = ThemeSettings.liveColor) { Text(liveBadge.toString(), color = Color.White) }
+                            }) { LiveNavDot() }
                         } else {
-                            Text("🔴")
+                            LiveNavDot()
                         }
                     },
                     label = { Text("Élő", fontSize = 9.sp, maxLines = 1) },
@@ -2879,5 +2881,16 @@ private fun Modifier.clickableNoRipple(
 
         onClick =
             onClick
+    )
+}
+
+
+/** Az Élő fül jelzőpontja az élő színben (az emoji helyett, hogy kövesse a beállított színt). */
+@Composable
+private fun LiveNavDot() {
+    Box(
+        modifier = Modifier
+            .size(18.dp)
+            .background(ThemeSettings.liveColor, androidx.compose.foundation.shape.CircleShape)
     )
 }
