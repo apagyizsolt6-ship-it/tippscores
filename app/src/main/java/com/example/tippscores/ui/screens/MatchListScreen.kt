@@ -1,5 +1,6 @@
 package com.example.tippscores.ui.screens
 
+import androidx.compose.ui.graphics.compositeOver
 import com.example.tippscores.ui.theme.ThemeSettings
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.drawBehind
@@ -195,6 +196,7 @@ fun MatchListScreen(
     val viewContext = androidx.compose.ui.platform.LocalContext.current
     com.example.tippscores.data.local.UiLayout.ensureLoaded(viewContext)
     var showAppearance by remember { mutableStateOf(false) }
+    var showTabColor by remember { mutableStateOf(false) }
     var statusFilter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(com.example.tippscores.domain.ListStatus.ALL) }
     var liveSort by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(com.example.tippscores.domain.LiveSort.LEAGUE) }
     // Élő fül: igaz = az összes élő meccs szorzója egy áttekintőben (meccslista helyett)
@@ -343,6 +345,13 @@ fun MatchListScreen(
                 com.example.tippscores.data.local.ListViewPrefs.setCompact(viewContext, it)
             },
             onDismiss = { showAppearance = false }
+        )
+    }
+
+    if (showTabColor) {
+        com.example.tippscores.ui.components.TabColorDialog(
+            tabKey = if (selectedTab == BottomTab.LEAGUES) "ALL" else selectedTab.name,
+            onDismiss = { showTabColor = false }
         )
     }
 
@@ -678,10 +687,18 @@ fun MatchListScreen(
     // FŐ KÉPERNYŐ
     // ========================================================
 
+    // Fülenkénti szín: az aktív fül kulcsa (Bajnokságok = Meccslista) és a háttér-árnyalat
+    val tabKey = if (selectedTab == BottomTab.LEAGUES) "ALL" else selectedTab.name
+    androidx.compose.runtime.SideEffect { ThemeSettings.activeTabKey = tabKey }
+    val tabTint = ThemeSettings.tabColor(tabKey)
+    val screenBg =
+        if (tabTint == null) colors.screenBackground
+        else tabTint.copy(alpha = ThemeSettings.tintAlpha(colors.isDark)).compositeOver(colors.screenBackground)
+
     Scaffold(
 
         containerColor =
-            colors.screenBackground,
+            screenBg,
         // ====================================================
 
         topBar = {
@@ -703,12 +720,17 @@ fun MatchListScreen(
                         fontSize = 17.sp,
                         modifier = Modifier.padding(vertical = 12.dp)
                     )
-                    IconButton(onClick = { showSettingsDialog = true }) {
-                        Icon(
-                            imageVector = Icons.Default.Settings,
-                            contentDescription = "Beállítások",
-                            tint = Color.White
-                        )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { showTabColor = true }) {
+                            Text("🎨", fontSize = 18.sp)
+                        }
+                        IconButton(onClick = { showSettingsDialog = true }) {
+                            Icon(
+                                imageVector = Icons.Default.Settings,
+                                contentDescription = "Beállítások",
+                                tint = Color.White
+                            )
+                        }
                     }
                 }
             } else {
@@ -825,6 +847,10 @@ fun MatchListScreen(
                             Text("📅", fontSize = 18.sp)
                         }
 
+                        IconButton(onClick = { showTabColor = true }) {
+                            Text("🎨", fontSize = 18.sp)
+                        }
+
                         IconButton(
                             onClick = {
                                 showSettingsDialog =
@@ -875,7 +901,7 @@ fun MatchListScreen(
                 },
 
                 containerColor =
-                    colors.cardBackground,
+                    ThemeSettings.tabBackground(colors.cardBackground, colors.isDark),
 
                 tonalElevation =
                     8.dp
@@ -2329,7 +2355,7 @@ private fun DateSelector(
             Modifier
                 .fillMaxWidth()
                 .background(
-                    colors.screenBackground
+                    ThemeSettings.tabBackground(colors.screenBackground, colors.isDark)
                 )
                 .padding(
                     vertical = 8.dp

@@ -107,7 +107,7 @@ fun TipsScreen(
     val activeMatches: List<Match>? = if (sameAsBase) matches else loadedDay
 
     Scaffold(
-        containerColor = colors.screenBackground,
+        containerColor = ThemeSettings.tabBackground(colors.screenBackground, colors.isDark),
         topBar = {
             Row(
                 modifier = Modifier
