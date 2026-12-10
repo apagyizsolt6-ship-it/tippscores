@@ -579,12 +579,58 @@ private fun ThemeSection() {
             selectedIndex = ThemeSettings.headerColorIndex,
             onSelect = { ThemeSettings.updateHeaderColor(it) }
         )
+
+        Spacer(Modifier.height(12.dp))
+
+        Text(
+            text = "Fülek színe",
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 14.sp
+        )
+        Text(
+            text = "Minden fülnek külön színe lehet: a háttér árnyalata és az alsó sáv (Alap: nincs külön szín)",
+            fontSize = 11.sp
+        )
+        ThemeSettings.TAB_COLOR_TABS.forEach { (key, label) ->
+            Spacer(Modifier.height(8.dp))
+            Text(text = label, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.height(4.dp))
+            FrameColorRow(
+                selectedIndex = ThemeSettings.tabColorIndex(key),
+                onSelect = { ThemeSettings.updateTabColor(key, it) }
+            )
+        }
+
+        Spacer(Modifier.height(10.dp))
+        Text(text = "Háttér-árnyalat erőssége", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        Spacer(Modifier.height(4.dp))
+        ChoiceRow(
+            options = listOf("Halvány", "Közepes", "Erős"),
+            selectedIndex = ThemeSettings.tabTintLevel,
+            onSelect = { ThemeSettings.updateTabTintLevel(it) }
+        )
+
+        Spacer(Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Az akcentszín is kövesse a fül színét",
+                fontSize = 12.sp,
+                modifier = Modifier.weight(1f)
+            )
+            Switch(
+                checked = ThemeSettings.tabAccentFollow,
+                onCheckedChange = { ThemeSettings.updateTabAccentFollow(it) }
+            )
+        }
     }
 }
 
 /** Színválasztó sor „Alap” (-1) lehetőséggel. */
 @Composable
-private fun FrameColorRow(selectedIndex: Int, onSelect: (Int) -> Unit) {
+internal fun FrameColorRow(selectedIndex: Int, onSelect: (Int) -> Unit) {
     Row(modifier = Modifier.fillMaxWidth()) {
         Surface(
             modifier = Modifier
@@ -633,7 +679,7 @@ private fun FrameColorRow(selectedIndex: Int, onSelect: (Int) -> Unit) {
 
 /** Egymás melletti választógombok (szegmentált kapcsoló). */
 @Composable
-private fun ChoiceRow(
+internal fun ChoiceRow(
     options: List<String>,
     selectedIndex: Int,
     onSelect: (Int) -> Unit

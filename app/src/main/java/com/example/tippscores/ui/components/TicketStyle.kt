@@ -342,7 +342,7 @@ fun TicketTotals(
     animateValue: Boolean = false
 ) {
     val accent = ThemeSettings.accent
-    val notchColor = colors.screenBackground
+    val notchColor = ThemeSettings.tabBackground(colors.screenBackground, colors.isDark)
     val tearColor = colors.divider
     Column(
         modifier = Modifier
