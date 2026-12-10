@@ -48,6 +48,7 @@ data class ValueFilter(
     fun marketGroup(tip: ValueTip): String = when {
         tip.market.contains("1X2") -> "1X2"
         tip.market.contains("Gólok") -> "Gólok"
+        com.example.tippscores.domain.BetMarkets.isExtra(tip.market) -> "Egyéb"
         else -> "BTTS"
     }
 

@@ -45,7 +45,10 @@ data class LoggedValueTip(
             return firstOdd / odd - 1.0
         }
 
-    val isSettled: Boolean get() = finalHome != null && finalAway != null
+    /** A szöglet-/lappiac a végeredményből nem értékelhető ki, ezért a Riport nem számolja (nem veszteségként sem). */
+    val isSettled: Boolean
+        get() = finalHome != null && finalAway != null &&
+            !com.example.tippscores.domain.BetMarkets.isCountMarket(market)
 
     val won: Boolean?
         get() {
@@ -60,6 +63,7 @@ data class LoggedValueTip(
         get() = when {
             market.contains("1X2") -> "1X2"
             market.contains("Gólok") -> "Gólok (2,5)"
+            com.example.tippscores.domain.BetMarkets.isExtra(market) -> "Dupla esély / gólvonalak"
             else -> "Mindkét csapat"
         }
 }
