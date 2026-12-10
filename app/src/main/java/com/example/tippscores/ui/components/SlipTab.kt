@@ -1410,10 +1410,12 @@ private fun PlacedSlipCard(
                                     val minuteNow = com.example.tippscores.domain.LiveModel.parseMinute(m.status)
                                         ?: if (m.status.contains("HT", true) || m.status.contains("Szünet", true)) 45 else null
                                     val tempo = com.example.tippscores.domain.LiveCounts.projection(liveRec, minuteNow)
+                                    val pressure = com.example.tippscores.domain.LivePressure.describe(leg.matchId, leg.homeTeam, leg.awayTeam)
                                     Text(
                                         (com.example.tippscores.domain.LiveCounts.summary(liveRec)
                                             ?: "📐 szöglet / 🟨 lap: az élő adat betöltése folyamatban…") +
-                                            (tempo?.let { "\n$it" } ?: ""),
+                                            (tempo?.let { "\n$it" } ?: "") +
+                                            (pressure?.let { "\n$it" } ?: ""),
                                         modifier = Modifier.padding(start = 24.dp, bottom = 2.dp),
                                         color = colors.secondaryText,
                                         fontSize = 10.sp,
