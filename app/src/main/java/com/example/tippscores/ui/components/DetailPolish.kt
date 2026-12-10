@@ -64,7 +64,7 @@ fun rememberChangePop(key: Any?): State<Float> {
             anim.animateTo(1f, spring(dampingRatio = 0.35f, stiffness = Spring.StiffnessMedium))
         }
     }
-    return anim
+    return anim.asState()
 }
 
 /** Az érték változásakor 1 → 0 elhaló felvillanás (az első megjelenéskor nincs). */
@@ -80,7 +80,7 @@ fun rememberChangeFlash(key: Any?, durationMs: Int = 1400): State<Float> {
             anim.animateTo(0f, tween(durationMs))
         }
     }
-    return anim
+    return anim.asState()
 }
 
 /** Méretezés a megadott állapot szerint, rajzolási fázisban. */
