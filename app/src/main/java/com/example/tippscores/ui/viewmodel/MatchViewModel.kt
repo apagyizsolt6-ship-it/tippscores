@@ -114,7 +114,19 @@ class MatchViewModel(
     private fun updateLastUpdated() {
         val sdf = SimpleDateFormat("HH:mm", Locale("hu", "HU"))
         _lastUpdated.value = "Frissítve: ${sdf.format(Date())}"
+        _listUpdatedAt.value = System.currentTimeMillis()
     }
+
+    /** A meccslista legutóbbi sikeres frissítésének ideje (a Szelvény fül frissítő sávjához). */
+    private val _listUpdatedAt = MutableStateFlow<Long?>(null)
+    val listUpdatedAt: StateFlow<Long?> = _listUpdatedAt.asStateFlow()
+
+    /** Igaz, amíg a csendes (háttér) listafrissítés fut. */
+    private val _listRefreshingFlow = MutableStateFlow(false)
+    val listRefreshingFlow: StateFlow<Boolean> = _listRefreshingFlow.asStateFlow()
+
+    /** Az automatikus listafrissítés jelenlegi időköze másodpercben (0 = ki). */
+    fun listRefreshIntervalSeconds(): Int = (effectiveRefreshIntervalMs() / 1000L).toInt()
 
 
 
@@ -582,6 +594,7 @@ class MatchViewModel(
     private suspend fun silentRefreshList() {
         if (listRefreshing) return
         listRefreshing = true
+        _listRefreshingFlow.value = true
         try {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { repository.fetchMatchesForOffset(
                 offset = _selectedOffset.value,
@@ -595,6 +608,7 @@ class MatchViewModel(
             e.printStackTrace()
         } finally {
             listRefreshing = false
+            _listRefreshingFlow.value = false
         }
     }
 
