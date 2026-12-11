@@ -336,7 +336,7 @@ private val MANUAL_MARKETS = listOf(
 
 /** Kézi szorzó: ha a listán nincs szorzó, a választott piac egyik kimeneteléhez beírod az iroda szorzóját. */
 @Composable
-private fun ManualOddsDialog(
+internal fun ManualOddsDialog(
     match: Match,
     onDismiss: () -> Unit,
     onAdd: (String, String, Double) -> Unit
