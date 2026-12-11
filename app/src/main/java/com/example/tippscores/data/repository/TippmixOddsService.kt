@@ -45,6 +45,7 @@ data class TippmixBook(
         }
         market == "Gólok száma (2,5)" -> lineValue("2.5", outcome)
         market == "Gólszám 3,5" -> lineValue("3.5", outcome)
+        market.startsWith("Gólszám ") -> lineValue(market.removePrefix("Gólszám ").replace(',', '.'), outcome)
         market == "Fogadáskészítő" -> comboValue(outcome)
         else -> null
     }
