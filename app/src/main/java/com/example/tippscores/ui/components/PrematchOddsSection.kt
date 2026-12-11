@@ -143,53 +143,7 @@ fun PrematchOddsSection(
 
                     val pick: (OddsMarket, OddsOutcome, Boolean) -> Unit = pick@{ market, outcome, selected ->
                         val m = match ?: return@pick
-                        if (selected) {
-                            slipStore.removeFromDraft(m.id)
-                        } else {
-                            // A modell becslése a már letöltött (gyorsítótárazott) tabellából, új API-hívás nélkül
-                            val modelEstimate = try {
-                                m.leagueId?.let { id -> StandingsDiskCache.get(context, id) }?.let { rows ->
-                                    val prediction = MatchPredictor.predict(
-                                        PredictionInput(
-                                            homeTeam = m.homeTeam,
-                                            awayTeam = m.awayTeam,
-                                            homeTeamId = m.homeTeamId,
-                                            awayTeamId = m.awayTeamId,
-                                            standings = rows
-                                        )
-                                    )
-                                    if (prediction.usedStandings) {
-                                        (if (market.partMarket) null else ValueTipFinder.modelProbability(market.title, outcome.label, prediction))
-                                            ?: BetMarkets.modelProbability(
-                                                if (market.partMarket) BetMarkets.PART_SINGLE else market.title,
-                                                outcome.label,
-                                                prediction.expectedHomeGoals,
-                                                prediction.expectedAwayGoals
-                                            )
-                                    } else null
-                                }
-                            } catch (_: Exception) {
-                                null
-                            }
-                            slipStore.addToDraft(
-                                SlipLeg(
-                                    matchId = m.id,
-                                    homeTeam = m.homeTeam,
-                                    awayTeam = m.awayTeam,
-                                    leagueName = m.leagueName,
-                                    market = if (market.partMarket) BetMarkets.PART_SINGLE else market.title,
-                                    outcome = outcome.label,
-                                    odd = outcome.best,
-                                    // Ha nincs letöltött tabella, a piac valószínűségét használjuk (kézi tipp)
-                                    modelProb = modelEstimate ?: outcome.probability,
-                                    marketProb = outcome.probability,
-                                    allOdds = market.outcomes.joinToString(";") {
-                                        it.label + "=" + String.format(Locale.US, "%.2f", it.best)
-                                    },
-                                    manual = modelEstimate == null
-                                )
-                            )
-                        }
+                        pickPrematchOutcome(context, slipStore, m, market, outcome, selected)
                         slipVersion++
                     }
 
@@ -444,7 +398,7 @@ internal fun ChipCard(
 }
 
 @Composable
-private fun PrematchMarket(
+internal fun PrematchMarket(
     market: OddsMarket,
     colors: AppColorScheme,
     match: Match?,
@@ -520,12 +474,12 @@ private fun PrematchMarket(
     }
 }
 
-private val MARKET_SECTIONS = listOf(
+internal val MARKET_SECTIONS = listOf(
     "Végkimenetel", "Gólok", "Csapatgólok", "Pontos eredmény és gólszám", "Félidő", "Szögletek", "Büntetőlapok"
 )
 
 /** Tippmix-szerű csoportosítás a piac címe alapján. */
-private fun marketSection(title: String): String = when {
+internal fun marketSection(title: String): String = when {
     title.startsWith("1. félidő") || title.startsWith("2. félidő") || title.startsWith("Félidő/") -> "Félidő"
     title.startsWith("Szögletek") || title.contains("szögletei") -> "Szögletek"
     title.startsWith("Büntetőlapok") || title.contains("büntetőlapjai") -> "Büntetőlapok"
@@ -582,5 +536,63 @@ internal fun MarketSectionHeader(
         Text("$count piac", color = colors.secondaryText, fontSize = 11.sp)
         Spacer(Modifier.width(8.dp))
         Text(if (open) "▲" else "▼", color = accent, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
+    }
+}
+
+/** Egy kimenetel a készülő szelvényre (vagy le onnan, ha már ki van választva); a modell becslése a gyorsítótárazott tabellából. */
+internal fun pickPrematchOutcome(
+    context: android.content.Context,
+    slipStore: SlipStore,
+    m: Match,
+    market: OddsMarket,
+    outcome: OddsOutcome,
+    selected: Boolean
+) {
+    if (selected) {
+        slipStore.removeFromDraft(m.id)
+    } else {
+        // A modell becslése a már letöltött (gyorsítótárazott) tabellából, új API-hívás nélkül
+        val modelEstimate = try {
+            m.leagueId?.let { id -> StandingsDiskCache.get(context, id) }?.let { rows ->
+                val prediction = MatchPredictor.predict(
+                    PredictionInput(
+                        homeTeam = m.homeTeam,
+                        awayTeam = m.awayTeam,
+                        homeTeamId = m.homeTeamId,
+                        awayTeamId = m.awayTeamId,
+                        standings = rows
+                    )
+                )
+                if (prediction.usedStandings) {
+                    (if (market.partMarket) null else ValueTipFinder.modelProbability(market.title, outcome.label, prediction))
+                        ?: BetMarkets.modelProbability(
+                            if (market.partMarket) BetMarkets.PART_SINGLE else market.title,
+                            outcome.label,
+                            prediction.expectedHomeGoals,
+                            prediction.expectedAwayGoals
+                        )
+                } else null
+            }
+        } catch (_: Exception) {
+            null
+        }
+        slipStore.addToDraft(
+            SlipLeg(
+                matchId = m.id,
+                homeTeam = m.homeTeam,
+                awayTeam = m.awayTeam,
+                leagueName = m.leagueName,
+                market = if (market.partMarket) BetMarkets.PART_SINGLE else market.title,
+                outcome = outcome.label,
+                odd = outcome.best,
+                // Ha nincs letöltött tabella, a piac valószínűségét használjuk (kézi tipp)
+                modelProb = modelEstimate ?: outcome.probability,
+                marketProb = outcome.probability,
+                allOdds = market.outcomes.joinToString(";") {
+                    it.label + "=" + String.format(Locale.US, "%.2f", it.best)
+                },
+                manual = modelEstimate == null
+            )
+        )
     }
 }

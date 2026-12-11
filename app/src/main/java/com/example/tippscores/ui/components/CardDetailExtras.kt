@@ -1,8 +1,12 @@
 package com.example.tippscores.ui.components
 
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,7 +14,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.tippscores.data.local.SlipStore
@@ -46,17 +53,248 @@ private const val X12_MARKET = "Mérkőzés kimenetele (1X2)"
 private fun fmt(v: Double): String =
     if (v >= 10.0) String.format(Locale.US, "%.1f", v) else String.format(Locale.US, "%.2f", v)
 
+// ============================================================
+// Fejléc és fülek (kártyás stílus)
+// ============================================================
+
+/** A kártyás stílusú meccs-részletek fejléce: vissza, bajnokság + időpont, csapatok, állás / kezdés, kedvenc. */
+@Composable
+fun CardDetailHeader(
+    match: Match?,
+    finished: Boolean,
+    onBack: () -> Unit,
+    onToggleFavorite: (String) -> Unit,
+    onColor: () -> Unit
+) {
+    val pal = CardHomeSettings.palette
+    val upcoming = match != null && !match.isLive && !finished
+    Column(
+        modifier = Modifier.fillMaxWidth().background(pal.dark).padding(start = 14.dp, end = 10.dp, top = 12.dp, bottom = 14.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "←",
+                color = Color.White,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(end = 12.dp).clickable(onClick = onBack)
+            )
+            Text(
+                if (match == null) "Mérkőzés részletei" else buildString {
+                    if (match.leagueCountry.isNotBlank()) append(match.leagueCountry).append(" · ")
+                    append(match.leagueName)
+                    if (upcoming) append(" · ").append(match.status)
+                },
+                modifier = Modifier.weight(1f),
+                color = Color.White.copy(alpha = 0.85f),
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (match != null) {
+                Text(
+                    if (match.isFavorite) "★" else "☆",
+                    color = Color(0xFFFBBF24),
+                    fontSize = 22.sp,
+                    modifier = Modifier.padding(horizontal = 8.dp).clickable { onToggleFavorite(match.id) }
+                )
+            }
+            Text("🎨", fontSize = 18.sp, modifier = Modifier.padding(horizontal = 6.dp).clickable(onClick = onColor))
+        }
+        if (match != null) {
+            Text(
+                TeamNames.display(match.homeTeam) + " – " + TeamNames.display(match.awayTeam),
+                color = Color.White,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.ExtraBold,
+                modifier = Modifier.padding(top = 6.dp),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            val h = match.homeScore
+            val a = match.awayScore
+            val sub = when {
+                match.isLive && h != null && a != null -> "$h – $a · ${match.status}"
+                finished && h != null && a != null -> "Végeredmény: $h – $a"
+                else -> "Kezdés: ${match.status}"
+            }
+            Text(sub, color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+        }
+    }
+}
+
+/** Görgethető fül-pirulák a kártyás részletekben: (a fül sorszáma a részletek oldalon, felirat). */
+@Composable
+fun CardDetailTabs(selected: Int, tabs: List<Pair<Int, String>>, onSelect: (Int) -> Unit) {
+    val pal = CardHomeSettings.palette
+    val colors = LocalAppColors.current
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        tabs.forEach { (index, title) ->
+            val on = index == selected
+            Surface(
+                modifier = Modifier.clickable { onSelect(index) },
+                shape = RoundedCornerShape(999.dp),
+                color = if (on) pal.selected else colors.cardBackground,
+                shadowElevation = 1.dp
+            ) {
+                Text(
+                    title,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    color = if (on) pal.onSelected else colors.primaryText,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+// ============================================================
+// Csoportosított szorzók
+// ============================================================
+
 /**
- * „Népszerű – 1X2” a kártyás stílusú meccs-részletekben: a piaci átlag, a Tippmix és a TippmixPRO 1X2 szorzója egymás alatt.
- * Alapból zárt (a zárt fejlécben a piaci átlag látszik); megnyitáskor tölti a Tippmix-adatot (a szerver gyorsítótáraz).
- * Egy szorzóra koppintva a meccs az iroda szorzójával a szelvényre kerül.
+ * Egy összecsukható szorzó-csoport kártya: fejléc (név + darabszám + ▾/▸), alatta a tartalom.
+ * Ha [onHeaderClick] meg van adva, a fejléc nem nyit, hanem azt hívja (pl. kézi szorzó ablak).
  */
 @Composable
-fun CardPopularOdds(match: Match, odds: OddsInfo?, onAdded: () -> Unit = {}) {
+private fun CardOddsGroup(
+    title: String,
+    countText: String,
+    startOpen: Boolean,
+    onHeaderClick: (() -> Unit)? = null,
+    content: @Composable () -> Unit = {}
+) {
+    val pal = CardHomeSettings.palette
+    val colors = LocalAppColors.current
+    var open by remember { mutableStateOf(startOpen) }
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = colors.cardBackground,
+        shadowElevation = 1.dp
+    ) {
+        Column {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(pal.accent.copy(alpha = 0.14f))
+                    .clickable { if (onHeaderClick != null) onHeaderClick() else open = !open }
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(title, modifier = Modifier.weight(1f), color = colors.primaryText, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Text(
+                    countText + if (onHeaderClick != null) " · ✍" else if (open) " · ▾" else " · ▸",
+                    color = pal.accent,
+                    fontSize = 12.sp
+                )
+            }
+            if (open && onHeaderClick == null) {
+                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 10.dp)) { content() }
+            }
+        }
+    }
+}
+
+/** A kártyás meccs-részletek Szorzók füle: Népszerű 1X2 (piaci átlag + Tippmix + PRO), majd a piaccsoportok, végül a kézi szorzós szögletek / lapok. */
+@Composable
+fun CardGroupedOdds(match: Match, odds: OddsInfo?, loading: Boolean, onOpenSlip: (() -> Unit)?) {
+    val context = LocalContext.current
+    val colors = LocalAppColors.current
+    val slipStore = remember { SlipStore(context) }
+    var slipVersion by remember { mutableStateOf(0) }
+    val draft = remember(slipVersion) { slipStore.draft() }
+    var manualOpen by remember { mutableStateOf(false) }
+
+    if (manualOpen) {
+        ManualOddsDialog(
+            match = match,
+            onDismiss = { manualOpen = false },
+            onAdd = { market, outcome, odd ->
+                manualOpen = false
+                val added = addTippmixLeg(context, match, market, outcome, odd)
+                Toast.makeText(
+                    context,
+                    if (added) "Szelvényre került (kézi szorzó): " + TeamNames.display(match.homeTeam) + " – " + TeamNames.display(match.awayTeam)
+                    else "Nem fér a szelvényre",
+                    Toast.LENGTH_SHORT
+                ).show()
+                slipVersion++
+            }
+        )
+    }
+
+    val extras = odds?.extraMarkets.orEmpty()
+    val grouped = remember(odds) {
+        (odds?.markets.orEmpty() + extras).groupBy { marketSection(it.title) }
+            .mapValues { (_, list) -> MarketOrder.sort(list) { it.title } }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        CardOddsGroup("Népszerű · 1X2", "3 sor", startOpen = true) {
+            PopularBody(match, odds) { slipVersion++ }
+        }
+
+        if (loading) {
+            Text("Szorzók betöltése…", color = colors.secondaryText, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp, top = 2.dp))
+        } else if (odds == null || odds.markets.isEmpty()) {
+            Text(
+                "Ehhez a mérkőzéshez nincs elérhető piaci szorzó (a Tippmix és a kézi szorzó ettől még használható).",
+                color = colors.secondaryText,
+                fontSize = 11.sp,
+                modifier = Modifier.padding(start = 4.dp, top = 2.dp)
+            )
+        }
+
+        MARKET_SECTIONS.forEach { section ->
+            val list = grouped[section].orEmpty()
+            if (list.isEmpty()) return@forEach
+            CardOddsGroup(
+                title = section,
+                countText = "${list.size} piac",
+                startOpen = section == "Gólok"
+            ) {
+                list.forEachIndexed { index, market ->
+                    if (index > 0) {
+                        Spacer(Modifier.height(8.dp))
+                        HorizontalDivider(color = colors.divider.copy(alpha = 0.35f))
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    PrematchMarket(
+                        market = market,
+                        colors = colors,
+                        match = match,
+                        draft = draft,
+                        onOpenSlip = onOpenSlip,
+                        onPick = { outcome, selected ->
+                            pickPrematchOutcome(context, slipStore, match, market, outcome, selected)
+                            slipVersion++
+                        }
+                    )
+                }
+            }
+        }
+
+        // Szöglet / büntetőlap: ha a szolgáltató nem ad piacot, kézi szorzóval
+        if (grouped["Szögletek"].isNullOrEmpty()) {
+            CardOddsGroup("Szögletek · kézi szorzó", "✍", startOpen = false, onHeaderClick = { manualOpen = true })
+        }
+        if (grouped["Büntetőlapok"].isNullOrEmpty()) {
+            CardOddsGroup("Büntetőlapok · kézi szorzó", "✍", startOpen = false, onHeaderClick = { manualOpen = true })
+        }
+    }
+}
+
+@Composable
+private fun PopularBody(match: Match, odds: OddsInfo?, onAdded: () -> Unit) {
     val context = LocalContext.current
     val colors = LocalAppColors.current
     val pal = CardHomeSettings.palette
-    var open by remember { mutableStateOf(false) }
     var state by remember { mutableStateOf<TippmixOdds?>(TippmixOddsService.cached(match.id)) }
     var loading by remember { mutableStateOf(false) }
 
@@ -66,77 +304,50 @@ fun CardPopularOdds(match: Match, odds: OddsInfo?, onAdded: () -> Unit = {}) {
         m?.outcomes?.takeIf { it.size == 3 }?.map { it.average }
     }
 
-    LaunchedEffect(open) {
-        if (open && TippmixOddsService.available(context)) {
+    LaunchedEffect(match.id) {
+        if (TippmixOddsService.available(context)) {
             loading = true
             state = withContext(Dispatchers.IO) { TippmixOddsService.get(context, match, force = false) }
             loading = false
         }
     }
 
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = colors.cardBackground,
-        border = androidx.compose.foundation.BorderStroke(1.dp, pal.accent.copy(alpha = 0.45f))
-    ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth().clickable { open = !open },
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("⭐ Népszerű · 1X2", color = colors.primaryText, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                    if (!open && avg != null) {
-                        Text(
-                            "Piaci átlag: " + avg.joinToString(" · ") { fmt(it) },
-                            color = colors.secondaryText,
-                            fontSize = 11.sp
-                        )
-                    }
-                }
-                Text(if (open) "▾" else "▸", color = pal.accent, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-            }
-            if (!open) return@Column
-
-            Spacer(Modifier.height(10.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Spacer(Modifier.width(78.dp))
-                listOf("1", "X", "2").forEach {
-                    Text(it, modifier = Modifier.weight(1f), textAlign = TextAlign.Center, color = colors.secondaryText, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-            Spacer(Modifier.height(4.dp))
-            PopularRow("Piaci átlag", avg, colors.primaryText, null)
-            val s = state
-            val tm: TippmixBook? = s?.tippmix?.takeIf { it.x12 != null }
-            val pro: TippmixBook? = s?.pro?.takeIf { it.x12 != null }
-            val pick: (String, String, Double) -> Unit = { name, code, v ->
-                val added = addTippmixLeg(context, match, X12_MARKET, code, v)
-                Toast.makeText(
-                    context,
-                    if (added) "Szelvényre került ($name ${fmt(v)}): " + TeamNames.display(match.homeTeam) + " – " + TeamNames.display(match.awayTeam)
-                    else "Nem fér a szelvényre",
-                    Toast.LENGTH_SHORT
-                ).show()
-                if (added) onAdded()
-            }
-            if (tm != null) PopularRow("Tippmix", tm.x12, pal.accent) { i, v -> pick("Tippmix", listOf("Hazai", "Döntetlen", "Vendég")[i], v) }
-            if (pro != null) PopularRow("TippmixPRO", pro.x12, pal.accent) { i, v -> pick("PRO", listOf("Hazai", "Döntetlen", "Vendég")[i], v) }
-            if (tm == null && pro == null) {
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    when {
-                        !TippmixOddsService.available(context) -> "A Tippmix-szorzókhoz állítsd be a családi szervert."
-                        loading || s == null -> "Tippmix szorzók töltése…"
-                        s.status == "notfound" -> "Ehhez a meccshez nincs Tippmix adat."
-                        else -> "A Tippmix most nem adott 1X2 szorzót."
-                    },
-                    color = colors.secondaryText,
-                    fontSize = 11.sp
-                )
-            }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Spacer(Modifier.width(78.dp))
+        listOf("1", "X", "2").forEach {
+            Text(it, modifier = Modifier.weight(1f), textAlign = TextAlign.Center, color = colors.secondaryText, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         }
+    }
+    Spacer(Modifier.height(4.dp))
+    PopularRow("Piaci átlag", avg, colors.primaryText, null)
+    val s = state
+    val tm: TippmixBook? = s?.tippmix?.takeIf { it.x12 != null }
+    val pro: TippmixBook? = s?.pro?.takeIf { it.x12 != null }
+    val pick: (String, String, Double) -> Unit = { name, code, v ->
+        val added = addTippmixLeg(context, match, X12_MARKET, code, v)
+        Toast.makeText(
+            context,
+            if (added) "Szelvényre került ($name ${fmt(v)}): " + TeamNames.display(match.homeTeam) + " – " + TeamNames.display(match.awayTeam)
+            else "Nem fér a szelvényre",
+            Toast.LENGTH_SHORT
+        ).show()
+        if (added) onAdded()
+    }
+    val codes = listOf("Hazai", "Döntetlen", "Vendég")
+    if (tm != null) PopularRow("Tippmix", tm.x12, pal.accent) { i, v -> pick("Tippmix", codes[i], v) }
+    if (pro != null) PopularRow("TippmixPRO", pro.x12, pal.accent) { i, v -> pick("PRO", codes[i], v) }
+    if (tm == null && pro == null) {
+        Spacer(Modifier.height(6.dp))
+        Text(
+            when {
+                !TippmixOddsService.available(context) -> "A Tippmix-szorzókhoz állítsd be a családi szervert."
+                loading || s == null -> "Tippmix szorzók töltése…"
+                s.status == "notfound" -> "Ehhez a meccshez nincs Tippmix adat."
+                else -> "A Tippmix most nem adott 1X2 szorzót."
+            },
+            color = colors.secondaryText,
+            fontSize = 11.sp
+        )
     }
 }
 
@@ -168,6 +379,10 @@ private fun PopularRow(name: String, values: List<Double>?, nameColor: Color, on
         }
     }
 }
+
+// ============================================================
+// Alsó sáv
+// ============================================================
 
 /** A kártyás stílusú meccs-részletek alsó sávja: kézi szorzó és a szelvény (a készülő szelvény tippjeinek számával). */
 @Composable
@@ -211,7 +426,7 @@ fun CardDetailBottomBar(match: Match, onOpenSlip: (() -> Unit)?) {
                 modifier = Modifier.weight(1f).clickable { manualOpen = true },
                 shape = RoundedCornerShape(14.dp),
                 color = Color.White,
-                border = androidx.compose.foundation.BorderStroke(1.dp, pal.accent)
+                border = BorderStroke(1.dp, pal.accent)
             ) {
                 Text(
                     "✍ Kézi szorzó",
