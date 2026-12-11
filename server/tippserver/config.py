@@ -16,7 +16,8 @@ class Config:
     run_worker: bool = True
     proxy_enabled: bool = True
     proxy_daily_limit: int = 0      # 0 = nincs plafon
-    proxy_cache_mb: int = 40
+    proxy_cache_mb: int = 100
+    oddsio_key: str = ""
 
     @staticmethod
     def from_env() -> "Config":
@@ -33,5 +34,6 @@ class Config:
             run_worker=e("RUN_WORKER", "1") != "0",
             proxy_enabled=e("PROXY_ENABLED", "1") != "0",
             proxy_daily_limit=int(e("PROXY_DAILY_LIMIT", "0")),
-            proxy_cache_mb=int(e("PROXY_CACHE_MB", "40")),
+            proxy_cache_mb=int(e("PROXY_CACHE_MB", "100")),
+            oddsio_key=e("ODDSAPIIO_KEY", ""),
         )

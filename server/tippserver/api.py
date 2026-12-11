@@ -7,6 +7,7 @@ from flask import Flask, Response, jsonify, request
 
 from .config import Config
 from .fcm import DryRunSender, FcmSender, Sender
+from .oddsio import OddsIo
 from .proxy import CachedProxy
 from .provider import LiveProvider, StatpalProvider
 from .store import Store
@@ -36,6 +37,8 @@ def create_app(
         cfg.statpal_base, cfg.statpal_key, max_bytes=cfg.proxy_cache_mb * 1024 * 1024,
         daily_limit=cfg.proxy_daily_limit,
     )
+
+    oddsio = OddsIo(cfg.oddsio_key)
 
     app = Flask(__name__)
     app.config["proxy"] = proxy
@@ -75,6 +78,19 @@ def create_app(
         resp = Response(body, status=code, content_type=ctype)
         resp.headers["X-Cache"] = state
         return resp
+
+    @app.get("/v1/oddsio/check")
+    def oddsio_check():
+        """Ellenőrző: mit ad az Odds-API.io a Tippmix/TippmixPRO irodákról (?q=csapatnév&n=3)."""
+        if not authorized():
+            return deny()
+        q = request.args.get("q", "")[:60]
+        try:
+            n = int(request.args.get("n", "3"))
+        except ValueError:
+            n = 3
+        books = request.args.get("bookmakers", "Tippmix,TippmixPRO")[:80]
+        return jsonify(oddsio.check(q, books, n))
 
     @app.post("/v1/register")
     def register():
