@@ -147,6 +147,28 @@ def normalize_book(markets) -> dict:
                 if plain:
                     res["btts"] = [num(plain[0]["yes"]), num(plain[0]["no"])]
                     continue
+        # Ismeretlen piacnév esetén a sor szerkezete dönt (kisebb ligáknál az iroda más elnevezést használhat)
+        if not half and not combo:
+            r0 = rows[0]
+            if res["x12"] is None and "no bet" not in n and "double" not in n:
+                h, d, a = num(r0.get("home")), num(r0.get("draw")), num(r0.get("away"))
+                if h and d and a and line_of(r0) is None:
+                    res["x12"] = [h, d, a]
+                    continue
+            if res["btts"] is None and any(t in n for t in ("both teams", "btts", "gg", "goal/no goal", "goal / no goal", "goal goal")):
+                plain = [r for r in rows if line_of(r) is None and num(r.get("yes")) and num(r.get("no"))]
+                if plain:
+                    res["btts"] = [num(plain[0]["yes"]), num(plain[0]["no"])]
+                    continue
+            if any(t in n for t in ("total", "over/under", "over under", "goals")) and "team" not in n:
+                got = False
+                for r in rows:
+                    ln, o, u = line_of(r), num(r.get("over")), num(r.get("under"))
+                    if ln and o and u:
+                        res["totals"].setdefault(ln, [o, u])
+                        got = True
+                if got:
+                    continue
         # bármi más (félidő, kombinált, hendikep, ...): általános alak, de korlátozva
         for r in rows[:MAX_ROWS]:
             ln = line_of(r)
