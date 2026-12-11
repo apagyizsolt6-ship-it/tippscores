@@ -14,12 +14,20 @@ import com.example.tippscores.domain.OddsMoves
 import com.example.tippscores.data.model.Match
 import com.example.tippscores.data.model.OddsInfo
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import java.util.Calendar
 import java.util.concurrent.ConcurrentHashMap
 
 /** A meccslista sorában mutatott 1 / X / 2 szorzók. */
-data class ListOdds(val home: Double, val draw: Double, val away: Double) {
+data class ListOdds(
+    val home: Double,
+    val draw: Double,
+    val away: Double,
+    /** A szorzó forrása: "" = a szolgáltató átlaga/legjobbja (StatPal), "T" = Tippmix, "P" = TippmixPRO. */
+    val src: String = ""
+) {
     /** A legkisebb szorzó (a favorit) sorszáma: 0 = hazai, 1 = döntetlen, 2 = vendég. */
     val favourite: Int
         get() = when (minOf(home, draw, away)) {
@@ -97,10 +105,24 @@ object ListOddsService {
     var version by mutableStateOf(0)
         private set
 
-    fun get(matchId: String): ListOdds? = odds[matchId]
+    /** A Tippmix / TippmixPRO szorzói (ha megvannak, ezek jelennek meg a listán a StatPal helyett). */
+    private val tippmix = ConcurrentHashMap<String, ListOdds>()
+    private val tmBaseline = ConcurrentHashMap<String, ListOdds>()
+    private val tmFetched = ConcurrentHashMap<String, Long>()
+    private val tmStored = LinkedHashMap<String, Pair<ListOdds, ListOdds>>()
+    private var tmLoaded = false
+    private const val KEY_TM = "tippmix"
+    private const val MAX_TM_STORED = 800
+    private const val TM_REFRESH_MS = 20 * 60 * 1000L
+
+    fun get(matchId: String): ListOdds? = tippmix[matchId] ?: odds[matchId]
 
     /** A szorzó mozgása az első látott értékhez képest; null, ha nincs érdemi változás. */
-    fun move(matchId: String): OddsMove? = OddsMoves.between(baseline[matchId], odds[matchId])
+    fun move(matchId: String): OddsMove? {
+        val t = tippmix[matchId]
+        return if (t != null) OddsMoves.between(tmBaseline[matchId], t)
+        else OddsMoves.between(baseline[matchId], odds[matchId])
+    }
 
     // ---------------- napi keret ----------------
 
@@ -169,9 +191,128 @@ object ListOddsService {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_ODDS, text).apply()
     }
 
+    // ---------------- Tippmix szorzók ----------------
+
+    @Synchronized
+    private fun ensureTmStored(context: Context) {
+        if (tmLoaded) return
+        tmLoaded = true
+        val raw = try {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_TM, null)
+        } catch (e: Exception) {
+            AppLog.warn("ListOddsService", e)
+            null
+        } ?: return
+        raw.lineSequence().forEach { line ->
+            val p = line.split(",")
+            if (p.size != 8) return@forEach
+            val v = listOf(1, 2, 3, 5, 6, 7).map { p[it].toDoubleOrNull() ?: return@forEach }
+            if (v.any { it <= 1.0 }) return@forEach
+            tmStored[p[0]] = ListOdds(v[0], v[1], v[2], p[4]) to ListOdds(v[3], v[4], v[5], p[4])
+        }
+    }
+
+    @Synchronized
+    private fun persistTm(context: Context, ids: Collection<String>) {
+        ensureTmStored(context)
+        ids.forEach { id ->
+            val now = tippmix[id] ?: return@forEach
+            val base = tmBaseline[id] ?: now
+            tmStored.remove(id)
+            tmStored[id] = now to base
+        }
+        while (tmStored.size > MAX_TM_STORED) {
+            val first = tmStored.keys.firstOrNull() ?: break
+            tmStored.remove(first)
+        }
+        val text = tmStored.entries.joinToString("\n") { (id, pair) ->
+            val (n, b) = pair
+            "$id,${n.home},${n.draw},${n.away},${n.src},${b.home},${b.draw},${b.away}"
+        }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_TM, text).apply()
+    }
+
+    /** Tárolt Tippmix szorzók betöltése a listához (API-hívás nélkül). */
+    private fun seedTippmix(context: Context, matches: List<Match>): Boolean {
+        ensureTmStored(context)
+        var changed = false
+        synchronized(this) {
+            matches.forEach { m ->
+                if (!tippmix.containsKey(m.id)) {
+                    tmStored[m.id]?.let { (n, b) ->
+                        tippmix[m.id] = n
+                        tmBaseline[m.id] = b
+                        changed = true
+                    }
+                }
+            }
+        }
+        return changed
+    }
+
+    private fun pickTippmix(r: com.example.tippscores.data.repository.TippmixOdds): ListOdds? {
+        r.tippmix?.x12?.takeIf { it.size == 3 }?.let { return ListOdds(it[0], it[1], it[2], "T") }
+        r.pro?.x12?.takeIf { it.size == 3 }?.let { return ListOdds(it[0], it[1], it[2], "P") }
+        return null
+    }
+
+    /**
+     * A meccsek Tippmix (ennek hiányában TippmixPRO) 1X2 szorzóinak betöltése a családi szerverről; a szerver
+     * 10 meccset kér egy szolgáltatói kéréssel, és 3 órán át tárolja, ezért a telefon is csak ritkán kérdez.
+     * Ha a szerver nincs beállítva, vagy a meccsre nincs adat, a listán marad a StatPal szorzó.
+     */
+    suspend fun loadTippmix(context: Context, matches: List<Match>) {
+        val app = context.applicationContext
+        if (!TippmixOddsService.available(app)) return
+        val now = System.currentTimeMillis()
+        val todo = matches.filter { ListFilter.isUpcoming(it) && now - (tmFetched[it.id] ?: 0L) > TM_REFRESH_MS }
+        if (todo.isEmpty()) return
+        val updatedIds = HashSet<String>()
+        var changed = false
+        for (chunk in todo.chunked(40)) {
+            val results = try {
+                withContext(Dispatchers.IO) { TippmixOddsService.getMany(app, chunk) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLog.warn("ListOddsService", e)
+                break
+            }
+            if (results.isEmpty()) break
+            var stop = false
+            chunk.forEach { m ->
+                val r = results[m.id] ?: return@forEach
+                if (r.status == "error" || r.status == "budget") stop = true
+                if (r.status in setOf("ok", "empty", "notfound")) tmFetched[m.id] = now
+                val picked = pickTippmix(r) ?: return@forEach
+                if (!tmBaseline.containsKey(m.id)) tmBaseline[m.id] = picked
+                if (tippmix[m.id] != picked) {
+                    tippmix[m.id] = picked
+                    updatedIds.add(m.id)
+                    changed = true
+                }
+            }
+            if (stop) break
+            delay(200)
+        }
+        if (updatedIds.isNotEmpty()) {
+            try {
+                persistTm(app, updatedIds)
+            } catch (e: Exception) {
+                AppLog.warn("ListOddsService", e)
+            }
+        }
+        if (changed) version++
+    }
+
     /** Tárolt szorzókból tölt, API-hívás nélkül. */
     fun seed(context: Context, matches: List<Match>) {
         val app = context.applicationContext
+        try {
+            if (seedTippmix(app, matches)) version++
+        } catch (e: Exception) {
+            AppLog.warn("ListOddsService", e)
+        }
         val needed = matches.filter { ListFilter.isUpcoming(it) && (!odds.containsKey(it.id) || !baseline.containsKey(it.id)) }
         if (needed.isEmpty()) return
         var changed = false

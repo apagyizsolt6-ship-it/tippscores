@@ -20,7 +20,9 @@ data class TippmixBook(
     /** gólvonal ("2.5") -> [több, kevesebb] */
     val totals: Map<String, List<Double>> = emptyMap(),
     /** gólvonal ("2.5") -> {"yes/over", "yes/under", "no/over", "no/under"} -> szorzó */
-    val combos: Map<String, Map<String, Double>> = emptyMap()
+    val combos: Map<String, Map<String, Double>> = emptyMap(),
+    /** Az iroda által adott piacok nevei (hibakereséshez, ha a fenti mezők üresek). */
+    val names: List<String> = emptyList()
 ) {
     val isEmpty: Boolean
         get() = x12 == null && dnb == null && btts == null && totals.isEmpty() && combos.isEmpty()
@@ -78,7 +80,9 @@ data class TippmixOdds(
     val tippmix: TippmixBook? = null,
     val pro: TippmixBook? = null,
     val ageSec: Int = 0,
-    val message: String = ""
+    val message: String = "",
+    /** A szolgáltató eseménye, amelyet a meccshez párosított (hibakereséshez). */
+    val event: String = ""
 ) {
     val hasAny: Boolean get() = (tippmix?.isEmpty == false) || (pro?.isEmpty == false)
 }
@@ -130,6 +134,35 @@ object TippmixOddsService {
         }
     }
 
+    /**
+     * Több meccs egyszerre (a szerver 10-esével kéri le a szolgáltatótól): meccsazonosító -> szorzók.
+     * Ami nem érkezett meg, hiányzik a térképből. Blokkoló: háttérszálról hívandó.
+     */
+    fun getMany(context: Context, matches: List<Match>): Map<String, TippmixOdds> {
+        val prefs = PushPrefs(context.applicationContext)
+        if (matches.isEmpty() || prefs.baseUrl().isEmpty() || prefs.familyCode.isBlank()) return emptyMap()
+        val arr = JSONArray()
+        matches.forEach { m ->
+            arr.put(JSONObject().put("id", m.id).put("home", m.homeTeam).put("away", m.awayTeam))
+        }
+        val res = PushServerClient.post(prefs.baseUrl(), "/v1/tippmix", prefs.familyCode, JSONObject().put("matches", arr))
+        if (!res.ok) return mapOf(matches.first().id to TippmixOdds("error", message = res.message))
+        val out = HashMap<String, TippmixOdds>()
+        try {
+            val results = JSONObject(res.body).getJSONObject("results")
+            val now = System.currentTimeMillis()
+            results.keys().forEach { id ->
+                val one = results.optJSONObject(id) ?: return@forEach
+                val parsed = parse(one)
+                out[id] = parsed
+                if (parsed.status in setOf("ok", "empty", "notfound")) cache[id] = now to parsed
+            }
+        } catch (e: Exception) {
+            AppLog.warn("TippmixOddsService", e)
+        }
+        return out
+    }
+
     internal fun parse(one: JSONObject): TippmixOdds {
         val status = one.optString("status", "error")
         val books = one.optJSONObject("books")
@@ -138,7 +171,11 @@ object TippmixOddsService {
             tippmix = books?.optJSONObject("tippmix")?.let(::parseBook),
             pro = books?.optJSONObject("pro")?.let(::parseBook),
             ageSec = one.optInt("age_s", 0),
-            message = one.optString("reason", "")
+            message = one.optString("reason", ""),
+            event = one.optJSONObject("event")?.let { e ->
+                val lg = e.optString("league", "")
+                e.optString("home", "?") + " – " + e.optString("away", "?") + if (lg.isNotBlank()) " ($lg)" else ""
+            }.orEmpty()
         )
     }
 
@@ -162,12 +199,14 @@ object TippmixOddsService {
                 if (inner.isNotEmpty()) combos[line] = inner
             }
         }
+        val names = o.optJSONArray("names")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
         return TippmixBook(
             x12 = doubles(o.optJSONArray("x12")),
             dnb = doubles(o.optJSONArray("dnb")),
             btts = doubles(o.optJSONArray("btts")),
             totals = totals,
-            combos = combos
+            combos = combos,
+            names = names
         )
     }
 }
