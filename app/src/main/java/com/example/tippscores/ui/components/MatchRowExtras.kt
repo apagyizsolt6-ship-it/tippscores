@@ -267,6 +267,15 @@ private val MANUAL_MARKETS = listOf(
         )
     ),
     ManualMarket(
+        "G/G 3,5", com.example.tippscores.domain.BetMarkets.BUILDER,
+        listOf(
+            "G/G igen + 3,5 felett" to "Igen + Több mint 3,5",
+            "G/G igen + 3,5 alatt" to "Igen + Kevesebb mint 3,5",
+            "G/G nem + 3,5 felett" to "Nem + Több mint 3,5",
+            "G/G nem + 3,5 alatt" to "Nem + Kevesebb mint 3,5"
+        )
+    ),
+    ManualMarket(
         "2,5 gólos", "Gólok száma (2,5)",
         listOf("2,5 felett" to "Több mint 2,5", "2,5 alatt" to "Kevesebb mint 2,5")
     ),
