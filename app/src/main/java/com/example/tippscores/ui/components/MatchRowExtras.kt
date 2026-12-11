@@ -65,7 +65,9 @@ data class RowExtras(
 data class RowActions(
     val onTogglePin: (Match) -> Unit = {},
     /** Meccs, kimenetel neve (Hazai / Döntetlen / Vendég), szorzó. */
-    val onAddLeg: (Match, String, Double) -> Unit = { _, _, _ -> }
+    val onAddLeg: (Match, String, Double) -> Unit = { _, _, _ -> },
+    /** Kézzel beírt szorzóval a szelvényre (ha a listán nincs szorzó): meccs, kimenetel, szorzó. */
+    val onAddManualLeg: (Match, String, Double) -> Unit = { _, _, _ -> }
 )
 
 // ============================================================
@@ -196,6 +198,17 @@ fun MatchQuickMenu(
     onOpen: () -> Unit,
     onToggleFavorite: () -> Unit
 ) {
+    val manualOpen = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    if (manualOpen.value) {
+        ManualOddsDialog(
+            match = match,
+            onDismiss = { manualOpen.value = false },
+            onAdd = { outcome, odd ->
+                manualOpen.value = false
+                actions.onAddManualLeg(match, outcome, odd)
+            }
+        )
+    }
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
         DropdownMenuItem(text = { Text("Meccs megnyitása") }, onClick = { onDismiss(); onOpen() })
         DropdownMenuItem(
@@ -219,7 +232,74 @@ fun MatchQuickMenu(
                 )
             }
         }
+        if (odds == null && !match.isLive && match.status.uppercase() != "FT" && match.status.uppercase() != "AET") {
+            DropdownMenuItem(
+                text = { Text("✍️ Szelvényhez kézi szorzóval") },
+                onClick = { onDismiss(); manualOpen.value = true }
+            )
+        }
     }
+}
+
+/** Kézi szorzó: ha a listán nincs szorzó, a három kimenetel egyikéhez beírod az iroda szorzóját. */
+@Composable
+private fun ManualOddsDialog(
+    match: Match,
+    onDismiss: () -> Unit,
+    onAdd: (String, Double) -> Unit
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val texts = androidx.compose.runtime.remember {
+        listOf(
+            androidx.compose.runtime.mutableStateOf(""),
+            androidx.compose.runtime.mutableStateOf(""),
+            androidx.compose.runtime.mutableStateOf("")
+        )
+    }
+    val rows = listOf(
+        Pair("Hazai", "1 – " + TeamNames.display(match.homeTeam)),
+        Pair("Döntetlen", "X – Döntetlen"),
+        Pair("Vendég", "2 – " + TeamNames.display(match.awayTeam))
+    )
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Kézi szorzó", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    TeamNames.display(match.homeTeam) + " – " + TeamNames.display(match.awayTeam),
+                    fontSize = 12.sp
+                )
+                Text("Írd be az iroda szorzóját, és nyomd meg a ＋ gombot a választott kimenetelnél.", fontSize = 11.sp)
+                rows.forEachIndexed { i, (outcome, label) ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        androidx.compose.material3.OutlinedTextField(
+                            value = texts[i].value,
+                            onValueChange = { texts[i].value = it.take(7) },
+                            modifier = Modifier.weight(1f),
+                            label = { Text(label, maxLines = 1, fontSize = 11.sp) },
+                            singleLine = true,
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                                keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal
+                            )
+                        )
+                        TextButton(onClick = {
+                            val odd = texts[i].value.trim().replace(',', '.').toDoubleOrNull()
+                            if (odd == null || odd < 1.01 || odd > 1000.0) {
+                                android.widget.Toast.makeText(
+                                    context, "Adj meg érvényes szorzót (1,01 – 1000)", android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                            } else {
+                                com.example.tippscores.data.local.RecentOdds.add(context, odd)
+                                onAdd(outcome, odd)
+                            }
+                        }) { Text("＋", fontWeight = FontWeight.Bold, fontSize = 18.sp) }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Bezár") } }
+    )
 }
 
 // ============================================================
