@@ -217,6 +217,37 @@ class UnknownNamesTest(unittest.TestCase):
         self.assertEqual(book["x12"], [1.5, 4.0, 6.0])
         self.assertEqual(book["dnb"], [1.2, 4.5])
 
+class FuzzyMatchTest(unittest.TestCase):
+    def _svc(self, events):
+        svc = T.TippmixService("k", http_get=lambda *a, **k: None)
+        svc._index = [dict(e, nh=T.norm_name(e["home"]), na=T.norm_name(e["away"])) for e in events]
+        svc._by_pair = {(e["nh"], e["na"]): e for e in svc._index}
+        return svc
+
+    def test_short_vs_long_names_with_time(self):
+        # 2026-12-12 00:00 UTC = 01:00 helyi (UTC+1)
+        ts = 1796169600.0
+        svc = self._svc([
+            {"id": "1", "home": "La Horquetta Rangers FC", "away": "Eagles Cunupia FC", "ts": ts},
+            {"id": "2", "home": "Other Team", "away": "Another Team", "ts": ts},
+        ])
+        e = svc.match_event("La Horquetta", "Eagles FC", None, tod=60, tz=60)
+        self.assertEqual(e["id"], "1")
+
+    def test_women_and_saint_aliases(self):
+        svc = self._svc([{"id": "9", "home": "Grenada U20 Women", "away": "St. Vincent and the Grenadines U20 Women", "ts": 1796169600.0}])
+        e = svc.match_event("Grenada U20 W", "Saint Vincent and the Grenadines U20 W", None, tod=60, tz=60)
+        self.assertIsNotNone(e)
+
+    def test_swapped_sides(self):
+        svc = self._svc([{"id": "5", "home": "Estrella", "away": "Deportivo Nacional", "ts": 1796169600.0}])
+        e = svc.match_event("Deportivo Nacional", "Estrella", None, tod=60, tz=60)
+        self.assertIsNotNone(e)
+
+    def test_no_false_match_different_teams(self):
+        svc = self._svc([{"id": "7", "home": "Real Madrid", "away": "Real Betis", "ts": 1796169600.0}])
+        self.assertIsNone(svc.match_event("Real Oruro", "Real Potosi", None, tod=60, tz=60))
+
 
 if __name__ == "__main__":
     unittest.main()
