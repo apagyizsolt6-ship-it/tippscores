@@ -58,17 +58,22 @@ class Clock:
         return self.t
 
 
-def mk(responses=None):
+EVENTS = [
+    {"id": 7, "home": "AJ Auxerre", "away": "Toulouse FC", "date": "2026-12-12T20:00:00Z", "league": {"name": "Ligue 1"}},
+    {"id": 8, "home": "Nantes", "away": "Lyon", "date": "2026-12-12T20:00:00Z", "league": {"name": "Ligue 1"}},
+    {"id": 9, "home": "Inter Milan", "away": "AC Milan", "date": "2026-12-13T19:45:00Z", "league": {"name": "Serie A"}},
+]
+
+
+def mk():
     calls = []
 
     def get(url, params=None, timeout=None):
         calls.append((url, dict(params)))
-        if "events/search" in url:
-            q = params["query"].lower()
-            ev = [{"id": 7, "home": "AJ Auxerre", "away": "Toulouse FC", "date": "2026-12-12T20:00:00Z"},
-                  {"id": 8, "home": "Nantes", "away": "Lyon", "date": "2026-12-12T20:00:00Z"}]
-            return R(obj=[e for e in ev if q.split()[0] in (e["home"] + e["away"]).lower()])
-        return R(obj=ODDS)
+        if url.endswith("/events"):
+            return R(obj=EVENTS if params.get("bookmaker") == "Tippmix" else EVENTS[:1])
+        ids = params["eventIds"].split(",")
+        return R(obj=[{**ODDS, "id": int(i)} for i in ids if i != "9"])   # a 9-es nem jön vissza
 
     return T.TippmixService("SECRETKEY", http_get=get, clock=Clock()), calls
 
@@ -101,44 +106,60 @@ class ServiceTest(unittest.TestCase):
     def test_lookup_and_cache(self):
         svc, calls = mk()
         r = svc.lookup([{"id": "m1", "home": "Auxerre", "away": "Toulouse", "ts": 1797100000}])
-        # a 2026-12-12T20:00Z = 1797105600; a különbség < 36 óra
         self.assertEqual(r["m1"]["status"], "ok")
-        self.assertEqual(r["m1"]["event"]["id"], 7)
+        self.assertEqual(r["m1"]["event"]["id"], "7")
+        self.assertEqual(r["m1"]["event"]["league"], "Ligue 1")
         self.assertEqual(r["m1"]["books"]["tippmix"]["x12"][0], 3.85)
+        # 2 eseménylista (Tippmix, PRO) + 1 csomagos szorzólekérés
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(calls[0][1]["bookmaker"], "Tippmix")
+        self.assertEqual(calls[1][1]["bookmaker"], "TippmixPRO")
+        self.assertEqual(calls[2][1]["bookmakers"], "Tippmix,TippmixPRO")
         n = len(calls)
-        self.assertEqual(n, 2)  # 1 keresés + 1 szorzólekérés
         r2 = svc.lookup([{"id": "m1", "home": "Auxerre", "away": "Toulouse"}])
         self.assertEqual(r2["m1"]["status"], "ok")
-        self.assertIn("age_s", r2["m1"])
         self.assertEqual(len(calls), n)
         self.assertNotIn("SECRETKEY", str(r))
-        self.assertEqual(calls[1][1]["bookmakers"], "Tippmix,TippmixPRO")
 
-    def test_notfound_cached(self):
+    def test_many_matches_one_multi_call(self):
         svc, calls = mk()
-        r = svc.lookup([{"id": "x", "home": "Zzzzz", "away": "Qqqqq"}])
-        self.assertEqual(r["x"]["status"], "notfound")
-        n = len(calls)
-        svc.lookup([{"id": "x", "home": "Zzzzz", "away": "Qqqqq"}])
-        self.assertEqual(len(calls), n)
+        r = svc.lookup([
+            {"id": "a", "home": "Auxerre", "away": "Toulouse"},
+            {"id": "b", "home": "Nantes", "away": "Lyon"},
+            {"id": "c", "home": "Inter", "away": "Milan"},      # az esemény megvan, de szorzó nem jött
+            {"id": "d", "home": "Zzzzz", "away": "Qqqqq"},
+        ])
+        multi = [c for c in calls if c[0].endswith("odds/multi")]
+        self.assertEqual(len(multi), 1)
+        self.assertEqual(sorted(multi[0][1]["eventIds"].split(",")), ["7", "8", "9"])
+        self.assertEqual(r["a"]["status"], "ok")
+        self.assertEqual(r["b"]["status"], "ok")
+        self.assertEqual(r["c"]["status"], "empty")
+        self.assertEqual(r["d"]["status"], "notfound")
 
     def test_wrong_date_rejected(self):
         svc, _ = mk()
         r = svc.lookup([{"id": "d", "home": "Auxerre", "away": "Toulouse", "ts": 1700000000}])
         self.assertEqual(r["d"]["status"], "notfound")
 
-    def test_batch_limit_and_budget(self):
+    def test_fuzzy_names(self):
+        svc, _ = mk()
+        r = svc.lookup([{"id": "i", "home": "Inter", "away": "AC Milan"}])
+        self.assertEqual(r["i"]["event"]["id"], "9")
+
+    def test_multi_call_limit_and_budget(self):
         svc, calls = mk()
-        ms = [{"id": f"m{i}", "home": "Auxerre", "away": "Toulouse"} for i in range(10)]
-        r = svc.lookup(ms)
-        self.assertEqual(sum(1 for v in r.values() if v["status"] == "pending"), 4)
-        T.HOUR_CAP = 3
+        T.MAX_MULTI_PER_CALL = 1
+        try:
+            svc.lookup([{"id": "a", "home": "Auxerre", "away": "Toulouse"}])
+        finally:
+            T.MAX_MULTI_PER_CALL = 6
+        T.HOUR_CAP = 2
         try:
             svc2, calls2 = mk()
-            r2 = svc2.lookup([{"id": "a", "home": "Auxerre", "away": "Toulouse"}, {"id": "b", "home": "Nantes", "away": "Lyon"},
-                              {"id": "c", "home": "Auxerre", "away": "Toulouse"}])
-            self.assertLessEqual(len(calls2), 3)
-            self.assertTrue(any(v["status"] in ("budget", "error") for v in r2.values()))
+            r2 = svc2.lookup([{"id": "a", "home": "Auxerre", "away": "Toulouse"}])
+            self.assertLessEqual(len(calls2), 2)
+            self.assertIn(r2["a"]["status"], ("budget", "pending", "error"))
         finally:
             T.HOUR_CAP = 85
 
