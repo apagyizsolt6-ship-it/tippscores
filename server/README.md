@@ -70,8 +70,12 @@ A `ODDSAPIIO_KEY` környezeti változóba (Render → Environment) kerül az odd
 
 ## Tippmix / TippmixPRO szorzók az appnak (`POST /v1/tippmix`)
 
-Törzs: `{"matches":[{"id":"…","home":"…","away":"…","ts":1797105600}]}` + `X-Family-Code`. A szerver az Odds-API.io-n megkeresi
-a meccset (csapatnév + opcionális kezdési idő), letölti a `Tippmix` és `TippmixPRO` szorzóit, és tömören visszaadja
-(`x12`, `dnb`, `btts`, `totals`, `combos`, `other`). A válasz 3 órán át gyorsítótárban van, a „nincs ilyen meccs" 2 órán át.
-Kvótavédelem: óránként legfeljebb 85, naponta 450 kérés (az ingyenes keret 100/óra, 500/nap); egy hívásban legfeljebb 6 új meccs
-töltődik le, a többi `pending`. A `/health` `tippmix` blokkja mutatja a kvótát. Kulcs: `ODDSAPIIO_KEY` (csak a szerveren).
+Törzs: `{"matches":[{"id":"…","home":"…","away":"…","ts":1797105600}]}` (legfeljebb 60 meccs) + `X-Family-Code`.
+Kevés szolgáltatói kéréssel dolgozik (az ingyenes Odds-API.io keret 100/óra, 500/nap):
+1. **Eseményindex:** `GET /events?bookmaker=Tippmix` és `…=TippmixPRO` (a következő 72 óra) – 2 kérés, 3 óránként. Csak olyan
+   meccs szerepel benne, amelyre van Tippmix szorzó.
+2. A szerver az app meccseit (csapatnevek, opcionális kezdési idő ±36 óra) az indexhez párosítja.
+3. **Szorzók:** `GET /odds/multi` – 10 meccs 1 kérésből, 3 órán át gyorsítótárban.
+A válasz meccsenként: `status` (`ok`, `empty`, `notfound`, `pending`, `budget`, `error`), `event`, `books` (`tippmix`, `pro`:
+`x12`, `dnb`, `btts`, `totals`, `combos`, `other`, `names`). Kvótavédelem: óránként 85, naponta 450 kérés; egy hívásban legfeljebb 6
+csomagos lekérés. A `/health` `tippmix` blokkja mutatja az index korát és a kvótát. Kulcs: `ODDSAPIIO_KEY` (csak a szerveren).
