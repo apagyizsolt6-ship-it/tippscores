@@ -75,6 +75,14 @@ class GoalCheckWorker(
             } catch (e: Exception) {
                 e.printStackTrace()
             }
+            // Tippmix szorzófigyelő: kedvencek, készülő és mentett szelvények
+            try {
+                TippmixWatcher.run(applicationContext)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
             // Kezdőcsapat-figyelő a nyitott szelvények meccseire
             try {
                 com.example.tippscores.data.local.ApiCallBreakdown.tag("Háttér: kezdőcsapat-figyelő") {
