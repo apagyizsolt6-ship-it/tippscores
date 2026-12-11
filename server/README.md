@@ -67,3 +67,11 @@ A `ODDSAPIIO_KEY` környezeti változóba (Render → Environment) kerül az odd
 `GET /v1/oddsio/check?q=<csapatnév>&n=3` + `X-Family-Code` fejléc: megkeresi a meccseket, és irodánként
 (Tippmix, TippmixPRO) összegzi a piacokat (1X2, gólszám, G/G, szöglet, lap, kettős esély). Összesen legfeljebb 1+4 kérés,
 10 perces gyorsítótár, 20 mp-es védelem az ismétlés ellen; a kulcs a válaszban nem szerepel.
+
+## Tippmix / TippmixPRO szorzók az appnak (`POST /v1/tippmix`)
+
+Törzs: `{"matches":[{"id":"…","home":"…","away":"…","ts":1797105600}]}` + `X-Family-Code`. A szerver az Odds-API.io-n megkeresi
+a meccset (csapatnév + opcionális kezdési idő), letölti a `Tippmix` és `TippmixPRO` szorzóit, és tömören visszaadja
+(`x12`, `dnb`, `btts`, `totals`, `combos`, `other`). A válasz 3 órán át gyorsítótárban van, a „nincs ilyen meccs" 2 órán át.
+Kvótavédelem: óránként legfeljebb 85, naponta 450 kérés (az ingyenes keret 100/óra, 500/nap); egy hívásban legfeljebb 6 új meccs
+töltődik le, a többi `pending`. A `/health` `tippmix` blokkja mutatja a kvótát. Kulcs: `ODDSAPIIO_KEY` (csak a szerveren).
