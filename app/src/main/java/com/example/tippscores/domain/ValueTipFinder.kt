@@ -137,8 +137,50 @@ data class ValueScan(
     /** Hány hibás vagy kiugró szorzót szűrtünk ki a keresés során. */
     val droppedQuotes: Int = 0,
     /** Azok a meccsek, amelyeket ez a keresés ténylegesen kielemzett. */
-    val scannedMatchIds: Set<String> = emptySet()
+    val scannedMatchIds: Set<String> = emptySet(),
+    /** Diagnosztika: miért (nem) született szöglet-/laptipp ebben a keresésben. */
+    val countNote: String = ""
 )
+
+/** Számlálók a szöglet-/laptippek keresésének szűrőihez: megmutatja, hol akad el a folyamat. */
+object CountDiag {
+    private val n = java.util.concurrent.atomic.AtomicIntegerArray(12)
+    private const val MATCHES = 0
+    private const val NO_STATS = 1
+    private const val NO_MARKET = 2
+    private const val LOW_SAMPLE = 3
+    private const val ONE_SIDED = 4
+    private const val FILTERED = 5
+    private const val NO_GAP = 6
+    private const val LOW_EDGE = 7
+    private const val LOW_CONF = 8
+    private const val PASSED = 9
+    private const val LINES = 10
+    private const val RAW_ZERO = 11
+
+    fun reset() { for (i in 0 until 12) n.set(i, 0) }
+    fun matches() = n.incrementAndGet(MATCHES)
+    fun noStats() = n.incrementAndGet(NO_STATS)
+    fun noMarket() = n.incrementAndGet(NO_MARKET)
+    fun lines() = n.incrementAndGet(LINES)
+    fun rawZero() = n.incrementAndGet(RAW_ZERO)
+    fun lowSample() = n.incrementAndGet(LOW_SAMPLE)
+    fun oneSided() = n.incrementAndGet(ONE_SIDED)
+    fun filtered() = n.incrementAndGet(FILTERED)
+    fun noGap() = n.incrementAndGet(NO_GAP)
+    fun lowEdge() = n.incrementAndGet(LOW_EDGE)
+    fun lowConf() = n.incrementAndGet(LOW_CONF)
+    fun passed() = n.incrementAndGet(PASSED)
+
+    fun summary(): String {
+        if (n.get(MATCHES) == 0) return ""
+        return "Szöglet/lap: ${n.get(MATCHES)} meccs • nincs bajnoki statisztika: ${n.get(NO_STATS)} • " +
+            "nincs szöglet/lap szorzó: ${n.get(NO_MARKET)} • vonal: ${n.get(LINES)} " +
+            "(kevés minta ${n.get(LOW_SAMPLE)}, egyoldalas ${n.get(ONE_SIDED)}) • " +
+            "kimenetel kiesett: szűrő ${n.get(FILTERED)}, modell nem számolható ${n.get(RAW_ZERO)}, kicsi az eltérés ${n.get(NO_GAP)}, " +
+            "kicsi az előny ${n.get(LOW_EDGE)}, alacsony megbízhatóság ${n.get(LOW_CONF)} • tipp: ${n.get(PASSED)}"
+    }
+}
 
 /**
  * A mai, még el nem kezdődött meccseket végignézi:
@@ -237,6 +279,7 @@ object ValueTipFinder {
         /** A saját lezárt meccsekből tanult második réteg (üres = nincs). */
         stack: StackModel = StackModel.EMPTY
     ): ValueScan {
+        CountDiag.reset()
         com.example.tippscores.data.remote.OddsFeedStatus.reset()
 
         val upcoming = matches.filter {
@@ -456,7 +499,8 @@ object ValueTipFinder {
             leagueErrors = errors,
             suspicious = suspicious,
             droppedQuotes = dropped,
-            scannedMatchIds = candidates.map { it.match.id }.toSet()
+            scannedMatchIds = candidates.map { it.match.id }.toSet(),
+            countNote = CountDiag.summary()
         )
     }
 
@@ -709,19 +753,24 @@ object ValueTipFinder {
         absenceNote: String?,
         stack: StackModel = StackModel.EMPTY
     ): List<ValueTip> {
-        if (counts == null || counts.fallback) return emptyList()
+        CountDiag.matches()
+        if (counts == null || counts.fallback) { CountDiag.noStats(); return emptyList() }
         val out = mutableListOf<ValueTip>()
 
-        odds.extraMarkets.orEmpty()
+        val countMarkets = odds.extraMarkets.orEmpty()
             .filter { it.partMarket && (it.title.startsWith("Szögletek száma ") || it.title.startsWith("Büntetőlapok száma ")) }
+        if (countMarkets.isEmpty()) { CountDiag.noMarket(); return emptyList() }
+
+        countMarkets
             .forEach { market ->
+                CountDiag.lines()
                 val isCorner = market.title.startsWith("Szögletek")
-                val expectation = (if (isCorner) counts.corners else counts.cards) ?: return@forEach
-                if (expectation.sample < COUNT_MIN_SAMPLE) return@forEach
+                val expectation = (if (isCorner) counts.corners else counts.cards) ?: run { CountDiag.lowSample(); return@forEach }
+                if (expectation.sample < COUNT_MIN_SAMPLE) { CountDiag.lowSample(); return@forEach }
 
                 val over = market.outcomes.firstOrNull { it.label.contains("Több mint") }
                 val under = market.outcomes.firstOrNull { it.label.contains("Kevesebb mint") }
-                if (over == null || under == null) return@forEach // egyoldalas piacot nem tudunk árrés nélkülivé tenni
+                if (over == null || under == null) { CountDiag.oneSided(); return@forEach } // egyoldalas piacot nem tudunk árrés nélkülivé tenni
 
                 val invOver = 1.0 / over.average
                 val invUnder = 1.0 / under.average
@@ -732,13 +781,14 @@ object ValueTipFinder {
                 val marketKind = if (isCorner) BetMarkets.CORNER_MARKET else BetMarkets.CARD_MARKET
                 for (outcome in listOf(over, under)) {
                     val fair = fairOf.getValue(outcome)
-                    if (outcome.bookmakerCount < MIN_BOOKMAKERS) continue
-                    if (outcome.best < MIN_ODD || outcome.best > MAX_ODD) continue
+                    if (outcome.bookmakerCount < MIN_BOOKMAKERS) { CountDiag.filtered(); continue }
+                    if (outcome.best < MIN_ODD || outcome.best > MAX_ODD) { CountDiag.filtered(); continue }
 
                     val raw = BetMarkets.jointProbability(
                         listOf(outcome.label), usable.expectedHomeGoals, usable.expectedAwayGoals, counts
                     )
-                    if (raw <= 0.0 || raw - fair < MIN_PROB_GAP) continue
+                    if (raw <= 0.0) { CountDiag.rawZero(); continue }
+                    if (raw - fair < MIN_PROB_GAP) { CountDiag.noGap(); continue }
 
                     // A szöglet-/lapmodell kevésbé megbízható: kisebb súly és szűkebb eltérés
                     val learnedTau = stack.countTrust(isCorner)
@@ -772,7 +822,7 @@ object ValueTipFinder {
                             it.label.substringAfter(": ") + "=" + String.format(java.util.Locale.US, "%.2f", it.best)
                         }
                     )
-                    if (base.edge < COUNT_MIN_EDGE) continue
+                    if (base.edge < COUNT_MIN_EDGE) { CountDiag.lowEdge(); continue }
 
                     val (confidence, reasons) = assess(
                         outcome = outcome,
@@ -798,7 +848,8 @@ object ValueTipFinder {
                             "(${expectation.sample} meccs), nincs rajta mért eredményed"
                     }
                     val finalConfidence = (confidence - penalty).coerceIn(0, 100)
-                    if (finalConfidence < ValueTip.MEDIUM_MIN) continue
+                    if (finalConfidence < ValueTip.MEDIUM_MIN) { CountDiag.lowConf(); continue }
+                    CountDiag.passed()
                     out += base.copy(confidence = finalConfidence, reasons = listOf(note) + reasons)
                 }
             }
