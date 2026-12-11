@@ -1,5 +1,6 @@
 package com.example.tippscores.ui.screens
 
+import com.example.tippscores.ui.theme.CardHomeSettings
 import androidx.compose.ui.graphics.compositeOver
 import com.example.tippscores.ui.theme.ThemeSettings
 import androidx.compose.ui.graphics.Brush
@@ -920,7 +921,7 @@ fun MatchListScreen(
 
         bottomBar = {
 
-            val navAccent = ThemeSettings.accent
+            val navAccent = if (CardHomeSettings.isCard) CardHomeSettings.palette.accent else ThemeSettings.accent
             val navItemColors = NavigationBarItemDefaults.colors(
                 selectedIconColor = navAccent,
                 selectedTextColor = navAccent,
@@ -940,7 +941,8 @@ fun MatchListScreen(
                 },
 
                 containerColor =
-                    ThemeSettings.tabBackground(colors.cardBackground, colors.isDark),
+                    if (CardHomeSettings.isCard) colors.cardBackground
+                    else ThemeSettings.tabBackground(colors.cardBackground, colors.isDark),
 
                 tonalElevation =
                     8.dp

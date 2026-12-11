@@ -1,6 +1,13 @@
 package com.example.tippscores.ui.screens
 
 import android.content.Context
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
 import kotlinx.coroutines.delay
 import com.example.tippscores.data.repository.ListOddsService
 import com.example.tippscores.data.local.SlipStatus
@@ -159,6 +166,19 @@ private const val X12 = "Mérkőzés kimenetele (1X2)"
 
 private fun leagueKeyOf(m: Match): String = m.leagueCountry + "|" + m.leagueName
 
+private fun normText(t: String): String =
+    java.text.Normalizer.normalize(t.lowercase(Locale.ROOT), java.text.Normalizer.Form.NFD)
+        .replace(Regex("\\p{Mn}+"), "")
+
+private fun searchWords(q: String): List<String> =
+    normText(q).split(" ", "-", ".").map { it.trim() }.filter { it.isNotEmpty() }
+
+private fun matchesSearch(m: Match, words: List<String>): Boolean {
+    if (words.isEmpty()) return true
+    val hay = normText(m.homeTeam + " " + m.awayTeam + " " + m.leagueName + " " + m.leagueCountry)
+    return words.all { hay.contains(it) }
+}
+
 private fun money(v: Double): String = String.format(Locale("hu", "HU"), "%,.0f", v) + " Ft"
 
 /**
@@ -196,7 +216,10 @@ fun CardHomeScreen(
     var goalsOnly by rememberSaveable { mutableStateOf(false) }  // Élő fül: csak ahol esett gól
     var leagueKey by rememberSaveable { mutableStateOf<String?>(null) }
     var leagueDialog by remember { mutableStateOf(false) }
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
     val mineOnly = CardHomeSettings.mineOnly
+    val searching = query.isNotBlank()
     val oddsVer = ListOddsService.version
 
     // kezdési idők emlékezete (a változás újraszámoltatja a rendezést)
@@ -302,9 +325,13 @@ fun CardHomeScreen(
 
     val rows: List<CardItem> = remember(
         matches, tab, doneMode, resultFilter, mineOnly, myLegs, koVersion, cache.size, selectedOffset,
-        mineFilter, onlyOdds, goalsOnly, leagueKey, oddsVer
+        mineFilter, onlyOdds, goalsOnly, leagueKey, oddsVer, query
     ) {
-        val inLeague: (Match) -> Boolean = { m -> leagueKey == null || leagueKeyOf(m) == leagueKey }
+        val words = searchWords(query)
+        // keresés közben a „Nálam” szűrők nem rejtik el a találatokat
+        val mineOnly = mineOnly && words.isEmpty()
+        val mineFilter = mineFilter && words.isEmpty()
+        val inLeague: (Match) -> Boolean = { m -> (leagueKey == null || leagueKeyOf(m) == leagueKey) && matchesSearch(m, words) }
         when (tab) {
             1 -> matches.filter { it.isLive && (!mineOnly || isMine(it)) && inLeague(it) }
                 .filter { !goalsOnly || ((it.homeScore ?: 0) + (it.awayScore ?: 0)) > 0 }
@@ -443,7 +470,7 @@ fun CardHomeScreen(
 
     val leagueLabel = leagueKey?.substringAfter("|") ?: "Bajnokságok"
 
-    CompositionLocalProvider(LocalAppColors provides LightAppColors) {
+    run {
         Box(modifier = Modifier.fillMaxSize().background(pal.page)) {
         Column(modifier = Modifier.fillMaxSize()) {
             CardHeader(
@@ -453,8 +480,14 @@ fun CardHomeScreen(
                     onDateSelected(off)
                 },
                 onRefresh = onRefresh,
-                onOpenSettings = onOpenSettings
+                onOpenSettings = onOpenSettings,
+                searchActive = searchOpen || searching,
+                onSearch = { searchOpen = !searchOpen; if (!searchOpen) query = "" }
             )
+
+            if (searchOpen) {
+                SearchField(query, onChange = { query = it }, onClose = { searchOpen = false; query = "" })
+            }
 
             Row(
                 modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp),
@@ -466,14 +499,14 @@ fun CardHomeScreen(
                     Surface(
                         modifier = Modifier.weight(1f).clickable { tab = i },
                         shape = RoundedCornerShape(12.dp),
-                        color = if (on) pal.selected else Color.White,
+                        color = if (on) pal.selected else pal.card,
                         shadowElevation = 1.dp
                     ) {
                         Text(
                             label,
                             modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
                             textAlign = TextAlign.Center,
-                            color = if (on) pal.onSelected else Color(0xFF222222),
+                            color = if (on) pal.onSelected else pal.text,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1
@@ -527,7 +560,7 @@ fun CardHomeScreen(
 
             // összefoglaló sorok
             if (tab == 1 && liveSum.matches > 0) {
-                val bg by animateColorAsState(if (flash) Color(0xFFFFE9A8) else pal.tint, label = "liveSumBg")
+                val bg by animateColorAsState(if (flash) (if (CardHomeSettings.dark) Color(0xFF5A4A10) else Color(0xFFFFE9A8)) else pal.tint, label = "liveSumBg")
                 SummaryBar(
                     "Szelvényeid: ${liveSum.matches} élő meccs · ${liveSum.win} nyerésre áll · ${liveSum.lose} bukásra áll · ${liveSum.wait} vár",
                     bg
@@ -548,6 +581,8 @@ fun CardHomeScreen(
                     CenterNote(errorMessage)
                 loadingDays && rows.isEmpty() ->
                     CenterNote("Meccsek betöltése…")
+                rows.isEmpty() && searching ->
+                    CenterNote("Nincs találat: „${query.trim()}” ezen a fülön.")
                 rows.isEmpty() && (tab == 1 || tab == 2) && mineOnly ->
                     EmptyMine(
                         title = if (tab == 1) "Most nincs élő meccsed a szelvényeiden"
@@ -570,7 +605,7 @@ fun CardHomeScreen(
                     Surface(
                         modifier = Modifier.fillMaxSize().padding(12.dp),
                         shape = RoundedCornerShape(16.dp),
-                        color = Color.White,
+                        color = pal.card,
                         shadowElevation = 1.dp
                     ) {
                         LazyColumn(
@@ -615,6 +650,37 @@ fun CardHomeScreen(
 }
 
 @Composable
+private fun SearchField(query: String, onChange: (String) -> Unit, onClose: () -> Unit) {
+    val pal = CardHomeSettings.palette
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { try { focus.requestFocus() } catch (_: Exception) {} }
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp),
+        shape = RoundedCornerShape(12.dp),
+        color = pal.card,
+        shadowElevation = 1.dp
+    ) {
+        Row(modifier = Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.Search, null, tint = pal.sub)
+            Box(modifier = Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 12.dp)) {
+                if (query.isEmpty()) {
+                    Text("Keresés: csapat, bajnokság, ország…", color = pal.sub, fontSize = 14.sp, maxLines = 1)
+                }
+                BasicTextField(
+                    value = query,
+                    onValueChange = onChange,
+                    singleLine = true,
+                    textStyle = TextStyle(color = pal.text, fontSize = 14.sp),
+                    cursorBrush = SolidColor(pal.accent),
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus)
+                )
+            }
+            IconButton(onClick = onClose) { Icon(Icons.Default.Close, "Bezár", tint = pal.sub) }
+        }
+    }
+}
+
+@Composable
 private fun SummaryBar(text: String, bg: Color) {
     Surface(
         modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp),
@@ -624,7 +690,7 @@ private fun SummaryBar(text: String, bg: Color) {
         Text(
             text,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-            color = Color(0xFF1F2937),
+            color = CardHomeSettings.palette.text,
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold
         )
@@ -675,13 +741,13 @@ private fun SmallChip(label: String, on: Boolean, activeColor: Color, onClick: (
     Surface(
         modifier = Modifier.clickable(onClick = onClick),
         shape = RoundedCornerShape(999.dp),
-        color = if (on) activeColor else Color.White,
+        color = if (on) activeColor else CardHomeSettings.palette.card,
         shadowElevation = 1.dp
     ) {
         Text(
             label,
             modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
-            color = if (on) Color.White else Color(0xFF222222),
+            color = if (on) CardHomeSettings.palette.onSelected else CardHomeSettings.palette.text,
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1
@@ -692,7 +758,7 @@ private fun SmallChip(label: String, on: Boolean, activeColor: Color, onClick: (
 @Composable
 private fun CenterNote(text: String) {
     Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-        Text(text, color = Color(0xFF475467), fontSize = 14.sp, textAlign = TextAlign.Center)
+        Text(text, color = CardHomeSettings.palette.sub, fontSize = 14.sp, textAlign = TextAlign.Center)
     }
 }
 
@@ -700,9 +766,9 @@ private fun CenterNote(text: String) {
 private fun EmptyMine(title: String, body: String, button: String, pal: Color, onSeeAll: () -> Unit) {
     Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(title, color = Color(0xFF111827), fontSize = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            Text(title, color = CardHomeSettings.palette.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
             Spacer(Modifier.height(6.dp))
-            Text(body, color = Color(0xFF475467), fontSize = 13.sp, textAlign = TextAlign.Center)
+            Text(body, color = CardHomeSettings.palette.sub, fontSize = 13.sp, textAlign = TextAlign.Center)
             Spacer(Modifier.height(14.dp))
             Surface(
                 modifier = Modifier.clickable(onClick = onSeeAll),
@@ -729,7 +795,9 @@ private fun CardHeader(
     lastUpdated: String?,
     onDateSelected: (Int) -> Unit,
     onRefresh: () -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    searchActive: Boolean,
+    onSearch: () -> Unit
 ) {
     val today = remember { Calendar.getInstance() }
     val dateText = remember { SimpleDateFormat("yyyy. MMMM d.", Locale("hu", "HU")).format(Date()) }
@@ -749,6 +817,7 @@ private fun CardHeader(
                     overflow = TextOverflow.Ellipsis
                 )
             }
+            IconButton(onClick = onSearch) { Icon(Icons.Default.Search, "Keresés", tint = if (searchActive) accent else Color.White) }
             IconButton(onClick = onRefresh) { Icon(Icons.Default.Refresh, "Frissítés", tint = Color.White) }
             IconButton(onClick = onOpenSettings) { Icon(Icons.Default.Settings, "Beállítások", tint = Color.White) }
         }
@@ -895,7 +964,7 @@ private fun CardMatchRow(
                 Column(modifier = Modifier.width(52.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         if (finished) "Vége" else m.status,
-                        color = if (m.isLive) Color(0xFFB42318) else Color(0xFF222222),
+                        color = if (m.isLive) Color(0xFFE5483A) else colors.primaryText,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1
@@ -910,24 +979,24 @@ private fun CardMatchRow(
                         )
                     }
                     if (koText != null) {
-                        Text(koText, color = Color(0xFF667085), fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text(koText, color = colors.secondaryText, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                 }
                 Column(modifier = Modifier.weight(1f).padding(horizontal = 6.dp)) {
                     Text(
                         if (m.leagueCountry.isNotBlank()) "${m.leagueName} · ${m.leagueCountry}" else m.leagueName,
-                        color = Color(0xFF667085),
+                        color = colors.secondaryText,
                         fontSize = 10.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Text(m.homeTeam, color = Color(0xFF111827), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(m.awayTeam, color = Color(0xFF111827), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(m.homeTeam, color = colors.primaryText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(m.awayTeam, color = colors.primaryText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (hasScore && (m.isLive || finished)) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(28.dp)) {
-                        Text("${m.homeScore}", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF111111))
-                        Text("${m.awayScore}", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF111111))
+                        Text("${m.homeScore}", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = colors.primaryText)
+                        Text("${m.awayScore}", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = colors.primaryText)
                     }
                 } else if (odds != null) {
                     CardOddsChips(
@@ -944,8 +1013,17 @@ private fun CardMatchRow(
             }
             if (tag != null) {
                 val (txt, tone) = tag
-                val bg = when (tone) { TONE_GOOD -> Color(0xFFE3F4EA); TONE_BAD -> Color(0xFFFDE7E4); else -> Color(0xFFEEF1F6) }
-                val fg = when (tone) { TONE_GOOD -> Color(0xFF116631); TONE_BAD -> Color(0xFFA1281D); else -> Color(0xFF444444) }
+                val dk = colors.isDark
+                val bg = when (tone) {
+                    TONE_GOOD -> if (dk) Color(0xFF12341F) else Color(0xFFE3F4EA)
+                    TONE_BAD -> if (dk) Color(0xFF3F1A17) else Color(0xFFFDE7E4)
+                    else -> if (dk) Color(0xFF232B3A) else Color(0xFFEEF1F6)
+                }
+                val fg = when (tone) {
+                    TONE_GOOD -> if (dk) Color(0xFF6EE7A0) else Color(0xFF116631)
+                    TONE_BAD -> if (dk) Color(0xFFFCA5A0) else Color(0xFFA1281D)
+                    else -> if (dk) Color(0xFFC3CBD9) else Color(0xFF444444)
+                }
                 Text(
                     txt,
                     modifier = Modifier
@@ -1000,7 +1078,7 @@ private fun CardOddsChips(
             val fav = index == odds.favourite
             val sel = selected == index
             val dir = move?.at(index) ?: 0
-            val textColor = if (sel) pal.onSelected else Color(0xFF222222)
+            val textColor = if (sel) pal.onSelected else pal.text
             Column(
                 modifier = Modifier
                     .width(46.dp)
@@ -1011,9 +1089,9 @@ private fun CardOddsChips(
                 verticalArrangement = Arrangement.Center
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(label, color = if (sel) pal.onSelected else Color(0xFF555555), fontSize = 9.sp, lineHeight = 11.sp)
+                    Text(label, color = if (sel) pal.onSelected else pal.sub, fontSize = 9.sp, lineHeight = 11.sp)
                     if (edge != null && edge.first == index) {
-                        Text("+" + edge.second + "%", color = if (sel) pal.onSelected else Color(0xFF157A3A), fontSize = 8.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                        Text("+" + edge.second + "%", color = if (sel) pal.onSelected else if (CardHomeSettings.dark) Color(0xFF6EE7A0) else Color(0xFF157A3A), fontSize = 8.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
                     } else if (dir != 0) {
                         Text(
                             if (dir > 0) "▲" else "▼",
