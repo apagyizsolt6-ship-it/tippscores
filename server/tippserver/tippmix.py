@@ -1,10 +1,11 @@
 """Tippmix / TippmixPRO szorzók az Odds-API.io-ról, a családi szerver közös gyorsítótárával.
 
-- az app meccseket küld (azonosító + csapatnevek + kezdési idő), a szerver megkeresi az Odds-API.io eseményt,
-  letölti a két iroda szorzóit, normalizálja, és sokáig tárolja: a telefonok ugyanazt a választ kapják
-- kvótavédelem: óránként és naponta legfeljebb HOUR_CAP / DAY_CAP kérés megy ki (az ingyenes keret 100/óra, 500/nap)
-- egy hívásban legfeljebb MAX_NEW_PER_CALL új meccs töltődik le, a többi „pending" (az app később újrapróbálja)
-- a kulcs a válaszba és a naplóba nem kerül
+Kevés kéréssel dolgozik (az ingyenes keret 100/óra, 500/nap):
+- ESEMÉNYINDEX: `GET /events?bookmaker=Tippmix` (és TippmixPRO) – egyetlen kéréssel az összes közelgő meccs, amelyre van
+  Tippmix szorzó; 3 óránként frissül
+- SZORZÓK: `GET /odds/multi` – 10 meccs szorzója 1 kérésből; 3 óráig gyorsítótárban
+- az app meccseit (csapatnevek) az indexhez párosítja, nincs külön keresés meccsenként
+- kvótavédelem: óránként / naponta legfeljebb HOUR_CAP / DAY_CAP kérés; a kulcs a válaszba és a naplóba nem kerül
 """
 import re
 import threading
@@ -21,10 +22,12 @@ BOOKMAKERS = "Tippmix,TippmixPRO"
 HOUR_CAP = 85
 DAY_CAP = 450
 ODDS_TTL_S = 3 * 3600
-SEARCH_TTL_S = 6 * 3600
-NOTFOUND_TTL_S = 2 * 3600
-MAX_NEW_PER_CALL = 6
+NOTFOUND_TTL_S = 3600
+MAX_MULTI_PER_CALL = 6
 MAX_MATCHES = 60
+INDEX_TTL_S = 3 * 3600
+INDEX_HOURS = 72
+MULTI_SIZE = 10
 MAX_OTHER_MARKETS = 60
 MAX_ROWS = 24
 
@@ -187,7 +190,7 @@ def event_list(data) -> List[dict]:
 # ---------------------------------------------------------------- szolgáltatás
 class TippmixService:
     def __init__(self, key: str, http_get: Optional[Callable] = None, clock: Callable[[], float] = time.time,
-                 timeout: float = 15.0):
+                 timeout: float = 20.0):
         self.key = key
         self._get = http_get or requests.get
         self._clock = clock
@@ -195,8 +198,10 @@ class TippmixService:
         self._lock = threading.Lock()
         self._fetch_lock = threading.Lock()
         self._calls: Deque[float] = deque()
-        self._search: Dict[str, Tuple[float, List[dict]]] = {}
-        self._odds: Dict[str, Tuple[float, dict]] = {}       # match id -> (idő, eredmény)
+        self._index: List[dict] = []          # {id, home, away, date, ts, nh, na, league}
+        self._index_at = 0.0
+        self._by_pair: Dict[Tuple[str, str], dict] = {}
+        self._event_odds: Dict[str, Tuple[float, Dict[str, dict]]] = {}   # esemény id -> (idő, irodák)
         self._notfound: Dict[str, float] = {}
         self.calls_total = 0
         self.last_error = ""
@@ -243,106 +248,138 @@ class TippmixService:
             self.last_error = "nem JSON"
             return None
 
-    # ---- keresés
-    def _search_events(self, query: str) -> Optional[List[dict]]:
-        q = query.strip()
-        if len(q) < 3:
-            return []
+    # ---- eseményindex
+    def _refresh_index(self, force: bool = False) -> bool:
         now = self._clock()
-        c = self._search.get(q.lower())
-        if c and now - c[0] < SEARCH_TTL_S:
-            return c[1]
-        data = self._call("events/search", {"query": q})
-        if data is None:
-            return None
-        ev = event_list(data)
-        self._search[q.lower()] = (now, ev)
-        return ev
-
-    def find_event(self, home: str, away: str, ts: Optional[float]) -> Optional[dict]:
-        """None = hiba/kvóta (újrapróbálható), {} = nincs ilyen meccs."""
-        th, ta = norm_name(home), norm_name(away)
-        best, best_score, failed = None, 0, False
-        for q in (home, away):
-            ev = self._search_events(q)
-            if ev is None:
-                failed = True
+        if self._index and not force and now - self._index_at < INDEX_TTL_S:
+            return True
+        start = datetime.fromtimestamp(now - 3 * 3600, timezone.utc)
+        end = datetime.fromtimestamp(now + INDEX_HOURS * 3600, timezone.utc)
+        seen: Dict[str, dict] = {}
+        ok_any = False
+        for book in ("Tippmix", "TippmixPRO"):
+            data = self._call("events", {
+                "sport": "football", "status": "pending", "bookmaker": book, "limit": 5000,
+                "from": start.strftime("%Y-%m-%dT%H:%M:%SZ"), "to": end.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            })
+            if data is None:
                 continue
-            for e in ev:
-                ch, ca = norm_name(str(e.get("home", ""))), norm_name(str(e.get("away", "")))
-                score = similarity(th, ch) + similarity(ta, ca)
-                if ch == th:
-                    score += 100
-                if ca == ta:
-                    score += 100
-                d = parse_date(e.get("date"))
-                if ts and d and abs(d - ts) > 36 * 3600:
+            ok_any = True
+            for e in event_list(data):
+                eid = str(e["id"])
+                if eid in seen:
                     continue
-                if score > best_score:
-                    best, best_score = e, score
-            if best and best_score >= 200:
-                break
-        if best and best_score >= 150:
-            return best
-        return None if failed else {}
+                lg = e.get("league")
+                seen[eid] = {
+                    "id": eid, "home": str(e.get("home", "")), "away": str(e.get("away", "")),
+                    "date": e.get("date"), "ts": parse_date(e.get("date")),
+                    "nh": norm_name(str(e.get("home", ""))), "na": norm_name(str(e.get("away", ""))),
+                    "league": (lg.get("name") if isinstance(lg, dict) else lg) or "",
+                }
+        if not ok_any:
+            return bool(self._index)          # a régi index marad
+        self._index = list(seen.values())
+        self._by_pair = {(e["nh"], e["na"]): e for e in self._index}
+        self._index_at = now
+        self._notfound.clear()
+        self._event_odds = {k: v for k, v in self._event_odds.items() if k in seen}
+        return True
 
-    # ---- egy meccs
-    def _fetch_one(self, mid: str, home: str, away: str, ts: Optional[float]) -> dict:
-        ev = self.find_event(home, away, ts)
-        if ev is None:
-            return {"status": "error", "reason": self.last_error or "keresés sikertelen"}
-        if not ev:
-            self._notfound[mid] = self._clock()
-            return {"status": "notfound"}
-        data = self._call("odds", {"eventId": ev["id"], "bookmakers": BOOKMAKERS})
+    def match_event(self, home: str, away: str, ts: Optional[float]) -> Optional[dict]:
+        th, ta = norm_name(home), norm_name(away)
+        e = self._by_pair.get((th, ta))
+        if e and (not ts or not e["ts"] or abs(e["ts"] - ts) <= 36 * 3600):
+            return e
+        best, best_score = None, 0
+        for e in self._index:
+            if ts and e["ts"] and abs(e["ts"] - ts) > 36 * 3600:
+                continue
+            sh, sa = similarity(th, e["nh"]), similarity(ta, e["na"])
+            if sh < 25 or sa < 25:
+                continue
+            score = sh + sa
+            if score > best_score:
+                best, best_score = e, score
+        return best if best_score >= 120 else None
+
+    # ---- szorzók (10 meccs / kérés)
+    def _fetch_multi(self, ids: List[str]) -> None:
+        data = self._call("odds/multi", {"eventIds": ",".join(ids), "bookmakers": BOOKMAKERS})
         if data is None:
-            return {"status": "error", "reason": self.last_error or "szorzólekérés sikertelen"}
-        books = normalize_event_odds(data if isinstance(data, dict) else {})
-        res = {
-            "status": "ok" if books else "empty",
-            "event": {"id": ev.get("id"), "home": ev.get("home"), "away": ev.get("away"), "date": ev.get("date")},
-            "books": books,
-        }
-        self._odds[mid] = (self._clock(), res)
-        return res
+            return
+        now = self._clock()
+        arr = data.get("data", []) if isinstance(data, dict) else data
+        got = set()
+        for ev in arr if isinstance(arr, list) else []:
+            if not isinstance(ev, dict) or ev.get("id") is None:
+                continue
+            eid = str(ev["id"])
+            self._event_odds[eid] = (now, normalize_event_odds(ev))
+            got.add(eid)
+        for eid in ids:                       # ami nem jött vissza, az üres találat
+            if eid not in got:
+                self._event_odds[eid] = (now, {})
 
     def lookup(self, matches: List[dict]) -> dict:
-        """matches: [{id, home, away, ts?}] -> {id: eredmény}; csak a hiányzókat tölti le (korlátozva)."""
+        """matches: [{id, home, away, ts?}] -> {id: eredmény}."""
         now = self._clock()
         results: Dict[str, dict] = {}
-        todo: List[dict] = []
+        todo: List[Tuple[str, dict]] = []
+        valid = []
         for m in matches[:MAX_MATCHES]:
             mid = str(m.get("id", "")).strip()
             home, away = str(m.get("home", "")).strip(), str(m.get("away", "")).strip()
-            if not mid or not home or not away:
-                continue
-            c = self._odds.get(mid)
-            if c and now - c[0] < ODDS_TTL_S:
-                results[mid] = {**c[1], "age_s": int(now - c[0])}
-                continue
-            nf = self._notfound.get(mid)
-            if nf and now - nf < NOTFOUND_TTL_S:
-                results[mid] = {"status": "notfound"}
-                continue
-            todo.append({"id": mid, "home": home, "away": away, "ts": m.get("ts")})
-        if todo:
-            with self._fetch_lock:
-                done = 0
-                for m in todo:
-                    if done >= MAX_NEW_PER_CALL:
-                        results[m["id"]] = {"status": "pending"}
-                        continue
-                    if not self._budget_ok():
-                        results[m["id"]] = {"status": "budget"}
-                        continue
-                    try:
-                        ts = float(m["ts"]) if m.get("ts") else None
-                    except (TypeError, ValueError):
-                        ts = None
-                    results[m["id"]] = self._fetch_one(m["id"], m["home"], m["away"], ts)
-                    done += 1
+            if mid and home and away:
+                valid.append((mid, home, away, m.get("ts")))
+        if not valid:
+            return results
+        with self._fetch_lock:
+            if not self._refresh_index():
+                return {mid: {"status": "error", "reason": self.last_error or "eseménylista sikertelen"}
+                        for mid, *_ in valid}
+            pending_ids: List[str] = []
+            mapping: Dict[str, dict] = {}
+            for mid, home, away, ts in valid:
+                nf = self._notfound.get(mid)
+                if nf and now - nf < NOTFOUND_TTL_S:
+                    results[mid] = {"status": "notfound"}
+                    continue
+                try:
+                    tsf = float(ts) if ts else None
+                except (TypeError, ValueError):
+                    tsf = None
+                ev = self.match_event(home, away, tsf)
+                if not ev:
+                    self._notfound[mid] = now
+                    results[mid] = {"status": "notfound"}
+                    continue
+                mapping[mid] = ev
+                c = self._event_odds.get(ev["id"])
+                if not c or now - c[0] >= ODDS_TTL_S:
+                    if ev["id"] not in pending_ids:
+                        pending_ids.append(ev["id"])
+            calls = 0
+            for i in range(0, len(pending_ids), MULTI_SIZE):
+                if calls >= MAX_MULTI_PER_CALL or not self._budget_ok():
+                    break
+                self._fetch_multi(pending_ids[i:i + MULTI_SIZE])
+                calls += 1
+            for mid, ev in mapping.items():
+                c = self._event_odds.get(ev["id"])
+                if not c or now - c[0] >= ODDS_TTL_S:
+                    results[mid] = {"status": "budget" if not self._budget_ok() else "pending"}
+                    continue
+                books = c[1]
+                results[mid] = {
+                    "status": "ok" if books else "empty",
+                    "event": {"id": ev["id"], "home": ev["home"], "away": ev["away"], "date": ev["date"],
+                              "league": ev["league"]},
+                    "books": books,
+                    "age_s": int(now - c[0]),
+                }
         return results
 
     def stats(self) -> dict:
         return {"configured": self.configured, "calls_total": self.calls_total, "budget": self.budget(),
-                "cached_matches": len(self._odds), "last_error": self.last_error}
+                "index_events": len(self._index), "index_age_s": int(self._clock() - self._index_at) if self._index else None,
+                "cached_events": len(self._event_odds), "last_error": self.last_error}
