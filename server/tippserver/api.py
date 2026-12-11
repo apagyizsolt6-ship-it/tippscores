@@ -9,6 +9,7 @@ from .config import Config
 from .fcm import DryRunSender, FcmSender, Sender
 from .oddsio import OddsIo
 from .proxy import CachedProxy
+from .tippmix import TippmixService
 from .provider import LiveProvider, StatpalProvider
 from .store import Store
 from .worker import Worker
@@ -16,10 +17,29 @@ from .worker import Worker
 log = logging.getLogger("tippserver.api")
 
 
+_ODDSIO_PAGE = """<!doctype html><html lang="hu"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Tippmix ellenőrző</title>
+<style>body{font-family:sans-serif;margin:16px;max-width:720px}input,button{font-size:16px;padding:8px;margin:4px 0;width:100%;box-sizing:border-box}
+pre{white-space:pre-wrap;word-break:break-word;background:#f2f2f2;padding:8px;font-size:13px}</style></head><body>
+<h3>Tippmix / TippmixPRO ellenőrző</h3>
+<input id="c" type="password" placeholder="Családi kód" autocomplete="off">
+<input id="q" placeholder="Csapatnév (pl. Arsenal), üresen is lehet">
+<input id="n" type="number" min="1" max="4" value="3">
+<button id="b">Ellenőrzés</button><pre id="o"></pre>
+<script>
+document.getElementById('b').onclick=async()=>{
+ const o=document.getElementById('o');o.textContent='Várj...';
+ try{const r=await fetch('/v1/oddsio/check?q='+encodeURIComponent(document.getElementById('q').value)+'&n='+document.getElementById('n').value,
+  {headers:{'X-Family-Code':document.getElementById('c').value}});
+  o.textContent=r.status+'\n'+JSON.stringify(await r.json(),null,1);}catch(e){o.textContent='Hiba: '+e;}};
+</script></body></html>"""
+
+
 def create_app(
     config: Optional[Config] = None,
     provider: Optional[LiveProvider] = None,
     sender: Optional[Sender] = None,
+    tippmix_service: Optional[TippmixService] = None,
 ) -> Flask:
     cfg = config or Config.from_env()
     store = Store(cfg.db_path)
@@ -39,6 +59,7 @@ def create_app(
     )
 
     oddsio = OddsIo(cfg.oddsio_key)
+    tippmix = tippmix_service or TippmixService(cfg.oddsio_key)
 
     app = Flask(__name__)
     app.config["proxy"] = proxy
@@ -62,6 +83,7 @@ def create_app(
                 "last_fetch_ok": worker.last_ok,
                 "pushes_sent": worker.sent_total,
                 "proxy": proxy.stats(),
+                "tippmix": tippmix.stats(),
                 "push_mode": "dry-run" if isinstance(sender, DryRunSender) else "fcm",
             }
         )
@@ -79,6 +101,11 @@ def create_app(
         resp.headers["X-Cache"] = state
         return resp
 
+    @app.get("/oddsio")
+    def oddsio_page():
+        # a lap maga nem tartalmaz adatot: a családi kódot a böngésző küldi a hívásban
+        return Response(_ODDSIO_PAGE, content_type="text/html; charset=utf-8")
+
     @app.get("/v1/oddsio/check")
     def oddsio_check():
         """Ellenőrző: mit ad az Odds-API.io a Tippmix/TippmixPRO irodákról (?q=csapatnév&n=3)."""
@@ -91,6 +118,20 @@ def create_app(
             n = 3
         books = request.args.get("bookmakers", "Tippmix,TippmixPRO")[:80]
         return jsonify(oddsio.check(q, books, n))
+
+    @app.post("/v1/tippmix")
+    def tippmix_odds():
+        """Tippmix / TippmixPRO szorzók meccsenként: {"matches":[{"id","home","away","ts"}]}."""
+        if not authorized():
+            return deny()
+        if not tippmix.configured:
+            return jsonify({"error": "ODDSAPIIO_KEY nincs beállítva"}), 503
+        j = request.get_json(silent=True) or {}
+        ms = j.get("matches")
+        if not isinstance(ms, list):
+            return jsonify({"error": "matches required"}), 400
+        res = tippmix.lookup([m for m in ms if isinstance(m, dict)])
+        return jsonify({"results": res, "budget": tippmix.budget()})
 
     @app.post("/v1/register")
     def register():
