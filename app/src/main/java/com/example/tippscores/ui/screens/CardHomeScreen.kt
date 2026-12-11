@@ -39,7 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.tippscores.data.model.Match
-import com.example.tippscores.domain.ListMarks
+import com.example.tippscores.domain.ListFilter
 import com.example.tippscores.ui.theme.CardHomeSettings
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -70,7 +70,7 @@ fun CardHomeScreen(
     val shown = remember(matches, tab) {
         when (tab) {
             1 -> matches.filter { it.isLive }
-            2 -> matches.filter { ListMarks.isFinished(it) }.asReversed()
+            2 -> matches.filter { ListFilter.isFinished(it) }.asReversed()
             3 -> matches.filter { it.isFavorite || it.isHomeTeamFollowed || it.isAwayTeamFollowed }
             else -> matches
         }
@@ -215,7 +215,7 @@ private fun CardHeader(
 
 @Composable
 private fun CardMatchRow(m: Match, dark: Color, onClick: () -> Unit) {
-    val finished = ListMarks.isFinished(m)
+    val finished = ListFilter.isFinished(m)
     val hasScore = m.homeScore != null && m.awayScore != null
     Column(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Row(
