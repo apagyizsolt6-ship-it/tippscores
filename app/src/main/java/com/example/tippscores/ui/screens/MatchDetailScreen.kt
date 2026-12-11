@@ -311,13 +311,24 @@ fun MatchDetailScreen(
         onDispose { ThemeSettings.activeTabKey = previous }
     }
 
+    // Kártyás főképernyő-stílusnál a részletek is a kártyás színt kapják (fejléc + alsó sáv)
+    com.example.tippscores.ui.theme.CardHomeSettings.ensureLoaded(androidx.compose.ui.platform.LocalContext.current)
+    val cardStyle = com.example.tippscores.ui.theme.CardHomeSettings.isCard
     Scaffold(
         containerColor = ThemeSettings.tabBackgroundFor("DETAIL", colors.screenBackground, colors.isDark),
+        bottomBar = {
+            if (cardStyle && match != null && !match.isLive && !TipStore.isFinishedStatus(match.status)) {
+                com.example.tippscores.ui.components.CardDetailBottomBar(match = match, onOpenSlip = onOpenSlip)
+            }
+        },
         topBar = {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .premiumTopBar()
+                    .then(
+                        if (cardStyle) Modifier.background(com.example.tippscores.ui.theme.CardHomeSettings.palette.dark)
+                        else Modifier.premiumTopBar()
+                    )
                     .padding(horizontal = 12.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -827,6 +838,10 @@ fun MatchDetailScreen(
                                 )
                             } else {
                                 // Kezdés előtt (és a meccs után): meccs előtti szorzók
+                                if (cardStyle && !TipStore.isFinishedStatus(match.status)) {
+                                    com.example.tippscores.ui.components.CardPopularOdds(match = match, odds = preview?.odds)
+                                    Spacer(Modifier.height(10.dp))
+                                }
                                 PrematchOddsSection(
                                     odds = preview?.odds,
                                     loading = previewLoading,
