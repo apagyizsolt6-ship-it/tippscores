@@ -608,6 +608,8 @@ class MainActivity : ComponentActivity() {
                                 )
                             },
 
+                            dayLoader = { offset, force -> viewModel.loadMatchesForDay(offset, force) },
+
                             matches = matches,
 
                             errorMessage = errorMessage,
