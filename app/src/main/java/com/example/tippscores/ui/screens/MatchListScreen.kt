@@ -680,7 +680,7 @@ fun MatchListScreen(
                     ).show()
                 }
             },
-            onAddManualLeg = { m, outcome, odd ->
+            onAddManualLeg = { m, market, outcome, odd ->
                 val p = (1.0 / odd).coerceIn(0.001, 0.999)
                 val added = com.example.tippscores.data.local.SlipStore(viewContext).addToDraft(
                     com.example.tippscores.data.local.SlipLeg(
@@ -688,12 +688,13 @@ fun MatchListScreen(
                         homeTeam = m.homeTeam,
                         awayTeam = m.awayTeam,
                         leagueName = m.leagueName,
-                        market = "Mérkőzés kimenetele (1X2)",
+                        market = market,
                         outcome = outcome,
                         odd = odd,
                         modelProb = p,
                         marketProb = p,
-                        allOdds = outcome + "=" + String.format(java.util.Locale.US, "%.2f", odd),
+                        allOdds = if (market == com.example.tippscores.domain.BetMarkets.BUILDER) null
+                        else outcome + "=" + String.format(java.util.Locale.US, "%.2f", odd),
                         manual = true
                     )
                 )
