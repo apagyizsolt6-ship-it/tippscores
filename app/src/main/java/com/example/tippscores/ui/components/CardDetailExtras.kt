@@ -193,7 +193,7 @@ private fun CardOddsGroup(
             ) {
                 Text(title, modifier = Modifier.weight(1f), color = colors.primaryText, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 Text(
-                    countText + if (onHeaderClick != null) " · ✍" else if (open) " · ▾" else " · ▸",
+                    if (onHeaderClick != null) "✍" else countText + if (open) " · ▾" else " · ▸",
                     color = pal.accent,
                     fontSize = 12.sp
                 )
@@ -243,6 +243,9 @@ fun CardGroupedOdds(match: Match, odds: OddsInfo?, loading: Boolean, onOpenSlip:
         CardOddsGroup("Népszerű · 1X2", "3 sor", startOpen = true) {
             PopularBody(match, odds) { slipVersion++ }
         }
+
+        // A Tippmix / PRO részletes kártya (gólvonalak, G/G) rögtön a Népszerű alatt
+        TippmixOddsCard(match = match, onAdded = { slipVersion++ })
 
         if (loading) {
             Text("Szorzók betöltése…", color = colors.secondaryText, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp, top = 2.dp))
