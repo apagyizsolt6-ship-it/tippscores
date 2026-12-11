@@ -154,7 +154,14 @@ fun TippmixOddsCard(match: Match, onAdded: () -> Unit = {}) {
                 s.status == "pending" || s.status == "budget" ->
                     Note("A szerver most nem töltött le adatot (napi keret vagy várakozás). Próbáld később.", colors.secondaryText)
                 s.status == "error" -> Note("Nem sikerült a lekérés: " + s.message, colors.secondaryText)
-                !s.hasAny -> Note("A Tippmix nem adott szorzót ehhez a meccshez.", colors.secondaryText)
+                !s.hasAny -> {
+                    Note("A Tippmix nem adott szorzót ehhez a meccshez.", colors.secondaryText)
+                    if (s.event.isNotBlank()) Note("Párosított esemény: " + s.event, colors.secondaryText)
+                    val shownNames = listOf("Tippmix" to s.tippmix, "PRO" to s.pro)
+                        .filter { (_, b) -> b != null && b.names.isNotEmpty() }
+                        .joinToString(" · ") { (n, b) -> n + ": " + b!!.names.take(8).joinToString(", ") }
+                    if (shownNames.isNotBlank()) Note("Piacok: $shownNames", colors.secondaryText)
+                }
                 else -> {
                     var shown = 0
                     TM_MARKETS.forEach { m ->

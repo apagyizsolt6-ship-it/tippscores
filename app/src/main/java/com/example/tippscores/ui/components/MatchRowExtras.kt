@@ -125,7 +125,18 @@ fun RowOddsCells(
     onLongClick: ((Int) -> Unit)? = null
 ) {
     val values = listOf("1" to odds.home, "X" to odds.draw, "2" to odds.away)
-    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+        // Forrásjelzés: T = Tippmix, P = TippmixPRO (üres: a StatPal szorzója)
+        if (odds.src.isNotEmpty()) {
+            Text(
+                odds.src,
+                modifier = Modifier.width(9.dp),
+                color = ThemeSettings.accent,
+                fontSize = 8.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1
+            )
+        }
         values.forEachIndexed { index, (label, value) ->
             val fav = index == odds.favourite
             Column(
