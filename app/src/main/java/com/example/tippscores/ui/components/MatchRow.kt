@@ -483,6 +483,7 @@ fun MatchRow(
                             odds = o,
                             colors = colors,
                             move = extras.oddsMove,
+                            edge = extras.edge,
                             onClick = {
                                 com.example.tippscores.ui.screens.DetailTabRequest.pending =
                                     com.example.tippscores.ui.screens.DetailTabRequest.ODDS

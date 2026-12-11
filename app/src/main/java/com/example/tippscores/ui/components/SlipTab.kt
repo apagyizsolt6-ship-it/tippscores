@@ -788,6 +788,23 @@ fun SlipTab(
                         border = androidx.compose.foundation.BorderStroke(1.5.dp, Accent)
                     ) {
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            // A mentett lábak mostani Tippmix szorzója (a szerver gyorsítótárából; csak ha be van állítva)
+                            val liveTm = remember { mutableStateOf<Map<String, com.example.tippscores.data.repository.TippmixOdds>>(emptyMap()) }
+                            androidx.compose.runtime.LaunchedEffect(savedSlips) {
+                                if (com.example.tippscores.data.repository.TippmixOddsService.available(context)) {
+                                    liveTm.value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                        try {
+                                            com.example.tippscores.data.repository.TippmixOddsService.getManyRaw(
+                                                context,
+                                                savedSlips.flatMap { it.legs }.distinctBy { it.matchId }
+                                                    .map { Triple(it.matchId, it.homeTeam, it.awayTeam) }.take(40)
+                                            )
+                                        } catch (e: Exception) {
+                                            emptyMap()
+                                        }
+                                    }
+                                }
+                            }
                             savedSlips.forEach { saved ->
                                 Column {
                                     Text(saved.name, color = colors.primaryText, fontWeight = FontWeight.Bold, fontSize = 12.sp)
@@ -799,11 +816,23 @@ fun SlipTab(
                                         fontSize = 11.sp
                                     )
                                     saved.legs.forEach { leg ->
+                                        val m = matches.firstOrNull { it.id == leg.matchId }
+                                        val started = m != null &&
+                                            (m.isLive || com.example.tippscores.data.local.TipStore.isFinishedStatus(m.status))
+                                        val r = liveTm.value[leg.matchId]
+                                        val cur = r?.tippmix?.valueFor(leg.market, leg.outcome)
+                                            ?: r?.pro?.valueFor(leg.market, leg.outcome)
+                                        val ch = if (cur != null) cur / leg.odd - 1.0 else 0.0
+                                        val moved = cur != null && Math.abs(ch) >= 0.06
                                         Text(
                                             TeamNames.display(leg.homeTeam) + " – " + TeamNames.display(leg.awayTeam) +
-                                                ": " + leg.label + " @" + fmt(leg.odd),
-                                            color = colors.tertiaryText,
-                                            fontSize = 10.sp
+                                                ": " + leg.label + " @" + fmt(leg.odd) +
+                                                (if (cur != null) "  →  most " + fmt(cur) +
+                                                    (if (moved) " (" + (if (ch > 0) "+" else "") + Math.round(ch * 100) + "%)" else "") else "") +
+                                                (if (started) "  ⚠ elkezdődött" else ""),
+                                            color = if (started) Bad else if (moved) Accent else colors.tertiaryText,
+                                            fontSize = 10.sp,
+                                            fontWeight = if (started || moved) FontWeight.SemiBold else FontWeight.Normal
                                         )
                                     }
                                     Row(modifier = Modifier.padding(top = 4.dp)) {

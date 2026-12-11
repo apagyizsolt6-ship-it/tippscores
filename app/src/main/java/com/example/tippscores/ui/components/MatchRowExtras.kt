@@ -58,7 +58,9 @@ data class RowExtras(
     val minutesToStart: Int? = null,
     val compact: Boolean = false,
     /** Ha nem null, a sor fölött kis bajnokság-felirat látszik (bajnokság szerint nem csoportosított nézetben). */
-    val leagueLabel: String? = null
+    val leagueLabel: String? = null,
+    /** Tippmix–piac eltérés: (kimenetel indexe, %), ha a Tippmix szorzója érdemben magasabb a piacinál. */
+    val edge: Pair<Int, Int>? = null
 )
 
 /** A hosszú nyomás menü műveletei. */
@@ -122,7 +124,8 @@ fun RowOddsCells(
     colors: AppColorScheme,
     move: OddsMove? = null,
     onClick: (() -> Unit)? = null,
-    onLongClick: ((Int) -> Unit)? = null
+    onLongClick: ((Int) -> Unit)? = null,
+    edge: Pair<Int, Int>? = null
 ) {
     val values = listOf("1" to odds.home, "X" to odds.draw, "2" to odds.away)
     Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -155,7 +158,9 @@ fun RowOddsCells(
                 val dir = move?.at(index) ?: 0
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(label, color = colors.tertiaryText, fontSize = 8.sp)
-                    if (dir != 0) {
+                    if (edge != null && edge.first == index) {
+                        Text("+" + edge.second + "%", color = RowGood, fontSize = 7.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    } else if (dir != 0) {
                         Text(
                             if (dir > 0) "▲" else "▼",
                             color = if (dir > 0) RowGood else RowBad,
