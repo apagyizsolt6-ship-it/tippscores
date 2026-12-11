@@ -66,8 +66,8 @@ data class RowActions(
     val onTogglePin: (Match) -> Unit = {},
     /** Meccs, kimenetel neve (Hazai / Döntetlen / Vendég), szorzó. */
     val onAddLeg: (Match, String, Double) -> Unit = { _, _, _ -> },
-    /** Kézzel beírt szorzóval a szelvényre (ha a listán nincs szorzó): meccs, kimenetel, szorzó. */
-    val onAddManualLeg: (Match, String, Double) -> Unit = { _, _, _ -> }
+    /** Kézzel beírt szorzóval a szelvényre (ha a listán nincs szorzó): meccs, piac, kimenetel, szorzó. */
+    val onAddManualLeg: (Match, String, String, Double) -> Unit = { _, _, _, _ -> }
 )
 
 // ============================================================
@@ -203,9 +203,9 @@ fun MatchQuickMenu(
         ManualOddsDialog(
             match = match,
             onDismiss = { manualOpen.value = false },
-            onAdd = { outcome, odd ->
+            onAdd = { market, outcome, odd ->
                 manualOpen.value = false
-                actions.onAddManualLeg(match, outcome, odd)
+                actions.onAddManualLeg(match, market, outcome, odd)
             }
         )
     }
@@ -241,26 +241,55 @@ fun MatchQuickMenu(
     }
 }
 
-/** Kézi szorzó: ha a listán nincs szorzó, a három kimenetel egyikéhez beírod az iroda szorzóját. */
+/** Egy kézi piac: címke a választón, a szelvény piacneve és a kimenetelek (címke, kimenetel-kód). */
+private class ManualMarket(
+    val label: String,
+    val market: String,
+    val outcomes: List<Pair<String, String>>
+)
+
+private val MANUAL_MARKETS = listOf(
+    ManualMarket(
+        "1X2", "Mérkőzés kimenetele (1X2)",
+        listOf("1 – Hazai" to "Hazai", "X – Döntetlen" to "Döntetlen", "2 – Vendég" to "Vendég")
+    ),
+    ManualMarket(
+        "G/G", "Mindkét csapat szerez gólt",
+        listOf("Igen (G/G)" to "Igen", "Nem" to "Nem")
+    ),
+    ManualMarket(
+        "G/G 2,5", com.example.tippscores.domain.BetMarkets.BUILDER,
+        listOf(
+            "G/G igen + 2,5 felett" to "Igen + Több mint 2,5",
+            "G/G igen + 2,5 alatt" to "Igen + Kevesebb mint 2,5",
+            "G/G nem + 2,5 felett" to "Nem + Több mint 2,5",
+            "G/G nem + 2,5 alatt" to "Nem + Kevesebb mint 2,5"
+        )
+    ),
+    ManualMarket(
+        "2,5 gólos", "Gólok száma (2,5)",
+        listOf("2,5 felett" to "Több mint 2,5", "2,5 alatt" to "Kevesebb mint 2,5")
+    ),
+    ManualMarket(
+        "3,5 gólos", "Gólszám 3,5",
+        listOf("3,5 felett" to "Több mint 3,5", "3,5 alatt" to "Kevesebb mint 3,5")
+    )
+)
+
+/** Kézi szorzó: ha a listán nincs szorzó, a választott piac egyik kimeneteléhez beírod az iroda szorzóját. */
 @Composable
 private fun ManualOddsDialog(
     match: Match,
     onDismiss: () -> Unit,
-    onAdd: (String, Double) -> Unit
+    onAdd: (String, String, Double) -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val texts = androidx.compose.runtime.remember {
-        listOf(
-            androidx.compose.runtime.mutableStateOf(""),
-            androidx.compose.runtime.mutableStateOf(""),
-            androidx.compose.runtime.mutableStateOf("")
-        )
+    val colors = com.example.tippscores.ui.theme.LocalAppColors.current
+    val selected = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(0) }
+    val texts = androidx.compose.runtime.remember(selected.value) {
+        List(4) { androidx.compose.runtime.mutableStateOf("") }
     }
-    val rows = listOf(
-        Pair("Hazai", "1 – " + TeamNames.display(match.homeTeam)),
-        Pair("Döntetlen", "X – Döntetlen"),
-        Pair("Vendég", "2 – " + TeamNames.display(match.awayTeam))
-    )
+    val mk = MANUAL_MARKETS[selected.value]
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Kézi szorzó", fontWeight = FontWeight.Bold) },
@@ -270,8 +299,16 @@ private fun ManualOddsDialog(
                     TeamNames.display(match.homeTeam) + " – " + TeamNames.display(match.awayTeam),
                     fontSize = 12.sp
                 )
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    MANUAL_MARKETS.forEachIndexed { i, m ->
+                        RowChip(m.label, i == selected.value, colors) { selected.value = i }
+                    }
+                }
                 Text("Írd be az iroda szorzóját, és nyomd meg a ＋ gombot a választott kimenetelnél.", fontSize = 11.sp)
-                rows.forEachIndexed { i, (outcome, label) ->
+                mk.outcomes.forEachIndexed { i, (label, code) ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         androidx.compose.material3.OutlinedTextField(
                             value = texts[i].value,
@@ -291,7 +328,7 @@ private fun ManualOddsDialog(
                                 ).show()
                             } else {
                                 com.example.tippscores.data.local.RecentOdds.add(context, odd)
-                                onAdd(outcome, odd)
+                                onAdd(mk.market, code, odd)
                             }
                         }) { Text("＋", fontWeight = FontWeight.Bold, fontSize = 18.sp) }
                     }
