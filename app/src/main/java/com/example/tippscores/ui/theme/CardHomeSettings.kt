@@ -35,6 +35,7 @@ object CardHomeSettings {
     const val STYLE_CLASSIC = 0
     const val STYLE_CARD = 1
     const val CUSTOM_INDEX = 12
+    const val AUTO_INDEX = 13
 
     private const val PREFS = "tippscores_card_home"
 
@@ -70,6 +71,20 @@ object CardHomeSettings {
     var mineOnly by mutableStateOf(true)
         private set
 
+    /** A kedvenc csapat logójából számolt árnyalat (az „Auto” színhez). */
+    var autoHue by mutableFloatStateOf(220f)
+        private set
+
+    /** Csapatlogók a kártyás listában. */
+    var showLogos by mutableStateOf(true)
+        private set
+
+    /** A listában mutatott szorzópiac sorszáma (0 = 1X2, lásd a CardHomeScreen piaclistáját). */
+    var listMarket by mutableIntStateOf(0)
+        private set
+
+    private var autoTeam: String = ""
+
     private var loaded = false
 
     /** Sötét téma van-e érvényben (a TippScoresTheme állítja); Compose-állapot. */
@@ -89,7 +104,7 @@ object CardHomeSettings {
     val palette: CardPalette get() = paletteFor(dark)
 
     fun paletteFor(isDark: Boolean): CardPalette {
-        val key = (if (colorIndex in PALETTES.indices) colorIndex else 1000 + customHue.toInt()) * 2 + (if (isDark) 1 else 0)
+        val key = (if (colorIndex in PALETTES.indices) colorIndex else if (colorIndex == AUTO_INDEX) 2000 + autoHue.toInt() else 1000 + customHue.toInt()) * 2 + (if (isDark) 1 else 0)
         val hit = cachePal
         if (hit != null && key == cacheKey) return hit
         val base = baseFor()
@@ -101,10 +116,10 @@ object CardHomeSettings {
 
     private fun baseFor(): CardPalette {
         if (colorIndex in PALETTES.indices) return PALETTES[colorIndex]
-        val h = customHue.coerceIn(0f, 360f)
+        val h = (if (colorIndex == AUTO_INDEX) autoHue else customHue).coerceIn(0f, 360f)
         val acc = Color.hsv(h, 0.70f, 0.62f)
         return CardPalette(
-            "Egyedi",
+            if (colorIndex == AUTO_INDEX) "Auto" else "Egyedi",
             Color.hsv(h, 0.75f, 0.30f),
             Color.hsv(h, 0.65f, 0.65f),
             acc,
@@ -145,6 +160,10 @@ object CardHomeSettings {
         colorIndex = p.getInt("color", 0)
         customHue = p.getFloat("hue", 262f)
         mineOnly = p.getBoolean("mine", true)
+        autoHue = p.getFloat("autoHue", 220f)
+        autoTeam = p.getString("autoTeam", "") ?: ""
+        showLogos = p.getBoolean("logos", true)
+        listMarket = p.getInt("listMarket", 0)
         loaded = true
     }
 
@@ -165,6 +184,25 @@ object CardHomeSettings {
     fun updateMineOnly(context: Context, value: Boolean) {
         mineOnly = value
         save(context) { putBoolean("mine", value) }
+    }
+
+    fun updateListMarket(context: Context, value: Int) {
+        listMarket = value
+        save(context) { putInt("listMarket", value) }
+    }
+
+    fun updateLogos(context: Context, value: Boolean) {
+        showLogos = value
+        save(context) { putBoolean("logos", value) }
+    }
+
+    /** Az utoljára számolt kedvenc csapat neve (nem kell újra számolni ugyanahhoz). */
+    fun autoTeamName(): String = autoTeam
+
+    fun updateAutoHue(context: Context, hue: Float, team: String) {
+        autoHue = hue
+        autoTeam = team
+        save(context) { putFloat("autoHue", hue); putString("autoTeam", team) }
     }
 
     fun updateCustomHue(context: Context, value: Float) {
