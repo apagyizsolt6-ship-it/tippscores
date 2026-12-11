@@ -1087,6 +1087,7 @@ fun MatchListScreen(
                     extrasFor = { m -> rowExtrasFor(m, null) },
                     actions = rowActions,
                     onToggleFavorite = onToggleFavorite,
+                    onOpenSlip = { selectedTab = BottomTab.SLIP },
                     dayLoader = dayLoader
                 )
             }

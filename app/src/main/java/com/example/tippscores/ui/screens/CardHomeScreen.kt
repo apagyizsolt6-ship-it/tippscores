@@ -1,6 +1,18 @@
 package com.example.tippscores.ui.screens
 
 import android.content.Context
+import kotlinx.coroutines.delay
+import com.example.tippscores.data.repository.ListOddsService
+import com.example.tippscores.data.local.SlipStatus
+import com.example.tippscores.data.local.Slip
+import com.example.tippscores.data.local.QuickStake
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -136,11 +148,25 @@ private fun minutesOf(t: String?): Int? {
     return p[0].toInt() * 60 + p[1].toInt()
 }
 
+/** Saját adatok: a tippek meccsenként (nyitott / lezárt szelvény, készülő és mentett szelvény) és a leadott szelvények. */
+private class MyData(val legs: Map<String, List<MyLeg>>, val slips: List<Slip>)
+
+private class LiveSum(val matches: Int, val win: Int, val lose: Int, val wait: Int)
+
+private class DoneSum(val legsWon: Int, val legsLost: Int, val slipsWon: Int, val slipsLost: Int, val profit: Double)
+
+private const val X12 = "Mérkőzés kimenetele (1X2)"
+
+private fun leagueKeyOf(m: Match): String = m.leagueCountry + "|" + m.leagueName
+
+private fun money(v: Double): String = String.format(Locale("hu", "HU"), "%,.0f", v) + " Ft"
+
 /**
  * Az új, „kártyás” főképernyő.
  * Fejléc + napsáv + Összes / Élő / Befejezett / Kedvencek fülek + egyetlen, folyamatos, időrendi lista.
- * Az Élő és a Befejezett fülön alapból csak a saját (szelvényen lévő, készülő / mentett szelvényen szereplő, kedvenc) meccsek
- * látszanak, a „Mind” gombbal az összes. A Befejezett fülön napválasztó: Ma + tegnap / Ma / Tegnap / a fejlécben kiválasztott nap.
+ * Az Összes fülön szűrők (Nálam, Csak szorzóval, Bajnokságok); a szorzó-chipre koppintva a tipp a szelvényre kerül,
+ * és alul lebegő szelvénysáv jelenik meg. Az Élő és a Befejezett fülön alapból csak a saját meccsek látszanak
+ * („Nálam” / „Mind”), összefoglaló sorral (élő állás a szelvényeken, illetve a lejátszott tippek és szelvények eredménye).
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -157,6 +183,7 @@ fun CardHomeScreen(
     extrasFor: (Match) -> RowExtras,
     actions: RowActions,
     onToggleFavorite: (String) -> Unit,
+    onOpenSlip: () -> Unit = {},
     dayLoader: (suspend (Int, Boolean) -> List<Match>)? = null
 ) {
     val context = LocalContext.current
@@ -164,7 +191,13 @@ fun CardHomeScreen(
     var tab by rememberSaveable { mutableStateOf(0) }
     var doneMode by rememberSaveable { mutableStateOf(0) }       // 0 Ma+tegnap, 1 Ma, 2 Tegnap, 3 a fejlécben választott nap
     var resultFilter by rememberSaveable { mutableStateOf(0) }   // 0 mind, 1 nyert, 2 bukott
+    var mineFilter by rememberSaveable { mutableStateOf(false) } // Összes fül: csak a saját meccsek
+    var onlyOdds by rememberSaveable { mutableStateOf(false) }   // Összes fül: csak szorzóval
+    var goalsOnly by rememberSaveable { mutableStateOf(false) }  // Élő fül: csak ahol esett gól
+    var leagueKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var leagueDialog by remember { mutableStateOf(false) }
     val mineOnly = CardHomeSettings.mineOnly
+    val oddsVer = ListOddsService.version
 
     // kezdési idők emlékezete (a változás újraszámoltatja a rendezést)
     var koVersion by remember { mutableStateOf(0) }
@@ -173,27 +206,71 @@ fun CardHomeScreen(
         if (changed) koVersion++
     }
 
+    // a készülő szelvény (másodpercenként újraolvasva, hogy más képernyőn végzett változás is látsszon)
+    var draft by remember { mutableStateOf<List<SlipLeg>>(emptyList()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            draft = withContext(Dispatchers.Default) {
+                try { SlipStore(context).draft() } catch (_: Exception) { emptyList() }
+            }
+            delay(1000)
+        }
+    }
+    val draftByMatch = remember(draft) { draft.associateBy { it.matchId } }
+
     // saját tippek meccsenként: nyitott és lezárt szelvények, készülő szelvény, mentett szelvények
-    val myLegs by produceState(initialValue = emptyMap<String, List<MyLeg>>(), matches) {
+    val myData by produceState(initialValue = MyData(emptyMap(), emptyList()), matches, draft) {
         value = withContext(Dispatchers.Default) {
             try {
                 val out = HashMap<String, MutableList<MyLeg>>()
-                SlipStore(context).slips().forEach { s ->
+                val slips = SlipStore(context).slips()
+                slips.forEach { s ->
                     s.legs.forEach { out.getOrPut(it.matchId) { ArrayList() }.add(MyLeg(it, true)) }
                 }
-                SlipStore(context).draft().forEach { out.getOrPut(it.matchId) { ArrayList() }.add(MyLeg(it, false)) }
+                draft.forEach { out.getOrPut(it.matchId) { ArrayList() }.add(MyLeg(it, false)) }
                 SavedSlipStore(context).all().forEach { sv ->
                     sv.legs.forEach { out.getOrPut(it.matchId) { ArrayList() }.add(MyLeg(it, false)) }
                 }
-                out as Map<String, List<MyLeg>>
+                MyData(out as Map<String, List<MyLeg>>, slips)
             } catch (_: Exception) {
-                emptyMap()
+                MyData(emptyMap(), emptyList())
             }
         }
     }
+    val myLegs = myData.legs
 
     fun isMine(m: Match): Boolean =
         myLegs.containsKey(m.id) || m.isFavorite || m.isHomeTeamFollowed || m.isAwayTeamFollowed
+
+    // gyors tipp a listáról: a chipre koppintva a meccs 1X2 tippje a készülő szelvényre kerül (újra koppintva le)
+    fun quickPick(m: Match, odds: ListOdds, idx: Int) {
+        val store = SlipStore(context)
+        val name = when (idx) { 0 -> "Hazai"; 1 -> "Döntetlen"; else -> "Vendég" }
+        val cur = draftByMatch[m.id]
+        if (cur != null && cur.market == X12 && cur.outcome == name) {
+            store.removeFromDraft(m.id)
+        } else {
+            val fair = odds.fairProbabilities()
+            val p = when (idx) { 0 -> fair.first; 1 -> fair.second; else -> fair.third }
+            val v = when (idx) { 0 -> odds.home; 1 -> odds.draw; else -> odds.away }
+            store.addToDraft(
+                SlipLeg(
+                    matchId = m.id,
+                    homeTeam = m.homeTeam,
+                    awayTeam = m.awayTeam,
+                    leagueName = m.leagueName,
+                    market = X12,
+                    outcome = name,
+                    odd = v,
+                    modelProb = p,
+                    marketProb = p,
+                    allOdds = "Hazai=" + odds.home + ";Döntetlen=" + odds.draw + ";Vendég=" + odds.away,
+                    manual = true
+                )
+            )
+        }
+        draft = store.draft()
+    }
 
     // a Befejezett fülhöz más napok meccsei (a kiválasztott nap a friss `matches`)
     val cache = remember { mutableStateMapOf<Int, List<Match>>() }
@@ -223,15 +300,20 @@ fun CardHomeScreen(
     val liveAll = remember(matches) { matches.count { it.isLive } }
     val liveMine = remember(matches, myLegs) { matches.count { it.isLive && isMine(it) } }
 
-    val rows: List<CardItem> = remember(matches, tab, doneMode, resultFilter, mineOnly, myLegs, koVersion, cache.size, selectedOffset) {
+    val rows: List<CardItem> = remember(
+        matches, tab, doneMode, resultFilter, mineOnly, myLegs, koVersion, cache.size, selectedOffset,
+        mineFilter, onlyOdds, goalsOnly, leagueKey, oddsVer
+    ) {
+        val inLeague: (Match) -> Boolean = { m -> leagueKey == null || leagueKeyOf(m) == leagueKey }
         when (tab) {
-            1 -> matches.filter { it.isLive && (!mineOnly || isMine(it)) }
+            1 -> matches.filter { it.isLive && (!mineOnly || isMine(it)) && inLeague(it) }
+                .filter { !goalsOnly || ((it.homeScore ?: 0) + (it.awayScore ?: 0)) > 0 }
                 .sortedBy { kickoffMin(it) ?: Int.MAX_VALUE }
                 .map { CardItem(it, selectedOffset) }
             2 -> {
                 val days = neededDays
                 days.flatMap { off ->
-                    listFor(off).filter { ListFilter.isFinished(it) && (!mineOnly || isMine(it)) }
+                    listFor(off).filter { ListFilter.isFinished(it) && (!mineOnly || isMine(it)) && inLeague(it) }
                         .filter { m ->
                             when (resultFilter) {
                                 0 -> true
@@ -246,12 +328,11 @@ fun CardHomeScreen(
                         .map { CardItem(it, off) }
                 }
             }
-            3 -> matches.filter { it.isFavorite || it.isHomeTeamFollowed || it.isAwayTeamFollowed }
+            3 -> matches.filter { (it.isFavorite || it.isHomeTeamFollowed || it.isAwayTeamFollowed) && inLeague(it) }
                 .sortedBy { kickoffMin(it) ?: if (it.isLive) -1 else Int.MAX_VALUE }
                 .map { CardItem(it, selectedOffset) }
-            // Összes: csak a még el nem kezdődött meccsek (az élők az Élő, a lejátszottak a Befejezett fülön vannak)
+            // Összes: csak a még nem kezdődött meccsek; a mai napon az is kiesik, aminek a kezdési ideje már elmúlt
             else -> {
-                // csak a még nem kezdődött meccsek; a mai napon az is kiesik, aminek a kezdési ideje már elmúlt
                 val cal = Calendar.getInstance()
                 val nowMin = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
                 matches
@@ -265,14 +346,106 @@ fun CardHomeScreen(
                             else -> true
                         }
                     }
+                    .filter { inLeague(it) && (!mineFilter || isMine(it)) && (!onlyOdds || ListOddsService.get(it.id) != null) }
                     .sortedBy { kickoffMin(it) ?: Int.MAX_VALUE }
                     .map { CardItem(it, selectedOffset) }
             }
         }
     }
 
+    // Élő összefoglaló: a szelvényeid élő állása
+    val liveSum = remember(matches, myLegs) {
+        var n = 0; var win = 0; var lose = 0; var wait = 0
+        matches.filter { it.isLive }.forEach { m ->
+            val placed = myLegs[m.id].orEmpty().filter { it.placed }
+            if (placed.isNotEmpty()) {
+                n++
+                val h = m.homeScore
+                val a = m.awayScore
+                placed.forEach { l ->
+                    val st = if (h != null && a != null) SlipLive.state(l.leg.market, l.leg.outcome, h, a, false) else null
+                    when (st) {
+                        LegLive.WINNING, LegLive.WON -> win++
+                        LegLive.LOSING, LegLive.LOST -> lose++
+                        null -> wait++
+                    }
+                }
+            }
+        }
+        LiveSum(n, win, lose, wait)
+    }
+    val myGoalsSum = remember(matches, myLegs) {
+        matches.filter { it.isLive && myLegs.containsKey(it.id) }.sumOf { (it.homeScore ?: 0) + (it.awayScore ?: 0) }
+    }
+    var flash by remember { mutableStateOf(false) }
+    var lastGoals by remember { mutableStateOf(-1) }
+    LaunchedEffect(myGoalsSum) {
+        if (lastGoals >= 0 && myGoalsSum > lastGoals) {
+            flash = true
+            delay(1800)
+            flash = false
+        }
+        lastGoals = myGoalsSum
+    }
+
+    // Befejezett összefoglaló: a lejátszott tippek és a teljesen lezárt szelvények eredménye
+    val doneSum = remember(rows, myData) {
+        var lw = 0; var ll = 0
+        val ids = HashSet<String>()
+        rows.forEach { item ->
+            ids.add(item.match.id)
+            myData.legs[item.match.id].orEmpty().filter { it.placed }.forEach { ml ->
+                when (legResult(ml.leg, item.match)) {
+                    true -> lw++
+                    false -> ll++
+                    null -> {}
+                }
+            }
+        }
+        var sw = 0; var sl = 0; var profit = 0.0
+        myData.slips.filter { s -> s.status != SlipStatus.OPEN && s.legs.isNotEmpty() && s.legs.all { it.matchId in ids } }
+            .forEach { s ->
+                if (s.status == SlipStatus.WON) sw++ else sl++
+                profit += s.profit ?: 0.0
+            }
+        DoneSum(lw, ll, sw, sl, profit)
+    }
+
+    // bajnokság-választó ablak
+    if (leagueDialog) {
+        val leagues = remember(matches) {
+            matches.groupBy { leagueKeyOf(it) }
+                .map { (k, v) -> Triple(k, v.first().leagueName + if (v.first().leagueCountry.isNotBlank()) " · " + v.first().leagueCountry else "", v.size) }
+                .sortedBy { it.second.lowercase(Locale.ROOT) }
+        }
+        AlertDialog(
+            onDismissRequest = { leagueDialog = false },
+            confirmButton = { TextButton(onClick = { leagueDialog = false }) { Text("Kész") } },
+            title = { Text("Bajnokság szűrő") },
+            text = {
+                Column(modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                    Text(
+                        "Összes bajnokság" + if (leagueKey == null) "  ✓" else "",
+                        modifier = Modifier.fillMaxWidth().clickable { leagueKey = null; leagueDialog = false }.padding(vertical = 10.dp),
+                        fontWeight = FontWeight.Bold
+                    )
+                    leagues.forEach { (k, label, n) ->
+                        Text(
+                            "$label ($n)" + if (leagueKey == k) "  ✓" else "",
+                            modifier = Modifier.fillMaxWidth().clickable { leagueKey = k; leagueDialog = false }.padding(vertical = 8.dp),
+                            fontSize = 14.sp
+                        )
+                    }
+                }
+            }
+        )
+    }
+
+    val leagueLabel = leagueKey?.substringAfter("|") ?: "Bajnokságok"
+
     CompositionLocalProvider(LocalAppColors provides LightAppColors) {
-        Column(modifier = Modifier.fillMaxSize().background(pal.page)) {
+        Box(modifier = Modifier.fillMaxSize().background(pal.page)) {
+        Column(modifier = Modifier.fillMaxSize()) {
             CardHeader(
                 pal.dark, pal.accent, selectedOffset, lastUpdated,
                 onDateSelected = { off ->
@@ -311,7 +484,7 @@ fun CardHomeScreen(
 
             if (tab == 2) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp),
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     listOf("Ma + tegnap", "Ma", "Tegnap", "📅 Kiválasztott nap").forEachIndexed { i, label ->
@@ -320,25 +493,52 @@ fun CardHomeScreen(
                 }
             }
 
-            if (tab == 1 || tab == 2) {
-                val mineCount = if (tab == 1) liveMine else null
-                val allCount = if (tab == 1) liveAll else null
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    SmallChip("Nálam" + (mineCount?.let { " $it" } ?: ""), mineOnly, pal.selected) {
-                        CardHomeSettings.updateMineOnly(context, true)
+            // szűrősor
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                when (tab) {
+                    0 -> {
+                        SmallChip("Nálam", mineFilter, pal.selected) { mineFilter = !mineFilter }
+                        SmallChip("Csak szorzóval", onlyOdds, pal.selected) { onlyOdds = !onlyOdds }
                     }
-                    SmallChip("Mind" + (allCount?.let { " $it" } ?: ""), !mineOnly, pal.selected) {
-                        CardHomeSettings.updateMineOnly(context, false)
+                    1, 2 -> {
+                        SmallChip("Nálam" + if (tab == 1) " $liveMine" else "", mineOnly, pal.selected) {
+                            CardHomeSettings.updateMineOnly(context, true)
+                        }
+                        SmallChip("Mind" + if (tab == 1) " $liveAll" else "", !mineOnly, pal.selected) {
+                            CardHomeSettings.updateMineOnly(context, false)
+                        }
+                        if (tab == 1) {
+                            SmallChip("Gólok", goalsOnly, pal.selected) { goalsOnly = !goalsOnly }
+                        } else {
+                            SmallChip("Nyert", resultFilter == 1, pal.selected) { resultFilter = if (resultFilter == 1) 0 else 1 }
+                            SmallChip("Bukott", resultFilter == 2, pal.selected) { resultFilter = if (resultFilter == 2) 0 else 2 }
+                        }
                     }
-                    if (tab == 2) {
-                        SmallChip("Nyert", resultFilter == 1, pal.selected) { resultFilter = if (resultFilter == 1) 0 else 1 }
-                        SmallChip("Bukott", resultFilter == 2, pal.selected) { resultFilter = if (resultFilter == 2) 0 else 2 }
-                    }
+                    else -> {}
                 }
+                SmallChip(leagueLabel + if (leagueKey == null) " ▾" else " ✕", leagueKey != null, pal.selected) {
+                    if (leagueKey != null) leagueKey = null else leagueDialog = true
+                }
+            }
+
+            // összefoglaló sorok
+            if (tab == 1 && liveSum.matches > 0) {
+                val bg by animateColorAsState(if (flash) Color(0xFFFFE9A8) else pal.tint, label = "liveSumBg")
+                SummaryBar(
+                    "Szelvényeid: ${liveSum.matches} élő meccs · ${liveSum.win} nyerésre áll · ${liveSum.lose} bukásra áll · ${liveSum.wait} vár",
+                    bg
+                )
+            }
+            if (tab == 2 && (doneSum.legsWon + doneSum.legsLost > 0)) {
+                val slipsPart = if (doneSum.slipsWon + doneSum.slipsLost > 0)
+                    " · Szelvények: ${doneSum.slipsWon} nyert, ${doneSum.slipsLost} bukott · " +
+                        (if (doneSum.profit > 0) "+" else "") + money(doneSum.profit)
+                else ""
+                SummaryBar("Tippek: ${doneSum.legsWon} nyert, ${doneSum.legsLost} bukott$slipsPart", pal.tint)
             }
 
             when {
@@ -363,7 +563,7 @@ fun CardHomeScreen(
                             1 -> "Most nincs élő meccs."
                             2 -> "Nincs befejezett meccs ebben az időszakban."
                             3 -> "Nincs kedvenc meccs ezen a napon."
-                            else -> "Nincs kezdés előtti meccs ezen a napon."
+                            else -> "Nincs a szűrőknek megfelelő kezdés előtti meccs."
                         }
                     )
                 else -> {
@@ -373,7 +573,10 @@ fun CardHomeScreen(
                         color = Color.White,
                         shadowElevation = 1.dp
                     ) {
-                        LazyColumn(modifier = Modifier.fillMaxSize()) {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(bottom = if (draft.isNotEmpty()) 72.dp else 0.dp)
+                        ) {
                             items(rows, key = { "${it.dayOffset}:${it.match.id}" }) { item ->
                                 CardMatchRow(
                                     m = item.match,
@@ -381,9 +584,11 @@ fun CardHomeScreen(
                                     selectedOffset = selectedOffset,
                                     kickoff = KickoffMemo.get(context, item.match.id),
                                     legs = myLegs[item.match.id].orEmpty(),
+                                    draftLeg = draftByMatch[item.match.id],
                                     extras = extrasFor(item.match),
                                     actions = actions,
                                     onToggleFavorite = onToggleFavorite,
+                                    onQuickPick = { odds, idx -> quickPick(item.match, odds, idx) },
                                     onClick = { onMatchClick(item.match.id) }
                                 )
                             }
@@ -391,6 +596,76 @@ fun CardHomeScreen(
                     }
                 }
             }
+        }
+
+        if (draft.isNotEmpty()) {
+            QuickSlipBar(
+                draft = draft,
+                stake = QuickStake.last(context),
+                modifier = Modifier.align(Alignment.BottomCenter),
+                onOpen = onOpenSlip,
+                onClear = {
+                    SlipStore(context).clearDraft()
+                    draft = emptyList()
+                }
+            )
+        }
+        }
+    }
+}
+
+@Composable
+private fun SummaryBar(text: String, bg: Color) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp),
+        shape = RoundedCornerShape(12.dp),
+        color = bg
+    ) {
+        Text(
+            text,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            color = Color(0xFF1F2937),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+    }
+}
+
+/** Lebegő szelvénysáv a listán: a készülő szelvény tippjei, eredő szorzó és a lehetséges nyeremény az utolsó tétből. */
+@Composable
+private fun QuickSlipBar(draft: List<SlipLeg>, stake: Int, modifier: Modifier, onOpen: () -> Unit, onClear: () -> Unit) {
+    val pal = CardHomeSettings.palette
+    val odd = draft.fold(1.0) { acc, l -> acc * l.odd }
+    Surface(
+        modifier = modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 10.dp).clickable(onClick = onOpen),
+        shape = RoundedCornerShape(16.dp),
+        color = pal.selected,
+        shadowElevation = 8.dp
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    "🎟 Szelvény (${draft.size}) · " + String.format(Locale.US, "%.2f", odd),
+                    color = pal.onSelected,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Text(
+                    money(stake.toDouble()) + " → " + money(stake * odd),
+                    color = pal.onSelected.copy(alpha = 0.85f),
+                    fontSize = 11.sp
+                )
+            }
+            Text("Tovább ➜", color = pal.onSelected, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text(
+                "✕",
+                color = pal.onSelected,
+                fontSize = 16.sp,
+                modifier = Modifier.clickable(onClick = onClear).padding(horizontal = 12.dp, vertical = 8.dp)
+            )
         }
     }
 }
@@ -593,9 +868,11 @@ private fun CardMatchRow(
     selectedOffset: Int,
     kickoff: String?,
     legs: List<MyLeg>,
+    draftLeg: SlipLeg?,
     extras: RowExtras,
     actions: RowActions,
     onToggleFavorite: (String) -> Unit,
+    onQuickPick: (ListOdds, Int) -> Unit,
     onClick: () -> Unit
 ) {
     val colors = LocalAppColors.current
@@ -657,15 +934,11 @@ private fun CardMatchRow(
                         odds = odds,
                         move = extras.oddsMove,
                         edge = extras.edge,
-                        onLongClick = { idx ->
-                            val (name, v) = when (idx) {
-                                0 -> "Hazai" to odds.home
-                                1 -> "Döntetlen" to odds.draw
-                                else -> "Vendég" to odds.away
-                            }
-                            actions.onAddLeg(m, name, v)
-                        },
-                        onClick = onClick
+                        selected = if (draftLeg != null && draftLeg.market == X12) {
+                            when (draftLeg.outcome) { "Hazai" -> 0; "Döntetlen" -> 1; "Vendég" -> 2; else -> null }
+                        } else null,
+                        onPick = { idx -> onQuickPick(odds, idx) },
+                        onOpen = onClick
                     )
                 }
             }
@@ -706,8 +979,9 @@ private fun CardOddsChips(
     odds: ListOdds,
     move: OddsMove?,
     edge: Pair<Int, Int>?,
-    onLongClick: (Int) -> Unit,
-    onClick: () -> Unit
+    selected: Int?,
+    onPick: (Int) -> Unit,
+    onOpen: () -> Unit
 ) {
     val pal = CardHomeSettings.palette
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -724,33 +998,35 @@ private fun CardOddsChips(
         val values = listOf("1" to odds.home, "X" to odds.draw, "2" to odds.away)
         values.forEachIndexed { index, (label, value) ->
             val fav = index == odds.favourite
+            val sel = selected == index
             val dir = move?.at(index) ?: 0
+            val textColor = if (sel) pal.onSelected else Color(0xFF222222)
             Column(
                 modifier = Modifier
                     .width(46.dp)
                     .height(44.dp)
-                    .background(pal.tint, RoundedCornerShape(10.dp))
-                    .combinedClickable(onClick = onClick, onLongClick = { onLongClick(index) }),
+                    .background(if (sel) pal.selected else pal.tint, RoundedCornerShape(10.dp))
+                    .combinedClickable(onClick = { onPick(index) }, onLongClick = onOpen),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(label, color = Color(0xFF555555), fontSize = 9.sp, lineHeight = 11.sp)
+                    Text(label, color = if (sel) pal.onSelected else Color(0xFF555555), fontSize = 9.sp, lineHeight = 11.sp)
                     if (edge != null && edge.first == index) {
-                        Text("+" + edge.second + "%", color = Color(0xFF157A3A), fontSize = 8.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                        Text("+" + edge.second + "%", color = if (sel) pal.onSelected else Color(0xFF157A3A), fontSize = 8.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
                     } else if (dir != 0) {
                         Text(
                             if (dir > 0) "▲" else "▼",
-                            color = if (dir > 0) Color(0xFF157A3A) else Color(0xFFB42318),
+                            color = if (sel) pal.onSelected else if (dir > 0) Color(0xFF157A3A) else Color(0xFFB42318),
                             fontSize = 8.sp
                         )
                     }
                 }
                 Text(
                     if (value >= 10.0) String.format(Locale.US, "%.1f", value) else String.format(Locale.US, "%.2f", value),
-                    color = if (fav) pal.accent else Color(0xFF222222),
+                    color = if (fav && !sel) pal.accent else textColor,
                     fontSize = 14.sp,
-                    fontWeight = if (fav) FontWeight.ExtraBold else FontWeight.SemiBold,
+                    fontWeight = if (fav || sel) FontWeight.ExtraBold else FontWeight.SemiBold,
                     maxLines = 1
                 )
             }
