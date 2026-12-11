@@ -118,6 +118,68 @@ object ListOddsService {
 
     fun get(matchId: String): ListOdds? = tippmix[matchId] ?: odds[matchId]
 
+    /** A lista egyéb piacai (G/G, gólvonalak) a Tippmix / PRO adatból; a [loadTippmix] tölti. */
+    class ListBook(val btts: List<Double>?, val totals: Map<String, List<Double>>)
+
+    private val books = ConcurrentHashMap<String, ListBook>()
+    private val booksStored = LinkedHashMap<String, ListBook>()
+    private var booksLoaded = false
+    private const val KEY_BOOKS = "books"
+    private const val MAX_BOOKS = 800
+
+    fun book(matchId: String): ListBook? = books[matchId]
+
+    private fun bookOf(r: TippmixOdds): ListBook? {
+        val b = r.tippmix?.takeIf { !it.isEmpty } ?: r.pro?.takeIf { !it.isEmpty } ?: return null
+        val btts = b.btts?.takeIf { it.size == 2 && it.all { v -> v > 1.0 } }
+        val tot = b.totals.filterValues { it.size == 2 && it.all { v -> v > 1.0 } }
+        return if (btts == null && tot.isEmpty()) null else ListBook(btts, tot)
+    }
+
+    @Synchronized
+    private fun ensureBooks(context: Context) {
+        if (booksLoaded) return
+        booksLoaded = true
+        val raw = try {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_BOOKS, null)
+        } catch (e: Exception) {
+            AppLog.warn("ListOddsService", e)
+            null
+        } ?: return
+        raw.lineSequence().forEach { line ->
+            val p = line.split("\t")
+            if (p.size != 3) return@forEach
+            val btts = p[1].split(",").mapNotNull { it.toDoubleOrNull() }.takeIf { it.size == 2 }
+            val tot = LinkedHashMap<String, List<Double>>()
+            p[2].split(";").forEach { part ->
+                val kv = part.split("=")
+                if (kv.size != 2) return@forEach
+                val v = kv[1].split(",").mapNotNull { it.toDoubleOrNull() }
+                if (v.size == 2) tot[kv[0]] = v
+            }
+            if (btts != null || tot.isNotEmpty()) booksStored[p[0]] = ListBook(btts, tot)
+        }
+    }
+
+    @Synchronized
+    private fun persistBooks(context: Context, ids: Collection<String>) {
+        ensureBooks(context)
+        ids.forEach { id ->
+            val b = books[id] ?: return@forEach
+            booksStored.remove(id)
+            booksStored[id] = b
+        }
+        while (booksStored.size > MAX_BOOKS) {
+            val first = booksStored.keys.firstOrNull() ?: break
+            booksStored.remove(first)
+        }
+        val text = booksStored.entries.joinToString("\n") { (id, b) ->
+            id + "\t" + (b.btts?.joinToString(",") ?: "") + "\t" +
+                b.totals.entries.joinToString(";") { (k, v) -> k + "=" + v.joinToString(",") }
+        }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_BOOKS, text).apply()
+    }
+
     /**
      * Ha a Tippmix valamelyik 1X2 szorzója legalább 7%-kal magasabb a StatPal (piaci) szorzónál:
      * (kimenetel indexe 0..2, eltérés %-ban). Különben null. Csak két, már betöltött szám összevetése.
@@ -249,9 +311,13 @@ object ListOddsService {
     /** Tárolt Tippmix szorzók betöltése a listához (API-hívás nélkül). */
     private fun seedTippmix(context: Context, matches: List<Match>): Boolean {
         ensureTmStored(context)
+        ensureBooks(context)
         var changed = false
         synchronized(this) {
             matches.forEach { m ->
+                if (!books.containsKey(m.id)) {
+                    booksStored[m.id]?.let { books[m.id] = it; changed = true }
+                }
                 if (!tippmix.containsKey(m.id)) {
                     tmStored[m.id]?.let { (n, b) ->
                         tippmix[m.id] = n
@@ -282,6 +348,7 @@ object ListOddsService {
         val todo = matches.filter { ListFilter.isUpcoming(it) && now - (tmFetched[it.id] ?: 0L) > TM_REFRESH_MS }
         if (todo.isEmpty()) return
         val updatedIds = HashSet<String>()
+        val bookIds = HashSet<String>()
         var changed = false
         for (chunk in todo.chunked(40)) {
             val results = try {
@@ -298,6 +365,11 @@ object ListOddsService {
                 val r = results[m.id] ?: return@forEach
                 if (r.status == "error" || r.status == "budget") stop = true
                 if (r.status in setOf("ok", "empty", "notfound")) tmFetched[m.id] = now
+                bookOf(r)?.let { nb ->
+                    books[m.id] = nb
+                    bookIds.add(m.id)
+                    changed = true
+                }
                 val picked = pickTippmix(r) ?: return@forEach
                 if (!tmBaseline.containsKey(m.id)) tmBaseline[m.id] = picked
                 if (tippmix[m.id] != picked) {
@@ -312,6 +384,13 @@ object ListOddsService {
         if (updatedIds.isNotEmpty()) {
             try {
                 persistTm(app, updatedIds)
+            } catch (e: Exception) {
+                AppLog.warn("ListOddsService", e)
+            }
+        }
+        if (bookIds.isNotEmpty()) {
+            try {
+                persistBooks(app, bookIds)
             } catch (e: Exception) {
                 AppLog.warn("ListOddsService", e)
             }
