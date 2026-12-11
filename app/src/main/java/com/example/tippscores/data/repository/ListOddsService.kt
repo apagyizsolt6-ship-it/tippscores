@@ -9,6 +9,7 @@ import com.example.tippscores.data.local.ApiCallBreakdown
 import com.example.tippscores.data.local.ApiPreferences
 import com.example.tippscores.data.local.OddsHistoryStore
 import com.example.tippscores.domain.ListFilter
+import com.example.tippscores.notifications.TippmixWatcher
 import com.example.tippscores.domain.OddsMove
 import com.example.tippscores.domain.OddsMoves
 import com.example.tippscores.data.model.Match
@@ -116,6 +117,19 @@ object ListOddsService {
     private const val TM_REFRESH_MS = 20 * 60 * 1000L
 
     fun get(matchId: String): ListOdds? = tippmix[matchId] ?: odds[matchId]
+
+    /**
+     * Ha a Tippmix valamelyik 1X2 szorzója legalább 7%-kal magasabb a StatPal (piaci) szorzónál:
+     * (kimenetel indexe 0..2, eltérés %-ban). Különben null. Csak két, már betöltött szám összevetése.
+     */
+    fun edge(matchId: String): Pair<Int, Int>? {
+        val t = tippmix[matchId] ?: return null
+        val s = odds[matchId] ?: return null
+        val ratios = doubleArrayOf(t.home / s.home - 1.0, t.draw / s.draw - 1.0, t.away / s.away - 1.0)
+        var best = 0
+        for (i in 1..2) if (ratios[i] > ratios[best]) best = i
+        return if (ratios[best] >= 0.07) best to Math.round(ratios[best] * 100).toInt().coerceAtMost(99) else null
+    }
 
     /** A szorzó mozgása az első látott értékhez képest; null, ha nincs érdemi változás. */
     fun move(matchId: String): OddsMove? {
@@ -250,7 +264,7 @@ object ListOddsService {
         return changed
     }
 
-    private fun pickTippmix(r: com.example.tippscores.data.repository.TippmixOdds): ListOdds? {
+    internal fun pickTippmix(r: com.example.tippscores.data.repository.TippmixOdds): ListOdds? {
         r.tippmix?.x12?.takeIf { it.size == 3 }?.let { return ListOdds(it[0], it[1], it[2], "T") }
         r.pro?.x12?.takeIf { it.size == 3 }?.let { return ListOdds(it[0], it[1], it[2], "P") }
         return null
@@ -301,6 +315,16 @@ object ListOddsService {
             } catch (e: Exception) {
                 AppLog.warn("ListOddsService", e)
             }
+        }
+        // A kedvenc / követett meccseket a háttérfigyelő is nézi (szorzómozgás-riasztás)
+        try {
+            TippmixWatcher.register(
+                app,
+                matches.filter { (it.isFavorite || it.isHomeTeamFollowed || it.isAwayTeamFollowed) && tippmix.containsKey(it.id) }
+                    .map { it to tippmix.getValue(it.id) }
+            )
+        } catch (e: Exception) {
+            AppLog.warn("ListOddsService", e)
         }
         if (changed) version++
     }

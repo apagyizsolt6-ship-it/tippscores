@@ -139,15 +139,19 @@ object TippmixOddsService {
      * Több meccs egyszerre (a szerver 10-esével kéri le a szolgáltatótól): meccsazonosító -> szorzók.
      * Ami nem érkezett meg, hiányzik a térképből. Blokkoló: háttérszálról hívandó.
      */
-    fun getMany(context: Context, matches: List<Match>): Map<String, TippmixOdds> {
+    fun getMany(context: Context, matches: List<Match>): Map<String, TippmixOdds> =
+        getManyRaw(context, matches.map { Triple(it.id, it.homeTeam, it.awayTeam) })
+
+    /** Mint a [getMany], de (azonosító, hazai, vendég) hármasokból (pl. szelvény lábaiból), Match nélkül. */
+    fun getManyRaw(context: Context, matches: List<Triple<String, String, String>>): Map<String, TippmixOdds> {
         val prefs = PushPrefs(context.applicationContext)
         if (matches.isEmpty() || prefs.baseUrl().isEmpty() || prefs.familyCode.isBlank()) return emptyMap()
         val arr = JSONArray()
-        matches.forEach { m ->
-            arr.put(JSONObject().put("id", m.id).put("home", m.homeTeam).put("away", m.awayTeam))
+        matches.forEach { (id, home, away) ->
+            arr.put(JSONObject().put("id", id).put("home", home).put("away", away))
         }
         val res = PushServerClient.post(prefs.baseUrl(), "/v1/tippmix", prefs.familyCode, JSONObject().put("matches", arr))
-        if (!res.ok) return mapOf(matches.first().id to TippmixOdds("error", message = res.message))
+        if (!res.ok) return mapOf(matches.first().first to TippmixOdds("error", message = res.message))
         val out = HashMap<String, TippmixOdds>()
         try {
             val results = JSONObject(res.body).getJSONObject("results")
