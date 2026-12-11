@@ -885,10 +885,8 @@ fun MatchDetailScreen(
                                 }
 
                                 if (!TipStore.isFinishedStatus(match.status)) {
-                                    if (!cardStyle) {
-                                        Spacer(Modifier.height(10.dp))
-                                        com.example.tippscores.ui.components.TippmixOddsCard(match = match)
-                                    }
+                                    Spacer(Modifier.height(10.dp))
+                                    com.example.tippscores.ui.components.TippmixOddsCard(match = match)
                                     Spacer(Modifier.height(10.dp))
                                     OddsAlertCard(
                                         matchId = match.id,
