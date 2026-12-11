@@ -679,6 +679,31 @@ fun MatchListScreen(
                         android.widget.Toast.LENGTH_SHORT
                     ).show()
                 }
+            },
+            onAddManualLeg = { m, outcome, odd ->
+                val p = (1.0 / odd).coerceIn(0.001, 0.999)
+                val added = com.example.tippscores.data.local.SlipStore(viewContext).addToDraft(
+                    com.example.tippscores.data.local.SlipLeg(
+                        matchId = m.id,
+                        homeTeam = m.homeTeam,
+                        awayTeam = m.awayTeam,
+                        leagueName = m.leagueName,
+                        market = "Mérkőzés kimenetele (1X2)",
+                        outcome = outcome,
+                        odd = odd,
+                        modelProb = p,
+                        marketProb = p,
+                        allOdds = outcome + "=" + String.format(java.util.Locale.US, "%.2f", odd),
+                        manual = true
+                    )
+                )
+                if (added) marksVersion++
+                android.widget.Toast.makeText(
+                    viewContext,
+                    if (added) "Szelvényre került (kézi szorzó): ${TeamNames.display(m.homeTeam)} – ${TeamNames.display(m.awayTeam)}"
+                    else "Nem fér a szelvényre",
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
             }
         )
     }
