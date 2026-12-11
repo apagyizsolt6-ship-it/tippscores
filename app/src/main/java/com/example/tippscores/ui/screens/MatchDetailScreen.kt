@@ -837,6 +837,8 @@ fun MatchDetailScreen(
 
                                 if (!TipStore.isFinishedStatus(match.status)) {
                                     Spacer(Modifier.height(10.dp))
+                                    com.example.tippscores.ui.components.TippmixOddsCard(match = match)
+                                    Spacer(Modifier.height(10.dp))
                                     OddsAlertCard(
                                         matchId = match.id,
                                         leagueId = match.leagueId,
