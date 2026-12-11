@@ -175,7 +175,9 @@ fun MatchListScreen(
     // Igaz, ha egy másik képernyő takarja a listát (ilyenkor nem kezeli a Vissza gombot, nem frissít).
     isCovered: Boolean = false,
     // Az alsó sáv új fülei (Szelvény, Tippek, Áttekintő, Statisztika) tartalma: (fül-kulcs, fülváltás, meccs megnyitása)
-    sectionContent: @Composable (String, (String) -> Unit, (String) -> Unit) -> Unit = { _, _, _ -> }
+    sectionContent: @Composable (String, (String) -> Unit, (String) -> Unit) -> Unit = { _, _, _ -> },
+    // Más nap meccseinek betöltése (a kártyás főképernyő Befejezett fülén a tegnapi meccsekhez)
+    dayLoader: (suspend (Int, Boolean) -> List<Match>)? = null
 ) {
 
     val colors = LocalAppColors.current
@@ -1081,7 +1083,11 @@ fun MatchListScreen(
                     onDateSelected = onDateSelected,
                     onRefresh = onRefresh,
                     onOpenSettings = { showSettingsDialog = true },
-                    onMatchClick = onMatchClick
+                    onMatchClick = onMatchClick,
+                    extrasFor = { m -> rowExtrasFor(m, null) },
+                    actions = rowActions,
+                    onToggleFavorite = onToggleFavorite,
+                    dayLoader = dayLoader
                 )
             }
         } else
