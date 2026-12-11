@@ -209,7 +209,15 @@ fun MatchDetailScreen(
     onOpenSlip: (() -> Unit)? = null
 ) {
     val colors = LocalAppColors.current
-    var selectedTab by remember { mutableIntStateOf(DetailTabRequest.pending ?: 0) }
+    com.example.tippscores.ui.theme.CardHomeSettings.ensureLoaded(androidx.compose.ui.platform.LocalContext.current)
+    val cardStyle = com.example.tippscores.ui.theme.CardHomeSettings.isCard
+    // Kártyás stílusban a még el nem kezdődött meccs a Szorzók fülön nyílik
+    var selectedTab by remember {
+        mutableIntStateOf(
+            DetailTabRequest.pending
+                ?: if (cardStyle && match != null && !match.isLive && !TipStore.isFinishedStatus(match.status)) 6 else 0
+        )
+    }
     // Másik képernyőről kért fül (pl. a lista szorzóira koppintva a Szorzók)
     val requestedDetailTab = DetailTabRequest.pending
     LaunchedEffect(requestedDetailTab) {
@@ -311,24 +319,29 @@ fun MatchDetailScreen(
         onDispose { ThemeSettings.activeTabKey = previous }
     }
 
-    // Kártyás főképernyő-stílusnál a részletek is a kártyás színt kapják (fejléc + alsó sáv)
-    com.example.tippscores.ui.theme.CardHomeSettings.ensureLoaded(androidx.compose.ui.platform.LocalContext.current)
-    val cardStyle = com.example.tippscores.ui.theme.CardHomeSettings.isCard
+    val cardPal = com.example.tippscores.ui.theme.CardHomeSettings.palette
     Scaffold(
-        containerColor = ThemeSettings.tabBackgroundFor("DETAIL", colors.screenBackground, colors.isDark),
+        containerColor = if (cardStyle && !colors.isDark) cardPal.page
+        else ThemeSettings.tabBackgroundFor("DETAIL", colors.screenBackground, colors.isDark),
         bottomBar = {
             if (cardStyle && match != null && !match.isLive && !TipStore.isFinishedStatus(match.status)) {
                 com.example.tippscores.ui.components.CardDetailBottomBar(match = match, onOpenSlip = onOpenSlip)
             }
         },
         topBar = {
+            if (cardStyle) {
+                com.example.tippscores.ui.components.CardDetailHeader(
+                    match = match,
+                    finished = match != null && TipStore.isFinishedStatus(match.status),
+                    onBack = onBack,
+                    onToggleFavorite = onToggleFavorite,
+                    onColor = { showDetailColor = true }
+                )
+            } else {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .then(
-                        if (cardStyle) Modifier.background(com.example.tippscores.ui.theme.CardHomeSettings.palette.dark)
-                        else Modifier.premiumTopBar()
-                    )
+                    .premiumTopBar()
                     .padding(horizontal = 12.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -355,6 +368,7 @@ fun MatchDetailScreen(
                         .padding(horizontal = 8.dp)
                         .clickable { showDetailColor = true }
                 )
+            }
             }
         }
     ) { paddingValues ->
@@ -389,6 +403,7 @@ fun MatchDetailScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            if (!cardStyle) {
             item {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -467,17 +482,30 @@ fun MatchDetailScreen(
                 }
             }
 
+            }
+            if (!cardStyle || match.isLive) {
             item {
                 PinMatchButton(match = match, colors = colors)
             }
+            }
 
-            item {
+            if (!cardStyle) item {
                 if (details?.hasPrediction == true || details?.hasWeather == true || details?.hasInjuries == true) {
                     ExtraInfoCard(details)
                 }
             }
 
             item {
+            if (cardStyle) {
+                val upcomingNow = !match.isLive && !TipStore.isFinishedStatus(match.status)
+                val order = if (upcomingNow) listOf(6, 4, 5, 8, 3, 2, 7, 9, 0, 1) else listOf(1, 0, 2, 6, 4, 5, 8, 9, 3, 7)
+                val names = listOf("Statisztika", "Események", "Összeállítás", "Előzetes", "Tipp", "Forma / H2H", "Szorzók", "Történetek", "Tabella", "Előrejelzés")
+                com.example.tippscores.ui.components.CardDetailTabs(
+                    selected = selectedTab,
+                    tabs = order.map { it to names[it] },
+                    onSelect = { selectedTab = it }
+                )
+            } else {
             ScrollableTabRow(
                     selectedTabIndex = selectedTab,
                     containerColor = colors.cardBackground,
@@ -500,6 +528,7 @@ fun MatchDetailScreen(
                         )
                     }
                 }
+            }
             }
 
             if (detailsLoading && selectedTab !in SELF_LOADED_TABS) {
@@ -839,20 +868,27 @@ fun MatchDetailScreen(
                             } else {
                                 // Kezdés előtt (és a meccs után): meccs előtti szorzók
                                 if (cardStyle && !TipStore.isFinishedStatus(match.status)) {
-                                    com.example.tippscores.ui.components.CardPopularOdds(match = match, odds = preview?.odds)
-                                    Spacer(Modifier.height(10.dp))
+                                    com.example.tippscores.ui.components.CardGroupedOdds(
+                                        match = match,
+                                        odds = preview?.odds,
+                                        loading = previewLoading,
+                                        onOpenSlip = onOpenSlip
+                                    )
+                                } else {
+                                    PrematchOddsSection(
+                                        odds = preview?.odds,
+                                        loading = previewLoading,
+                                        finished = TipStore.isFinishedStatus(match.status),
+                                        match = match,
+                                        onOpenSlip = onOpenSlip
+                                    )
                                 }
-                                PrematchOddsSection(
-                                    odds = preview?.odds,
-                                    loading = previewLoading,
-                                    finished = TipStore.isFinishedStatus(match.status),
-                                    match = match,
-                                    onOpenSlip = onOpenSlip
-                                )
 
                                 if (!TipStore.isFinishedStatus(match.status)) {
-                                    Spacer(Modifier.height(10.dp))
-                                    com.example.tippscores.ui.components.TippmixOddsCard(match = match)
+                                    if (!cardStyle) {
+                                        Spacer(Modifier.height(10.dp))
+                                        com.example.tippscores.ui.components.TippmixOddsCard(match = match)
+                                    }
                                     Spacer(Modifier.height(10.dp))
                                     OddsAlertCard(
                                         matchId = match.id,

@@ -248,8 +248,10 @@ fun CardHomeScreen(
             3 -> matches.filter { it.isFavorite || it.isHomeTeamFollowed || it.isAwayTeamFollowed }
                 .sortedBy { kickoffMin(it) ?: if (it.isLive) -1 else Int.MAX_VALUE }
                 .map { CardItem(it, selectedOffset) }
+            // Összes: csak a még el nem kezdődött meccsek (az élők az Élő, a lejátszottak a Befejezett fülön vannak)
             else -> matches
-                .sortedBy { kickoffMin(it) ?: if (it.isLive) -1 else Int.MAX_VALUE }
+                .filter { !it.isLive && !ListFilter.isFinished(it) }
+                .sortedBy { kickoffMin(it) ?: Int.MAX_VALUE }
                 .map { CardItem(it, selectedOffset) }
         }
     }
@@ -346,7 +348,7 @@ fun CardHomeScreen(
                             1 -> "Most nincs élő meccs."
                             2 -> "Nincs befejezett meccs ebben az időszakban."
                             3 -> "Nincs kedvenc meccs ezen a napon."
-                            else -> "Nincs meccs ezen a napon."
+                            else -> "Nincs kezdés előtti meccs ezen a napon."
                         }
                     )
                 else -> {
@@ -450,7 +452,7 @@ private fun CardHeader(
             Column(modifier = Modifier.weight(1f)) {
                 Text("Foci", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
                 Text(
-                    dateText + if (!lastUpdated.isNullOrBlank()) " · Frissítve $lastUpdated" else "",
+                    dateText + if (!lastUpdated.isNullOrBlank()) " · $lastUpdated" else "",
                     color = Color.White.copy(alpha = 0.8f),
                     fontSize = 12.sp,
                     maxLines = 1,
