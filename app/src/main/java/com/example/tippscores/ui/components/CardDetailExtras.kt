@@ -325,6 +325,41 @@ private fun PopularBody(match: Match, odds: OddsInfo?, onAdded: () -> Unit) {
     }
     Spacer(Modifier.height(4.dp))
     PopularRow("Piaci átlag", avg, colors.primaryText, null)
+    val moveCtx = LocalContext.current
+    val moves: List<Pair<Double, Double>?> = remember(match.id) {
+        val pts = com.example.tippscores.data.local.OddsHistoryStore.points(moveCtx, match.id)
+        listOf("Hazai", "Döntetlen", "Vendég").map { o ->
+            fun v(p: com.example.tippscores.data.local.OddsPoint): Double? =
+                p.odds.entries.firstOrNull { it.key.contains("1X2") && it.key.endsWith("|$o") }?.value
+            val a = pts.firstNotNullOfOrNull { v(it) }
+            val b = pts.asReversed().firstNotNullOfOrNull { v(it) }
+            if (a != null && b != null && pts.size >= 2 && kotlin.math.abs(a - b) >= 0.005) a to b else null
+        }
+    }
+    if (moves.any { it != null }) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text("Mozgás", modifier = Modifier.width(78.dp), color = colors.secondaryText, fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1)
+            moves.forEach { mv ->
+                Text(
+                    if (mv == null) "–" else fmt(mv.first) + (if (mv.second > mv.first) " ▲ " else " ▼ ") + fmt(mv.second),
+                    modifier = Modifier.weight(1f),
+                    textAlign = TextAlign.Center,
+                    color = when {
+                        mv == null -> colors.secondaryText
+                        mv.second > mv.first -> Color(0xFF16A34A)
+                        else -> Color(0xFFDC2626)
+                    },
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
+                )
+            }
+        }
+    }
     val s = state
     val tm: TippmixBook? = s?.tippmix?.takeIf { it.x12 != null }
     val pro: TippmixBook? = s?.pro?.takeIf { it.x12 != null }

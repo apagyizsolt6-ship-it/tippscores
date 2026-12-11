@@ -82,6 +82,19 @@ fun CardHomeStyleSection() {
                 }
             }
         }
+        Surface(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).clickable { CardHomeSettings.updateColor(context, CardHomeSettings.AUTO_INDEX) },
+            shape = RoundedCornerShape(10.dp),
+            color = if (chosenColor == CardHomeSettings.AUTO_INDEX) pal.selected else MaterialTheme.colorScheme.surfaceVariant
+        ) {
+            Text(
+                (if (chosenColor == CardHomeSettings.AUTO_INDEX) "✓ " else "") + "🎨 Auto – a kedvenc csapatom logójából",
+                modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp, horizontal = 12.dp),
+                color = if (chosenColor == CardHomeSettings.AUTO_INDEX) pal.onSelected else MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp
+            )
+        }
         Text(
             (if (chosenColor == CardHomeSettings.CUSTOM_INDEX) "✓ " else "") + "Egyedi szín – húzd a csúszkát",
             fontSize = 12.sp,
@@ -97,6 +110,19 @@ fun CardHomeStyleSection() {
             listOf(pc.dark, pc.mid, pc.tint).forEach { col ->
                 Box(Modifier.weight(1f).height(24.dp).clip(RoundedCornerShape(6.dp)).background(col))
             }
+        }
+    }
+    if (style == CardHomeSettings.STYLE_CARD) {
+        Spacer(Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth().clickable { CardHomeSettings.updateLogos(context, !CardHomeSettings.showLogos) },
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Csapatlogók a listában", modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            androidx.compose.material3.Switch(
+                checked = CardHomeSettings.showLogos,
+                onCheckedChange = { CardHomeSettings.updateLogos(context, it) }
+            )
         }
     }
     Spacer(Modifier.height(12.dp))
