@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 
@@ -59,6 +60,10 @@ object CardHomeSettings {
     var customHue by mutableFloatStateOf(262f)
         private set
 
+    /** Az Élő és a Befejezett fülön csak a saját (szelvényen lévő / kedvenc) meccsek látszanak. */
+    var mineOnly by mutableStateOf(true)
+        private set
+
     private var loaded = false
 
     val isCard: Boolean get() = style == STYLE_CARD
@@ -87,6 +92,7 @@ object CardHomeSettings {
         style = p.getInt("style", STYLE_CLASSIC)
         colorIndex = p.getInt("color", 0)
         customHue = p.getFloat("hue", 262f)
+        mineOnly = p.getBoolean("mine", true)
         loaded = true
     }
 
@@ -102,6 +108,11 @@ object CardHomeSettings {
     fun updateColor(context: Context, value: Int) {
         colorIndex = value
         save(context) { putInt("color", value) }
+    }
+
+    fun updateMineOnly(context: Context, value: Boolean) {
+        mineOnly = value
+        save(context) { putBoolean("mine", value) }
     }
 
     fun updateCustomHue(context: Context, value: Float) {
