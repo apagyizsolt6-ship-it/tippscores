@@ -144,7 +144,7 @@ data class ValueScan(
 
 /** Számlálók a szöglet-/laptippek keresésének szűrőihez: megmutatja, hol akad el a folyamat. */
 object CountDiag {
-    private val n = java.util.concurrent.atomic.AtomicIntegerArray(14)
+    private val n = java.util.concurrent.atomic.AtomicIntegerArray(16)
     private const val MATCHES = 0
     private const val NO_STATS = 1
     private const val NO_MARKET = 2
@@ -158,14 +158,16 @@ object CountDiag {
     private const val LINES = 10
     private const val RAW_ZERO = 11
     private const val NO_TEAM = 12
+    private const val ODD_RANGE = 13
 
-    fun reset() { for (i in 0 until 14) n.set(i, 0) }
+    fun reset() { for (i in 0 until 16) n.set(i, 0) }
     fun matches() = n.incrementAndGet(MATCHES)
     fun noStats() = n.incrementAndGet(NO_STATS)
     fun noMarket() = n.incrementAndGet(NO_MARKET)
     fun lines() = n.incrementAndGet(LINES)
     fun rawZero() = n.incrementAndGet(RAW_ZERO)
     fun noTeam() = n.incrementAndGet(NO_TEAM)
+    fun oddRange() = n.incrementAndGet(ODD_RANGE)
     fun lowSample() = n.incrementAndGet(LOW_SAMPLE)
     fun oneSided() = n.incrementAndGet(ONE_SIDED)
     fun filtered() = n.incrementAndGet(FILTERED)
@@ -179,7 +181,7 @@ object CountDiag {
         return "Szöglet/lap: ${n.get(MATCHES)} meccs • nincs bajnoki statisztika: ${n.get(NO_STATS)} • " +
             "nincs szöglet/lap szorzó: ${n.get(NO_MARKET)} • vonal: ${n.get(LINES)} " +
             "(nincs elég csapatadat ${n.get(NO_TEAM)}, kevés minta ${n.get(LOW_SAMPLE)}, egyoldalas ${n.get(ONE_SIDED)}) • " +
-            "kimenetel kiesett: szűrő ${n.get(FILTERED)}, modell nem számolható ${n.get(RAW_ZERO)}, kicsi az eltérés ${n.get(NO_GAP)}, " +
+            "kimenetel kiesett: kevés iroda ${n.get(FILTERED)}, szorzó-tartomány ${n.get(ODD_RANGE)}, modell nem számolható ${n.get(RAW_ZERO)}, kicsi az eltérés ${n.get(NO_GAP)}, " +
             "kicsi az előny ${n.get(LOW_EDGE)}, alacsony megbízhatóság ${n.get(LOW_CONF)} • tipp: ${n.get(PASSED)}"
     }
 }
@@ -227,7 +229,8 @@ object ValueTipFinder {
 
     /** Szöglet / lap: legalább ennyi meccs adatából legyen a várható érték, és nagyobb várható érték kell. */
     private const val COUNT_MIN_SAMPLE = 5
-    private const val COUNT_MIN_EDGE = 0.05
+    private const val COUNT_MIN_EDGE = 0.035
+    private const val COUNT_MIN_BOOKMAKERS = 2
     private const val COUNT_MAX_GAP = 0.12
     private const val MAX_TIPS = 120
     private const val MAX_SUSPICIOUS = 15
@@ -783,8 +786,8 @@ object ValueTipFinder {
                 val marketKind = if (isCorner) BetMarkets.CORNER_MARKET else BetMarkets.CARD_MARKET
                 for (outcome in listOf(over, under)) {
                     val fair = fairOf.getValue(outcome)
-                    if (outcome.bookmakerCount < MIN_BOOKMAKERS) { CountDiag.filtered(); continue }
-                    if (outcome.best < MIN_ODD || outcome.best > MAX_ODD) { CountDiag.filtered(); continue }
+                    if (outcome.bookmakerCount < COUNT_MIN_BOOKMAKERS) { CountDiag.filtered(); continue }
+                    if (outcome.best < MIN_ODD || outcome.best > MAX_ODD) { CountDiag.oddRange(); continue }
 
                     val raw = BetMarkets.jointProbability(
                         listOf(outcome.label), usable.expectedHomeGoals, usable.expectedAwayGoals, counts
