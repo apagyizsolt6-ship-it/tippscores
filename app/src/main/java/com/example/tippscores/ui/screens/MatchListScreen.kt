@@ -582,6 +582,8 @@ fun MatchListScreen(
                     marksNow.containsKey(it.id) || isLeagueFeatured(groupKey(it), it.presetOrder)
                 }
             }
+            // Először a Tippmix / TippmixPRO szorzók (ha a családi szerver be van állítva), utána a hiányzó StatPal szorzók
+            com.example.tippscores.data.repository.ListOddsService.loadTippmix(viewContext, ordered)
             com.example.tippscores.data.repository.ListOddsService.load(viewContext, ordered)
         }
     }
