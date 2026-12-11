@@ -593,6 +593,16 @@ fun MatchListScreen(
         }
     }
 
+    // A Tippmix szorzók újrapróbálása: ami az első kérésnél még nem volt kint (vagy nem párosodott), 20 percenként újra megy
+    LaunchedEffect(oddsKey, showOdds, isCovered, selectedTab) {
+        if (showOdds && !isCovered && (selectedTab == BottomTab.ALL || selectedTab == BottomTab.FAVORITES)) {
+            while (true) {
+                kotlinx.coroutines.delay(21 * 60 * 1000L)
+                com.example.tippscores.data.repository.ListOddsService.loadTippmix(viewContext, matches)
+            }
+        }
+    }
+
     // Előző szezonok letöltése a látható bajnokságokhoz (kiemeltek előre, hívásonként néhány): a modell előzetese
     LaunchedEffect(oddsKey) {
         if (!isCovered && matches.isNotEmpty()) {
