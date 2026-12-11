@@ -196,6 +196,8 @@ fun MatchListScreen(
     val viewContext = androidx.compose.ui.platform.LocalContext.current
     com.example.tippscores.data.local.UiLayout.ensureLoaded(viewContext)
     var showAppearance by remember { mutableStateOf(false) }
+    com.example.tippscores.ui.theme.CardHomeSettings.ensureLoaded(viewContext)
+    val cardHome = com.example.tippscores.ui.theme.CardHomeSettings.isCard && selectedTab == BottomTab.ALL
     var showTabColor by remember { mutableStateOf(false) }
     var statusFilter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(com.example.tippscores.domain.ListStatus.ALL) }
     var liveSort by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(com.example.tippscores.domain.LiveSort.LEAGUE) }
@@ -736,7 +738,9 @@ fun MatchListScreen(
 
         topBar = {
 
-            if (selectedTab.isSection()) {
+            if (cardHome) {
+                // a kártyás főképernyő saját fejlécet rajzol
+            } else if (selectedTab.isSection()) {
                 // A Szelvény / Tippek / Áttekintő / Statisztika fülek egyszerű fejléce
                 Row(
                     modifier = Modifier
@@ -1060,6 +1064,24 @@ fun MatchListScreen(
                         leagueFilter = null
                     },
                     onMatchClick
+                )
+            }
+        } else if (cardHome) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues)
+            ) {
+                com.example.tippscores.ui.screens.CardHomeScreen(
+                    matches = matches,
+                    selectedOffset = selectedOffset,
+                    lastUpdated = lastUpdated,
+                    isLoading = isLoading,
+                    errorMessage = errorMessage,
+                    onDateSelected = onDateSelected,
+                    onRefresh = onRefresh,
+                    onOpenSettings = { showSettingsDialog = true },
+                    onMatchClick = onMatchClick
                 )
             }
         } else
