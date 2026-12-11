@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -37,7 +38,10 @@ import androidx.compose.ui.unit.sp
 import com.example.tippscores.data.local.SlipStore
 import com.example.tippscores.data.localization.TeamNames
 import com.example.tippscores.data.model.Match
+import com.example.tippscores.data.local.SlipLeg
 import com.example.tippscores.data.model.OddsInfo
+import com.example.tippscores.data.model.OddsMarket
+import com.example.tippscores.domain.BetMarkets
 import com.example.tippscores.data.repository.TippmixBook
 import com.example.tippscores.data.repository.TippmixOdds
 import com.example.tippscores.data.repository.TippmixOddsService
@@ -265,12 +269,10 @@ fun CardGroupedOdds(match: Match, odds: OddsInfo?, loading: Boolean, onOpenSlip:
                         HorizontalDivider(color = colors.divider.copy(alpha = 0.35f))
                         Spacer(Modifier.height(8.dp))
                     }
-                    PrematchMarket(
+                    CompactMarket(
                         market = market,
-                        colors = colors,
                         match = match,
                         draft = draft,
-                        onOpenSlip = onOpenSlip,
                         onPick = { outcome, selected ->
                             pickPrematchOutcome(context, slipStore, match, market, outcome, selected)
                             slipVersion++
@@ -369,11 +371,11 @@ private fun PopularRow(name: String, values: List<Double>?, nameColor: Color, on
             ) {
                 Text(
                     if (v != null) fmt(v) else "–",
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
                     textAlign = TextAlign.Center,
                     color = colors.primaryText,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp
+                    fontSize = 13.sp
                 )
             }
         }
@@ -451,6 +453,68 @@ fun CardDetailBottomBar(match: Match, onOpenSlip: (() -> Unit)?) {
                     fontSize = 14.sp
                 )
             }
+        }
+    }
+}
+
+/**
+ * Egy piac kompakt chipekkel (a vázlat szerint): címke + szorzó, a kiválasztott kitöltve, a legvalószínűbb kimenetel szorzója színezve.
+ * A kimenetelre koppintva a tipp a szelvényre kerül (vagy le onnan).
+ */
+@Composable
+private fun CompactMarket(
+    market: OddsMarket,
+    match: Match,
+    draft: List<SlipLeg>,
+    onPick: (com.example.tippscores.data.model.OddsOutcome, Boolean) -> Unit
+) {
+    val colors = LocalAppColors.current
+    val pal = CardHomeSettings.palette
+    Text(market.title, color = colors.primaryText, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+    Spacer(Modifier.height(5.dp))
+    val top = market.outcomes.maxByOrNull { it.probability }
+    val sorted = MarketOrder.sortOutcomes(market.outcomes) { it.label }
+    val perRow = if (sorted.size == 2) 2 else 3
+    sorted.chunked(perRow).forEachIndexed { rowIndex, rowItems ->
+        if (rowIndex > 0) Spacer(Modifier.height(4.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            rowItems.forEach { outcome ->
+                val legMarket = if (market.partMarket) BetMarkets.PART_SINGLE else market.title
+                val pickable = market.partMarket ||
+                    com.example.tippscores.data.local.SlipStore.evaluate(market.title, outcome.label, 1, 0) != null
+                val selected = pickable && draft.any {
+                    it.matchId == match.id && it.market == legMarket && it.outcome == outcome.label
+                }
+                val label = if (market.partMarket) outcome.label.substringAfter(": ", outcome.label) else outcome.label
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 40.dp)
+                        .background(if (selected) pal.selected else pal.tint, RoundedCornerShape(9.dp))
+                        .then(if (pickable) Modifier.clickable { onPick(outcome, selected) } else Modifier)
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        label,
+                        color = if (selected) pal.onSelected else Color(0xFF555555),
+                        fontSize = 9.sp,
+                        lineHeight = 11.sp,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        fmt(outcome.best),
+                        color = if (selected) pal.onSelected else if (outcome === top) pal.accent else Color(0xFF222222),
+                        fontSize = 13.sp,
+                        fontWeight = if (selected || outcome === top) FontWeight.ExtraBold else FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                }
+            }
+            repeat(perRow - rowItems.size) { Spacer(Modifier.weight(1f)) }
         }
     }
 }
