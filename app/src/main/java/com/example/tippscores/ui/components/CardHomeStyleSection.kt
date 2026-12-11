@@ -1,0 +1,103 @@
+package com.example.tippscores.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.tippscores.ui.theme.CardHomeSettings
+
+/** Megjelenés-ablak: a főképernyő stílusa (Klasszikus / Kártyás) és a kártyás nézet színe. */
+@Composable
+fun CardHomeStyleSection() {
+    val context = LocalContext.current
+    CardHomeSettings.ensureLoaded(context)
+    val style = CardHomeSettings.style
+    val chosenColor = CardHomeSettings.colorIndex
+    val pal = CardHomeSettings.palette
+
+    Text("🏠 Főképernyő stílusa", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+    Spacer(Modifier.height(4.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(CardHomeSettings.STYLE_CLASSIC to "Klasszikus", CardHomeSettings.STYLE_CARD to "Kártyás").forEach { (v, label) ->
+            val on = style == v
+            Surface(
+                modifier = Modifier.weight(1f).clickable { CardHomeSettings.updateStyle(context, v) },
+                shape = RoundedCornerShape(10.dp),
+                color = if (on) pal.selected else MaterialTheme.colorScheme.surfaceVariant
+            ) {
+                Text(
+                    label,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                    color = if (on) pal.onSelected else MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                )
+            }
+        }
+    }
+
+    if (style == CardHomeSettings.STYLE_CARD) {
+        Spacer(Modifier.height(10.dp))
+        Text("Szín", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+        Spacer(Modifier.height(6.dp))
+        CardHomeSettings.PALETTES.chunked(4).forEachIndexed { rowIdx, rowItems ->
+            Row(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                rowItems.forEachIndexed { i, p ->
+                    val index = rowIdx * 4 + i
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.weight(1f).clickable { CardHomeSettings.updateColor(context, index) }
+                    ) {
+                        Box(
+                            modifier = Modifier.size(34.dp).clip(CircleShape).background(p.selected),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (chosenColor == index) Text("✓", color = p.onSelected, fontWeight = FontWeight.ExtraBold)
+                        }
+                        Text(p.name, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+        Text(
+            (if (chosenColor == CardHomeSettings.CUSTOM_INDEX) "✓ " else "") + "Egyedi szín – húzd a csúszkát",
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold
+        )
+        Slider(
+            value = CardHomeSettings.customHue,
+            onValueChange = { CardHomeSettings.updateCustomHue(context, it) },
+            valueRange = 0f..360f
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            val pc = CardHomeSettings.palette
+            listOf(pc.dark, pc.mid, pc.tint).forEach { col ->
+                Box(Modifier.weight(1f).height(24.dp).clip(RoundedCornerShape(6.dp)).background(col))
+            }
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+}
