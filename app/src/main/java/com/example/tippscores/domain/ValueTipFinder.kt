@@ -144,7 +144,7 @@ data class ValueScan(
 
 /** Számlálók a szöglet-/laptippek keresésének szűrőihez: megmutatja, hol akad el a folyamat. */
 object CountDiag {
-    private val n = java.util.concurrent.atomic.AtomicIntegerArray(12)
+    private val n = java.util.concurrent.atomic.AtomicIntegerArray(14)
     private const val MATCHES = 0
     private const val NO_STATS = 1
     private const val NO_MARKET = 2
@@ -157,13 +157,15 @@ object CountDiag {
     private const val PASSED = 9
     private const val LINES = 10
     private const val RAW_ZERO = 11
+    private const val NO_TEAM = 12
 
-    fun reset() { for (i in 0 until 12) n.set(i, 0) }
+    fun reset() { for (i in 0 until 14) n.set(i, 0) }
     fun matches() = n.incrementAndGet(MATCHES)
     fun noStats() = n.incrementAndGet(NO_STATS)
     fun noMarket() = n.incrementAndGet(NO_MARKET)
     fun lines() = n.incrementAndGet(LINES)
     fun rawZero() = n.incrementAndGet(RAW_ZERO)
+    fun noTeam() = n.incrementAndGet(NO_TEAM)
     fun lowSample() = n.incrementAndGet(LOW_SAMPLE)
     fun oneSided() = n.incrementAndGet(ONE_SIDED)
     fun filtered() = n.incrementAndGet(FILTERED)
@@ -176,7 +178,7 @@ object CountDiag {
         if (n.get(MATCHES) == 0) return ""
         return "Szöglet/lap: ${n.get(MATCHES)} meccs • nincs bajnoki statisztika: ${n.get(NO_STATS)} • " +
             "nincs szöglet/lap szorzó: ${n.get(NO_MARKET)} • vonal: ${n.get(LINES)} " +
-            "(kevés minta ${n.get(LOW_SAMPLE)}, egyoldalas ${n.get(ONE_SIDED)}) • " +
+            "(nincs elég csapatadat ${n.get(NO_TEAM)}, kevés minta ${n.get(LOW_SAMPLE)}, egyoldalas ${n.get(ONE_SIDED)}) • " +
             "kimenetel kiesett: szűrő ${n.get(FILTERED)}, modell nem számolható ${n.get(RAW_ZERO)}, kicsi az eltérés ${n.get(NO_GAP)}, " +
             "kicsi az előny ${n.get(LOW_EDGE)}, alacsony megbízhatóság ${n.get(LOW_CONF)} • tipp: ${n.get(PASSED)}"
     }
@@ -224,7 +226,7 @@ object ValueTipFinder {
     private const val MAX_TIPS_PER_MATCH = 3
 
     /** Szöglet / lap: legalább ennyi meccs adatából legyen a várható érték, és nagyobb várható érték kell. */
-    private const val COUNT_MIN_SAMPLE = 8
+    private const val COUNT_MIN_SAMPLE = 5
     private const val COUNT_MIN_EDGE = 0.05
     private const val COUNT_MAX_GAP = 0.12
     private const val MAX_TIPS = 120
@@ -765,7 +767,7 @@ object ValueTipFinder {
             .forEach { market ->
                 CountDiag.lines()
                 val isCorner = market.title.startsWith("Szögletek")
-                val expectation = (if (isCorner) counts.corners else counts.cards) ?: run { CountDiag.lowSample(); return@forEach }
+                val expectation = (if (isCorner) counts.corners else counts.cards) ?: run { CountDiag.noTeam(); return@forEach }
                 if (expectation.sample < COUNT_MIN_SAMPLE) { CountDiag.lowSample(); return@forEach }
 
                 val over = market.outcomes.firstOrNull { it.label.contains("Több mint") }
@@ -839,7 +841,7 @@ object ValueTipFinder {
                         opponentAbsence = 0.0
                     )
                     // A statisztika-alapú modell nincs a saját eredményeiden mérve: pontlevonás
-                    val penalty = if (learnedTau != null) 4 else if (expectation.sample < 15) 14 else 10
+                    val penalty = if (learnedTau != null) 4 else if (expectation.sample < 8) 18 else if (expectation.sample < 15) 14 else 10
                     val note = if (learnedTau != null) {
                         "🤖 ${if (isCorner) "Szöglet" else "Lap"}: a modell súlya a saját lezárt tippjeid alapján " +
                             "${(learnedTau * 100).roundToInt()}% (${expectation.sample} meccses bajnoki átlagból)"
