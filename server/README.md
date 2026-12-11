@@ -60,3 +60,10 @@ az egyidejű azonos kéréseket egyesíti, hibát nem tárol, upstream hiba eset
 A `/health` `proxy` blokkja mutatja a mai upstream hívásszámot és a találati arányt.
 
 Környezeti változók (mind opcionális): `PROXY_ENABLED` (1/0), `PROXY_DAILY_LIMIT` (0 = nincs plafon), `PROXY_CACHE_MB` (40).
+
+## Odds-API.io ellenőrző (Tippmix / TippmixPRO)
+
+A `ODDSAPIIO_KEY` környezeti változóba (Render → Environment) kerül az odds-api.io kulcs; az appban nincs.
+`GET /v1/oddsio/check?q=<csapatnév>&n=3` + `X-Family-Code` fejléc: megkeresi a meccseket, és irodánként
+(Tippmix, TippmixPRO) összegzi a piacokat (1X2, gólszám, G/G, szöglet, lap, kettős esély). Összesen legfeljebb 1+4 kérés,
+10 perces gyorsítótár, 20 mp-es védelem az ismétlés ellen; a kulcs a válaszban nem szerepel.
