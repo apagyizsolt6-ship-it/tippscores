@@ -619,6 +619,11 @@ fun MatchListScreen(
             } else {
                 null
             },
+            edge = if (showOdds && oddsVersion >= 0) {
+                com.example.tippscores.data.repository.ListOddsService.edge(match.id)
+            } else {
+                null
+            },
             minutesToStart = com.example.tippscores.domain.ListFilter.minutesToStart(match, nowCal, selectedOffset == 0),
             compact = compactRows,
             leagueLabel = leagueLabel
