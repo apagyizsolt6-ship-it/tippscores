@@ -299,6 +299,20 @@ private fun ManualOddsDialog(
         List(4) { androidx.compose.runtime.mutableStateOf("") }
     }
     val mk = MANUAL_MARKETS[selected.value]
+    // Tippmix / TippmixPRO szorzók a családi szerverről (ha be van állítva): koppintással a mezőbe kerülnek
+    val tm = androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateOf<com.example.tippscores.data.repository.TippmixOdds?>(
+            com.example.tippscores.data.repository.TippmixOddsService.cached(match.id)
+        )
+    }
+    val tmAvailable = com.example.tippscores.data.repository.TippmixOddsService.available(context)
+    androidx.compose.runtime.LaunchedEffect(match.id) {
+        if (tmAvailable) {
+            tm.value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                com.example.tippscores.data.repository.TippmixOddsService.get(context, match)
+            }
+        }
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Kézi szorzó", fontWeight = FontWeight.Bold) },
@@ -317,6 +331,18 @@ private fun ManualOddsDialog(
                     }
                 }
                 Text("Írd be az iroda szorzóját, és nyomd meg a ＋ gombot a választott kimenetelnél.", fontSize = 11.sp)
+                if (tmAvailable) {
+                    val st = tm.value
+                    val note = when {
+                        st == null -> "Tippmix szorzók töltése…"
+                        st.status == "notfound" -> "Ehhez a meccshez nincs Tippmix adat."
+                        st.status == "error" -> "Tippmix lekérés sikertelen: " + st.message
+                        st.status == "pending" || st.status == "budget" -> "A Tippmix szorzók most nem elérhetők."
+                        !st.hasAny -> "A Tippmix nem adott szorzót ehhez a meccshez."
+                        else -> null
+                    }
+                    if (note != null) Text(note, fontSize = 10.sp, color = Color.Gray)
+                }
                 mk.outcomes.forEachIndexed { i, (label, code) ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         androidx.compose.material3.OutlinedTextField(
@@ -340,6 +366,29 @@ private fun ManualOddsDialog(
                                 onAdd(mk.market, code, odd)
                             }
                         }) { Text("＋", fontWeight = FontWeight.Bold, fontSize = 18.sp) }
+                    }
+                    val st = tm.value
+                    val tmVals = listOf("Tippmix" to st?.tippmix, "PRO" to st?.pro).mapNotNull { (n, b) ->
+                        b?.valueFor(mk.market, code)?.let { v -> n to v }
+                    }
+                    if (tmVals.isNotEmpty()) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            tmVals.forEach { (n, v) ->
+                                Surface(
+                                    modifier = Modifier.clickable { texts[i].value = String.format(Locale.US, "%.2f", v) },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = ThemeSettings.accent.copy(alpha = 0.16f)
+                                ) {
+                                    Text(
+                                        n + " " + oddText(v),
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                        color = ThemeSettings.accent,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 11.sp
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
