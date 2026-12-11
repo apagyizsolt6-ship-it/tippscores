@@ -1,6 +1,21 @@
 package com.example.tippscores.ui.screens
 
 import android.content.Context
+import com.example.tippscores.ui.components.addTippmixLeg
+import com.example.tippscores.ui.components.TeamBadge
+import com.example.tippscores.ui.theme.LogoHue
+import com.example.tippscores.data.remote.StatpalLogoCache
+import com.example.tippscores.data.local.OddsAlertStore
+import com.example.tippscores.data.local.OddsAlert
+import kotlin.math.roundToInt
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.foundation.layout.offset
+import androidx.compose.animation.core.animate
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.SolidColor
@@ -164,6 +179,23 @@ private class DoneSum(val legsWon: Int, val legsLost: Int, val slipsWon: Int, va
 
 private const val X12 = "Mérkőzés kimenetele (1X2)"
 
+/** A listában választható szorzópiacok: név a gombon, piac a szelvényen, vonal (totals kulcs), kimenetelek (címke, szelvénynév). */
+private class ListMarketDef(
+    val label: String,
+    val market: String,
+    val line: String?,
+    val labels: List<String>,
+    val outcomes: List<String>
+)
+
+private val LIST_MARKETS: List<ListMarketDef> = listOf(
+    ListMarketDef("1X2", X12, null, listOf("1", "X", "2"), listOf("Hazai", "Döntetlen", "Vendég")),
+    ListMarketDef("G/G", "Mindkét csapat szerez gólt", "btts", listOf("Igen", "Nem"), listOf("Igen", "Nem")),
+    ListMarketDef("Gólok 1,5", "Gólszám 1,5", "1.5", listOf("Több", "Kev."), listOf("Több mint 1,5", "Kevesebb mint 1,5")),
+    ListMarketDef("Gólok 2,5", "Gólok száma (2,5)", "2.5", listOf("Több", "Kev."), listOf("Több mint 2,5", "Kevesebb mint 2,5")),
+    ListMarketDef("Gólok 3,5", "Gólszám 3,5", "3.5", listOf("Több", "Kev."), listOf("Több mint 3,5", "Kevesebb mint 3,5"))
+)
+
 private fun leagueKeyOf(m: Match): String = m.leagueCountry + "|" + m.leagueName
 
 private fun normText(t: String): String =
@@ -216,11 +248,40 @@ fun CardHomeScreen(
     var goalsOnly by rememberSaveable { mutableStateOf(false) }  // Élő fül: csak ahol esett gól
     var leagueKey by rememberSaveable { mutableStateOf<String?>(null) }
     var leagueDialog by remember { mutableStateOf(false) }
+    var alertVersion by remember { mutableStateOf(0) }
+    var alertFor by remember { mutableStateOf<Pair<Match, Int>?>(null) }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     val mineOnly = CardHomeSettings.mineOnly
     val searching = query.isNotBlank()
     val oddsVer = ListOddsService.version
+
+    // szorzóriasztások meccsenként (a chipen 🔔 jelzi)
+    val alertMap by produceState(initialValue = emptyMap<String, Set<String>>(), alertVersion) {
+        value = withContext(Dispatchers.Default) {
+            try {
+                OddsAlertStore(context).all().groupBy { it.matchId }.mapValues { e -> e.value.map { it.outcomeLabel }.toSet() }
+            } catch (_: Exception) {
+                emptyMap()
+            }
+        }
+    }
+
+    // Auto szín: a kedvenc csapat logójának domináns árnyalata
+    val colorIdx = CardHomeSettings.colorIndex
+    LaunchedEffect(matches, colorIdx) {
+        if (colorIdx != CardHomeSettings.AUTO_INDEX) return@LaunchedEffect
+        val fav = matches.firstOrNull { it.isHomeTeamFollowed || it.isAwayTeamFollowed } ?: return@LaunchedEffect
+        val home = fav.isHomeTeamFollowed
+        val name = if (home) fav.homeTeam else fav.awayTeam
+        val teamId = if (home) fav.homeTeamId else fav.awayTeamId
+        if (name == CardHomeSettings.autoTeamName()) return@LaunchedEffect
+        val hue = withContext(Dispatchers.IO) {
+            val file = StatpalLogoCache.cachedFile(context, teamId) ?: StatpalLogoCache.fetch(context, teamId)
+            if (file != null) LogoHue.of(file) else null
+        }
+        if (hue != null) CardHomeSettings.updateAutoHue(context, hue, name)
+    }
 
     // kezdési idők emlékezete (a változás újraszámoltatja a rendezést)
     var koVersion by remember { mutableStateOf(0) }
@@ -291,6 +352,19 @@ fun CardHomeScreen(
                     manual = true
                 )
             )
+        }
+        draft = store.draft()
+    }
+
+    // gyors tipp a nem 1X2 piacokból (G/G, gólvonal): ugyanúgy a készülő szelvényre kerül, újra koppintva lekerül
+    fun marketPick(m: Match, def: ListMarketDef, idx: Int, value: Double) {
+        val store = SlipStore(context)
+        val name = def.outcomes[idx]
+        val cur = draftByMatch[m.id]
+        if (cur != null && cur.market == def.market && cur.outcome == name) {
+            store.removeFromDraft(m.id)
+        } else {
+            addTippmixLeg(context, m, def.market, name, value)
         }
         draft = store.draft()
     }
@@ -438,6 +512,19 @@ fun CardHomeScreen(
         DoneSum(lw, ll, sw, sl, profit)
     }
 
+    alertFor?.let { (am, idx) ->
+        val ao = extrasFor(am).odds
+        if (ao != null) {
+            OddsAlertDialog(
+                match = am,
+                idx = idx,
+                odds = ao,
+                onDismiss = { alertFor = null },
+                onChanged = { alertVersion++ }
+            )
+        }
+    }
+
     // bajnokság-választó ablak
     if (leagueDialog) {
         val leagues = remember(matches) {
@@ -553,6 +640,24 @@ fun CardHomeScreen(
                     }
                     else -> {}
                 }
+                if (tab == 0 || tab == 3) {
+                    Box {
+                        var mOpen by remember { mutableStateOf(false) }
+                        val cur = LIST_MARKETS.getOrElse(CardHomeSettings.listMarket) { LIST_MARKETS[0] }
+                        SmallChip("📊 " + cur.label + " ▾", CardHomeSettings.listMarket != 0, pal.selected) { mOpen = true }
+                        androidx.compose.material3.DropdownMenu(expanded = mOpen, onDismissRequest = { mOpen = false }) {
+                            LIST_MARKETS.forEachIndexed { i, def ->
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text((if (i == CardHomeSettings.listMarket) "✓ " else "") + def.label) },
+                                    onClick = {
+                                        CardHomeSettings.updateListMarket(context, i)
+                                        mOpen = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
                 SmallChip(leagueLabel + if (leagueKey == null) " ▾" else " ✕", leagueKey != null, pal.selected) {
                     if (leagueKey != null) leagueKey = null else leagueDialog = true
                 }
@@ -623,7 +728,10 @@ fun CardHomeScreen(
                                     extras = extrasFor(item.match),
                                     actions = actions,
                                     onToggleFavorite = onToggleFavorite,
+                                    alerts = alertMap[item.match.id].orEmpty(),
+                                    onAlert = { idx -> alertFor = item.match to idx },
                                     onQuickPick = { odds, idx -> quickPick(item.match, odds, idx) },
+                                    onMarketPick = { def, idx, v -> marketPick(item.match, def, idx, v) },
                                     onClick = { onMatchClick(item.match.id) }
                                 )
                             }
@@ -941,7 +1049,10 @@ private fun CardMatchRow(
     extras: RowExtras,
     actions: RowActions,
     onToggleFavorite: (String) -> Unit,
+    alerts: Set<String>,
+    onAlert: (Int) -> Unit,
     onQuickPick: (ListOdds, Int) -> Unit,
+    onMarketPick: (ListMarketDef, Int, Double) -> Unit,
     onClick: () -> Unit
 ) {
     val colors = LocalAppColors.current
@@ -955,6 +1066,12 @@ private fun CardMatchRow(
         else -> null
     }
 
+    SwipeRow(
+        rightLabel = if (m.isFavorite) "☆ Levétel a kedvencekből" else "★ Kedvenc",
+        leftLabel = if (extras.marks.pinned) "📌 Kitűzés vége" else "📌 Kitűzés",
+        onRight = { onToggleFavorite(m.id) },
+        onLeft = { actions.onTogglePin(m) }
+    ) {
     Box {
         Column(modifier = Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = { menu = true })) {
             Row(
@@ -990,13 +1107,29 @@ private fun CardMatchRow(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Text(m.homeTeam, color = colors.primaryText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(m.awayTeam, color = colors.primaryText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    TeamLine(m.homeTeam, m.homeTeamLogo, m.homeTeamId, m.leagueCountry)
+                    TeamLine(m.awayTeam, m.awayTeamLogo, m.awayTeamId, m.leagueCountry)
                 }
                 if (hasScore && (m.isLive || finished)) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(28.dp)) {
                         Text("${m.homeScore}", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = colors.primaryText)
                         Text("${m.awayScore}", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = colors.primaryText)
+                    }
+                } else if (LIST_MARKETS.getOrElse(CardHomeSettings.listMarket) { LIST_MARKETS[0] }.line != null) {
+                    val def = LIST_MARKETS[CardHomeSettings.listMarket]
+                    val ver = ListOddsService.version
+                    val book = remember(m.id, ver) { ListOddsService.book(m.id) }
+                    val vals: List<Double>? = if (def.line == "btts") book?.btts else book?.totals?.get(def.line)
+                    if (vals == null) {
+                        Text("nincs adat", color = colors.secondaryText, fontSize = 10.sp)
+                    } else {
+                        CardMarketChips(
+                            labels = def.labels,
+                            values = vals,
+                            selected = if (draftLeg != null && draftLeg.market == def.market) def.outcomes.indexOf(draftLeg.outcome).takeIf { it >= 0 } else null,
+                            onPick = { idx -> onMarketPick(def, idx, vals[idx]) },
+                            onOpen = onClick
+                        )
                     }
                 } else if (odds != null) {
                     CardOddsChips(
@@ -1006,8 +1139,9 @@ private fun CardMatchRow(
                         selected = if (draftLeg != null && draftLeg.market == X12) {
                             when (draftLeg.outcome) { "Hazai" -> 0; "Döntetlen" -> 1; "Vendég" -> 2; else -> null }
                         } else null,
+                        alerts = alerts,
                         onPick = { idx -> onQuickPick(odds, idx) },
-                        onOpen = onClick
+                        onOpen = onAlert
                     )
                 }
             }
@@ -1048,6 +1182,7 @@ private fun CardMatchRow(
             onToggleFavorite = { onToggleFavorite(m.id) }
         )
     }
+    }
 }
 
 /** Az 1 / X / 2 szorzók a vázlat szerinti „chip”-ekben: forrásjelzés (T/P), címke + eltérés / mozgás, szorzó; a favorit kiemelve. */
@@ -1058,8 +1193,9 @@ private fun CardOddsChips(
     move: OddsMove?,
     edge: Pair<Int, Int>?,
     selected: Int?,
+    alerts: Set<String>,
     onPick: (Int) -> Unit,
-    onOpen: () -> Unit
+    onOpen: (Int) -> Unit
 ) {
     val pal = CardHomeSettings.palette
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1084,12 +1220,15 @@ private fun CardOddsChips(
                     .width(46.dp)
                     .height(44.dp)
                     .background(if (sel) pal.selected else pal.tint, RoundedCornerShape(10.dp))
-                    .combinedClickable(onClick = { onPick(index) }, onLongClick = onOpen),
+                    .combinedClickable(onClick = { onPick(index) }, onLongClick = { onOpen(index) }),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(label, color = if (sel) pal.onSelected else pal.sub, fontSize = 9.sp, lineHeight = 11.sp)
+                    if (alerts.contains(when (index) { 0 -> "Hazai"; 1 -> "Döntetlen"; else -> "Vendég" })) {
+                        Text("🔔", fontSize = 8.sp, lineHeight = 9.sp)
+                    }
                     if (edge != null && edge.first == index) {
                         Text("+" + edge.second + "%", color = if (sel) pal.onSelected else if (CardHomeSettings.dark) Color(0xFF6EE7A0) else Color(0xFF157A3A), fontSize = 8.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
                     } else if (dir != 0) {
@@ -1105,6 +1244,195 @@ private fun CardOddsChips(
                     color = if (fav && !sel) pal.accent else textColor,
                     fontSize = 14.sp,
                     fontWeight = if (fav || sel) FontWeight.ExtraBold else FontWeight.SemiBold,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+/** Csapatsor: (opcionális) kis logó + név. */
+@Composable
+private fun TeamLine(name: String, logo: String?, teamId: String?, country: String) {
+    val colors = LocalAppColors.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (CardHomeSettings.showLogos) {
+            TeamBadge(name = name, logoUrl = logo, size = 16.dp, country = country, teamId = teamId)
+            Spacer(Modifier.width(6.dp))
+        }
+        Text(
+            name,
+            modifier = Modifier.weight(1f),
+            color = colors.primaryText,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+/**
+ * Húzás a soron: jobbra ★ kedvenc, balra 📌 kitűzés. A sor csak a megfelelő küszöb után hajtja végre a műveletet,
+ * majd visszaugrik; a húzás közben csak a pozíció változik (elrendezési fázis), a lista nem újrakomponálódik.
+ */
+@Composable
+private fun SwipeRow(
+    rightLabel: String,
+    leftLabel: String,
+    onRight: () -> Unit,
+    onLeft: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    val pal = CardHomeSettings.palette
+    val density = LocalDensity.current
+    val threshold = with(density) { 88.dp.toPx() }
+    val maxPull = with(density) { 140.dp.toPx() }
+    var off by remember { mutableStateOf(0f) }
+    val dir by remember { derivedStateOf { if (off > 1f) 1 else if (off < -1f) -1 else 0 } }
+    val state = rememberDraggableState { d -> off = (off + d).coerceIn(-maxPull, maxPull) }
+
+    Box(
+        modifier = Modifier.fillMaxWidth().draggable(
+            state = state,
+            orientation = Orientation.Horizontal,
+            onDragStopped = {
+                val end = off
+                if (end > threshold) onRight() else if (end < -threshold) onLeft()
+                animate(initialValue = off, targetValue = 0f) { v, _ -> off = v }
+            }
+        )
+    ) {
+        if (dir != 0) {
+            Box(
+                modifier = Modifier.matchParentSize().background(if (dir > 0) pal.selected else pal.mid).padding(horizontal = 16.dp),
+                contentAlignment = if (dir > 0) Alignment.CenterStart else Alignment.CenterEnd
+            ) {
+                Text(
+                    if (dir > 0) rightLabel else leftLabel,
+                    color = if (dir > 0) pal.onSelected else Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+        Box(modifier = Modifier.offset { IntOffset(off.roundToInt(), 0) }.background(pal.card)) {
+            content()
+        }
+    }
+}
+
+/** Szorzóriasztás egy kimenetelre: irány (eléri / leesik), határ léptetővel, a meglévők törlése. */
+@Composable
+private fun OddsAlertDialog(match: Match, idx: Int, odds: ListOdds, onDismiss: () -> Unit, onChanged: () -> Unit) {
+    val context = LocalContext.current
+    val label = when (idx) { 0 -> "Hazai"; 1 -> "Döntetlen"; else -> "Vendég" }
+    val cur = when (idx) { 0 -> odds.home; 1 -> odds.draw; else -> odds.away }
+    fun suggest(up: Boolean): Double = (Math.round(cur * (if (up) 1.10 else 0.90) * 20.0) / 20.0).coerceAtLeast(1.01)
+    var above by remember { mutableStateOf(true) }
+    var thr by remember { mutableStateOf(suggest(true)) }
+    var version by remember { mutableStateOf(0) }
+    val existing = remember(version) { OddsAlertStore(context).forMatch(match.id).filter { it.outcomeLabel == label } }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("🔔 Szorzóriasztás") },
+        text = {
+            Column {
+                Text(
+                    "${match.homeTeam} – ${match.awayTeam}\n$label · most " + String.format(Locale.US, "%.2f", cur),
+                    fontSize = 13.sp
+                )
+                Row(modifier = Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SmallChip("📈 Eléri", above, CardHomeSettings.palette.selected) { above = true; thr = suggest(true) }
+                    SmallChip("📉 Leesik", !above, CardHomeSettings.palette.selected) { above = false; thr = suggest(false) }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    TextButton(onClick = { thr = (Math.round((thr - 0.05) * 20.0) / 20.0).coerceAtLeast(1.01) }) { Text("−", fontSize = 20.sp) }
+                    Text(
+                        (if (above) "≥ " else "≤ ") + String.format(Locale.US, "%.2f", thr),
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.padding(horizontal = 8.dp)
+                    )
+                    TextButton(onClick = { thr = Math.round((thr + 0.05) * 20.0) / 20.0 }) { Text("+", fontSize = 20.sp) }
+                }
+                existing.forEach { a ->
+                    Row(modifier = Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Aktív: " + (if (a.above) "≥ " else "≤ ") + String.format(Locale.US, "%.2f", a.threshold),
+                            modifier = Modifier.weight(1f),
+                            fontSize = 12.sp
+                        )
+                        Text(
+                            "✕",
+                            modifier = Modifier.clickable {
+                                OddsAlertStore(context).remove(a.id)
+                                version++
+                                onChanged()
+                            }.padding(8.dp)
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                OddsAlertStore(context).add(
+                    OddsAlert(
+                        id = java.util.UUID.randomUUID().toString(),
+                        matchId = match.id,
+                        leagueId = match.leagueId,
+                        homeTeam = match.homeTeam,
+                        awayTeam = match.awayTeam,
+                        outcomeLabel = label,
+                        above = above,
+                        threshold = thr,
+                        createdAt = System.currentTimeMillis()
+                    )
+                )
+                android.widget.Toast.makeText(context, "Riasztás beállítva: $label " + (if (above) "≥ " else "≤ ") + String.format(Locale.US, "%.2f", thr), android.widget.Toast.LENGTH_SHORT).show()
+                onChanged()
+                onDismiss()
+            }) { Text("Mentés") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Bezár") } }
+    )
+}
+
+/** Két kimenetelű piac (G/G, gólvonal) chipjei: ugyanaz a megjelenés, mint az 1X2 chipeké. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun CardMarketChips(
+    labels: List<String>,
+    values: List<Double>,
+    selected: Int?,
+    onPick: (Int) -> Unit,
+    onOpen: () -> Unit
+) {
+    val pal = CardHomeSettings.palette
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        values.forEachIndexed { index, value ->
+            val sel = selected == index
+            Column(
+                modifier = Modifier
+                    .width(46.dp)
+                    .height(44.dp)
+                    .background(if (sel) pal.selected else pal.tint, RoundedCornerShape(10.dp))
+                    .combinedClickable(onClick = { onPick(index) }, onLongClick = onOpen),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text(labels.getOrElse(index) { "" }, color = if (sel) pal.onSelected else pal.sub, fontSize = 9.sp, lineHeight = 11.sp, maxLines = 1)
+                Text(
+                    String.format(Locale.US, "%.2f", value),
+                    color = if (sel) pal.onSelected else pal.text,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.ExtraBold,
                     maxLines = 1
                 )
             }
