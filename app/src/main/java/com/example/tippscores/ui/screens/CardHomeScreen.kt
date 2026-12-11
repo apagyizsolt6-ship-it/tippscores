@@ -51,13 +51,14 @@ import com.example.tippscores.data.local.SavedSlipStore
 import com.example.tippscores.data.local.SlipLeg
 import com.example.tippscores.data.local.SlipStore
 import com.example.tippscores.data.model.Match
+import com.example.tippscores.data.repository.ListOdds
 import com.example.tippscores.domain.LegLive
+import com.example.tippscores.domain.OddsMove
 import com.example.tippscores.domain.ListFilter
 import com.example.tippscores.domain.SlipLive
 import com.example.tippscores.ui.components.MatchQuickMenu
 import com.example.tippscores.ui.components.RowActions
 import com.example.tippscores.ui.components.RowExtras
-import com.example.tippscores.ui.components.RowOddsCells
 import com.example.tippscores.ui.theme.CardHomeSettings
 import com.example.tippscores.ui.theme.LightAppColors
 import com.example.tippscores.ui.theme.LocalAppColors
@@ -249,10 +250,24 @@ fun CardHomeScreen(
                 .sortedBy { kickoffMin(it) ?: if (it.isLive) -1 else Int.MAX_VALUE }
                 .map { CardItem(it, selectedOffset) }
             // Összes: csak a még el nem kezdődött meccsek (az élők az Élő, a lejátszottak a Befejezett fülön vannak)
-            else -> matches
-                .filter { !it.isLive && !ListFilter.isFinished(it) }
-                .sortedBy { kickoffMin(it) ?: Int.MAX_VALUE }
-                .map { CardItem(it, selectedOffset) }
+            else -> {
+                // csak a még nem kezdődött meccsek; a mai napon az is kiesik, aminek a kezdési ideje már elmúlt
+                val cal = Calendar.getInstance()
+                val nowMin = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+                matches
+                    .filter { !it.isLive && !ListFilter.isFinished(it) }
+                    .filter { m ->
+                        val k = minutesOf(m.status.trim())
+                        when {
+                            k == null -> false
+                            selectedOffset < 0 -> false
+                            selectedOffset == 0 -> k >= nowMin
+                            else -> true
+                        }
+                    }
+                    .sortedBy { kickoffMin(it) ?: Int.MAX_VALUE }
+                    .map { CardItem(it, selectedOffset) }
+            }
         }
     }
 
@@ -638,7 +653,20 @@ private fun CardMatchRow(
                         Text("${m.awayScore}", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF111111))
                     }
                 } else if (odds != null) {
-                    RowOddsCells(odds, colors, move = extras.oddsMove, edge = extras.edge)
+                    CardOddsChips(
+                        odds = odds,
+                        move = extras.oddsMove,
+                        edge = extras.edge,
+                        onLongClick = { idx ->
+                            val (name, v) = when (idx) {
+                                0 -> "Hazai" to odds.home
+                                1 -> "Döntetlen" to odds.draw
+                                else -> "Vendég" to odds.away
+                            }
+                            actions.onAddLeg(m, name, v)
+                        },
+                        onClick = onClick
+                    )
                 }
             }
             if (tag != null) {
@@ -668,5 +696,64 @@ private fun CardMatchRow(
             onOpen = onClick,
             onToggleFavorite = { onToggleFavorite(m.id) }
         )
+    }
+}
+
+/** Az 1 / X / 2 szorzók a vázlat szerinti „chip”-ekben: forrásjelzés (T/P), címke + eltérés / mozgás, szorzó; a favorit kiemelve. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun CardOddsChips(
+    odds: ListOdds,
+    move: OddsMove?,
+    edge: Pair<Int, Int>?,
+    onLongClick: (Int) -> Unit,
+    onClick: () -> Unit
+) {
+    val pal = CardHomeSettings.palette
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (odds.src.isNotEmpty()) {
+            Text(
+                odds.src,
+                modifier = Modifier.width(10.dp),
+                color = pal.accent,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1
+            )
+        }
+        val values = listOf("1" to odds.home, "X" to odds.draw, "2" to odds.away)
+        values.forEachIndexed { index, (label, value) ->
+            val fav = index == odds.favourite
+            val dir = move?.at(index) ?: 0
+            Column(
+                modifier = Modifier
+                    .width(46.dp)
+                    .height(44.dp)
+                    .background(pal.tint, RoundedCornerShape(10.dp))
+                    .combinedClickable(onClick = onClick, onLongClick = { onLongClick(index) }),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(label, color = Color(0xFF555555), fontSize = 9.sp, lineHeight = 11.sp)
+                    if (edge != null && edge.first == index) {
+                        Text("+" + edge.second + "%", color = Color(0xFF157A3A), fontSize = 8.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                    } else if (dir != 0) {
+                        Text(
+                            if (dir > 0) "▲" else "▼",
+                            color = if (dir > 0) Color(0xFF157A3A) else Color(0xFFB42318),
+                            fontSize = 8.sp
+                        )
+                    }
+                }
+                Text(
+                    if (value >= 10.0) String.format(Locale.US, "%.1f", value) else String.format(Locale.US, "%.2f", value),
+                    color = if (fav) pal.accent else Color(0xFF222222),
+                    fontSize = 14.sp,
+                    fontWeight = if (fav) FontWeight.ExtraBold else FontWeight.SemiBold,
+                    maxLines = 1
+                )
+            }
+        }
     }
 }
