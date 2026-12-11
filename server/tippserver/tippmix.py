@@ -7,6 +7,7 @@ Kevés kéréssel dolgozik (az ingyenes keret 100/óra, 500/nap):
 - az app meccseit (csapatnevek) az indexhez párosítja, nincs külön keresés meccsenként
 - kvótavédelem: óránként / naponta legfeljebb HOUR_CAP / DAY_CAP kérés; a kulcs a válaszba és a naplóba nem kerül
 """
+import difflib
 import re
 import threading
 import time
@@ -38,12 +39,28 @@ _COMBO_LABEL = re.compile(r"^(yes|no)[/_](over|under)$")
 
 
 # ---------------------------------------------------------------- név- és számkezelés
+_ALIASES = {
+    "women": "w", "woman": "w", "fem": "w", "feminino": "w", "femenino": "w", "ladies": "w", "femminile": "w",
+    "st": "saint", "utd": "united", "intl": "international", "int": "international", "dep": "deportivo",
+    "atl": "atletico", "ath": "athletic", "sp": "sporting", "nac": "nacional", "res": "reserves",
+}
+_STOP = {"fc", "cf", "sc", "ac", "as", "ssc", "afc", "fk", "sk", "bk", "if", "cd", "ud", "club", "de", "the",
+         "la", "el", "los", "las", "del", "do", "da", "di", "and", "of", "y", "e", "du", "des", "le"}
+
+
 def norm_name(s: str) -> str:
-    s = unicodedata.normalize("NFKD", (s or "").lower())
+    s = unicodedata.normalize("NFKD", (s or "").lower().replace("&", " and "))
     s = "".join(c for c in s if not unicodedata.combining(c))
     s = re.sub(r"[^a-z0-9 ]", " ", s)
-    s = re.sub(r"\b(fc|cf|sc|ac|as|ssc|afc|fk|sk|bk|if|cd|ud|club|de|the)\b", " ", s)
-    return re.sub(r"\s+", " ", s).strip()
+    toks = [_ALIASES.get(t, t) for t in s.split()]
+    toks = [t for t in toks if t not in _STOP]
+    return " ".join(toks)
+
+
+def _tok_match(p: str, c: str) -> bool:
+    if c == p or c in p or p in c:
+        return True
+    return len(p) >= 5 and len(c) >= 5 and p[:5] == c[:5]
 
 
 def similarity(target: str, cand: str) -> int:
@@ -53,10 +70,25 @@ def similarity(target: str, cand: str) -> int:
         return 100
     if target in cand or cand in target:
         return 60
-    tp = [p for p in target.split() if len(p) >= 3]
-    cp = [p for p in cand.split() if len(p) >= 3]
-    common = sum(1 for p in tp if any(c == p or c in p or p in c for c in cp))
-    return common * 25
+    tp = [p for p in target.split() if len(p) >= 2]
+    cp = [p for p in cand.split() if len(p) >= 2]
+    common = sum(1 for p in tp if any(_tok_match(p, c) for c in cp))
+    score = common * 25
+    ratio = difflib.SequenceMatcher(None, target, cand).ratio()
+    if ratio >= 0.82:
+        score = max(score, 80)
+    elif ratio >= 0.7:
+        score = max(score, 50)
+    return score
+
+
+def _tod_minutes(ts: float, tz_min: int) -> int:
+    return int(((ts + tz_min * 60) % 86400) // 60)
+
+
+def _tod_close(a: int, b: int, tol: int = 10) -> bool:
+    d = abs(a - b) % 1440
+    return min(d, 1440 - d) <= tol
 
 
 def num(v) -> Optional[float]:
@@ -307,7 +339,9 @@ class TippmixService:
         self._event_odds = {k: v for k, v in self._event_odds.items() if k in seen}
         return True
 
-    def match_event(self, home: str, away: str, ts: Optional[float]) -> Optional[dict]:
+    def match_event(self, home: str, away: str, ts: Optional[float],
+                    tod: Optional[int] = None, tz: int = 0) -> Optional[dict]:
+        """tod: a kezdés napon belüli ideje percben (az app helyi ideje), tz: az app időzónája percben (UTC-hez képest)."""
         th, ta = norm_name(home), norm_name(away)
         e = self._by_pair.get((th, ta))
         if e and (not ts or not e["ts"] or abs(e["ts"] - ts) <= 36 * 3600):
@@ -317,12 +351,23 @@ class TippmixService:
             if ts and e["ts"] and abs(e["ts"] - ts) > 36 * 3600:
                 continue
             sh, sa = similarity(th, e["nh"]), similarity(ta, e["na"])
+            swapped = False
             if sh < 25 or sa < 25:
+                # felcserélt hazai / vendég
+                sh2, sa2 = similarity(th, e["na"]), similarity(ta, e["nh"])
+                if sh2 >= 25 and sa2 >= 25:
+                    sh, sa, swapped = sh2, sa2, True
+                else:
+                    continue
+            base = sh + sa
+            time_ok = tod is not None and e["ts"] and _tod_close(_tod_minutes(e["ts"], tz), tod)
+            # egyezés: erős névegyezés, vagy ugyanaz a kezdési idő + jó névegyezés (egy közös általános szó kevés)
+            if not (base >= 120 or (time_ok and base >= 85)):
                 continue
-            score = sh + sa
+            score = base + (60 if time_ok else 0) - (10 if swapped else 0)
             if score > best_score:
                 best, best_score = e, score
-        return best if best_score >= 120 else None
+        return best
 
     # ---- szorzók (10 meccs / kérés)
     def _fetch_multi(self, ids: List[str]) -> None:
@@ -348,11 +393,18 @@ class TippmixService:
         results: Dict[str, dict] = {}
         todo: List[Tuple[str, dict]] = []
         valid = []
+        hm: Dict[str, object] = {}
+        tzs: Dict[str, int] = {}
         for m in matches[:MAX_MATCHES]:
             mid = str(m.get("id", "")).strip()
             home, away = str(m.get("home", "")).strip(), str(m.get("away", "")).strip()
             if mid and home and away:
                 valid.append((mid, home, away, m.get("ts")))
+                hm[mid] = m.get("hhmm")
+                try:
+                    tzs[mid] = int(m.get("tz", 0) or 0)
+                except (TypeError, ValueError):
+                    tzs[mid] = 0
         if not valid:
             return results
         with self._fetch_lock:
@@ -370,7 +422,14 @@ class TippmixService:
                     tsf = float(ts) if ts else None
                 except (TypeError, ValueError):
                     tsf = None
-                ev = self.match_event(home, away, tsf)
+                tod = None
+                try:
+                    hhmm = str(hm.get(mid, "") or "")
+                    if re.match(r"^\d{1,2}:\d{2}$", hhmm):
+                        tod = int(hhmm.split(":")[0]) * 60 + int(hhmm.split(":")[1])
+                except Exception:
+                    tod = None
+                ev = self.match_event(home, away, tsf, tod, tzs.get(mid, 0))
                 if not ev:
                     self._notfound[mid] = now
                     results[mid] = {"status": "notfound"}
