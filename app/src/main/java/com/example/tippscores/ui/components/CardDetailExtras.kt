@@ -430,7 +430,7 @@ fun CardDetailBottomBar(match: Match, onOpenSlip: (() -> Unit)?) {
             Surface(
                 modifier = Modifier.weight(1f).clickable { manualOpen = true },
                 shape = RoundedCornerShape(14.dp),
-                color = Color.White,
+                color = pal.card,
                 border = BorderStroke(1.dp, pal.accent)
             ) {
                 Text(
@@ -501,7 +501,7 @@ private fun CompactMarket(
                 ) {
                     Text(
                         label,
-                        color = if (selected) pal.onSelected else Color(0xFF555555),
+                        color = if (selected) pal.onSelected else pal.sub,
                         fontSize = 9.sp,
                         lineHeight = 11.sp,
                         textAlign = TextAlign.Center,
@@ -510,7 +510,7 @@ private fun CompactMarket(
                     )
                     Text(
                         fmt(outcome.best),
-                        color = if (selected) pal.onSelected else if (outcome === top) pal.accent else Color(0xFF222222),
+                        color = if (selected) pal.onSelected else if (outcome === top) pal.accent else pal.text,
                         fontSize = 13.sp,
                         fontWeight = if (selected || outcome === top) FontWeight.ExtraBold else FontWeight.SemiBold,
                         maxLines = 1
