@@ -225,6 +225,12 @@ fun ValueTipsTab(
                 )
             }
 
+            if (current.countNote.isNotBlank()) {
+                item {
+                    Text(current.countNote, color = colors.tertiaryText, fontSize = 10.sp)
+                }
+            }
+
             OddsFeedStatus.summary()?.let { line ->
                 item {
                     Text(line, color = colors.tertiaryText, fontSize = 10.sp)
