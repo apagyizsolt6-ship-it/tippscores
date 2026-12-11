@@ -243,7 +243,7 @@ fun MatchQuickMenu(
                 )
             }
         }
-        if (odds == null && !match.isLive && match.status.uppercase() != "FT" && match.status.uppercase() != "AET") {
+        if (!match.isLive && match.status.uppercase() != "FT" && match.status.uppercase() != "AET") {
             DropdownMenuItem(
                 text = { Text("✍️ Szelvényhez kézi szorzóval") },
                 onClick = { onDismiss(); manualOpen.value = true }
@@ -252,23 +252,37 @@ fun MatchQuickMenu(
     }
 }
 
-/** Egy kézi piac: címke a választón, a szelvény piacneve és a kimenetelek (címke, kimenetel-kód). */
+/**
+ * Egy kézi piac: címke a választón, a szelvény piacneve és a kimenetelek (címke, kimenetel-kód).
+ * Ha a piacnak több vonala van (pl. szögletszám), a [lines] külön választósorban jelenik meg,
+ * és a piacnév / kimenetelek a kiválasztott vonalból épülnek.
+ */
 private class ManualMarket(
     val label: String,
-    val market: String,
-    val outcomes: List<Pair<String, String>>
+    val lines: List<String> = emptyList(),
+    val defaultLine: Int = 0,
+    val marketFn: (String) -> String,
+    val outcomesFn: (String) -> List<Pair<String, String>>
+)
+
+private fun fixedMarket(label: String, market: String, outcomes: List<Pair<String, String>>) =
+    ManualMarket(label, marketFn = { market }, outcomesFn = { outcomes })
+
+private fun overUnder(line: String, what: String) = listOf(
+    "$what $line felett" to "Több mint $line",
+    "$what $line alatt" to "Kevesebb mint $line"
 )
 
 private val MANUAL_MARKETS = listOf(
-    ManualMarket(
+    fixedMarket(
         "1X2", "Mérkőzés kimenetele (1X2)",
         listOf("1 – Hazai" to "Hazai", "X – Döntetlen" to "Döntetlen", "2 – Vendég" to "Vendég")
     ),
-    ManualMarket(
+    fixedMarket(
         "G/G", "Mindkét csapat szerez gólt",
         listOf("Igen (G/G)" to "Igen", "Nem" to "Nem")
     ),
-    ManualMarket(
+    fixedMarket(
         "G/G 2,5", com.example.tippscores.domain.BetMarkets.BUILDER,
         listOf(
             "G/G igen + 2,5 felett" to "Igen + Több mint 2,5",
@@ -277,7 +291,7 @@ private val MANUAL_MARKETS = listOf(
             "G/G nem + 2,5 alatt" to "Nem + Kevesebb mint 2,5"
         )
     ),
-    ManualMarket(
+    fixedMarket(
         "G/G 3,5", com.example.tippscores.domain.BetMarkets.BUILDER,
         listOf(
             "G/G igen + 3,5 felett" to "Igen + Több mint 3,5",
@@ -286,13 +300,32 @@ private val MANUAL_MARKETS = listOf(
             "G/G nem + 3,5 alatt" to "Nem + Kevesebb mint 3,5"
         )
     ),
-    ManualMarket(
+    fixedMarket(
         "2,5 gólos", "Gólok száma (2,5)",
         listOf("2,5 felett" to "Több mint 2,5", "2,5 alatt" to "Kevesebb mint 2,5")
     ),
-    ManualMarket(
+    fixedMarket(
         "3,5 gólos", "Gólszám 3,5",
         listOf("3,5 felett" to "Több mint 3,5", "3,5 alatt" to "Kevesebb mint 3,5")
+    ),
+    // Több gólvonal: 6,5-ig és fölé (a kiértékelés a Gólszám vonalpiaccal automatikus)
+    ManualMarket(
+        "Gólszám (több vonal)",
+        lines = listOf("0,5", "1,5", "4,5", "5,5", "6,5", "7,5"), defaultLine = 3,
+        marketFn = { line -> com.example.tippscores.domain.BetMarkets.LINE_PREFIX + line },
+        outcomesFn = { line -> overUnder(line, "Gól") }
+    ),
+    ManualMarket(
+        "Szögletek",
+        lines = listOf("6,5", "7,5", "8,5", "9,5", "10,5", "11,5", "12,5", "13,5"), defaultLine = 3,
+        marketFn = { com.example.tippscores.domain.BetMarkets.CORNER_MARKET },
+        outcomesFn = { line -> overUnder(line, "Szöglet") }
+    ),
+    ManualMarket(
+        "Büntetőlapok",
+        lines = listOf("1,5", "2,5", "3,5", "4,5", "5,5", "6,5"), defaultLine = 2,
+        marketFn = { com.example.tippscores.domain.BetMarkets.CARD_MARKET },
+        outcomesFn = { line -> overUnder(line, "Lap") }
     )
 )
 
@@ -306,10 +339,16 @@ private fun ManualOddsDialog(
     val context = androidx.compose.ui.platform.LocalContext.current
     val colors = com.example.tippscores.ui.theme.LocalAppColors.current
     val selected = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(0) }
-    val texts = androidx.compose.runtime.remember(selected.value) {
+    val mk = MANUAL_MARKETS[selected.value]
+    val lineIdx = androidx.compose.runtime.remember(selected.value) {
+        androidx.compose.runtime.mutableStateOf(mk.defaultLine)
+    }
+    val lineText = mk.lines.getOrNull(lineIdx.value) ?: ""
+    val marketName = mk.marketFn(lineText)
+    val outcomeList = mk.outcomesFn(lineText)
+    val texts = androidx.compose.runtime.remember(selected.value, lineIdx.value) {
         List(4) { androidx.compose.runtime.mutableStateOf("") }
     }
-    val mk = MANUAL_MARKETS[selected.value]
     // Tippmix / TippmixPRO szorzók a családi szerverről (ha be van állítva): koppintással a mezőbe kerülnek
     val tm = androidx.compose.runtime.remember {
         androidx.compose.runtime.mutableStateOf<com.example.tippscores.data.repository.TippmixOdds?>(
@@ -341,6 +380,16 @@ private fun ManualOddsDialog(
                         RowChip(m.label, i == selected.value, colors) { selected.value = i }
                     }
                 }
+                if (mk.lines.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        mk.lines.forEachIndexed { i, l ->
+                            RowChip(l, i == lineIdx.value, colors) { lineIdx.value = i }
+                        }
+                    }
+                }
                 Text("Írd be az iroda szorzóját, és nyomd meg a ＋ gombot a választott kimenetelnél.", fontSize = 11.sp)
                 if (tmAvailable) {
                     val st = tm.value
@@ -354,7 +403,7 @@ private fun ManualOddsDialog(
                     }
                     if (note != null) Text(note, fontSize = 10.sp, color = Color.Gray)
                 }
-                mk.outcomes.forEachIndexed { i, (label, code) ->
+                outcomeList.forEachIndexed { i, (label, code) ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         androidx.compose.material3.OutlinedTextField(
                             value = texts[i].value,
@@ -374,13 +423,13 @@ private fun ManualOddsDialog(
                                 ).show()
                             } else {
                                 com.example.tippscores.data.local.RecentOdds.add(context, odd)
-                                onAdd(mk.market, code, odd)
+                                onAdd(marketName, code, odd)
                             }
                         }) { Text("＋", fontWeight = FontWeight.Bold, fontSize = 18.sp) }
                     }
                     val st = tm.value
                     val tmVals = listOf("Tippmix" to st?.tippmix, "PRO" to st?.pro).mapNotNull { (n, b) ->
-                        b?.valueFor(mk.market, code)?.let { v -> n to v }
+                        b?.valueFor(marketName, code)?.let { v -> n to v }
                     }
                     if (tmVals.isNotEmpty()) {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

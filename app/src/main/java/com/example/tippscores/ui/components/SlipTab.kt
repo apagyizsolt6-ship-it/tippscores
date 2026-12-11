@@ -162,6 +162,10 @@ fun SlipTab(
     var templateVersion by remember { mutableStateOf(0) }
     var infoMessage by remember { mutableStateOf<String?>(null) }
     val templates = remember(templateVersion) { templateStore.all() }
+    // Mentett, még nem feladott szelvények (később szerkeszthetők)
+    val savedStore = remember { com.example.tippscores.data.local.SavedSlipStore(context) }
+    var savedVersion by remember { mutableStateOf(0) }
+    val savedSlips = remember(savedVersion) { savedStore.all() }
 
     /** A lábak közül csak a még nem kezdődött, a mai listában szereplő meccsek kerülnek a piszkozatra. */
     fun loadLegs(legs: List<SlipLeg>) {
@@ -571,6 +575,33 @@ fun SlipTab(
                             fontWeight = FontWeight.Bold
                         )
 
+                        Text(
+                            "🕓 Mentés későbbre (nincs feladva, később módosítható)",
+                            modifier = Modifier
+                                .padding(top = 6.dp)
+                                .clickable {
+                                    val saved = savedStore.save(
+                                        draftNameText.ifBlank {
+                                            "Szelvény " + SimpleDateFormat("MM.dd. HH:mm", Locale.getDefault()).format(Date())
+                                        },
+                                        stake,
+                                        selectedSystem,
+                                        draft
+                                    )
+                                    if (saved != null) {
+                                        store.clearDraft()
+                                        draftNameText = ""
+                                        selectedSystem = null
+                                        savedVersion++
+                                        infoMessage = "Szelvény elmentve (nincs feladva). A \"Mentett szelvények\" között találod, onnan szerkesztheted."
+                                        changed()
+                                    }
+                                },
+                            color = Accent,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+
                         Spacer(Modifier.height(8.dp))
 
                         if (confirmPlace) {
@@ -903,6 +934,75 @@ fun SlipTab(
                     colors = colors,
                     onChanged = { changed() }
                 )
+            }
+        }
+
+        // ---- Mentett, még nem feladott szelvények ----
+        if (savedSlips.isNotEmpty()) {
+            item {
+                FoldCard("🕓 Mentett szelvények (nincs feladva)", group = "slip") {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        color = colors.cardBackground,
+                        border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            savedSlips.forEach { saved ->
+                                Column {
+                                    Text(saved.name, color = colors.primaryText, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                    Text(
+                                        "${saved.legs.size} tipp  •  eredő szorzó ${fmt(saved.combinedOdd)}  •  tét " +
+                                            (if (saved.stake > 0) money(saved.stake.toDouble()) else "nincs megadva") +
+                                            (saved.system?.let { "  •  $it" } ?: ""),
+                                        color = colors.secondaryText,
+                                        fontSize = 11.sp
+                                    )
+                                    saved.legs.forEach { leg ->
+                                        Text(
+                                            TeamNames.display(leg.homeTeam) + " – " + TeamNames.display(leg.awayTeam) +
+                                                ": " + leg.label + " @" + fmt(leg.odd),
+                                            color = colors.tertiaryText,
+                                            fontSize = 10.sp
+                                        )
+                                    }
+                                    Row(modifier = Modifier.padding(top = 4.dp)) {
+                                        Text(
+                                            "✏️ Szerkesztés",
+                                            modifier = Modifier.clickable {
+                                                if (draft.isNotEmpty()) {
+                                                    infoMessage = "Előbb mentsd el vagy told ki a készülő szelvényt, utána tölthető vissza."
+                                                } else {
+                                                    store.setDraft(saved.legs)
+                                                    store.setDraftName(saved.name.take(40))
+                                                    if (saved.stake > 0) stakeText = saved.stake.toString()
+                                                    selectedSystem = saved.system
+                                                    savedStore.delete(saved.id)
+                                                    savedVersion++
+                                                    infoMessage = "A szelvény visszakerült a készülő szelvénybe: módosíthatod a meccseket, a szorzókat és a tétet."
+                                                    changed()
+                                                }
+                                            },
+                                            color = Accent,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Spacer(Modifier.width(14.dp))
+                                        Text(
+                                            "Törlés",
+                                            modifier = Modifier.clickable {
+                                                savedStore.delete(saved.id)
+                                                savedVersion++
+                                            },
+                                            color = Bad,
+                                            fontSize = 11.sp
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
 
