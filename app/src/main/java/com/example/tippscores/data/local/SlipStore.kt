@@ -181,6 +181,11 @@ class SlipStore(context: Context) {
     fun builderLegsExcept(matchId: String): Int =
         draft().count { it.market == com.example.tippscores.domain.BetMarkets.BUILDER && it.matchId != matchId }
 
+    /** A készülő szelvény teljes cseréje (mentett szelvény visszatöltése szerkesztésre). */
+    fun setDraft(legs: List<SlipLeg>) {
+        prefs.edit().putString(KEY_DRAFT, gson.toJson(legs.map { it.copy(won = null) })).apply()
+    }
+
     fun removeFromDraft(matchId: String) {
         val list = draft().filterNot { it.matchId == matchId }
         prefs.edit().putString(KEY_DRAFT, gson.toJson(list)).apply()
