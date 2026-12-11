@@ -197,5 +197,26 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(r.status_code, 503)
 
 
+class UnknownNamesTest(unittest.TestCase):
+    def test_structure_based_markets(self):
+        book = T.normalize_book([
+            {"name": "Full Time Result", "odds": [{"home": "2.15", "draw": "3.5", "away": "2.64"}]},
+            {"name": "Goal / No Goal", "odds": [{"yes": "1.8", "no": "1.9"}]},
+            {"name": "Total Goals", "odds": [{"hdp": 2.5, "over": "1.85", "under": "1.95"}]},
+            {"name": "Double Chance", "odds": [{"home": "1.2", "draw": "1.3", "away": "1.4"}]},
+        ])
+        self.assertEqual(book["x12"], [2.15, 3.5, 2.64])
+        self.assertEqual(book["btts"], [1.8, 1.9])
+        self.assertEqual(book["totals"]["2.5"], [1.85, 1.95])
+
+    def test_known_names_unchanged(self):
+        book = T.normalize_book([
+            {"name": "ML", "odds": [{"home": "1.5", "draw": "4", "away": "6"}]},
+            {"name": "Draw No Bet", "odds": [{"home": "1.2", "away": "4.5"}]},
+        ])
+        self.assertEqual(book["x12"], [1.5, 4.0, 6.0])
+        self.assertEqual(book["dnb"], [1.2, 4.5])
+
+
 if __name__ == "__main__":
     unittest.main()
