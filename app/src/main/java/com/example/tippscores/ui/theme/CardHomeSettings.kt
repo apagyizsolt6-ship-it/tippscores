@@ -76,7 +76,7 @@ object CardHomeSettings {
     var dark by mutableStateOf(false)
         private set
 
-    fun setDark(value: Boolean) {
+    fun updateDark(value: Boolean) {
         if (dark != value) dark = value
     }
 

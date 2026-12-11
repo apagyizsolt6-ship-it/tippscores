@@ -68,7 +68,7 @@ fun TippScoresTheme(
 ) {
 
     CardHomeSettings.ensureLoaded(androidx.compose.ui.platform.LocalContext.current)
-    SideEffect { CardHomeSettings.setDark(darkMode) }
+    SideEffect { CardHomeSettings.updateDark(darkMode) }
 
     val base =
         if (darkMode) DarkAppColors else LightAppColors
