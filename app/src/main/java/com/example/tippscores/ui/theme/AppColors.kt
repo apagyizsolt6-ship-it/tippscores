@@ -2,6 +2,7 @@ package com.example.tippscores.ui.theme
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
@@ -66,8 +67,24 @@ fun TippScoresTheme(
     content: @Composable () -> Unit
 ) {
 
-    val colors =
+    CardHomeSettings.ensureLoaded(androidx.compose.ui.platform.LocalContext.current)
+    SideEffect { CardHomeSettings.setDark(darkMode) }
+
+    val base =
         if (darkMode) DarkAppColors else LightAppColors
+
+    // Kártyás stílusban a kiválasztott szín az egész appot (alsó sáv, Szelvény, Tippek, Statisztika…) átszínezi
+    val colors = if (CardHomeSettings.isCard) {
+        val p = CardHomeSettings.paletteFor(darkMode)
+        base.copy(
+            screenBackground = p.page,
+            cardBackground = p.card,
+            chipBackground = p.tint,
+            statusChipBackground = p.tint,
+            topBar = p.dark,
+            divider = if (darkMode) p.mid.copy(alpha = 0.5f) else base.divider
+        )
+    } else base
 
     CompositionLocalProvider(
         LocalAppColors provides colors

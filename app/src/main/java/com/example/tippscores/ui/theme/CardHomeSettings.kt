@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 
 /** A kártyás főképernyő színkészlete: fejléc, sáv, kiemelés, halvány árnyalat, oldalháttér, kijelölés. */
 class CardPalette(
@@ -17,7 +18,12 @@ class CardPalette(
     val tint: Color,
     val page: Color,
     val selected: Color,
-    val onSelected: Color
+    val onSelected: Color,
+    /** A lista / kártyák háttere (világosban fehér). */
+    val card: Color = Color.White,
+    /** Fő- és másodlagos szöveg a kártyákon. */
+    val text: Color = Color(0xFF222222),
+    val sub: Color = Color(0xFF667085)
 )
 
 /**
@@ -66,10 +72,34 @@ object CardHomeSettings {
 
     private var loaded = false
 
+    /** Sötét téma van-e érvényben (a TippScoresTheme állítja); Compose-állapot. */
+    var dark by mutableStateOf(false)
+        private set
+
+    fun setDark(value: Boolean) {
+        if (dark != value) dark = value
+    }
+
+    private var cacheKey = Int.MIN_VALUE
+    private var cachePal: CardPalette? = null
+
     val isCard: Boolean get() = style == STYLE_CARD
 
-    /** Az aktuális színkészlet; az egyedi szín a színkör árnyalatából számolódik. */
-    val palette: CardPalette get() {
+    /** Az aktuális színkészlet (a sötét téma szerint); a számolt változat gyorsítótárban van. */
+    val palette: CardPalette get() = paletteFor(dark)
+
+    fun paletteFor(isDark: Boolean): CardPalette {
+        val key = (if (colorIndex in PALETTES.indices) colorIndex else 1000 + customHue.toInt()) * 2 + (if (isDark) 1 else 0)
+        val hit = cachePal
+        if (hit != null && key == cacheKey) return hit
+        val base = baseFor()
+        val out = if (isDark) darkOf(base) else base
+        cacheKey = key
+        cachePal = out
+        return out
+    }
+
+    private fun baseFor(): CardPalette {
         if (colorIndex in PALETTES.indices) return PALETTES[colorIndex]
         val h = customHue.coerceIn(0f, 360f)
         val acc = Color.hsv(h, 0.70f, 0.62f)
@@ -82,6 +112,28 @@ object CardHomeSettings {
             Color.hsv(h, 0.04f, 0.98f),
             acc,
             Color.White
+        )
+    }
+
+    /** A világos színkészlet sötét párja: ugyanaz az árnyalat, sötét háttérrel és világos szöveggel. */
+    private fun darkOf(p: CardPalette): CardPalette {
+        val hsv = FloatArray(3)
+        android.graphics.Color.colorToHSV(p.accent.toArgb(), hsv)
+        val h = hsv[0]
+        val s = hsv[1].coerceIn(0f, 1f)
+        val brightSelected = p.onSelected != Color.White   // sárga / arany / ezüst: a kijelölés már világos, sötét szöveggel
+        return CardPalette(
+            name = p.name,
+            dark = Color.hsv(h, (s * 0.8f).coerceAtMost(0.6f), 0.17f),
+            mid = Color.hsv(h, (s * 0.8f).coerceAtMost(0.6f), 0.34f),
+            accent = Color.hsv(h, (s * 0.65f).coerceAtMost(0.6f), 0.92f),
+            tint = Color.hsv(h, (s * 0.5f).coerceAtMost(0.4f), 0.21f),
+            page = Color.hsv(h, (s * 0.5f).coerceAtMost(0.35f), 0.09f),
+            selected = if (brightSelected) p.selected else Color.hsv(h, (s * 0.85f).coerceAtMost(0.75f), 0.66f),
+            onSelected = if (brightSelected) p.onSelected else Color.White,
+            card = Color.hsv(h, (s * 0.45f).coerceAtMost(0.3f), 0.14f),
+            text = Color(0xFFE7ECF5),
+            sub = Color(0xFF9AA7BE)
         )
     }
 
