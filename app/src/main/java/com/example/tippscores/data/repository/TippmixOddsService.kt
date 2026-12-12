@@ -138,7 +138,7 @@ object TippmixOddsService {
             "matches",
             JSONArray().put(entry(match.id, match.homeTeam, match.awayTeam))
         )
-        val res = PushServerClient.post(prefs.baseUrl(), "/v1/tippmix", prefs.familyCode, body)
+        val res = PushServerClient.postSlow(prefs.baseUrl(), "/v1/tippmix", prefs.familyCode, body)
         if (!res.ok) return TippmixOdds("error", message = res.message)
         return try {
             val one = JSONObject(res.body).getJSONObject("results").optJSONObject(match.id)
@@ -169,7 +169,7 @@ object TippmixOddsService {
         matches.forEach { (id, home, away) ->
             arr.put(entry(id, home, away))
         }
-        val res = PushServerClient.post(prefs.baseUrl(), "/v1/tippmix", prefs.familyCode, JSONObject().put("matches", arr))
+        val res = PushServerClient.postSlow(prefs.baseUrl(), "/v1/tippmix", prefs.familyCode, JSONObject().put("matches", arr))
         if (!res.ok) return mapOf(matches.first().first to TippmixOdds("error", message = res.message))
         val out = HashMap<String, TippmixOdds>()
         try {
