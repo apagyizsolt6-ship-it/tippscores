@@ -989,6 +989,8 @@ class MatchRepository(
                 val previous =
                     previousById[matchId]
 
+                com.example.tippscores.data.local.LiveReds.update(matchId, match.events)
+
                 val homeJustScored =
                     previous != null &&
                         previous.homeScore != null &&
