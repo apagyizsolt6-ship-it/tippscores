@@ -44,6 +44,15 @@ class GoalCheckWorker(
                 e.printStackTrace()
             }
 
+            // Fibonacci-emlékeztető (naponta egyszer, saját hibakezeléssel)
+            try {
+                FibReminder.run(applicationContext)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+
             // Szorzóriasztások (saját hibakezeléssel: nem akaszthatja meg a gólellenőrzést)
             try {
                 com.example.tippscores.data.local.ApiCallBreakdown.tag("Háttér: szorzóriasztások") {
