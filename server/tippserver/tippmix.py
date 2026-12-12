@@ -294,13 +294,22 @@ class TippmixService:
         with self._lock:
             self._calls.append(self._clock())
         self.calls_total += 1
-        try:
-            r = self._get(f"{BASE}/{path}", params={**params, "apiKey": self.key}, timeout=self.timeout)
-        except requests.RequestException:
-            self.last_error = "hálózati hiba"
-            return None
-        if r.status_code != 200:
-            self.last_error = f"HTTP {r.status_code}"
+        r = None
+        for attempt in range(2):               # átmeneti hiba (429 / 5xx / időtúllépés): egy újrapróbálás
+            try:
+                r = self._get(f"{BASE}/{path}", params={**params, "apiKey": self.key}, timeout=self.timeout)
+            except requests.RequestException:
+                self.last_error = "hálózati hiba"
+                r = None
+            else:
+                if r.status_code == 200:
+                    break
+                self.last_error = f"HTTP {r.status_code}"
+                if r.status_code not in (429, 500, 502, 503, 504):
+                    return None
+            if attempt == 0 and not self._sync:
+                time.sleep(1.5)
+        if r is None or r.status_code != 200:
             return None
         try:
             return r.json()
@@ -497,12 +506,13 @@ class TippmixService:
             if len(chunks) == 1:
                 self._fetch_multi(chunks[0])
             elif chunks:
-                with ThreadPoolExecutor(max_workers=3) as ex:     # a 10-es csomagok párhuzamosan
+                with ThreadPoolExecutor(max_workers=2) as ex:     # a 10-es csomagok párhuzamosan (óvatosan, a szolgáltató korlátoz)
                     list(ex.map(self._fetch_multi, chunks))
             for mid, ev in mapping.items():
                 c = self._event_odds.get(ev["id"])
                 if not c or now - c[0] >= ODDS_TTL_S:
-                    results[mid] = {"status": "budget" if not self._budget_ok() else "pending"}
+                    results[mid] = {"status": "budget" if not self._budget_ok() else "pending",
+                                    "reason": self.last_error or ""}
                     continue
                 books = c[1]
                 results[mid] = {
