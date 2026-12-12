@@ -1,0 +1,90 @@
+package com.example.tippscores.data.local
+
+import android.content.Context
+import com.example.tippscores.domain.FibConfig
+import com.example.tippscores.domain.FibSeries
+import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
+
+/** A Fibonacci-sorozatok beállításai (SharedPreferences, JSON). */
+class FibStore(context: Context) {
+
+    private val prefs = context.applicationContext
+        .getSharedPreferences("tippscores_fib", Context.MODE_PRIVATE)
+    private val gson = Gson()
+
+    fun all(): List<FibConfig> {
+        val json = prefs.getString("series", null) ?: return emptyList()
+        return try {
+            val raw: List<FibConfig?> = gson.fromJson(json, object : TypeToken<List<FibConfig>>() {}.type)
+            raw.filterNotNull().filter { it.label.isNotBlank() }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun save(list: List<FibConfig>) {
+        prefs.edit().putString("series", gson.toJson(list)).apply()
+    }
+
+    fun clean(label: String): String = label.trim().trimStart('#').replace(" ", "").take(20)
+
+    fun add(label: String, unit: Int): Boolean {
+        val l = clean(label)
+        if (l.isEmpty() || all().any { it.label.equals(l, true) }) return false
+        save(all() + FibConfig(label = l, unit = unit.coerceIn(FibSeries.MIN_UNIT, FibSeries.MAX_UNIT)))
+        if (active() == null) setActive(l)
+        return true
+    }
+
+    fun update(cfg: FibConfig) {
+        save(all().map { if (it.label.equals(cfg.label, true)) cfg else it })
+    }
+
+    fun setUnit(label: String, unit: Int) {
+        all().firstOrNull { it.label.equals(label, true) }?.let {
+            update(it.copy(unit = unit.coerceIn(FibSeries.MIN_UNIT, FibSeries.MAX_UNIT)))
+        }
+    }
+
+    /** Kézi szint: a megadott szinttől számol tovább (a korábbi szelvényeket figyelmen kívül hagyja). */
+    fun setLevel(label: String, level: Int) {
+        val cfg = all().firstOrNull { it.label.equals(label, true) } ?: return
+        val lv = level.coerceIn(1, 60)
+        update(
+            cfg.copy(
+                overrideLevel = lv,
+                overrideAt = System.currentTimeMillis(),
+                overrideLoss = FibSeries.lossBefore(lv, cfg.unit)
+            )
+        )
+    }
+
+    fun clearOverride(label: String) {
+        all().firstOrNull { it.label.equals(label, true) }?.let {
+            update(it.copy(overrideLevel = 0, overrideAt = 0L, overrideLoss = 0.0))
+        }
+    }
+
+    fun remove(label: String) {
+        save(all().filterNot { it.label.equals(label, true) })
+        if (active().equals(label, true)) setActive(all().firstOrNull()?.label)
+    }
+
+    /** Az aktív sorozat címkéje; null = nincs aktív sorozat (a gyors szelvény nem Fibonacci). */
+    fun active(): String? = prefs.getString("active", null)?.takeIf { l -> all().any { it.label.equals(l, true) } }
+
+    fun setActive(label: String?) {
+        prefs.edit().apply { if (label == null) remove("active") else putString("active", label) }.apply()
+    }
+
+    fun activeConfig(): FibConfig? = active()?.let { a -> all().firstOrNull { it.label.equals(a, true) } }
+
+    /** A következő aktív sorozatra lép (a végén „ki”). */
+    fun cycleActive() {
+        val list = all()
+        if (list.isEmpty()) return
+        val i = list.indexOfFirst { it.label.equals(active(), true) }
+        setActive(if (i < 0) list[0].label else list.getOrNull(i + 1)?.label)
+    }
+}

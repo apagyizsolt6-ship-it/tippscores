@@ -207,13 +207,16 @@ class SlipStore(context: Context) {
         stake: Int,
         systemName: String? = null,
         systemSizes: List<Int> = emptyList(),
-        bookmaker: String? = null
+        bookmaker: String? = null,
+        tags: List<String> = emptyList(),
+        nameOverride: String? = null
     ): Slip? {
         val legs = draft()
         if (legs.isEmpty() || stake <= 0) return null
 
         val slip = Slip(
-            name = draftName().trim().takeIf { it.isNotEmpty() },
+            name = draftName().trim().takeIf { it.isNotEmpty() } ?: nameOverride?.takeIf { it.isNotBlank() },
+            tags = tags.distinct(),
             id = "slip-${System.currentTimeMillis()}",
             createdAt = System.currentTimeMillis(),
             stake = stake,
