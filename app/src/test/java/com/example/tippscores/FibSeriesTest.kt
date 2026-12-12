@@ -66,4 +66,40 @@ class FibSeriesTest {
         assertTrue(adv.stake * 2.0 >= st.cumLoss)
         assertTrue(adv.netIfWin!! >= 0.0)
     }
+
+    @Test
+    fun levelTable_netGrowsWithLevel() {
+        val st = FibSeries.replay(listOf(slip(1, 1000, false)), cfg)
+        val rows = FibSeries.levelTable(st, cfg, 3.0, 3)
+        assertEquals(2, rows[0].level)
+        assertEquals(2000L, rows[0].stake)
+        assertEquals(3000L, rows[1].stake)
+        assertEquals(2000.0 * 2.0 - 1000.0, rows[0].netIfWin, 0.001)
+    }
+
+    @Test
+    fun rounds_finishedAndOpen() {
+        val s = listOf(slip(1, 1000, false), slip(2, 2000, true), slip(3, 1000, false))
+        val rep = FibSeries.report(s, cfg)
+        assertEquals(2, rep.rounds.size)
+        assertTrue(rep.rounds[0].finished)
+        assertEquals(2, rep.rounds[0].levels)
+        assertTrue(!rep.rounds[1].finished)
+        assertEquals(3, rep.points.size)
+    }
+
+    @Test
+    fun marketFilter_ignoresOtherMarkets() {
+        val other = Slip("x", 5L, 1000, listOf(leg(false).copy(outcome = "Hazai")), tags = listOf("1GG35"))
+        val c = cfg.copy(market = "gg35")
+        assertEquals(1, FibSeries.replay(listOf(other), c).level)
+        assertEquals(2, FibSeries.replay(listOf(slip(6, 1000, false)), c).level)
+    }
+
+    @Test
+    fun risk_sumsOpenStakes() {
+        val r = FibSeries.risk(listOf(slip(1, 3000, null)), listOf(cfg))
+        assertEquals(3000.0, r.openStake, 0.001)
+        assertEquals(1, r.openCount)
+    }
 }
