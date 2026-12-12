@@ -281,6 +281,10 @@ object GoalChecker {
                     }
                     if ((homeCancelled || awayCancelled) && prefs.notifyGoalCancelled) {
                         val who = if (homeCancelled) homeName else awayName
+                        com.example.tippscores.data.local.AppLog.warn(
+                            "GoalCancel",
+                            Exception("pontcsökkenés: $homeName–$awayName, előző=$prevHome-$prevAway, most=$homeScore-$awayScore, státusz=$statusNow")
+                        )
                         notifyIfBackground(
                             context = appContext,
                             notificationId = notificationBase + 6,
@@ -299,6 +303,10 @@ object GoalChecker {
                     if (prefs.notifyGoalCancelled && !(homeCancelled || awayCancelled) && !suppressVar &&
                         statusBefore != null && cancelBefore >= 0 && cancelEvents > cancelBefore
                     ) {
+                        com.example.tippscores.data.local.AppLog.warn(
+                            "GoalCancel",
+                            Exception("VAR-esemény: $homeName–$awayName, állás=$homeScore-$awayScore, státusz=$statusNow, események=$cancelBefore→$cancelEvents")
+                        )
                         notifyIfBackground(
                             context = appContext,
                             notificationId = notificationBase + 6,
@@ -635,9 +643,13 @@ object GoalChecker {
 
     internal fun isCancelText(text: String): Boolean {
         val t = text.lowercase()
-        return t.contains("cancel") || t.contains("disallow") || t.contains("annul") ||
+        val strong = t.contains("cancel") || t.contains("disallow") || t.contains("annul") ||
             t.contains("no goal") || t.contains("overturn") ||
-            (VAR_WORD.containsMatchIn(t) && (t.contains("goal") || t.contains("revoked")))
+            (VAR_WORD.containsMatchIn(t) && t.contains("revoked"))
+        if (!strong) return false
+        // Tizenegyes-visszavonás vagy más nem gólra vonatkozó esemény nem „gól visszavonva”
+        if (t.contains("penalt") && !t.contains("goal")) return false
+        return true
     }
 
     /** A pontszerző csapat utolsó gólja: (játékos, perc). */
