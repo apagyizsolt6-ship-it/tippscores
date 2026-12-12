@@ -55,7 +55,21 @@ object CrashLog {
     fun format(error: Throwable): String {
         val writer = StringWriter()
         error.printStackTrace(PrintWriter(writer))
-        return writer.toString().take(MAX_CHARS)
+        return summary(error) + writer.toString().take(MAX_CHARS)
+    }
+
+    /** Rövid összefoglaló az elején: a legmélyebb ok és az app első érintett sora (a hosszú nyomvonal vége levágódhat). */
+    private fun summary(error: Throwable): String = try {
+        var root: Throwable = error
+        var guard = 0
+        while (root.cause != null && root.cause !== root && guard++ < 10) root = root.cause!!
+        val appFrame = (listOf(error, root) + error.suppressed.toList()).flatMap { it.stackTrace.toList() }
+            .firstOrNull { it.className.startsWith("com.example.tippscores") }
+        "ÖSSZEFOGLALÓ: ${error.javaClass.simpleName}: ${error.message?.take(160)}\n" +
+            "OK: ${root.javaClass.simpleName}: ${root.message?.take(160)}\n" +
+            "APP-SOR: ${appFrame?.let { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" } ?: "nincs"}\n\n"
+    } catch (_: Throwable) {
+        ""
     }
 
     fun all(context: Context): List<String> {
