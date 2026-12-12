@@ -119,7 +119,7 @@ object ListOddsService {
     fun get(matchId: String): ListOdds? = tippmix[matchId] ?: odds[matchId]
 
     /** A lista egyéb piacai (G/G, gólvonalak) a Tippmix / PRO adatból; a [loadTippmix] tölti. */
-    class ListBook(val btts: List<Double>?, val totals: Map<String, List<Double>>)
+    class ListBook(val btts: List<Double>?, val totals: Map<String, List<Double>>, val yesOver: Map<String, Double> = emptyMap())
 
     private val books = ConcurrentHashMap<String, ListBook>()
     private val booksStored = LinkedHashMap<String, ListBook>()
@@ -133,7 +133,11 @@ object ListOddsService {
         val b = r.tippmix?.takeIf { !it.isEmpty } ?: r.pro?.takeIf { !it.isEmpty } ?: return null
         val btts = b.btts?.takeIf { it.size == 2 && it.all { v -> v > 1.0 } }
         val tot = b.totals.filterValues { it.size == 2 && it.all { v -> v > 1.0 } }
-        return if (btts == null && tot.isEmpty()) null else ListBook(btts, tot)
+        val yo = LinkedHashMap<String, Double>()
+        for (line in listOf("2.5", "3.5")) {
+            b.combos[line]?.get("yes/over")?.takeIf { it > 1.0 }?.let { yo[line] = it }
+        }
+        return if (btts == null && tot.isEmpty() && yo.isEmpty()) null else ListBook(btts, tot, yo)
     }
 
     @Synchronized
@@ -148,7 +152,7 @@ object ListOddsService {
         } ?: return
         raw.lineSequence().forEach { line ->
             val p = line.split("\t")
-            if (p.size != 3) return@forEach
+            if (p.size != 3 && p.size != 4) return@forEach
             val btts = p[1].split(",").mapNotNull { it.toDoubleOrNull() }.takeIf { it.size == 2 }
             val tot = LinkedHashMap<String, List<Double>>()
             p[2].split(";").forEach { part ->
@@ -157,7 +161,13 @@ object ListOddsService {
                 val v = kv[1].split(",").mapNotNull { it.toDoubleOrNull() }
                 if (v.size == 2) tot[kv[0]] = v
             }
-            if (btts != null || tot.isNotEmpty()) booksStored[p[0]] = ListBook(btts, tot)
+            val yo = LinkedHashMap<String, Double>()
+            if (p.size == 4) p[3].split(";").forEach { part ->
+                val kv = part.split("=")
+                val v = kv.getOrNull(1)?.toDoubleOrNull()
+                if (kv.size == 2 && v != null) yo[kv[0]] = v
+            }
+            if (btts != null || tot.isNotEmpty() || yo.isNotEmpty()) booksStored[p[0]] = ListBook(btts, tot, yo)
         }
     }
 
@@ -175,7 +185,8 @@ object ListOddsService {
         }
         val text = booksStored.entries.joinToString("\n") { (id, b) ->
             id + "\t" + (b.btts?.joinToString(",") ?: "") + "\t" +
-                b.totals.entries.joinToString(";") { (k, v) -> k + "=" + v.joinToString(",") }
+                b.totals.entries.joinToString(";") { (k, v) -> k + "=" + v.joinToString(",") } + "\t" +
+                b.yesOver.entries.joinToString(";") { (k, v) -> "$k=$v" }
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_BOOKS, text).apply()
     }
