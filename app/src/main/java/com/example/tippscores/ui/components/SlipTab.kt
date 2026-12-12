@@ -154,8 +154,25 @@ fun SlipTab(
     }
 
     val draft = remember(slipVersion, localVersion) { store.draft() }
-    val slips = remember(slipVersion, localVersion) { store.slips() }
-    val stats = remember(slipVersion, localVersion) { store.stats() }
+    val slipsAll = remember(slipVersion, localVersion) { store.slips() }
+    // Nézet: 0 = a sima szelvények, 1 = a Fibonacci-sorozatok szelvényei (külön fül)
+    var viewMode by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
+    val fibConfigs = remember(fibVersion, slipVersion, localVersion) { fibStore.all() }
+    val isFibSlip = { sl: Slip -> fibConfigs.any { c -> com.example.tippscores.domain.FibSeries.matches(sl, c.label) } }
+    val fibSlipCount = remember(slipsAll, fibConfigs) { slipsAll.count(isFibSlip) }
+    val slips = remember(slipsAll, fibConfigs, viewMode) {
+        if (viewMode == 1) slipsAll.filter(isFibSlip) else slipsAll.filterNot(isFibSlip)
+    }
+    val stats = remember(slips) {
+        val settled = slips.filter { it.status != SlipStatus.OPEN }
+        com.example.tippscores.data.local.SlipStats(
+            placed = slips.size,
+            settled = settled.size,
+            wins = settled.count { it.status == SlipStatus.WON },
+            staked = settled.sumOf { it.stake.toDouble() },
+            returned = settled.sumOf { it.payout }
+        )
+    }
 
     fun changed() {
         localVersion++
@@ -205,7 +222,7 @@ fun SlipTab(
 
     // Aktív Fibonacci-sorozat: a tét és a címke automatikus
     val fibCfg = remember(fibVersion, localVersion, fibUse) { if (fibUse) fibStore.activeConfig() else null }
-    val fibState = remember(fibCfg, slips) { fibCfg?.let { com.example.tippscores.domain.FibSeries.replay(slips, it) } }
+    val fibState = remember(fibCfg, slipsAll) { fibCfg?.let { com.example.tippscores.domain.FibSeries.replay(slipsAll, it) } }
     val fibAdvice = remember(fibCfg, fibState, combinedOdd, draft.size) {
         if (fibCfg != null && fibState != null) {
             com.example.tippscores.domain.FibSeries.advice(fibState, fibCfg, if (draft.isEmpty()) null else combinedOdd)
@@ -330,24 +347,49 @@ fun SlipTab(
                 )
             }
         }
+        // Nézetváltó: sima szelvények / Fibonacci-sorozatok
         item {
-            FoldCard("💰 Bankroll", group = "slip") {
-                BankrollCard(
-                    store = bankrollStore,
-                    slips = slips,
-                    version = bankrollVersion,
-                    onChanged = { bankrollVersion++ }
-                )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(0 to "🎟 Szelvények", 1 to "🔢 Fibonacci ($fibSlipCount)").forEach { (mode, label) ->
+                    val on = viewMode == mode
+                    Surface(
+                        modifier = Modifier.weight(1f).clickable { viewMode = mode },
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (on) Accent else colors.chipBackground
+                    ) {
+                        Text(
+                            label,
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                            color = if (on) Color.White else colors.primaryText,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                    }
+                }
             }
         }
 
-        item {
-            FoldCard("🔢 Fibonacci-sorozatok", group = "slip") {
-                FibPanel(
-                    slips = slips,
-                    colors = colors,
-                    store = fibStore,
-                    onChanged = { fibVersion++; localVersion++ }
+        if (viewMode == 1) {
+            item {
+                FoldCard("🔢 Fibonacci-sorozatok", startOpen = true) {
+                    FibPanel(
+                        slips = slipsAll,
+                        colors = colors,
+                        store = fibStore,
+                        onChanged = { fibVersion++; localVersion++ }
+                    )
+                }
+            }
+        }
+
+        if (viewMode == 0) item {
+            FoldCard("💰 Bankroll", group = "slip") {
+                BankrollCard(
+                    store = bankrollStore,
+                    slips = slipsAll,
+                    version = bankrollVersion,
+                    onChanged = { bankrollVersion++ }
                 )
             }
         }
@@ -758,7 +800,8 @@ fun SlipTab(
                                         selectedSystem = null
                                         if (placed != null) {
                                             infoMessage = "Szelvény rögzítve (#" + placed.id.takeLast(5).uppercase() +
-                                                "), lehetséges nyeremény: " + money(placed.stake * placed.combinedOdd)
+                                                "), lehetséges nyeremény: " + money(placed.stake * placed.combinedOdd) +
+                                                (if (fibCfg != null) " · a Fibonacci fülön találod" else "")
                                         }
                                         changed()
                                     }) { Text("Rögzítem", fontWeight = FontWeight.Bold) }
@@ -1048,7 +1091,7 @@ fun SlipTab(
                     SeasonSimCard(
                         slips = slips,
                         bankroll = if (bankrollStore.configured) {
-                            BankrollStore.current(bankrollStore.effectiveInitial, slips)
+                            BankrollStore.current(bankrollStore.effectiveInitial, slipsAll)
                         } else 0.0,
                         bankrollConfigured = bankrollStore.configured,
                         colors = colors
