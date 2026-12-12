@@ -84,6 +84,12 @@ object CardHomeSettings {
     var autoHue by mutableFloatStateOf(220f)
         private set
 
+    /** Üveghatású kinézet (áttetsző kártyák színátmenetes háttéren) – csak kártyás stílusban. */
+    var glass by mutableStateOf(false)
+        private set
+
+    val glassOn: Boolean get() = isCard && glass
+
     /** Csapatlogók a kártyás listában. */
     var showLogos by mutableStateOf(true)
         private set
@@ -106,6 +112,7 @@ object CardHomeSettings {
 
     private var cacheKey = Int.MIN_VALUE
     private var cachePal: CardPalette? = null
+    private var cacheSolid: CardPalette? = null
 
     val isCard: Boolean get() = style == STYLE_CARD
 
@@ -115,15 +122,41 @@ object CardHomeSettings {
     fun paletteFor(isDark: Boolean): CardPalette {
         val key = (if (colorIndex in PALETTES.indices) colorIndex
         else if (colorIndex == AUTO_INDEX) 2000 + autoHue.toInt()
-        else 10_000_000 + customHue.toInt() * 10201 + Math.round(customSat * 100) * 101 + Math.round(customVal * 100)) * 2 + (if (isDark) 1 else 0)
+        else 10_000_000 + customHue.toInt() * 10201 + Math.round(customSat * 100) * 101 + Math.round(customVal * 100)) * 4 + (if (isDark) 1 else 0) + (if (glassOn) 2 else 0)
         val hit = cachePal
         if (hit != null && key == cacheKey) return hit
         val base = baseFor()
-        val out = if (isDark) darkOf(base) else base
+        val solid = if (isDark) darkOf(base) else base
+        val out = if (glassOn) glassOf(solid, isDark) else solid
         cacheKey = key
         cachePal = out
+        cacheSolid = solid
         return out
     }
+
+    /** A tömör (nem áttetsző) színkészlet: az üveghatás háttere és a felugró ablakok ebből dolgoznak. */
+    fun backdropPalette(isDark: Boolean): CardPalette {
+        paletteFor(isDark)
+        return cacheSolid ?: paletteFor(isDark)
+    }
+
+    /** Tömör kártyaszín (felugró ablakokhoz, ahol az áttetszőség olvashatatlan lenne). */
+    fun solidCard(): Color = backdropPalette(dark).card
+
+    /** Üveghatás: áttetsző kártya / sáv / fejléc, átlátszó oldalháttér (a színátmenetet a Scaffold rajzolja). */
+    private fun glassOf(p: CardPalette, isDark: Boolean): CardPalette = CardPalette(
+        name = p.name,
+        dark = p.dark.copy(alpha = 0.80f),
+        mid = p.mid,
+        accent = p.accent,
+        tint = if (isDark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.50f),
+        page = Color.Transparent,
+        selected = p.selected,
+        onSelected = p.onSelected,
+        card = if (isDark) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.62f),
+        text = p.text,
+        sub = p.sub
+    )
 
     private fun baseFor(): CardPalette {
         if (colorIndex in PALETTES.indices) return PALETTES[colorIndex]
@@ -176,6 +209,7 @@ object CardHomeSettings {
         customHue = p.getFloat("hue", 262f)
         customSat = p.getFloat("sat", 0.70f)
         customVal = p.getFloat("val", 0.62f)
+        glass = p.getBoolean("glass", false)
         mineOnly = p.getBoolean("mine", true)
         autoHue = p.getFloat("autoHue", 220f)
         autoTeam = p.getString("autoTeam", "") ?: ""
@@ -206,6 +240,11 @@ object CardHomeSettings {
     fun updateListMarket(context: Context, value: Int) {
         listMarket = value
         save(context) { putInt("listMarket", value) }
+    }
+
+    fun updateGlass(context: Context, value: Boolean) {
+        glass = value
+        save(context) { putBoolean("glass", value) }
     }
 
     fun updateLogos(context: Context, value: Boolean) {
