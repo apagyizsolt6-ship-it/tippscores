@@ -30,6 +30,9 @@ ODDS_TTL_S = 4 * 3600                  # ha a kezdés ideje nem ismert
 NOTFOUND_TTL_S = 3 * 3600
 MAX_MULTI_PER_CALL = 4
 PERSIST_MIN_GAP_S = 60.0
+MIN_CALL_GAP_S = 1.0                    # két szolgáltatói kérés között legalább ennyi idő (élesben)
+COOLDOWN_BASE_S = 900.0                 # 429 után ennyit várunk, ismétlődésnél duplázva (max. 2 óra)
+COOLDOWN_MAX_S = 7200.0
 MAX_MATCHES = 60
 INDEX_TTL_S = 6 * 3600
 INDEX_HOURS = 72
@@ -289,6 +292,10 @@ class TippmixService:
         self._notfound: Dict[str, float] = {}
         self.calls_total = 0
         self.last_error = ""
+        self._cooldown_until = 0.0
+        self._fails429 = 0
+        self._pace_lock = threading.Lock()
+        self._last_call_at = 0.0
         self._load()
 
     # ---- lemezre mentés (újraindítás után ne vesszen el a gyorsítótár és a kvótaszámláló)
@@ -348,6 +355,32 @@ class TippmixService:
     def configured(self) -> bool:
         return bool(self.key)
 
+    # ---- a szolgáltató 429-es korlátja: ilyenkor nem ismételgetünk, hanem várunk
+    def cooldown_left(self) -> float:
+        return max(0.0, self._cooldown_until - self._clock())
+
+    def _on_429(self, r) -> None:
+        self._fails429 += 1
+        wait = min(COOLDOWN_BASE_S * (2 ** (self._fails429 - 1)), COOLDOWN_MAX_S)
+        try:
+            ra = float((getattr(r, "headers", None) or {}).get("Retry-After", ""))
+            if 0 < ra <= COOLDOWN_MAX_S:
+                wait = max(ra, 60.0)
+        except (TypeError, ValueError):
+            pass
+        self._cooldown_until = self._clock() + wait
+        self.last_error = "HTTP 429"
+
+    def _pace(self) -> None:
+        """Élesben két kérés között legalább MIN_CALL_GAP_S telik el (a párhuzamos kérések közös ütemezéssel)."""
+        if self._sync:
+            return
+        with self._pace_lock:
+            wait = MIN_CALL_GAP_S - (time.time() - self._last_call_at)
+            if wait > 0:
+                time.sleep(wait)
+            self._last_call_at = time.time()
+
     # ---- kvóta
     def _budget_ok(self) -> bool:
         now = self._clock()
@@ -366,6 +399,9 @@ class TippmixService:
 
     def _call(self, path: str, params: dict) -> Optional[object]:
         """JSON vagy None; a kulcs hibaüzenetbe nem kerül."""
+        if self.cooldown_left() > 0:
+            self.last_error = "korlát (429)"
+            return None
         if not self._budget_ok():
             self.last_error = "kvóta"
             return None
@@ -374,6 +410,7 @@ class TippmixService:
             with self._lock:                   # minden tényleges kérés számít a kvótába (az újrapróbálás is)
                 self._calls.append(self._clock())
             self.calls_total += 1
+            self._pace()
             try:
                 r = self._get(f"{BASE}/{path}", params={**params, "apiKey": self.key}, timeout=self.timeout)
             except requests.RequestException:
@@ -383,12 +420,16 @@ class TippmixService:
                 if r.status_code == 200:
                     break
                 self.last_error = f"HTTP {r.status_code}"
-                if r.status_code not in (429, 500, 502, 503, 504):
+                if r.status_code == 429:           # a szolgáltató korlátoz: nem próbálkozunk újra, várunk
+                    self._on_429(r)
+                    return None
+                if r.status_code not in (500, 502, 503, 504):
                     return None
             if attempt == 0 and not self._sync:
                 time.sleep(1.5)
         if r is None or r.status_code != 200:
             return None
+        self._fails429 = 0
         try:
             return r.json()
         except ValueError:
@@ -539,6 +580,11 @@ class TippmixService:
         if not valid:
             return results
         if not self._ensure_index():
+            left = int(self.cooldown_left() // 60) + 1
+            if self.cooldown_left() > 0:
+                return {mid: {"status": "budget",
+                              "reason": f"a szolgáltató ideiglenesen korlátoz (429), kb. {left} perc múlva újra"}
+                        for mid, *_ in valid}
             return {mid: {"status": "pending" if self._index_busy() else "error",
                           "reason": "a szerver még tölti az eseménylistát" if self._index_busy()
                           else (self.last_error or "eseménylista sikertelen")}
@@ -603,7 +649,7 @@ class TippmixService:
             for mid, ev in mapping.items():
                 c = self._event_odds.get(ev["id"])
                 if not c:
-                    results[mid] = {"status": "budget" if not self._budget_ok() else "pending",
+                    results[mid] = {"status": "budget" if (not self._budget_ok() or self.cooldown_left() > 0) else "pending",
                                     "reason": self.last_error or ""}
                     continue
                 books = c[1]
@@ -625,4 +671,5 @@ class TippmixService:
     def stats(self) -> dict:
         return {"configured": self.configured, "calls_total": self.calls_total, "budget": self.budget(),
                 "index_events": len(self._index), "index_age_s": int(self._clock() - self._index_at) if self._index else None,
-                "cached_events": len(self._event_odds), "last_error": self.last_error}
+                "cached_events": len(self._event_odds), "last_error": self.last_error,
+                "cooldown_s": int(self.cooldown_left()), "rate_limited": self._fails429}
