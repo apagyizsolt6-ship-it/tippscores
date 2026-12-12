@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 
 /** A kártyás főképernyő színkészlete: fejléc, sáv, kiemelés, halvány árnyalat, oldalháttér, kijelölés. */
@@ -67,6 +68,14 @@ object CardHomeSettings {
     var customHue by mutableFloatStateOf(262f)
         private set
 
+    /** Az „Egyedi” szín telítettsége (0–1): 0 = szürke, 1 = élénk. */
+    var customSat by mutableFloatStateOf(0.70f)
+        private set
+
+    /** Az „Egyedi” szín világossága (0,2–0,95): kicsi = sötét, nagy = világos. */
+    var customVal by mutableFloatStateOf(0.62f)
+        private set
+
     /** Az Élő és a Befejezett fülön csak a saját (szelvényen lévő / kedvenc) meccsek látszanak. */
     var mineOnly by mutableStateOf(true)
         private set
@@ -104,7 +113,9 @@ object CardHomeSettings {
     val palette: CardPalette get() = paletteFor(dark)
 
     fun paletteFor(isDark: Boolean): CardPalette {
-        val key = (if (colorIndex in PALETTES.indices) colorIndex else if (colorIndex == AUTO_INDEX) 2000 + autoHue.toInt() else 1000 + customHue.toInt()) * 2 + (if (isDark) 1 else 0)
+        val key = (if (colorIndex in PALETTES.indices) colorIndex
+        else if (colorIndex == AUTO_INDEX) 2000 + autoHue.toInt()
+        else 10_000_000 + customHue.toInt() * 10201 + Math.round(customSat * 100) * 101 + Math.round(customVal * 100)) * 2 + (if (isDark) 1 else 0)
         val hit = cachePal
         if (hit != null && key == cacheKey) return hit
         val base = baseFor()
@@ -117,16 +128,20 @@ object CardHomeSettings {
     private fun baseFor(): CardPalette {
         if (colorIndex in PALETTES.indices) return PALETTES[colorIndex]
         val h = (if (colorIndex == AUTO_INDEX) autoHue else customHue).coerceIn(0f, 360f)
-        val acc = Color.hsv(h, 0.70f, 0.62f)
+        val custom = colorIndex != AUTO_INDEX
+        val s = if (custom) customSat.coerceIn(0f, 1f) else 0.70f
+        val v = if (custom) customVal.coerceIn(0.2f, 0.95f) else 0.62f
+        val k = s / 0.70f      // az alap (0,70) telítettséghez viszonyított arány: a halvány árnyalatok ezzel követik
+        val acc = Color.hsv(h, s, v)
         return CardPalette(
-            if (colorIndex == AUTO_INDEX) "Auto" else "Egyedi",
-            Color.hsv(h, 0.75f, 0.30f),
-            Color.hsv(h, 0.65f, 0.65f),
+            if (custom) "Egyedi" else "Auto",
+            Color.hsv(h, (s + 0.05f).coerceAtMost(1f), v * 0.48f),
+            Color.hsv(h, (s - 0.05f).coerceAtLeast(0f), (v + 0.03f).coerceAtMost(1f)),
             acc,
-            Color.hsv(h, 0.08f, 0.97f),
-            Color.hsv(h, 0.04f, 0.98f),
+            Color.hsv(h, (0.08f * k).coerceIn(0f, 0.3f), 0.97f),
+            Color.hsv(h, (0.04f * k).coerceIn(0f, 0.2f), 0.98f),
             acc,
-            Color.White
+            if (acc.luminance() > 0.5f) Color(0xFF1B1B1B) else Color.White   // világos színen sötét szöveg
         )
     }
 
@@ -159,6 +174,8 @@ object CardHomeSettings {
         style = p.getInt("style", STYLE_CLASSIC)
         colorIndex = p.getInt("color", 0)
         customHue = p.getFloat("hue", 262f)
+        customSat = p.getFloat("sat", 0.70f)
+        customVal = p.getFloat("val", 0.62f)
         mineOnly = p.getBoolean("mine", true)
         autoHue = p.getFloat("autoHue", 220f)
         autoTeam = p.getString("autoTeam", "") ?: ""
@@ -203,6 +220,18 @@ object CardHomeSettings {
         autoHue = hue
         autoTeam = team
         save(context) { putFloat("autoHue", hue); putString("autoTeam", team) }
+    }
+
+    fun updateCustomSat(context: Context, value: Float) {
+        customSat = value
+        colorIndex = CUSTOM_INDEX
+        save(context) { putFloat("sat", value); putInt("color", CUSTOM_INDEX) }
+    }
+
+    fun updateCustomVal(context: Context, value: Float) {
+        customVal = value
+        colorIndex = CUSTOM_INDEX
+        save(context) { putFloat("val", value); putInt("color", CUSTOM_INDEX) }
     }
 
     fun updateCustomHue(context: Context, value: Float) {
