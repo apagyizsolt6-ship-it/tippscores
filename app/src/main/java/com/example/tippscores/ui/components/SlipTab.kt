@@ -121,6 +121,11 @@ fun SlipTab(
     var resultTarget by remember { mutableStateOf<Pair<Slip, SlipLeg>?>(null) }
     var placeBookmaker by remember { mutableStateOf(com.example.tippscores.data.local.BookmakerStore.last(context)) }
 
+    // Fibonacci-sorozatok
+    val fibStore = remember { com.example.tippscores.data.local.FibStore(context) }
+    var fibVersion by remember { mutableStateOf(0) }
+    var fibUse by remember { mutableStateOf(true) }
+
     // Meccsjegyzetek (meccs-azonosító alapján)
     val noteStore = remember { com.example.tippscores.data.local.MatchNoteStore(context) }
     var noteVersion by remember { mutableStateOf(0) }
@@ -197,6 +202,18 @@ fun SlipTab(
 
     // A készülő szelvény fő számai (a hero kártya, a javasolt tét és a rendszerek is ezt használják)
     val combinedOdd = draft.fold(1.0) { acc, leg -> acc * leg.odd }
+
+    // Aktív Fibonacci-sorozat: a tét és a címke automatikus
+    val fibCfg = remember(fibVersion, localVersion, fibUse) { if (fibUse) fibStore.activeConfig() else null }
+    val fibState = remember(fibCfg, slips) { fibCfg?.let { com.example.tippscores.domain.FibSeries.replay(slips, it) } }
+    val fibAdvice = remember(fibCfg, fibState, combinedOdd, draft.size) {
+        if (fibCfg != null && fibState != null) {
+            com.example.tippscores.domain.FibSeries.advice(fibState, fibCfg, if (draft.isEmpty()) null else combinedOdd)
+        } else null
+    }
+    LaunchedEffect(fibCfg?.label, fibAdvice?.stake) {
+        fibAdvice?.let { stakeText = it.stake.toString() }
+    }
     val modelJoint = draft.fold(1.0) { acc, leg -> acc * leg.modelProb }
     val marketJoint = draft.fold(1.0) { acc, leg -> acc * leg.marketProb }
     val blendedJoint = draft.fold(1.0) { acc, leg -> acc * leg.blendedProb }
@@ -320,6 +337,17 @@ fun SlipTab(
                     slips = slips,
                     version = bankrollVersion,
                     onChanged = { bankrollVersion++ }
+                )
+            }
+        }
+
+        item {
+            FoldCard("🔢 Fibonacci-sorozatok", group = "slip") {
+                FibPanel(
+                    slips = slips,
+                    colors = colors,
+                    store = fibStore,
+                    onChanged = { fibVersion++; localVersion++ }
                 )
             }
         }
@@ -495,6 +523,60 @@ fun SlipTab(
                         )
                         Spacer(Modifier.height(8.dp))
 
+                        if (fibCfg != null && fibState != null && fibAdvice != null) {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                                shape = RoundedCornerShape(10.dp),
+                                color = colors.chipBackground
+                            ) {
+                                Column(modifier = Modifier.padding(10.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            "🔢 #${fibCfg.label} · ${fibState.level}. szint",
+                                            modifier = Modifier.weight(1f),
+                                            color = colors.primaryText, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold
+                                        )
+                                        Text(
+                                            "Következő",
+                                            modifier = Modifier.clickable { fibStore.cycleActive(); fibVersion++ }.padding(horizontal = 8.dp, vertical = 4.dp),
+                                            color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            "Ki",
+                                            modifier = Modifier.clickable { fibUse = false }.padding(horizontal = 8.dp, vertical = 4.dp),
+                                            color = colors.secondaryText, fontSize = 11.sp, fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    Text(
+                                        "Tét: " + money(fibAdvice.stake.toDouble()) + (if (fibAdvice.recovery) " (visszahozó)" else "") +
+                                            " · a címke és a név automatikusan rákerül",
+                                        color = colors.secondaryText, fontSize = 11.sp
+                                    )
+                                    fibAdvice.netIfWin?.let { net ->
+                                        Text(
+                                            "Ha nyer: " + (if (net >= 0) "+" else "−") + money(Math.abs(net)) + " a sorozat elejétől",
+                                            color = if (net >= 0) Good else Bad, fontSize = 11.sp
+                                        )
+                                    }
+                                    fibAdvice.warning?.let {
+                                        Text(it, color = Bad, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                    fibState.pending?.let {
+                                        Text(
+                                            "⏳ Ebben a sorozatban még van nyitott szelvény (${money(it.stake.toDouble())}).",
+                                            color = Bad, fontSize = 11.sp
+                                        )
+                                    }
+                                }
+                            }
+                        } else if (!fibUse && fibStore.active() != null) {
+                            Text(
+                                "🔢 Fibonacci bekapcsolása (#${fibStore.active()})",
+                                modifier = Modifier.clickable { fibUse = true }.padding(bottom = 6.dp),
+                                color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold
+                            )
+                        }
+
                         OutlinedTextField(
                             value = stakeText,
                             onValueChange = { stakeText = it.filter { c -> c.isDigit() }.take(7) },
@@ -660,8 +742,11 @@ fun SlipTab(
                                             stake,
                                             activeSystem?.name,
                                             activeSystem?.sizes.orEmpty(),
-                                            placeBookmaker
+                                            placeBookmaker,
+                                            tags = listOfNotNull(fibCfg?.label),
+                                            nameOverride = fibCfg?.let { "($stake) ${it.label}" }
                                         )
+                                        if (fibCfg != null) fibVersion++
                                         com.example.tippscores.data.local.BookmakerStore.setLast(context, placeBookmaker)
                                         com.example.tippscores.notifications.OddsAlertChecker.ensureScheduled(context)
                                         if (placed != null && ApiPreferences(context).slipTrackerOn) {
