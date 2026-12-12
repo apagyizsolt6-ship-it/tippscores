@@ -504,6 +504,12 @@ class MatchViewModel(
                     pendingCancel.remove(m.id)
                 }
                 if (!homeGoal && !awayGoal && !cancelled) return@forEach
+                if (cancelled) {
+                    com.example.tippscores.data.local.AppLog.warn(
+                        "GoalCancel",
+                        Exception("sáv: ${m.homeTeam}–${m.awayTeam}, előző=${prev.first}-${prev.second}, most=${cur.first}-${cur.second}, státusz=${m.status}")
+                    )
+                }
 
                 val relevant =
                     favIds.contains(m.id) ||
