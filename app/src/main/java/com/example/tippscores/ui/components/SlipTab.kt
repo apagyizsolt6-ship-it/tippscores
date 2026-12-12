@@ -1463,6 +1463,14 @@ private fun PlacedSlipCard(
                         fontSize = if (status == SlipStatus.OPEN) 12.sp else 10.sp,
                         letterSpacing = if (status == SlipStatus.OPEN) 0.sp else 1.sp
                     )
+                    // a szelvény tétje (mennyiért van feladva)
+                    Text(
+                        "Tét: " + money(slip.stake.toDouble()),
+                        color = Color.White.copy(alpha = 0.85f),
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 10.sp,
+                        maxLines = 1
+                    )
                 }
                 Text(
                     if (folded) "▼" else "▲",
