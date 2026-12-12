@@ -129,13 +129,18 @@ object ListOddsService {
 
     fun book(matchId: String): ListBook? = books[matchId]
 
+    /** Tippmix + TippmixPRO összefésülve: ami az egyiknél hiányzik (pl. G/G + 2,5), azt a másikból vesszük. */
     private fun bookOf(r: TippmixOdds): ListBook? {
-        val b = r.tippmix?.takeIf { !it.isEmpty } ?: r.pro?.takeIf { !it.isEmpty } ?: return null
-        val btts = b.btts?.takeIf { it.size == 2 && it.all { v -> v > 1.0 } }
-        val tot = b.totals.filterValues { it.size == 2 && it.all { v -> v > 1.0 } }
+        val src = listOfNotNull(r.pro?.takeIf { !it.isEmpty }, r.tippmix?.takeIf { !it.isEmpty })
+        if (src.isEmpty()) return null
+        val btts = src.firstNotNullOfOrNull { b -> b.btts?.takeIf { it.size == 2 && it.all { v -> v > 1.0 } } }
+        val tot = LinkedHashMap<String, List<Double>>()
+        src.forEach { b ->
+            b.totals.forEach { (line, v) -> if (line !in tot && v.size == 2 && v.all { x -> x > 1.0 }) tot[line] = v }
+        }
         val yo = LinkedHashMap<String, Double>()
         for (line in listOf("2.5", "3.5")) {
-            b.combos[line]?.get("yes/over")?.takeIf { it > 1.0 }?.let { yo[line] = it }
+            src.firstNotNullOfOrNull { b -> b.combos[line]?.get("yes/over")?.takeIf { it > 1.0 } }?.let { yo[line] = it }
         }
         return if (btts == null && tot.isEmpty() && yo.isEmpty()) null else ListBook(btts, tot, yo)
     }
@@ -342,8 +347,8 @@ object ListOddsService {
     }
 
     internal fun pickTippmix(r: com.example.tippscores.data.repository.TippmixOdds): ListOdds? {
-        r.tippmix?.x12?.takeIf { it.size == 3 }?.let { return ListOdds(it[0], it[1], it[2], "T") }
         r.pro?.x12?.takeIf { it.size == 3 }?.let { return ListOdds(it[0], it[1], it[2], "P") }
+        r.tippmix?.x12?.takeIf { it.size == 3 }?.let { return ListOdds(it[0], it[1], it[2], "T") }
         return null
     }
 
