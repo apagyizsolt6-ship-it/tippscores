@@ -138,18 +138,31 @@ object TippmixOddsService {
             "matches",
             JSONArray().put(entry(match.id, match.homeTeam, match.awayTeam))
         )
-        val res = PushServerClient.postSlow(prefs.baseUrl(), "/v1/tippmix", prefs.familyCode, body)
-        if (!res.ok) return TippmixOdds("error", message = res.message)
-        return try {
-            val one = JSONObject(res.body).getJSONObject("results").optJSONObject(match.id)
-                ?: return TippmixOdds("error", message = "Üres válasz")
-            val out = parse(one)
-            if (out.status in setOf("ok", "empty", "notfound")) cache[match.id] = now to out
-            out
-        } catch (e: Exception) {
-            AppLog.warn("TippmixOddsService", e)
-            TippmixOdds("error", message = "Hibás szerverválasz")
+        // Átmeneti hibánál (ébredő szerver 502/503, időtúllépés, „még tölt") háromszor újrapróbáljuk
+        var out: TippmixOdds = TippmixOdds("error", message = "Ismeretlen hiba")
+        for (attempt in 0..3) {
+            val res = PushServerClient.postSlow(prefs.baseUrl(), "/v1/tippmix", prefs.familyCode, body)
+            out = if (!res.ok) {
+                TippmixOdds("error", message = res.message)
+            } else try {
+                val one = JSONObject(res.body).getJSONObject("results").optJSONObject(match.id)
+                if (one == null) TippmixOdds("error", message = "Üres válasz") else parse(one)
+            } catch (e: Exception) {
+                AppLog.warn("TippmixOddsService", e)
+                TippmixOdds("error", message = "Hibás szerverválasz")
+            }
+            val transient = out.status == "pending" ||
+                (out.status == "error" && Regex("502|503|504|timeout|Nem érem el", RegexOption.IGNORE_CASE).containsMatchIn(out.message))
+            if (!transient || attempt == 3) break
+            Thread.sleep(4000L * (attempt + 1))
         }
+        if (out.status in setOf("ok", "empty", "notfound")) {
+            cache[match.id] = now to out
+            return out
+        }
+        // sikertelen frissítésnél a korábbi jó adat marad (ha van), nem a hibaüzenet
+        cache[match.id]?.second?.takeIf { it.status == "ok" }?.let { return it }
+        return out
     }
 
     /**
