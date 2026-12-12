@@ -210,7 +210,9 @@ private val LIST_MARKETS: List<ListMarketDef> = listOf(
     ListMarketDef("G/G", "Mindkét csapat szerez gólt", "btts", listOf("Igen", "Nem"), listOf("Igen", "Nem")),
     ListMarketDef("Gólok 1,5", "Gólszám 1,5", "1.5", listOf("Több", "Kev."), listOf("Több mint 1,5", "Kevesebb mint 1,5")),
     ListMarketDef("Gólok 2,5", "Gólok száma (2,5)", "2.5", listOf("Több", "Kev."), listOf("Több mint 2,5", "Kevesebb mint 2,5")),
-    ListMarketDef("Gólok 3,5", "Gólszám 3,5", "3.5", listOf("Több", "Kev."), listOf("Több mint 3,5", "Kevesebb mint 3,5"))
+    ListMarketDef("Gólok 3,5", "Gólszám 3,5", "3.5", listOf("Több", "Kev."), listOf("Több mint 3,5", "Kevesebb mint 3,5")),
+    ListMarketDef("G/G + 2,5 igen", "Fogadáskészítő", "yo2.5", listOf("G/G+2,5"), listOf("Igen + Több mint 2,5")),
+    ListMarketDef("G/G + 3,5 igen", "Fogadáskészítő", "yo3.5", listOf("G/G+3,5"), listOf("Igen + Több mint 3,5"))
 )
 
 private fun leagueKeyOf(m: Match): String = m.leagueCountry + "|" + m.leagueName
@@ -1186,7 +1188,11 @@ private fun CardMatchRow(
                     val def = LIST_MARKETS[CardHomeSettings.listMarket]
                     val ver = ListOddsService.version
                     val book = remember(m.id, ver) { ListOddsService.book(m.id) }
-                    val vals: List<Double>? = if (def.line == "btts") book?.btts else book?.totals?.get(def.line)
+                    val vals: List<Double>? = when {
+                        def.line == "btts" -> book?.btts
+                        def.line!!.startsWith("yo") -> book?.yesOver?.get(def.line.removePrefix("yo"))?.let { listOf(it) }
+                        else -> book?.totals?.get(def.line)
+                    }
                     if (vals == null) {
                         Text("nincs adat", color = colors.secondaryText, fontSize = 10.sp)
                     } else {
