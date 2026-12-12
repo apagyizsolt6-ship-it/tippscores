@@ -46,6 +46,11 @@ _META = {"hdp", "line", "total", "updatedat", "max", "limit", "id", "name", "lab
          "score", "odd", "odds", "price", "value", "date", "status", "link", "url", "href"}
 _HALF = re.compile(r"\b(ht|1h|2h|1st|2nd)\b|half")
 _COMBO_LABEL = re.compile(r"^(yes|no)[/_](over|under)$")
+# G/G + gólszám kombináció csak olyan piacból jöhet, amelynek neve mindkettőt tartalmazza; félidős, csapat-, szöglet-,
+# lap- stb. piacból soha (ezek azonos címkéket használnak, és hamis szorzót adnának)
+_COMBO_BTTS = re.compile(r"both teams|btts|\bgg\b|goal/no goal|goal goal")
+_COMBO_TOTAL = re.compile(r"total|over|goals")
+_COMBO_EXCLUDE = re.compile(r"team total|corner|card|booking|penalt|1x2|moneyline|match result|double|handicap|exact|odd/even|even|win to nil")
 
 
 def odds_ttl(event_ts: Optional[float], now: float) -> float:
@@ -228,13 +233,15 @@ def normalize_book(markets) -> dict:
                 if got:
                     continue
         # bármi más (félidő, kombinált, hendikep, ...): általános alak, de korlátozva
-        for r in rows[:MAX_ROWS]:
+        combo_ok = (not half and _COMBO_BTTS.search(n) and _COMBO_TOTAL.search(n) and not _COMBO_EXCLUDE.search(n))
+        for r in rows[:MAX_ROWS] if combo_ok else []:
             ln = line_of(r)
             outs = row_outcomes(r)
             for lab, o in outs.items():
                 lab2 = lab.replace("_", "/")
                 if _COMBO_LABEL.match(lab2) and ln:
-                    res["combos"].setdefault(ln, {})[lab2] = o
+                    # az első (főpiaci) érték marad, egy későbbi hasonló nevű piac nem írja felül
+                    res["combos"].setdefault(ln, {}).setdefault(lab2, o)
         if other_count < MAX_OTHER_MARKETS:
             lst = []
             for r in rows[:MAX_ROWS]:
