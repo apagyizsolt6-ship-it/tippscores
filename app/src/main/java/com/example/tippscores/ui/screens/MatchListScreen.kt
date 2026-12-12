@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -943,15 +945,36 @@ fun MatchListScreen(
                 unselectedTextColor = colors.tertiaryText
             )
 
+            val floatingNav = CardHomeSettings.glassOn && CardHomeSettings.glassFloat
+            val navShape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp)
             NavigationBar(
 
-                modifier = Modifier.drawBehind {
+                modifier = if (floatingNav) {
+                    // lebegő, lekerekített üvegsáv: a szélektől és az aljától elválik, vékony fényes szegéllyel
+                    Modifier
+                        .navigationBarsPadding()
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                        .clip(navShape)
+                        .border(
+                            1.dp,
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color.White.copy(alpha = if (colors.isDark) 0.28f else 0.85f * CardHomeSettings.glassGlint + 0.1f),
+                                    Color.White.copy(alpha = 0.10f)
+                                )
+                            ),
+                            navShape
+                        )
+                } else Modifier.drawBehind {
                     // vékony, akcentusszínű vonal a sáv tetején
                     drawRect(
                         Brush.horizontalGradient(listOf(Color.Transparent, navAccent.copy(alpha = 0.55f), Color.Transparent)),
                         size = androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx())
                     )
                 },
+
+                windowInsets = if (floatingNav) androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0)
+                else androidx.compose.material3.NavigationBarDefaults.windowInsets,
 
                 containerColor =
                     if (CardHomeSettings.isCard) colors.cardBackground

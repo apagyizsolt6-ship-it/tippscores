@@ -112,6 +112,7 @@ import com.example.tippscores.ui.components.MatchQuickMenu
 import com.example.tippscores.ui.components.RowActions
 import com.example.tippscores.ui.components.RowExtras
 import com.example.tippscores.ui.theme.CardHomeSettings
+import com.example.tippscores.ui.theme.glassGlint
 import com.example.tippscores.ui.theme.LightAppColors
 import com.example.tippscores.ui.theme.LocalAppColors
 import kotlinx.coroutines.Dispatchers
@@ -730,7 +731,7 @@ fun CardHomeScreen(
                     )
                 else -> {
                     Surface(
-                        modifier = Modifier.fillMaxSize().padding(12.dp),
+                        modifier = Modifier.fillMaxSize().padding(12.dp).glassGlint(16.dp),
                         shape = RoundedCornerShape(16.dp),
                         color = pal.card,
                         shadowElevation = if (CardHomeSettings.glassOn) 0.dp else 1.dp,
@@ -786,7 +787,7 @@ private fun SearchField(query: String, onChange: (String) -> Unit, onClose: () -
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { try { focus.requestFocus() } catch (_: Exception) {} }
     Surface(
-        modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp),
+        modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp).glassGlint(12.dp),
         shape = RoundedCornerShape(12.dp),
         color = pal.card,
         shadowElevation = if (CardHomeSettings.glassOn) 0.dp else 1.dp,
@@ -1009,7 +1010,18 @@ private fun legLabel(leg: SlipLeg): String = when {
 
 /** Üveghatásnál vékony, világos szegély az áttetsző felületeken. */
 private fun glassBorder(): androidx.compose.foundation.BorderStroke? =
-    if (CardHomeSettings.glassOn) androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = if (CardHomeSettings.dark) 0.18f else 0.55f)) else null
+    if (CardHomeSettings.glassOn) {
+        val g = CardHomeSettings.glassGlint
+        androidx.compose.foundation.BorderStroke(
+            1.dp,
+            androidx.compose.ui.graphics.Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = if (CardHomeSettings.dark) 0.12f + 0.22f * g else 0.20f + 0.70f * g),
+                    Color.White.copy(alpha = if (CardHomeSettings.dark) 0.06f else 0.12f)
+                )
+            )
+        )
+    } else null
 
 private fun oddFmt(v: Double): String = String.format(Locale("hu", "HU"), "%.2f", v)
 
