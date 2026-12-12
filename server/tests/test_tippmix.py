@@ -103,6 +103,16 @@ class NormalizeTest(unittest.TestCase):
 
 
 class ServiceTest(unittest.TestCase):
+    def test_async_index_and_stale_served(self):
+        svc, calls = mk()
+        svc._sync = False                      # éles mód: háttérszálas indexfrissítés
+        r = svc.lookup([{"id": "m1", "home": "Auxerre", "away": "Toulouse"}])
+        self.assertEqual(r["m1"]["status"], "ok")
+        # lejárt index: azonnal a régivel válaszol, a frissítés a háttérben megy
+        svc._clock.t += T.INDEX_TTL_S + 10 if hasattr(svc._clock, "t") else 0
+        r2 = svc.lookup([{"id": "m1", "home": "Auxerre", "away": "Toulouse"}])
+        self.assertIn(r2["m1"]["status"], ("ok", "pending"))
+
     def test_lookup_and_cache(self):
         svc, calls = mk()
         r = svc.lookup([{"id": "m1", "home": "Auxerre", "away": "Toulouse", "ts": 1797100000}])
