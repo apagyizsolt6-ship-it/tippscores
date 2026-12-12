@@ -157,6 +157,12 @@ fun TippmixOddsCard(match: Match, onAdded: () -> Unit = {}) {
                             ". Zárd be és nyisd meg újra a panelt egy perc múlva.",
                         colors.secondaryText
                     )
+                s.status == "error" && s.message.contains("kvóta", ignoreCase = true) ->
+                    Note(
+                        "A szerver szorzókerete most elfogyott (óránként / naponta korlátos). A már letöltött szorzók megmaradnak, " +
+                            "később újra próbálkozhatsz.",
+                        colors.secondaryText
+                    )
                 s.status == "error" -> Note("Nem sikerült a lekérés: " + s.message, colors.secondaryText)
                 !s.hasAny -> {
                     Note("A Tippmix nem adott szorzót ehhez a meccshez.", colors.secondaryText)
