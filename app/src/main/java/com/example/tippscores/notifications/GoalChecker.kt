@@ -83,11 +83,27 @@ object GoalChecker {
             )
             var playerEventsChanged = false
 
+            // Ugyanaz a meccs többször is szerepelhet a feedben (eltérő, elavult állással): ilyenkor csak a
+            // legtöbb gólos bejegyzést dolgozzuk fel, egyszer. Különben az elavult bejegyzés felülírná a mentett
+            // állást, és a következő körben ugyanaz a gól újra és újra értesítést adna.
+            val bestSum = HashMap<String, Int>()
+            leagues.forEach { l ->
+                l.matches.orEmpty().forEach { m ->
+                    val id = localMatchId(m)
+                    val sum = (m.home?.goals?.toIntOrNull() ?: 0) + (m.away?.goals?.toIntOrNull() ?: 0)
+                    if (sum > (bestSum[id] ?: -1)) bestSum[id] = sum
+                }
+            }
+            val handledIds = HashSet<String>()
+
             leagues.forEach { league ->
 
                 league.matches.orEmpty().forEach { match ->
 
                     val localId = localMatchId(match)
+                    val entrySum = (match.home?.goals?.toIntOrNull() ?: 0) + (match.away?.goals?.toIntOrNull() ?: 0)
+                    if (entrySum < (bestSum[localId] ?: 0)) return@forEach
+                    if (!handledIds.add(localId)) return@forEach
 
                     val homeScore = match.home?.goals?.toIntOrNull()
                     val awayScore = match.away?.goals?.toIntOrNull()
@@ -180,7 +196,16 @@ object GoalChecker {
                     val awayGoal =
                         prevAway != null && awayScore != null && awayScore > prevAway
 
-                    if ((homeGoal || awayGoal) && prefs.notifyGoal) {
+                    // Ugyanarra az állásra csak egyszer értesítünk (a feed ingadozása ne ismételje a gólt)
+                    val goalKey = "gn:$localId"
+                    val goalScoreKey = "${homeScore ?: -1}-${awayScore ?: -1}"
+                    val goalNew = (homeGoal || awayGoal) && state.getString(goalKey, null) != goalScoreKey
+                    if (homeGoal || awayGoal) {
+                        stateEditor.putString(goalKey, goalScoreKey)
+                    }
+                    seenStatusKeys.add(goalKey)
+
+                    if (goalNew && prefs.notifyGoal) {
 
                         val scorer = if (homeGoal) homeName else awayName
                         val parts = lastGoalParts(match, homeGoal)
@@ -231,6 +256,10 @@ object GoalChecker {
                     } else {
                         stateEditor.remove(pendingKey)
                     }
+                    if (homeCancelled || awayCancelled) {
+                        // megerősített visszavonás: ugyanaz az állás később újra gólnak számít
+                        stateEditor.remove(goalKey)
+                    }
                     if ((homeCancelled || awayCancelled) && prefs.notifyGoalCancelled) {
                         val who = if (homeCancelled) homeName else awayName
                         notifyIfBackground(
@@ -262,7 +291,7 @@ object GoalChecker {
                     stateEditor.putInt("varc:$localId", cancelEvents)
                     seenStatusKeys.add("varc:$localId")
 
-                    if ((homeGoal || awayGoal) && prefs.goalRecalcNotify && !finished) {
+                    if (goalNew && prefs.goalRecalcNotify && !finished) {
                         GoalRecalcNotifier.afterGoal(
                             context = appContext,
                             leagueId = league.id,
