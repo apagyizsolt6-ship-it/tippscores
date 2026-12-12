@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.sp
 import com.example.tippscores.data.local.FibStore
 import com.example.tippscores.data.local.Slip
 import com.example.tippscores.domain.FibConfig
+import com.example.tippscores.domain.FibAnalysis
 import com.example.tippscores.domain.FibSeries
 import com.example.tippscores.ui.theme.AppColorScheme
 
@@ -54,6 +55,7 @@ private val FibWarn = Color(0xFFE08A00)
  * Fibonacci-sorozatok kezelése: minden sorozatot egy szelvény-címke azonosít (pl. 1GG35).
  * Az állapot a címkézett szelvényekből számolódik (nyer → 1. szint, veszít → +1).
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun FibPanel(
     slips: List<Slip>,
@@ -114,6 +116,38 @@ fun FibPanel(
                             fontSize = 11.sp, fontWeight = if (pct >= 25.0) FontWeight.Bold else FontWeight.Normal
                         )
                     }
+                }
+            }
+        }
+
+        if (list.isNotEmpty()) {
+            val lvCap = store.maxLevel()
+            val exCap = store.maxExposurePct()
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                shape = RoundedCornerShape(12.dp),
+                color = colors.chipBackground
+            ) {
+                Column(modifier = Modifier.padding(10.dp)) {
+                    Text("🛑 Korlátok (rögzítés előtt figyelmeztet)", color = colors.primaryText, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(top = 4.dp)) {
+                        Text(
+                            "Max. szint: " + (if (lvCap == 0) "ki" else lvCap.toString()) + " ▸",
+                            color = if (lvCap == 0) colors.secondaryText else FibWarn,
+                            fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clickable { store.cycleMaxLevel(); onChanged() }
+                        )
+                        Text(
+                            "Max. tét a keretből: " + (if (exCap == 0) "ki" else "$exCap%") + " ▸",
+                            color = if (exCap == 0) colors.secondaryText else FibWarn,
+                            fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clickable { store.cycleMaxExposure(); onChanged() }
+                        )
+                    }
+                    Text(
+                        "Ha egy új szelvény túllépné, a rögzítésnél piros figyelmeztetés jön, és a gomb „Mégis rögzítem” lesz. A keretkorláthoz Bankroll-beállítás kell.",
+                        color = colors.tertiaryText, fontSize = 10.sp, modifier = Modifier.padding(top = 2.dp)
+                    )
                 }
             }
         }
@@ -209,8 +243,11 @@ fun FibPanel(
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center
                         )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)) {
-                        listOf("chart" to "📈 Grafikon", "calc" to "🧮 Kalkulátor", "rounds" to "🗂 Körök").forEach { (k, label) ->
+                    androidx.compose.foundation.layout.FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
+                    ) {
+                        listOf("analysis" to "📊 Elemzés", "chart" to "📈 Grafikon", "calc" to "🧮 Kalkulátor", "rounds" to "🗂 Körök").forEach { (k, label) ->
                             val key = cfg.label + "|" + k
                             Text(
                                 label,
@@ -219,10 +256,30 @@ fun FibPanel(
                                 modifier = Modifier.clickable { detail = if (detail == key) "" else key }
                             )
                         }
+                        Text(
+                            "📤 Export",
+                            color = colors.primaryText, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clickable {
+                                val csv = com.example.tippscores.domain.FibAnalysis.csv(slips, cfg)
+                                val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(android.content.Intent.EXTRA_SUBJECT, "Fibonacci #${cfg.label}")
+                                    putExtra(android.content.Intent.EXTRA_TEXT, csv)
+                                }
+                                try {
+                                    context.startActivity(
+                                        android.content.Intent.createChooser(send, "Export (CSV)")
+                                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    )
+                                } catch (_: Exception) {
+                                }
+                            }
+                        )
                     }
                     if (detail.startsWith(cfg.label + "|")) {
                         val rep = remember(slips, cfg) { FibSeries.report(slips, cfg) }
                         when (detail.substringAfter("|")) {
+                            "analysis" -> FibAnalysisView(slips, cfg, st.lastOdd, colors)
                             "chart" -> FibChart(rep.points, colors)
                             "rounds" -> FibRounds(rep.rounds, colors)
                             "calc" -> {
@@ -308,10 +365,22 @@ fun FibPanel(
                 modifier = Modifier.clickable { pickOpen = !pickOpen }
             )
             if (pickOpen) {
+                class Pick(val m: Match, val odd: Double, val chance: Double?)
+                val leagueStats = remember(slips, actCfg) { FibAnalysis.byLeague(slips, actCfg).associateBy { it.label } }
                 val picks = remember(matches, line) {
+                    val lineNum = line.toDouble()
                     matches.filter { !it.isLive && !TipStore.isFinishedStatus(it.status) }
-                        .mapNotNull { m -> ListOddsService.book(m.id)?.yesOver?.get(line)?.let { m to it } }
-                        .sortedByDescending { it.second }
+                        .mapNotNull { m ->
+                            val book = ListOddsService.book(m.id)
+                            val odd = book?.yesOver?.get(line) ?: return@mapNotNull null
+                            val tot = book.totals[line] ?: book.totals["2.5"]
+                            val lo = ListOddsService.get(m.id)?.fairProbabilities()
+                            val chance = FibAnalysis.ggOverEstimate(
+                                tot?.getOrNull(0), tot?.getOrNull(1), lo?.first, lo?.third, lineNum
+                            )
+                            Pick(m, odd, chance)
+                        }
+                        .sortedByDescending { it.chance?.let { c -> c * it.odd } ?: 0.0 }
                         .take(8)
                 }
                 val stakeNow = FibSeries.advice(actState, actCfg, null).stake
@@ -321,8 +390,12 @@ fun FibPanel(
                         color = colors.tertiaryText, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp)
                     )
                 }
-                picks.forEach { (m, odd) ->
+                picks.forEach { pk ->
+                    val m = pk.m
+                    val odd = pk.odd
                     val net = stakeNow * (odd - 1.0) - actState.cumLoss
+                    val value = pk.chance?.let { it * odd - 1.0 }
+                    val lg = leagueStats[m.leagueName.ifBlank { "?" }]
                     Surface(
                         modifier = Modifier.fillMaxWidth().padding(top = 6.dp).clickable {
                             if (com.example.tippscores.ui.components.addFibLeg(context, m, outcome, odd)) onAdded()
@@ -337,13 +410,28 @@ fun FibPanel(
                                     "${m.leagueName} · ${m.status} · nyerve: " + (if (net >= 0) "+" else "−") + FibSeries.money(Math.abs(net)),
                                     color = colors.secondaryText, fontSize = 10.sp, maxLines = 1
                                 )
+                                if (pk.chance != null && value != null) {
+                                    Text(
+                                        "becsült esély ~" + String.format(java.util.Locale.US, "%.0f", pk.chance * 100) + "% (töréspont " +
+                                            String.format(java.util.Locale.US, "%.0f", 100.0 / odd) + "%) · érték " +
+                                            (if (value >= 0) "+" else "") + String.format(java.util.Locale.US, "%.0f", value * 100) + "%",
+                                        color = if (value >= 0) FibGood else FibBad, fontSize = 10.sp, maxLines = 1
+                                    )
+                                }
+                                if (lg != null && lg.n >= 3) {
+                                    Text(
+                                        (if (lg.bad) "⚠ " else "") + "ligád mérlege: ${lg.wins}/${lg.n} (" +
+                                            String.format(java.util.Locale.US, "%.0f", lg.rate * 100) + "%)",
+                                        color = if (lg.bad) FibBad else colors.tertiaryText, fontSize = 10.sp, maxLines = 1
+                                    )
+                                }
                             }
                             Text(FibSeries.fmt(odd), color = FibGood, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
                         }
                     }
                 }
                 if (picks.isNotEmpty()) {
-                    Text("Koppintásra a meccs a szelvényre kerül. A magasabb szorzónál kisebb a találati esély is.", color = colors.tertiaryText, fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp))
+                    Text("Érték szerint rendezve. A becslés a piac gólvonalából és az 1X2 szorzókból jön (nem pontos modell). Koppintásra a meccs a szelvényre kerül.", color = colors.tertiaryText, fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp))
                 }
             }
         }
@@ -483,5 +571,90 @@ private fun FibRounds(rounds: List<FibSeries.Round>, colors: AppColorScheme) {
             },
             fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp)
         )
+    }
+}
+
+
+/** Találati arány a töréspont mellett, ligák és szorzósávok szerint, valamint Monte Carlo szimuláció. */
+@Composable
+private fun FibAnalysisView(slips: List<Slip>, cfg: FibConfig, lastOdd: Double, colors: AppColorScheme) {
+    val hit = remember(slips, cfg) { FibAnalysis.hit(slips, cfg) }
+    var pText by rememberSaveable { mutableStateOf("") }
+    var oddText by rememberSaveable { mutableStateOf("") }
+    var sim by remember { mutableStateOf<FibAnalysis.SimResult?>(null) }
+
+    if (hit.n == 0) {
+        Text("Még nincs lezárt szelvény ebben a sorozatban: a találati arányt nem tudom kiszámolni. A szimulációhoz megadhatsz saját értéket.", color = colors.tertiaryText, fontSize = 11.sp)
+    } else {
+        val pct = { v: Double -> String.format(java.util.Locale.US, "%.1f", v * 100) + "%" }
+        val ok = hit.rate >= hit.breakEven
+        Text(
+            "Találati arány: ${hit.wins}/${hit.n} = ${pct(hit.rate)} · átlagos szorzó ${FibSeries.fmt(hit.avgOdd)} · töréspont ${pct(hit.breakEven)}",
+            color = if (ok) FibGood else FibBad, fontSize = 12.sp, fontWeight = FontWeight.Bold
+        )
+        Text(
+            if (hit.n < 20) "Kevés minta (${hit.n} szelvény): a találati arány még nem megbízható."
+            else if (ok) "A találati arány a töréspont fölött van: ez eddig nyereséges."
+            else "A találati arány a töréspont alatt van: ezzel a szorzóval hosszabb távon veszteség várható, a Fibonacci-lépcső ezt nem változtatja meg.",
+            color = colors.secondaryText, fontSize = 11.sp
+        )
+        val lg = remember(slips, cfg) { FibAnalysis.byLeague(slips, cfg) }
+        val bands = remember(slips, cfg) { FibAnalysis.byOddBand(slips, cfg) }
+        if (bands.isNotEmpty()) {
+            Text("Szorzósáv szerint", color = colors.primaryText, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
+            bands.forEach {
+                Text(
+                    "${it.label}: ${it.wins}/${it.n} (${pct(it.rate)}) · töréspont ${pct(it.breakEven)}",
+                    color = if (it.bad) FibBad else colors.secondaryText, fontSize = 11.sp
+                )
+            }
+        }
+        if (lg.isNotEmpty()) {
+            Text("Liga szerint", color = colors.primaryText, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
+            lg.take(8).forEach {
+                Text(
+                    (if (it.bad) "⚠ " else "") + "${it.label}: ${it.wins}/${it.n} (${pct(it.rate)})",
+                    color = if (it.bad) FibBad else colors.secondaryText, fontSize = 11.sp
+                )
+            }
+        }
+    }
+
+    Text("🎲 Szimuláció", color = colors.primaryText, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 8.dp))
+    val defP = if (hit.n >= 5) hit.rate * 100 else if (hit.breakEven > 0) hit.breakEven * 100 else 30.0
+    val defOdd = if (hit.avgOdd > 1.0) hit.avgOdd else if (lastOdd > 1.0) lastOdd else 2.9
+    Row(modifier = Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        OutlinedTextField(
+            value = pText, onValueChange = { pText = it.filter { c -> c.isDigit() || c == ',' || c == '.' }.take(5) },
+            modifier = Modifier.weight(1f), singleLine = true,
+            label = { Text("Találati arány % (üresen: ${String.format(java.util.Locale.US, "%.1f", defP)})", fontSize = 10.sp) },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+        )
+        OutlinedTextField(
+            value = oddText, onValueChange = { oddText = it.filter { c -> c.isDigit() || c == ',' || c == '.' }.take(5) },
+            modifier = Modifier.width(110.dp), singleLine = true,
+            label = { Text("Szorzó (${FibSeries.fmt(defOdd)})", fontSize = 10.sp) },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+        )
+    }
+    Text(
+        "Szimulálás (100 fogadás, 4000 próba)",
+        color = FibGood, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold,
+        modifier = Modifier.padding(top = 6.dp).clickable {
+            val p = ((pText.replace(',', '.').toDoubleOrNull() ?: defP) / 100.0).coerceIn(0.01, 0.99)
+            val o = (oddText.replace(',', '.').toDoubleOrNull() ?: defOdd).coerceAtLeast(1.05)
+            sim = FibAnalysis.simulate(p, o, cfg.unit)
+        }
+    )
+    sim?.let { r ->
+        val pc = { v: Double -> String.format(java.util.Locale.US, "%.1f", v * 100) + "%" }
+        Text("100 fogadás alatt az esély, hogy eléred a…", color = colors.secondaryText, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+        Text("8. szintet: ${pc(r.pReach8)} · 10.: ${pc(r.pReach10)} · 12.: ${pc(r.pReach12)} · 15.: ${pc(r.pReach15)}", color = colors.primaryText, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        Text("Tipikus legmagasabb szint: ${r.medianMaxLevel} · legrosszabb 5%-ban a körben elvesztett összeg ≥ ${FibSeries.money(r.p95MaxLoss)}", color = colors.primaryText, fontSize = 11.sp)
+        Text(
+            "Eredmény 100 fogadás után: közép ${if (r.medianBalance >= 0) "+" else "−"}${FibSeries.money(Math.abs(r.medianBalance))} · veszteséggel zár: ${pc(r.pNegative)}",
+            color = if (r.medianBalance >= 0) FibGood else FibBad, fontSize = 11.sp, fontWeight = FontWeight.Bold
+        )
+        Text("A szimuláció véletlen: a valóság eltérhet. Kis mintából számolt találati aránynál különösen bizonytalan.", color = colors.tertiaryText, fontSize = 10.sp)
     }
 }

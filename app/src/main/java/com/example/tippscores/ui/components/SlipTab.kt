@@ -745,6 +745,35 @@ fun SlipTab(
                         Spacer(Modifier.height(8.dp))
 
                         if (confirmPlace) {
+                            // Fibonacci: rögzítés előtti ellenőrzések
+                            val fibWarnings = ArrayList<String>()
+                            var fibSuggest: com.example.tippscores.domain.FibConfig? = null
+                            if (fibCfg != null && fibState != null && fibAdvice != null) {
+                                if (stake != fibAdvice.stake) {
+                                    fibWarnings.add("A tét (${money(stake.toDouble())}) eltér a #${fibCfg.label} sorozat következő tétjétől (${money(fibAdvice.stake.toDouble())}).")
+                                }
+                                if (fibState.pending != null) {
+                                    fibWarnings.add("A #${fibCfg.label} sorozatban még van nyitott szelvény (${money(fibState.pending.stake.toDouble())}).")
+                                }
+                                val lvCap = fibStore.maxLevel()
+                                if (lvCap > 0 && fibState.level > lvCap) {
+                                    fibWarnings.add("A ${fibState.level}. szint meghaladja a beállított szintkorlátot ($lvCap).")
+                                }
+                                val exCap = fibStore.maxExposurePct()
+                                if (exCap > 0 && bankrollStore.configured) {
+                                    val br = BankrollStore.current(bankrollStore.effectiveInitial, slipsAll)
+                                    val out = com.example.tippscores.domain.FibSeries.risk(slipsAll, fibStore.all()).openStake + stake
+                                    if (br > 0 && out > br * exCap / 100.0) {
+                                        fibWarnings.add("Az együttes tét (${money(out)}) meghaladja a keret $exCap%-át (${money(br * exCap / 100.0)}).")
+                                    }
+                                }
+                            } else if (draft.isNotEmpty()) {
+                                fibSuggest = fibStore.all().firstOrNull { c ->
+                                    val want = com.example.tippscores.domain.FibSeries.marketOutcome(c.market)
+                                    want != null && draft.all { it.outcome == want } &&
+                                        (c.maxLegs <= 0 || draft.size <= c.maxLegs)
+                                }
+                            }
                             AlertDialog(
                                 onDismissRequest = { confirmPlace = false },
                                 title = { Text("Szelvény leadása", fontWeight = FontWeight.ExtraBold) },
@@ -773,6 +802,21 @@ fun SlipTab(
                                             animateValue = true,
                                             bindingLabel = activeSystem?.let { "${it.name} (${it.betCount} fogadás)" }
                                         )
+                                        fibWarnings.forEach {
+                                            Text("⚠ $it", color = Bad, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
+                                        }
+                                        fibSuggest?.let { sg ->
+                                            Text(
+                                                "🔢 Ez a szelvény a #${sg.label} sorozat piacára illik, de nincs hozzárendelve. Koppints ide: a sorozat tétje és címkéje átvétele.",
+                                                color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.padding(top = 6.dp).clickable {
+                                                    fibStore.setActive(sg.label)
+                                                    fibUse = true
+                                                    fibVersion++
+                                                    confirmPlace = false
+                                                }
+                                            )
+                                        }
                                         Text(
                                             "Iroda (nem kötelező)",
                                             modifier = Modifier.padding(top = 8.dp),
@@ -804,7 +848,17 @@ fun SlipTab(
                                             tags = listOfNotNull(fibCfg?.label),
                                             nameOverride = fibCfg?.let { "($stake) ${it.label}" }
                                         )
-                                        if (fibCfg != null) fibVersion++
+                                        if (fibCfg != null) {
+                                            fibVersion++
+                                            if (placed != null && fibCfg.remind) {
+                                                placed.legs.forEach { lg ->
+                                                    matches.firstOrNull { it.id == lg.matchId }?.let { mt ->
+                                                        com.example.tippscores.notifications.ReminderScheduler
+                                                            .scheduleFib(context, mt, dayOffset, fibCfg.label, placed.stake)
+                                                    }
+                                                }
+                                            }
+                                        }
                                         com.example.tippscores.data.local.BookmakerStore.setLast(context, placeBookmaker)
                                         com.example.tippscores.notifications.OddsAlertChecker.ensureScheduled(context)
                                         if (placed != null && ApiPreferences(context).slipTrackerOn) {
@@ -820,7 +874,7 @@ fun SlipTab(
                                                 (if (fibCfg != null) " · a Fibonacci fülön találod" else "")
                                         }
                                         changed()
-                                    }) { Text("Rögzítem", fontWeight = FontWeight.Bold) }
+                                    }) { Text(if (fibWarnings.isEmpty()) "Rögzítem" else "Mégis rögzítem", fontWeight = FontWeight.Bold) }
                                 },
                                 dismissButton = {
                                     TextButton(onClick = { confirmPlace = false }) { Text("Mégse") }
