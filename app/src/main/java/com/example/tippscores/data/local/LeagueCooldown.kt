@@ -54,6 +54,15 @@ object LeagueCooldown {
             .apply()
     }
 
+    /**
+     * Mint a [failure], de hálózati hibánál (IOException: időtúllépés, nincs térerő, megszakadt kapcsolat)
+     * nem szüneteltet: ilyenkor nem a bajnokság hibás, hanem a kapcsolat, és kitiltás csak elvenné az adatot.
+     */
+    fun failure(context: Context?, kind: String, id: String, cause: Throwable) {
+        if (cause is java.io.IOException) return
+        failure(context, kind, id)
+    }
+
     @Synchronized
     fun success(context: Context?, kind: String, id: String) {
         if (context == null) return
