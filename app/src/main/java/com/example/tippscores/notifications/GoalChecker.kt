@@ -288,7 +288,7 @@ object GoalChecker {
                         notifyIfBackground(
                             context = appContext,
                             notificationId = notificationBase + 6,
-                            title = "❌ Gól visszavonva! $who",
+                            title = "↩ Állás módosult: $who (gól visszavonva vagy javítva)",
                             text = "$homeName ${homeScore ?: 0} - ${awayScore ?: 0} $awayName",
                             force = true
                         )
