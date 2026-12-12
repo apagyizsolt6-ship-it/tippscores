@@ -17,6 +17,8 @@ class GoalCancelTextTest {
     @Test
     fun ordinaryEventsAreNotCancels() {
         assertFalse(GoalChecker.isCancelText("goal"))
+        assertFalse(GoalChecker.isCancelText("VAR - goal check"))
+        assertFalse(GoalChecker.isCancelText("VAR - penalty cancelled"))
         assertFalse(GoalChecker.isCancelText("yellowcard"))
         assertFalse(GoalChecker.isCancelText("subst"))
     }
