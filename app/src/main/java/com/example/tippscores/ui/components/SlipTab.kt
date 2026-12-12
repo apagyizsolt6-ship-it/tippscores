@@ -159,6 +159,8 @@ fun SlipTab(
     var viewMode by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
     // Az építő panel (alulról felcsúszó) nyitva van-e
     var builderOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val styleContext = androidx.compose.ui.platform.LocalContext.current
+    remember { com.example.tippscores.data.local.SlipCardStyle.load(styleContext); 0 }
     LaunchedEffect(draft.isEmpty()) { if (draft.isEmpty()) builderOpen = false }
     // Az Előzmény nézet megnyitásakor a lezárt szelvények listája automatikusan nyitva van
     LaunchedEffect(viewMode) { if (viewMode == 2) historyOpen = true }
@@ -1091,6 +1093,27 @@ fun SlipTab(
         // ---- Nyitott szelvények (legfelül, kompakt kártyákkal) ----
         if (viewMode == 0 && openSlips.isNotEmpty() && com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.SLIP_OPEN)) {
             item { OpenSlipsStrip(openSum, colors) }
+            item(key = "card-style-picker") {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Kártya:", color = colors.secondaryText, fontSize = 11.sp)
+                    com.example.tippscores.data.local.SlipCardStyle.NAMES.forEachIndexed { idx, name ->
+                        val sel = com.example.tippscores.data.local.SlipCardStyle.style == idx
+                        Surface(
+                            modifier = Modifier.weight(1f).clickable { com.example.tippscores.data.local.SlipCardStyle.set(styleContext, idx) },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (sel) Color(0xFF2563EB) else colors.chipBackground
+                        ) {
+                            Text(
+                                name,
+                                modifier = Modifier.padding(vertical = 6.dp).fillMaxWidth(),
+                                textAlign = TextAlign.Center,
+                                color = if (sel) Color.White else colors.primaryText,
+                                fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
             listOf(Triple("Élő", openLive, Color(0xFFD64545)), Triple("Hamarosan", openSoon, Color(0xFFE08A00))).forEach { (groupName, groupSlips, groupColor) ->
               if (groupSlips.isNotEmpty()) {
                 item(key = "open-hdr-$groupName") {
@@ -1674,78 +1697,8 @@ private fun PlacedSlipCard(
         label = "ticketMood"
     ).value
 
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = TicketEdgeShape(),
-        color = colors.cardBackground,
-        shadowElevation = 5.dp
-    ) {
-        Column(modifier = Modifier.animateContentSize()) {
-            // Színes jegyfej: a szelvény hangulata (jó állás / vegyes / veszélyben / vár / nyert / vesztes)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onFold() }
-                    .ticketHeaderBackground(accent)
-                    .padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = if (folded) 14.dp else 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        slip.name ?: ("SZELVÉNY #" + slip.id.takeLast(5).uppercase()),
-                        color = Color.White,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 13.sp,
-                        letterSpacing = if (slip.name == null) 1.5.sp else 0.sp,
-                        maxLines = 1
-                    )
-                    Text(
-                        SimpleDateFormat("yyyy.MM.dd. HH:mm", Locale.getDefault()).format(Date(slip.createdAt)) +
-                            (if (slip.name != null) "  •  #" + slip.id.takeLast(5).uppercase() else "") +
-                            (slip.bookmaker?.let { "  •  $it" } ?: "") +
-                            slip.tags.joinToString("") { "  #$it" },
-                        color = Color.White.copy(alpha = 0.85f),
-                        fontSize = 10.sp,
-                        maxLines = 1
-                    )
-                }
-                // Lezárt szelvénynél az eredmény nagyban a fejben, alatta a felirat
-                Column(horizontalAlignment = Alignment.End) {
-                    if (status != SlipStatus.OPEN) {
-                        Text(
-                            signedFt(slip.profit ?: 0.0),
-                            color = Color.White,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 18.sp,
-                            maxLines = 1
-                        )
-                    }
-                    Text(
-                        if (slip.isCashedOut) "KISZÁLLT" else now.mood.label,
-                        color = Color.White.copy(alpha = if (status == SlipStatus.OPEN) 1f else 0.85f),
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = if (status == SlipStatus.OPEN) 12.sp else 10.sp,
-                        letterSpacing = if (status == SlipStatus.OPEN) 0.sp else 1.sp
-                    )
-                    // a szelvény tétje (mennyiért van feladva)
-                    Text(
-                        "Tét: " + money(slip.stake.toDouble()),
-                        color = Color.White.copy(alpha = 0.85f),
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 10.sp,
-                        maxLines = 1
-                    )
-                }
-                Text(
-                    if (folded) "▼" else "▲",
-                    modifier = Modifier.padding(start = 10.dp),
-                    color = Color.White,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 13.sp
-                )
-            }
-
-            if (!folded) Column(modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 20.dp)) {
+    val detailBody: @Composable (Modifier) -> Unit = { bodyModifier ->
+        Column(modifier = bodyModifier) {
                 SlipSummaryBlock(slip = slip, matches = matches, now = now, next = next, colors = colors)
                 if (status == SlipStatus.OPEN && !slip.isCashedOut) {
                     SlipLivePanel(slip = slip, insight = insight, matches = matches, colors = colors)
@@ -1918,6 +1871,97 @@ private fun PlacedSlipCard(
                     SlipPill("↩ Kiszállás visszavonása", Color(0xFFD97706), Modifier.fillMaxWidth(), onUndoCashOut)
                 }
             }
+    }
+    val cardStyle = com.example.tippscores.data.local.SlipCardStyle.style
+    if (cardStyle != 0) {
+        SlipStyledCard(
+            style = cardStyle,
+            slip = slip,
+            matches = matches,
+            colors = colors,
+            now = now,
+            legStates = states,
+            next = next,
+            chance = if (status == SlipStatus.OPEN && !slip.isCashedOut) insight.chance else null,
+            folded = folded,
+            onFold = onFold,
+            detail = detailBody
+        )
+        return
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = TicketEdgeShape(),
+        color = colors.cardBackground,
+        shadowElevation = 5.dp
+    ) {
+        Column(modifier = Modifier.animateContentSize()) {
+            // Színes jegyfej: a szelvény hangulata (jó állás / vegyes / veszélyben / vár / nyert / vesztes)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onFold() }
+                    .ticketHeaderBackground(accent)
+                    .padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = if (folded) 14.dp else 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        slip.name ?: ("SZELVÉNY #" + slip.id.takeLast(5).uppercase()),
+                        color = Color.White,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 13.sp,
+                        letterSpacing = if (slip.name == null) 1.5.sp else 0.sp,
+                        maxLines = 1
+                    )
+                    Text(
+                        SimpleDateFormat("yyyy.MM.dd. HH:mm", Locale.getDefault()).format(Date(slip.createdAt)) +
+                            (if (slip.name != null) "  •  #" + slip.id.takeLast(5).uppercase() else "") +
+                            (slip.bookmaker?.let { "  •  $it" } ?: "") +
+                            slip.tags.joinToString("") { "  #$it" },
+                        color = Color.White.copy(alpha = 0.85f),
+                        fontSize = 10.sp,
+                        maxLines = 1
+                    )
+                }
+                // Lezárt szelvénynél az eredmény nagyban a fejben, alatta a felirat
+                Column(horizontalAlignment = Alignment.End) {
+                    if (status != SlipStatus.OPEN) {
+                        Text(
+                            signedFt(slip.profit ?: 0.0),
+                            color = Color.White,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 18.sp,
+                            maxLines = 1
+                        )
+                    }
+                    Text(
+                        if (slip.isCashedOut) "KISZÁLLT" else now.mood.label,
+                        color = Color.White.copy(alpha = if (status == SlipStatus.OPEN) 1f else 0.85f),
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = if (status == SlipStatus.OPEN) 12.sp else 10.sp,
+                        letterSpacing = if (status == SlipStatus.OPEN) 0.sp else 1.sp
+                    )
+                    // a szelvény tétje (mennyiért van feladva)
+                    Text(
+                        "Tét: " + money(slip.stake.toDouble()),
+                        color = Color.White.copy(alpha = 0.85f),
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 10.sp,
+                        maxLines = 1
+                    )
+                }
+                Text(
+                    if (folded) "▼" else "▲",
+                    modifier = Modifier.padding(start = 10.dp),
+                    color = Color.White,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 13.sp
+                )
+            }
+
+            if (!folded) detailBody(Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 20.dp))
         }
     }
 }
