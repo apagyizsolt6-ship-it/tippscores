@@ -100,6 +100,34 @@ object ReminderScheduler {
         if (changed) save(appContext, entries.values)
     }
 
+    /**
+     * Fibonacci-szelvény meccsének kezdése előtt 15 perccel emlékeztet. A kulcs „fib-” előtagú,
+     * így a kedvenc-szinkron nem törli. Igaz, ha sikerült ütemezni.
+     */
+    @Synchronized
+    fun scheduleFib(context: Context, match: Match, dayOffset: Int, label: String, stake: Int): Boolean {
+        val appContext = context.applicationContext
+        val day = Calendar.getInstance().apply {
+            add(Calendar.DAY_OF_YEAR, dayOffset)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val kickoff = kickoffMillis(match, day) ?: return false
+        val trigger = kickoff - 15 * 60_000L
+        if (trigger <= System.currentTimeMillis()) return false
+        val entry = Entry(
+            matchId = "fib-" + match.id,
+            triggerAt = trigger,
+            title = "🔢 #$label: 15 perc múlva kezdődik",
+            text = "${match.homeTeam} – ${match.awayTeam} • tét: $stake Ft • kezdés: ${match.status}"
+        )
+        schedule(appContext, entry)
+        val entries = load(appContext).toMutableMap()
+        entries[entry.matchId] = entry
+        save(appContext, entries.values)
+        return true
+    }
+
     /** Minden ütemezett emlékeztető törlése (pl. kikapcsoláskor). */
     @Synchronized
     fun cancelAll(context: Context) {
