@@ -125,7 +125,7 @@ fun CardHomeStyleSection() {
             valueRange = 0.2f..0.95f
         )
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-            val pc = CardHomeSettings.palette
+            val pc = CardHomeSettings.backdropPalette(CardHomeSettings.dark)
             listOf(pc.dark, pc.mid, pc.tint).forEach { col ->
                 Box(Modifier.weight(1f).height(24.dp).clip(RoundedCornerShape(6.dp)).background(col))
             }
@@ -141,6 +141,19 @@ fun CardHomeStyleSection() {
             androidx.compose.material3.Switch(
                 checked = CardHomeSettings.showLogos,
                 onCheckedChange = { CardHomeSettings.updateLogos(context, it) }
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().clickable { CardHomeSettings.updateGlass(context, !CardHomeSettings.glass) },
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("✨ Üveghatás", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                Text("Áttetsző kártyák, sávok és színátmenetes háttér az egész appban", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            androidx.compose.material3.Switch(
+                checked = CardHomeSettings.glass,
+                onCheckedChange = { CardHomeSettings.updateGlass(context, it) }
             )
         }
     }
