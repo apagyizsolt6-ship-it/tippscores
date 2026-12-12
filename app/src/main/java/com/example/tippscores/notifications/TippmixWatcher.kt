@@ -145,7 +145,7 @@ object TippmixWatcher {
         val legLines = mutableListOf<String>()
         slipLegs.forEach { (leg, slipName) ->
             val r = results[leg.matchId] ?: return@forEach
-            val cur = r.tippmix?.valueFor(leg.market, leg.outcome) ?: r.pro?.valueFor(leg.market, leg.outcome) ?: return@forEach
+            val cur = r.pro?.valueFor(leg.market, leg.outcome) ?: r.tippmix?.valueFor(leg.market, leg.outcome) ?: return@forEach
             val ch = cur / leg.odd - 1.0
             if (Math.abs(ch) < LEG_CHANGE || Math.abs(cur - leg.odd) < MIN_ABS) return@forEach
             val key = leg.matchId + "|" + leg.market + "|" + leg.outcome + "|" + String.format(Locale.US, "%.1f", cur)
