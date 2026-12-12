@@ -71,7 +71,7 @@ fun GoalBannerHost(
             SpeechCommentator.speakIfEnabled(
                 context,
                 if (event.cancelled) {
-                    "Gól visszavonva! " + TeamNames.display(event.homeTeam) + " " + TeamNames.display(event.awayTeam) +
+                    "Az állás módosult! " + TeamNames.display(event.homeTeam) + " " + TeamNames.display(event.awayTeam) +
                         " " + event.homeScore + "-" + event.awayScore
                 } else SpeechCommentator.goalSpeech(
                     minute = SpeechCommentator.minuteOf(event.status),
@@ -146,7 +146,7 @@ private fun GoalBannerCard(
 
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                if (event.cancelled) "Gól visszavonva! ${TeamNames.display(event.scorerTeam)}"
+                if (event.cancelled) "Állás módosult: ${TeamNames.display(event.scorerTeam)} (gól visszavonva vagy javítva)"
                 else "GÓÓÓL! ${TeamNames.display(event.scorerTeam)}",
                 color = Color.White,
                 fontWeight = FontWeight.ExtraBold,
