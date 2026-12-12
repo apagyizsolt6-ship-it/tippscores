@@ -114,7 +114,7 @@ object ListOddsService {
     private var tmLoaded = false
     private const val KEY_TM = "tippmix"
     private const val MAX_TM_STORED = 800
-    private const val TM_REFRESH_MS = 20 * 60 * 1000L
+    private const val TM_REFRESH_MS = 3 * 60 * 60 * 1000L
 
     fun get(matchId: String): ListOdds? = tippmix[matchId] ?: odds[matchId]
 

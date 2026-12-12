@@ -95,7 +95,7 @@ data class TippmixOdds(
  */
 object TippmixOddsService {
 
-    private const val LOCAL_TTL_MS = 10 * 60 * 1000L
+    private const val LOCAL_TTL_MS = 60 * 60 * 1000L
     private val cache = ConcurrentHashMap<String, Pair<Long, TippmixOdds>>()
 
     /** A szerver be van állítva (cím + családi kód)? */
