@@ -579,7 +579,7 @@ class MatchViewModel(
             else -> 180_000L
         }
 
-        val ctx = com.example.tippscores.data.remote.NetworkModule.appContext ?: return emptySet()
+        val ctx = com.example.tippscores.data.remote.NetworkModule.appContext
         val budget = apiPreferences.dailyApiBudget
         if (ctx != null && budget > 0) {
             val used = com.example.tippscores.data.local.ApiUsageStats.today(ctx)
