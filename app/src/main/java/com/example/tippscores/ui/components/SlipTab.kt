@@ -157,13 +157,20 @@ fun SlipTab(
     val slipsAll = remember(slipVersion, localVersion) { store.slips() }
     // Nézet: 0 = Szelvények (élő / hamarosan), 1 = Fibonacci-sorozatok, 2 = Előzmény, 3 = Eszközök
     var viewMode by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
+    // Az építő panel (alulról felcsúszó) nyitva van-e
+    var builderOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(draft.isEmpty()) { if (draft.isEmpty()) builderOpen = false }
     // Az Előzmény nézet megnyitásakor a lezárt szelvények listája automatikusan nyitva van
     LaunchedEffect(viewMode) { if (viewMode == 2) historyOpen = true }
     val fibConfigs = remember(fibVersion, slipVersion, localVersion) { fibStore.all() }
     val isFibSlip = { sl: Slip -> fibConfigs.any { c -> com.example.tippscores.domain.FibSeries.matches(sl, c.label) } }
     val fibSlipCount = remember(slipsAll, fibConfigs) { slipsAll.count(isFibSlip) }
     val slips = remember(slipsAll, fibConfigs, viewMode) {
-        if (viewMode == 1) slipsAll.filter(isFibSlip) else slipsAll.filterNot(isFibSlip)
+        when (viewMode) {
+            1 -> slipsAll.filter(isFibSlip)
+            0, 2 -> slipsAll
+            else -> slipsAll.filterNot(isFibSlip)
+        }
     }
     val stats = remember(slips) {
         val settled = slips.filter { it.status != SlipStatus.OPEN }
@@ -340,129 +347,7 @@ fun SlipTab(
         }
     }
 
-    com.example.tippscores.ui.screens.PullToRefreshArea(
-        onRefresh = refreshNow,
-        modifier = Modifier.fillMaxSize()
-    ) {
-    androidx.compose.foundation.layout.Box(modifier = Modifier.fillMaxSize()) {
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        // Frissítő sáv: csak ha van nyitott szelvény és fut az automatikus frissítés
-        if (listRefresh != null && listRefresh.intervalSeconds > 0 && openSlips.isNotEmpty()) {
-            item {
-                val anyLive = openSlips.any { s ->
-                    s.legs.any { l -> matches.firstOrNull { it.id == l.matchId }?.isLive == true }
-                }
-                LiveRefreshBar(
-                    isLive = anyLive,
-                    intervalSeconds = listRefresh.intervalSeconds,
-                    updatedAt = listRefresh.updatedAt,
-                    refreshing = listRefresh.refreshing,
-                    onRefresh = refreshNow
-                )
-            }
-        }
-        // Felső sáv: keret, kint lévő tét, mai eredmény
-        item {
-            SlipTopStrip(
-                bankroll = if (bankrollStore.configured) BankrollStore.current(bankrollStore.effectiveInitial, slipsAll) else null,
-                outStake = outStake,
-                todayNet = todayNet,
-                colors = colors
-            )
-        }
-        // Nézetváltó: Szelvények / Fibonacci / Előzmény / Eszközök
-        item {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(0 to "Szelvények", 1 to "Fibonacci", 2 to "Előzmény", 3 to "Eszközök").forEach { (mode, label) ->
-                    val on = viewMode == mode
-                    Surface(
-                        modifier = Modifier.weight(1f).clickable { viewMode = mode },
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (on) Accent else colors.chipBackground
-                    ) {
-                        Text(
-                            label,
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp, horizontal = 2.dp),
-                            color = if (on) Color.White else colors.primaryText,
-                            fontSize = 12.sp,
-                            maxLines = 1,
-                            fontWeight = FontWeight.ExtraBold,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                        )
-                    }
-                }
-            }
-        }
-
-        if (viewMode == 1) {
-            item {
-                FoldCard("🔢 Fibonacci-sorozatok", startOpen = true) {
-                    FibPanel(
-                        slips = slipsAll,
-                        colors = colors,
-                        store = fibStore,
-                        matches = matches,
-                        bankroll = if (bankrollStore.configured) {
-                            BankrollStore.current(bankrollStore.effectiveInitial, slipsAll)
-                        } else null,
-                        onChanged = { fibVersion++; localVersion++ },
-                        onStartNext = { label ->
-                            fibStore.setActive(label)
-                            fibUse = true
-                            viewMode = 0
-                            fibVersion++
-                            infoMessage = "#$label aktív: tegyél egy tippet a szelvényre, a tét és a címke automatikus."
-                        },
-                        onAdded = {
-                            viewMode = 0
-                            changed()
-                            infoMessage = "A meccs a szelvényre került (a tét automatikus)."
-                        }
-                    )
-                }
-            }
-        }
-
-        if (viewMode == 3) item {
-            FoldCard("💰 Bankroll", group = "slip") {
-                BankrollCard(
-                    store = bankrollStore,
-                    slips = slipsAll,
-                    version = bankrollVersion,
-                    onChanged = { bankrollVersion++ }
-                )
-            }
-        }
-
-        // ---- Hero kártya: a készülő szelvény fő számai ----
-        if (draft.isNotEmpty() && viewMode <= 1) {
-            item {
-                SlipHeroCard(
-                    combinedOdd = combinedOdd,
-                    blendedChance = blendedJoint,
-                    modelChance = modelJoint,
-                    marketChance = marketJoint,
-                    cautiousChance = check.cautiousChance,
-                    expected = expected,
-                    legCount = draft.size,
-                    stake = stake
-                )
-            }
-        }
-
-        // ---- Fogadáskészítő-ellenőrzés ----
-        if (viewMode <= 1 && draft.any { it.market == com.example.tippscores.domain.BetMarkets.BUILDER }) {
-            item {
-                BuilderCheckCard(draft = draft, colors = colors, matches = matches, store = store, onChanged = { changed() })
-            }
-        }
-
-        // ---- Készülő szelvény: csak ha van készülő tipp; az Eszközök nézetben az üres állapot (gyors szelvény) ----
-        if ((draft.isNotEmpty() && viewMode <= 1) || (draft.isEmpty() && viewMode == 3)) item {
+    val builderTicket: @Composable () -> Unit = {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = TicketEdgeShape(),
@@ -994,7 +879,109 @@ fun SlipTab(
                     }
                 }
             }
+    }
+
+    com.example.tippscores.ui.screens.PullToRefreshArea(
+        onRefresh = refreshNow,
+        modifier = Modifier.fillMaxSize()
+    ) {
+    androidx.compose.foundation.layout.Box(modifier = Modifier.fillMaxSize()) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 14.dp, top = 14.dp, end = 14.dp, bottom = if (draft.isNotEmpty()) 96.dp else 14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        // Frissítő sáv: csak ha van nyitott szelvény és fut az automatikus frissítés
+        if (listRefresh != null && listRefresh.intervalSeconds > 0 && openSlips.isNotEmpty()) {
+            item {
+                val anyLive = openSlips.any { s ->
+                    s.legs.any { l -> matches.firstOrNull { it.id == l.matchId }?.isLive == true }
+                }
+                LiveRefreshBar(
+                    isLive = anyLive,
+                    intervalSeconds = listRefresh.intervalSeconds,
+                    updatedAt = listRefresh.updatedAt,
+                    refreshing = listRefresh.refreshing,
+                    onRefresh = refreshNow
+                )
+            }
         }
+        // Felső sáv: keret, kint lévő tét, mai eredmény
+        item {
+            SlipTopStrip(
+                bankroll = if (bankrollStore.configured) BankrollStore.current(bankrollStore.effectiveInitial, slipsAll) else null,
+                outStake = outStake,
+                todayNet = todayNet,
+                colors = colors
+            )
+        }
+        // Nézetváltó: Szelvények / Fibonacci / Előzmény / Eszközök
+        item {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(0 to "Szelvények", 1 to "Fibonacci", 2 to "Előzmény", 3 to "Eszközök").forEach { (mode, label) ->
+                    val on = viewMode == mode
+                    Surface(
+                        modifier = Modifier.weight(1f).clickable { viewMode = mode },
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (on) Accent else colors.chipBackground
+                    ) {
+                        Text(
+                            label,
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp, horizontal = 2.dp),
+                            color = if (on) Color.White else colors.primaryText,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            fontWeight = FontWeight.ExtraBold,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                    }
+                }
+            }
+        }
+
+        if (viewMode == 1) {
+            item {
+                FoldCard("🔢 Fibonacci-sorozatok", startOpen = true) {
+                    FibPanel(
+                        slips = slipsAll,
+                        colors = colors,
+                        store = fibStore,
+                        matches = matches,
+                        bankroll = if (bankrollStore.configured) {
+                            BankrollStore.current(bankrollStore.effectiveInitial, slipsAll)
+                        } else null,
+                        onChanged = { fibVersion++; localVersion++ },
+                        onStartNext = { label ->
+                            fibStore.setActive(label)
+                            fibUse = true
+                            viewMode = 0
+                            fibVersion++
+                            infoMessage = "#$label aktív: tegyél egy tippet a szelvényre, a tét és a címke automatikus."
+                        },
+                        onAdded = {
+                            viewMode = 0
+                            changed()
+                            infoMessage = "A meccs a szelvényre került (a tét automatikus)."
+                        }
+                    )
+                }
+            }
+        }
+
+        if (viewMode == 3) item {
+            FoldCard("💰 Bankroll", group = "slip") {
+                BankrollCard(
+                    store = bankrollStore,
+                    slips = slipsAll,
+                    version = bankrollVersion,
+                    onChanged = { bankrollVersion++ }
+                )
+            }
+        }
+
+        // ---- Készülő szelvény: csak ha van készülő tipp; az Eszközök nézetben az üres állapot (gyors szelvény) ----
+        // ---- Üres szelvény (gyors szelvény) az Eszközök nézetben; a készülő tippek építője a felcsúszó panelben van ----
+        if (draft.isEmpty() && viewMode == 3) item { builderTicket() }
 
         // ---- Üzenet ----
         if (infoMessage != null) {
@@ -1441,6 +1428,36 @@ fun SlipTab(
                     dayOffset = dayOffset
                 )
             }
+        }
+    }
+    if (draft.isNotEmpty()) {
+        SlipDraftBar(
+            legCount = draft.size,
+            combinedOdd = combinedOdd,
+            stake = stake,
+            stakeAuto = fibAdvice != null,
+            seriesLabel = fibCfg?.label,
+            colors = colors,
+            onOpen = { builderOpen = true },
+            modifier = Modifier.align(Alignment.BottomCenter)
+        )
+    }
+    if (builderOpen && draft.isNotEmpty()) {
+        SlipBuilderSheet(colors = colors, onDismiss = { builderOpen = false }) {
+                    SlipHeroCard(
+                        combinedOdd = combinedOdd,
+                        blendedChance = blendedJoint,
+                        modelChance = modelJoint,
+                        marketChance = marketJoint,
+                        cautiousChance = check.cautiousChance,
+                        expected = expected,
+                        legCount = draft.size,
+                        stake = stake
+                    )
+                    if (draft.any { it.market == com.example.tippscores.domain.BetMarkets.BUILDER }) {
+                        BuilderCheckCard(draft = draft, colors = colors, matches = matches, store = store, onChanged = { changed() })
+                    }
+                    builderTicket()
         }
     }
 
