@@ -199,6 +199,9 @@ fun FibPanel(
                             "Ha veszít → ${st.level + 1}. szint, következő tét: ${FibSeries.money(lossStake.toDouble())}",
                             color = FibBad, fontSize = 12.sp, fontWeight = FontWeight.SemiBold
                         )
+                        pendSt.legs.forEach { lg ->
+                            FibLegLive(lg, matches.firstOrNull { it.id == lg.matchId }, colors)
+                        }
                     } else Text(
                         "${st.level}. szint · következő tét: " +
                             (if (adv.recovery) "≥ " else "") + FibSeries.money(adv.stake.toDouble()) +
@@ -668,5 +671,49 @@ private fun FibAnalysisView(slips: List<Slip>, cfg: FibConfig, lastOdd: Double, 
             color = if (r.medianBalance >= 0) FibGood else FibBad, fontSize = 11.sp, fontWeight = FontWeight.Bold
         )
         Text("A szimuláció véletlen: a valóság eltérhet. Kis mintából számolt találati aránynál különösen bizonytalan.", color = colors.tertiaryText, fontSize = 10.sp)
+    }
+}
+
+
+/** A függő Fibonacci-szelvény meccse élő állással, és hogy a piac most hol tart. */
+@Composable
+private fun FibLegLive(leg: com.example.tippscores.data.local.SlipLeg, m: Match?, colors: AppColorScheme) {
+    val title = "⚽ ${leg.homeTeam} – ${leg.awayTeam}"
+    val marketText = if (leg.market == com.example.tippscores.domain.BetMarkets.BUILDER) leg.outcome else leg.market + ": " + leg.outcome
+    Column(modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp)) {
+        Text(title, color = colors.primaryText, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+        val h = m?.homeScore
+        val a = m?.awayScore
+        if (m == null) {
+            Text("$marketText · @${FibSeries.fmt(leg.odd)} · nincs élő adat (a meccs nem a megjelenített napon van)", color = colors.tertiaryText, fontSize = 11.sp)
+            return@Column
+        }
+        val finished = TipStore.isFinishedStatus(m.status)
+        val score = if (h != null && a != null) "$h–$a" else "–"
+        val now = if (h != null && a != null) com.example.tippscores.data.local.SlipStore.evaluate(leg.market, leg.outcome, h, a) else null
+        val stateText: String
+        val stateColor: Color
+        when {
+            finished && now == true -> { stateText = "✔ megnyerte"; stateColor = FibGood }
+            finished && now == false -> { stateText = "✘ elvesztette"; stateColor = FibBad }
+            finished -> { stateText = "lejárt, kiértékelés alatt"; stateColor = FibWarn }
+            m.isLive && now == true && (leg.outcome.contains("Több") || leg.outcome.contains("Igen")) -> { stateText = "✔ már teljesült"; stateColor = FibGood }
+            m.isLive && now == true -> { stateText = "most nyerő"; stateColor = FibGood }
+            m.isLive && now == false -> { stateText = "most nem nyerő"; stateColor = FibBad }
+            m.isLive -> { stateText = "folyamatban"; stateColor = FibWarn }
+            else -> { stateText = "kezdés: ${m.status}"; stateColor = colors.secondaryText }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                score, color = if (m.isLive) FibBad else colors.primaryText,
+                fontSize = 18.sp, fontWeight = FontWeight.ExtraBold
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                (if (m.isLive) "● ${m.status} · " else if (finished) "Vége · " else "") + stateText,
+                color = stateColor, fontSize = 12.sp, fontWeight = FontWeight.Bold
+            )
+        }
+        Text("$marketText · @${FibSeries.fmt(leg.odd)} · ${m.leagueName}", color = colors.secondaryText, fontSize = 11.sp)
     }
 }
