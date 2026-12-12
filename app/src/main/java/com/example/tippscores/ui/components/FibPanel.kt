@@ -389,7 +389,14 @@ fun FibPanel(
 
         // ---- Meccsajánló az aktív sorozat piacához ----
         val actCfg = store.activeConfig()
-        if (actCfg != null) {
+        if (actCfg != null && actCfg.market.isEmpty()) {
+            Text(
+                "🎯 Meccsajánló: a(z) #${actCfg.label} sorozat piaca „Bármi”, ezért nincs mihez ajánlani. " +
+                    "Nyisd ki a kártyát, és a Piac ▸ gombbal állítsd G/G + 3,5 vagy G/G + 2,5 igenre.",
+                color = colors.tertiaryText, fontSize = 11.sp, modifier = Modifier.padding(top = 10.dp)
+            )
+        }
+        if (actCfg != null && actCfg.market.isNotEmpty()) {
             val actState = FibSeries.replay(slips, actCfg)
             val line = if (actCfg.market == "gg25") "2.5" else "3.5"
             val outcome = FibSeries.marketOutcome(actCfg.market) ?: "Igen + Több mint 3,5"
