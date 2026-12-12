@@ -1,6 +1,17 @@
 package com.example.tippscores.ui.components
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import com.example.tippscores.data.model.Match
+import com.example.tippscores.data.local.SlipStatus
+import com.example.tippscores.data.local.TipStore
+import com.example.tippscores.data.repository.ListOddsService
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -48,9 +59,16 @@ fun FibPanel(
     slips: List<Slip>,
     colors: AppColorScheme,
     store: FibStore,
-    onChanged: () -> Unit
+    matches: List<Match>,
+    bankroll: Double?,
+    onChanged: () -> Unit,
+    onStartNext: (String) -> Unit,
+    onAdded: () -> Unit
 ) {
+    val context = LocalContext.current
     val list = store.all()
+    var detail by rememberSaveable { mutableStateOf("") }
+    var calcOdd by rememberSaveable { mutableStateOf("") }
     val active = store.active()
     var newLabel by rememberSaveable { mutableStateOf("") }
     var newUnit by rememberSaveable { mutableStateOf("1000") }
@@ -66,6 +84,39 @@ fun FibPanel(
             color = colors.secondaryText, fontSize = 11.sp
         )
         Spacer(Modifier.height(8.dp))
+
+        if (list.isNotEmpty()) {
+            val rk = FibSeries.risk(slips, list)
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                shape = RoundedCornerShape(12.dp),
+                color = colors.chipBackground
+            ) {
+                Column(modifier = Modifier.padding(10.dp)) {
+                    Text("⚖ Együttes kockázat", color = colors.primaryText, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(
+                        "Most kint: ${FibSeries.money(rk.openStake)} (${rk.openCount} nyitott szelvény)",
+                        color = colors.secondaryText, fontSize = 11.sp
+                    )
+                    Text(
+                        "Ha mind veszít, a következő tétek összesen: ${FibSeries.money(rk.nextIfLose)}",
+                        color = colors.secondaryText, fontSize = 11.sp
+                    )
+                    Text(
+                        "A sorozatokban elvesztett + kint lévő összeg: ${FibSeries.money(rk.totalLoss)}",
+                        color = colors.secondaryText, fontSize = 11.sp
+                    )
+                    if (bankroll != null && bankroll > 0.0) {
+                        val pct = rk.nextIfLose / bankroll * 100.0
+                        Text(
+                            "A következő körös tétek a keret ${String.format(java.util.Locale.US, "%.0f", pct)}%-a (${FibSeries.money(bankroll)})",
+                            color = if (pct >= 25.0) FibBad else colors.secondaryText,
+                            fontSize = 11.sp, fontWeight = if (pct >= 25.0) FontWeight.Bold else FontWeight.Normal
+                        )
+                    }
+                }
+            }
+        }
 
         if (list.isEmpty()) {
             Text("Még nincs sorozat. Adj hozzá egyet lent (pl. 1GG35).", color = colors.tertiaryText, fontSize = 12.sp)
@@ -133,6 +184,72 @@ fun FibPanel(
                         Text("✎ Kézi szint: ${cfg.overrideLevel} (az ezt követő szelvényeket számoljuk)", color = colors.tertiaryText, fontSize = 10.sp)
                     }
                     Spacer(Modifier.height(6.dp))
+                    Text(
+                        "Piac: ${FibSeries.marketLabel(cfg.market)} · ${if (cfg.maxLegs == 1) "csak egy meccses" else "bármennyi tipp"} · " +
+                            "emlékeztető: ${if (cfg.remind) "be" else "ki"}",
+                        color = colors.tertiaryText, fontSize = 10.sp
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 2.dp, bottom = 6.dp)) {
+                        Text("Piac ▸", color = colors.primaryText, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clickable { store.cycleMarket(cfg.label); onChanged() })
+                        Text("Egy meccs ▸", color = colors.primaryText, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clickable { store.toggleSingle(cfg.label); onChanged() })
+                        Text("Emlékeztető ▸", color = colors.primaryText, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clickable { store.toggleRemind(cfg.label); onChanged() })
+                    }
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().clickable { onStartNext(cfg.label) },
+                        shape = RoundedCornerShape(10.dp),
+                        color = FibGood
+                    ) {
+                        Text(
+                            "➜ Következő szelvény (${FibSeries.money(adv.stake.toDouble())})",
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 9.dp),
+                            color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)) {
+                        listOf("chart" to "📈 Grafikon", "calc" to "🧮 Kalkulátor", "rounds" to "🗂 Körök").forEach { (k, label) ->
+                            val key = cfg.label + "|" + k
+                            Text(
+                                label,
+                                color = if (detail == key) FibGood else colors.primaryText,
+                                fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                                modifier = Modifier.clickable { detail = if (detail == key) "" else key }
+                            )
+                        }
+                    }
+                    if (detail.startsWith(cfg.label + "|")) {
+                        val rep = remember(slips, cfg) { FibSeries.report(slips, cfg) }
+                        when (detail.substringAfter("|")) {
+                            "chart" -> FibChart(rep.points, colors)
+                            "rounds" -> FibRounds(rep.rounds, colors)
+                            "calc" -> {
+                                val odd = calcOdd.replace(',', '.').toDoubleOrNull()
+                                    ?: st.lastOdd.takeIf { it > 1.0 } ?: 2.9
+                                OutlinedTextField(
+                                    value = calcOdd, onValueChange = { calcOdd = it.filter { c -> c.isDigit() || c == ',' || c == '.' }.take(6) },
+                                    modifier = Modifier.fillMaxWidth(), singleLine = true,
+                                    label = { Text("Szorzó (üresen: ${FibSeries.fmt(odd)})", fontSize = 11.sp) },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                                )
+                                if (odd <= 1.0) {
+                                    Text("A szorzónak 1,00-nál nagyobbnak kell lennie.", color = FibBad, fontSize = 11.sp)
+                                } else {
+                                    FibSeries.levelTable(st, cfg, odd).forEach { r ->
+                                        Text(
+                                            "${r.level}. szint: tét ${FibSeries.money(r.stake.toDouble())} · előtte elvesztett ${FibSeries.money(r.lossBefore)} · " +
+                                                "nyerve: " + (if (r.netIfWin >= 0) "+" else "−") + FibSeries.money(Math.abs(r.netIfWin)),
+                                            color = if (r.netIfWin >= 0) FibGood else FibBad,
+                                            fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         Text("Egység", color = colors.primaryText, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                             modifier = Modifier.clickable { fieldText = cfg.unit.toString(); editUnit = cfg })
@@ -176,6 +293,60 @@ fun FibPanel(
             "Egység: ${FibSeries.MIN_UNIT}–${FibSeries.MAX_UNIT} Ft. Az Aktív sorozat tétjét és címkéjét a gyors szelvény automatikusan átveszi.",
             color = colors.tertiaryText, fontSize = 10.sp, modifier = Modifier.padding(top = 2.dp)
         )
+
+        // ---- Meccsajánló az aktív sorozat piacához ----
+        val actCfg = store.activeConfig()
+        if (actCfg != null) {
+            val actState = FibSeries.replay(slips, actCfg)
+            val line = if (actCfg.market == "gg25") "2.5" else "3.5"
+            val outcome = FibSeries.marketOutcome(actCfg.market) ?: "Igen + Több mint 3,5"
+            var pickOpen by rememberSaveable { mutableStateOf(false) }
+            Spacer(Modifier.height(10.dp))
+            Text(
+                (if (pickOpen) "▾" else "▸") + " 🎯 Meccsajánló: G/G + $line igen (#${actCfg.label})",
+                color = colors.primaryText, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold,
+                modifier = Modifier.clickable { pickOpen = !pickOpen }
+            )
+            if (pickOpen) {
+                val picks = remember(matches, line) {
+                    matches.filter { !it.isLive && !TipStore.isFinishedStatus(it.status) }
+                        .mapNotNull { m -> ListOddsService.book(m.id)?.yesOver?.get(line)?.let { m to it } }
+                        .sortedByDescending { it.second }
+                        .take(8)
+                }
+                val stakeNow = FibSeries.advice(actState, actCfg, null).stake
+                if (picks.isEmpty()) {
+                    Text(
+                        "Nincs betöltött G/G + $line szorzó a mai meccsekhez. Nyisd meg a Meccslistát (G/G + $line chip), hogy betöltődjenek.",
+                        color = colors.tertiaryText, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp)
+                    )
+                }
+                picks.forEach { (m, odd) ->
+                    val net = stakeNow * (odd - 1.0) - actState.cumLoss
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp).clickable {
+                            if (com.example.tippscores.ui.components.addFibLeg(context, m, outcome, odd)) onAdded()
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        color = colors.chipBackground
+                    ) {
+                        Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("${m.homeTeam} – ${m.awayTeam}", color = colors.primaryText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                Text(
+                                    "${m.leagueName} · ${m.status} · nyerve: " + (if (net >= 0) "+" else "−") + FibSeries.money(Math.abs(net)),
+                                    color = colors.secondaryText, fontSize = 10.sp, maxLines = 1
+                                )
+                            }
+                            Text(FibSeries.fmt(odd), color = FibGood, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                        }
+                    }
+                }
+                if (picks.isNotEmpty()) {
+                    Text("Koppintásra a meccs a szelvényre kerül. A magasabb szorzónál kisebb a találati esély is.", color = colors.tertiaryText, fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp))
+                }
+            }
+        }
     }
 
     editUnit?.let { cfg ->
@@ -234,6 +405,83 @@ fun FibPanel(
                 TextButton(onClick = { store.remove(cfg.label); removeTarget = null; onChanged() }) { Text("Törlés") }
             },
             dismissButton = { TextButton(onClick = { removeTarget = null }) { Text("Mégse") } }
+        )
+    }
+}
+
+
+/** A szelvényre teszi a meccset a Fogadáskészítő piacon (a TippmixOddsCard közös függvényével). */
+internal fun addFibLeg(context: android.content.Context, m: Match, outcome: String, odd: Double): Boolean =
+    addTippmixLeg(context, m, com.example.tippscores.domain.BetMarkets.BUILDER, outcome, odd)
+
+/** Az összesített eredmény (vonal) és a szint (oszlopok) a lezárt szelvényekből. */
+@Composable
+private fun FibChart(points: List<FibSeries.Point>, colors: AppColorScheme) {
+    if (points.size < 2) {
+        Text("A grafikonhoz legalább 2 lezárt szelvény kell.", color = colors.tertiaryText, fontSize = 11.sp)
+        return
+    }
+    val minB = minOf(0.0, points.minOf { it.balance })
+    val maxB = maxOf(0.0, points.maxOf { it.balance })
+    val span = (maxB - minB).takeIf { it > 1.0 } ?: 1.0
+    val maxLevel = points.maxOf { it.level }.coerceAtLeast(1)
+    val line = colors.primaryText
+    val zero = colors.tertiaryText
+    val barColor = FibWarn.copy(alpha = 0.35f)
+    Canvas(modifier = Modifier.fillMaxWidth().height(110.dp).padding(vertical = 4.dp)) {
+        val w = size.width
+        val h = size.height
+        val dx = w / (points.size - 1)
+        // szintek: oszlopok
+        points.forEachIndexed { i, p ->
+            val bh = h * 0.35f * p.level / maxLevel
+            drawLine(barColor, Offset(i * dx, h), Offset(i * dx, h - bh), strokeWidth = (dx * 0.5f).coerceIn(2f, 14f))
+        }
+        val yZero = (h * ((maxB - 0.0) / span)).toFloat()
+        drawLine(zero, Offset(0f, yZero), Offset(w, yZero), strokeWidth = 1.5f)
+        val path = Path()
+        points.forEachIndexed { i, p ->
+            val y = (h * ((maxB - p.balance) / span)).toFloat()
+            if (i == 0) path.moveTo(0f, y) else path.lineTo(i * dx, y)
+        }
+        drawPath(path, line, style = Stroke(width = 4f))
+    }
+    val last = points.last()
+    Text(
+        "Összesített eredmény: " + (if (last.balance >= 0) "+" else "−") + FibSeries.money(Math.abs(last.balance)) +
+            " · mélypont: " + FibSeries.money(points.minOf { it.balance }) + " · legmagasabb szint: ${points.maxOf { it.level }}",
+        color = colors.secondaryText, fontSize = 10.sp
+    )
+    Text("Vonal: eredmény, oszlopok: a szelvény utáni szint, vízszintes vonal: 0 Ft.", color = colors.tertiaryText, fontSize = 10.sp)
+}
+
+/** A befejezett körök (az első tételtől a nyerésig) és az összesítésük. */
+@Composable
+private fun FibRounds(rounds: List<FibSeries.Round>, colors: AppColorScheme) {
+    if (rounds.isEmpty()) {
+        Text("Még nincs lezárt szelvény ebben a sorozatban.", color = colors.tertiaryText, fontSize = 11.sp)
+        return
+    }
+    val done = rounds.filter { it.finished }
+    if (done.isNotEmpty()) {
+        Text(
+            "${done.size} befejezett kör · átlagos mélység ${String.format(java.util.Locale.US, "%.1f", done.map { it.levels }.average())} szint · " +
+                "legmélyebb ${done.maxOf { it.levels }} szint · összes nyereség " +
+                (if (done.sumOf { it.profit } >= 0) "+" else "−") + FibSeries.money(Math.abs(done.sumOf { it.profit })),
+            color = colors.primaryText, fontSize = 11.sp, fontWeight = FontWeight.SemiBold
+        )
+    }
+    val df = java.text.SimpleDateFormat("MM.dd.", java.util.Locale.getDefault())
+    rounds.takeLast(10).reversed().forEach { r ->
+        Text(
+            df.format(java.util.Date(r.startedAt)) + " · ${r.levels} szelvény · tét összesen ${FibSeries.money(r.staked)} · " +
+                (if (r.finished) (if (r.profit >= 0) "+" else "−") + FibSeries.money(Math.abs(r.profit)) else "folyamatban: " + FibSeries.money(r.profit)),
+            color = when {
+                !r.finished -> FibWarn
+                r.profit >= 0 -> FibGood
+                else -> FibBad
+            },
+            fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp)
         )
     }
 }

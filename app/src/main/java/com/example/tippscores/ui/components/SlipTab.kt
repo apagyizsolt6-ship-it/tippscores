@@ -377,7 +377,23 @@ fun SlipTab(
                         slips = slipsAll,
                         colors = colors,
                         store = fibStore,
-                        onChanged = { fibVersion++; localVersion++ }
+                        matches = matches,
+                        bankroll = if (bankrollStore.configured) {
+                            BankrollStore.current(bankrollStore.effectiveInitial, slipsAll)
+                        } else null,
+                        onChanged = { fibVersion++; localVersion++ },
+                        onStartNext = { label ->
+                            fibStore.setActive(label)
+                            fibUse = true
+                            viewMode = 0
+                            fibVersion++
+                            infoMessage = "#$label aktív: tegyél egy tippet a szelvényre, a tét és a címke automatikus."
+                        },
+                        onAdded = {
+                            viewMode = 0
+                            changed()
+                            infoMessage = "A meccs a szelvényre került (a tét automatikus)."
+                        }
                     )
                 }
             }
