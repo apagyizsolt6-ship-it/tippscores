@@ -157,6 +157,8 @@ fun SlipTab(
     val slipsAll = remember(slipVersion, localVersion) { store.slips() }
     // Nézet: 0 = Szelvények (élő / hamarosan), 1 = Fibonacci-sorozatok, 2 = Előzmény, 3 = Eszközök
     var viewMode by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
+    // Az Előzmény nézetben melyik szelvénycsoport: false = sima, true = Fibonacci
+    var historyFib by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     // Az építő panel (alulról felcsúszó) nyitva van-e
     var builderOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val styleContext = androidx.compose.ui.platform.LocalContext.current
@@ -167,10 +169,11 @@ fun SlipTab(
     val fibConfigs = remember(fibVersion, slipVersion, localVersion) { fibStore.all() }
     val isFibSlip = { sl: Slip -> fibConfigs.any { c -> com.example.tippscores.domain.FibSeries.matches(sl, c.label) } }
     val fibSlipCount = remember(slipsAll, fibConfigs) { slipsAll.count(isFibSlip) }
-    val slips = remember(slipsAll, fibConfigs, viewMode) {
-        when (viewMode) {
-            1 -> slipsAll.filter(isFibSlip)
-            0, 2 -> slipsAll
+    val slips = remember(slipsAll, fibConfigs, viewMode, historyFib) {
+        // A Fibonacci-sorozatok szelvényei külön vannak: a Fibonacci nézetben (és az Előzmény nézet Fibonacci fülén) látszanak
+        when {
+            viewMode == 1 -> slipsAll.filter(isFibSlip)
+            viewMode == 2 && historyFib -> slipsAll.filter(isFibSlip)
             else -> slipsAll.filterNot(isFibSlip)
         }
     }
@@ -294,8 +297,8 @@ fun SlipTab(
             set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
         }.timeInMillis
     }
-    val outStake = slipsAll.filter { it.status == SlipStatus.OPEN }.sumOf { it.stake.toDouble() }
-    val todaySettled = slipsAll.filter { it.status != SlipStatus.OPEN && it.createdAt >= dayStart }
+    val outStake = slips.filter { it.status == SlipStatus.OPEN }.sumOf { it.stake.toDouble() }
+    val todaySettled = slips.filter { it.status != SlipStatus.OPEN && it.createdAt >= dayStart }
     val todayNet = todaySettled.sumOf { it.profit ?: 0.0 }
     // Az előzmények időszakok szerint csoportosítva (a lista időrendben fordított, így a csoportok összefüggőek)
     val settledGroups = settledShown.sortedByDescending { it.createdAt }.groupBy { historyGroupLabel(it.createdAt, historyGroupMode) }
@@ -956,12 +959,10 @@ fun SlipTab(
                         onStartNext = { label ->
                             fibStore.setActive(label)
                             fibUse = true
-                            viewMode = 0
                             fibVersion++
                             infoMessage = "#$label aktív: tegyél egy tippet a szelvényre, a tét és a címke automatikus."
                         },
                         onAdded = {
-                            viewMode = 0
                             changed()
                             infoMessage = "A meccs a szelvényre került (a tét automatikus)."
                         }
@@ -1091,7 +1092,7 @@ fun SlipTab(
         }
 
         // ---- Nyitott szelvények (legfelül, kompakt kártyákkal) ----
-        if (viewMode == 0 && openSlips.isNotEmpty() && com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.SLIP_OPEN)) {
+        if (viewMode <= 1 && openSlips.isNotEmpty() && com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.SLIP_OPEN)) {
             item { OpenSlipsStrip(openSum, colors) }
             item(key = "card-style-picker") {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1173,19 +1174,39 @@ fun SlipTab(
         }
 
         // ---- Lezárt ma: összegzés, koppintásra az Előzmény nézet ----
-        if (viewMode == 0 && todaySettled.isNotEmpty()) {
+        if (viewMode <= 1 && todaySettled.isNotEmpty()) {
             item(key = "today-closed") {
                 SlipTodayClosedRow(
                     count = todaySettled.size,
                     wins = todaySettled.count { it.status == SlipStatus.WON },
                     losses = todaySettled.count { it.status == SlipStatus.LOST },
                     colors = colors,
-                    onClick = { viewMode = 2 }
+                    onClick = { historyFib = (viewMode == 1); viewMode = 2 }
                 )
             }
         }
 
         // ---- Heti nézet (összecsukható, alapból zárt): az Előzmény nézetben ----
+        if (viewMode == 2) item(key = "history-scope") {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Szelvények" to false, "Fibonacci" to true).forEach { (label, fib) ->
+                    val sel = historyFib == fib
+                    Surface(
+                        modifier = Modifier.weight(1f).clickable { historyFib = fib },
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (sel) Color(0xFF2563EB) else colors.chipBackground
+                    ) {
+                        Text(
+                            label,
+                            modifier = Modifier.padding(vertical = 7.dp).fillMaxWidth(),
+                            textAlign = TextAlign.Center,
+                            color = if (sel) Color.White else colors.primaryText,
+                            fontSize = 12.sp, fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
         if (viewMode == 2) item { SlipWeekSection(slips = slips, colors = colors) }
 
         // ---- Eszközök (összecsukható) ----
