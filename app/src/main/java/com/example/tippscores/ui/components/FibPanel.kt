@@ -170,11 +170,17 @@ fun FibPanel(
             ) {
                 Column(modifier = Modifier.padding(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "#${cfg.label}", color = colors.primaryText,
-                            fontSize = 15.sp, fontWeight = FontWeight.ExtraBold,
-                            modifier = Modifier.weight(1f)
-                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "#${cfg.label}", color = colors.primaryText,
+                                fontSize = 15.sp, fontWeight = FontWeight.ExtraBold
+                            )
+                            Text(
+                                if (st.pending != null) "${st.level}. szint · függő: ${FibSeries.money(st.pending.stake.toDouble())}"
+                                else "${st.level}. szint · tét: " + (if (adv.recovery) "≥ " else "") + FibSeries.money(adv.stake.toDouble()),
+                                color = colors.secondaryText, fontSize = 11.sp, maxLines = 1
+                            )
+                        }
                         Surface(
                             modifier = Modifier.padding(end = 6.dp).clickable {
                                 val set = toolsRaw.split("|").filter { it.isNotEmpty() }.toMutableList()
@@ -201,6 +207,7 @@ fun FibPanel(
                         )
                     }
                     if (toolsOpen) {
+                        FibStairs(level = st.level, colors = colors, modifier = Modifier.padding(top = 8.dp, bottom = 8.dp))
                         val pendSt = st.pending
                         val winStake = FibSeries.baseStake(1, cfg.unit).toInt()
                         val lossStake = pendSt?.let {
@@ -211,13 +218,12 @@ fun FibPanel(
                                 "⏳ ${st.level}. szinten függő szelvény: ${FibSeries.money(pendSt.stake.toDouble())}",
                                 color = colors.primaryText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold
                             )
-                            Text(
-                                "Ha nyer → 1. szint, következő tét: ${FibSeries.money(winStake.toDouble())}",
-                                color = FibGood, fontSize = 12.sp, fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                "Ha veszít → ${st.level + 1}. szint, következő tét: ${FibSeries.money(lossStake.toDouble())}",
-                                color = FibBad, fontSize = 12.sp, fontWeight = FontWeight.SemiBold
+                            FibOutcomeRow(
+                                pending = pendSt.stake.toDouble(),
+                                onWin = winStake.toDouble(),
+                                onLose = lossStake.toDouble(),
+                                colors = colors,
+                                modifier = Modifier.padding(vertical = 4.dp)
                             )
                             pendSt.legs.forEach { lg ->
                                 FibLegLive(lg, matches.firstOrNull { it.id == lg.matchId }, colors)
