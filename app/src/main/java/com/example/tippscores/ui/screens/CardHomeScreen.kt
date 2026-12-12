@@ -766,9 +766,20 @@ fun CardHomeScreen(
         }
 
         if (draft.isNotEmpty()) {
+            val fibStore = remember { com.example.tippscores.data.local.FibStore(context) }
+            var fibTick by remember { mutableStateOf(0) }
+            val fibInfo = remember(draft, fibTick) {
+                fibStore.activeConfig()?.let { cfg ->
+                    val st = com.example.tippscores.domain.FibSeries.replay(SlipStore(context).slips(), cfg)
+                    val odd = draft.fold(1.0) { acc, l -> acc * l.odd }
+                    cfg to (st to com.example.tippscores.domain.FibSeries.advice(st, cfg, odd))
+                }
+            }
             QuickSlipBar(
                 draft = draft,
-                stake = QuickStake.last(context),
+                stake = fibInfo?.second?.second?.stake ?: QuickStake.last(context),
+                fibLabel = fibInfo?.let { "#${it.first.label} · ${it.second.first.level}. szint" },
+                onFibCycle = { fibStore.cycleActive(); fibTick++ },
                 modifier = Modifier.align(Alignment.BottomCenter),
                 onOpen = onOpenSlip,
                 onClear = {
@@ -832,7 +843,15 @@ private fun SummaryBar(text: String, bg: Color) {
 
 /** Lebegő szelvénysáv a listán: a készülő szelvény tippjei, eredő szorzó és a lehetséges nyeremény az utolsó tétből. */
 @Composable
-private fun QuickSlipBar(draft: List<SlipLeg>, stake: Int, modifier: Modifier, onOpen: () -> Unit, onClear: () -> Unit) {
+private fun QuickSlipBar(
+    draft: List<SlipLeg>,
+    stake: Int,
+    fibLabel: String?,
+    onFibCycle: () -> Unit,
+    modifier: Modifier,
+    onOpen: () -> Unit,
+    onClear: () -> Unit
+) {
     val pal = CardHomeSettings.palette
     val odd = draft.fold(1.0) { acc, l -> acc * l.odd }
     Surface(
@@ -858,6 +877,13 @@ private fun QuickSlipBar(draft: List<SlipLeg>, stake: Int, modifier: Modifier, o
                     fontSize = 11.sp
                 )
             }
+            Text(
+                fibLabel?.let { "🔢 $it" } ?: "🔢 Fib",
+                color = pal.onSelected.copy(alpha = if (fibLabel != null) 1f else 0.6f),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.clickable(onClick = onFibCycle).padding(horizontal = 8.dp, vertical = 8.dp)
+            )
             Text("Tovább ➜", color = pal.onSelected, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             Text(
                 "✕",
