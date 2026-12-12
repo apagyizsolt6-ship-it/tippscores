@@ -157,7 +157,7 @@ fun TippmixOddsCard(match: Match, onAdded: () -> Unit = {}) {
                 !s.hasAny -> {
                     Note("A Tippmix nem adott szorzót ehhez a meccshez.", colors.secondaryText)
                     if (s.event.isNotBlank()) Note("Párosított esemény: " + s.event, colors.secondaryText)
-                    val shownNames = listOf("Tippmix" to s.tippmix, "PRO" to s.pro)
+                    val shownNames = listOf("PRO" to s.pro, "Tippmix" to s.tippmix)
                         .filter { (_, b) -> b != null && b.names.isNotEmpty() }
                         .joinToString(" · ") { (n, b) -> n + ": " + b!!.names.take(8).joinToString(", ") }
                     if (shownNames.isNotBlank()) Note("Piacok: $shownNames", colors.secondaryText)
@@ -165,7 +165,7 @@ fun TippmixOddsCard(match: Match, onAdded: () -> Unit = {}) {
                 else -> {
                     var shown = 0
                     TM_MARKETS.forEach { m ->
-                        val rows = listOf("Tippmix" to s.tippmix, "PRO" to s.pro).filter { (_, b) ->
+                        val rows = listOf("PRO" to s.pro, "Tippmix" to s.tippmix).filter { (_, b) ->
                             b != null && m.outcomes.any { (_, code) -> b.valueFor(m.market, code) != null }
                         }
                         if (rows.isEmpty()) return@forEach

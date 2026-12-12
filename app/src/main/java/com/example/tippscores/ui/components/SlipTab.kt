@@ -820,8 +820,8 @@ fun SlipTab(
                                         val started = m != null &&
                                             (m.isLive || com.example.tippscores.data.local.TipStore.isFinishedStatus(m.status))
                                         val r = liveTm.value[leg.matchId]
-                                        val cur = r?.tippmix?.valueFor(leg.market, leg.outcome)
-                                            ?: r?.pro?.valueFor(leg.market, leg.outcome)
+                                        val cur = r?.pro?.valueFor(leg.market, leg.outcome)
+                                            ?: r?.tippmix?.valueFor(leg.market, leg.outcome)
                                         val ch = if (cur != null) cur / leg.odd - 1.0 else 0.0
                                         val moved = cur != null && Math.abs(ch) >= 0.06
                                         Text(

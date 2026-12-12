@@ -374,8 +374,8 @@ private fun PopularBody(match: Match, odds: OddsInfo?, onAdded: () -> Unit) {
         if (added) onAdded()
     }
     val codes = listOf("Hazai", "Döntetlen", "Vendég")
-    if (tm != null) PopularRow("Tippmix", tm.x12, pal.accent) { i, v -> pick("Tippmix", codes[i], v) }
     if (pro != null) PopularRow("TippmixPRO", pro.x12, pal.accent) { i, v -> pick("PRO", codes[i], v) }
+    if (tm != null) PopularRow("Tippmix", tm.x12, pal.accent) { i, v -> pick("Tippmix", codes[i], v) }
     if (tm == null && pro == null) {
         Spacer(Modifier.height(6.dp))
         Text(

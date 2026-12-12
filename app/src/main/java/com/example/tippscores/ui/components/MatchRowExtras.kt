@@ -433,7 +433,7 @@ internal fun ManualOddsDialog(
                         }) { Text("＋", fontWeight = FontWeight.Bold, fontSize = 18.sp) }
                     }
                     val st = tm.value
-                    val tmVals = listOf("Tippmix" to st?.tippmix, "PRO" to st?.pro).mapNotNull { (n, b) ->
+                    val tmVals = listOf("PRO" to st?.pro, "Tippmix" to st?.tippmix).mapNotNull { (n, b) ->
                         b?.valueFor(marketName, code)?.let { v -> n to v }
                     }
                     if (tmVals.isNotEmpty()) {
