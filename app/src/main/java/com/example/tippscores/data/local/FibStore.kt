@@ -66,6 +66,27 @@ class FibStore(context: Context) {
         }
     }
 
+    // ---- Közös korlátok (rögzítés előtti figyelmeztetés) ----
+
+    val LEVEL_CAPS = listOf(0, 8, 10, 12, 15)
+    val EXPOSURE_CAPS = listOf(0, 10, 20, 30, 50)
+
+    /** Legnagyobb megengedett szint (0 = nincs korlát). */
+    fun maxLevel(): Int = prefs.getInt("max_level", 0)
+
+    /** Legnagyobb együttes tét a bankroll százalékában (0 = nincs korlát). */
+    fun maxExposurePct(): Int = prefs.getInt("max_exposure", 0)
+
+    fun cycleMaxLevel() {
+        val i = LEVEL_CAPS.indexOf(maxLevel())
+        prefs.edit().putInt("max_level", LEVEL_CAPS[(i + 1) % LEVEL_CAPS.size]).apply()
+    }
+
+    fun cycleMaxExposure() {
+        val i = EXPOSURE_CAPS.indexOf(maxExposurePct())
+        prefs.edit().putInt("max_exposure", EXPOSURE_CAPS[(i + 1) % EXPOSURE_CAPS.size]).apply()
+    }
+
     /** A piaci szűrő léptetése: Bármi → G/G + 3,5 → G/G + 2,5 → Bármi. */
     fun cycleMarket(label: String) {
         val cfg = all().firstOrNull { it.label.equals(label, true) } ?: return
