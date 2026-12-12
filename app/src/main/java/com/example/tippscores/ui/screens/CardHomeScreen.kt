@@ -1,6 +1,9 @@
 package com.example.tippscores.ui.screens
 
 import android.content.Context
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Dialog
 import com.example.tippscores.ui.components.goalPulseFrame
 import com.example.tippscores.ui.components.GOAL_PULSE_MS
 import com.example.tippscores.ui.components.GoalPulseMemory
@@ -260,8 +263,9 @@ fun CardHomeScreen(
     var mineFilter by rememberSaveable { mutableStateOf(false) } // Összes fül: csak a saját meccsek
     var onlyOdds by rememberSaveable { mutableStateOf(false) }   // Összes fül: csak szorzóval
     var goalsOnly by rememberSaveable { mutableStateOf(false) }  // Élő fül: csak ahol esett gól
-    var leagueKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var leagueSel by rememberSaveable { mutableStateOf("") }
     var leagueDialog by remember { mutableStateOf(false) }
+    val leagueSet: Set<String> = remember(leagueSel) { if (leagueSel.isEmpty()) emptySet() else leagueSel.split("\u0001").toSet() }
     var alertVersion by remember { mutableStateOf(0) }
     var alertFor by remember { mutableStateOf<Pair<Match, Int>?>(null) }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
@@ -413,13 +417,13 @@ fun CardHomeScreen(
 
     val rows: List<CardItem> = remember(
         matches, tab, doneMode, resultFilter, mineOnly, myLegs, koVersion, cache.size, selectedOffset,
-        mineFilter, onlyOdds, goalsOnly, leagueKey, oddsVer, query
+        mineFilter, onlyOdds, goalsOnly, leagueSel, oddsVer, query
     ) {
         val words = searchWords(query)
         // keresés közben a „Nálam” szűrők nem rejtik el a találatokat
         val mineOnly = mineOnly && words.isEmpty()
         val mineFilter = mineFilter && words.isEmpty()
-        val inLeague: (Match) -> Boolean = { m -> (leagueKey == null || leagueKeyOf(m) == leagueKey) && matchesSearch(m, words) }
+        val inLeague: (Match) -> Boolean = { m -> (leagueSet.isEmpty() || leagueKeyOf(m) in leagueSet) && matchesSearch(m, words) }
         when (tab) {
             1 -> matches.filter { it.isLive && (!mineOnly || isMine(it)) && inLeague(it) }
                 .filter { !goalsOnly || ((it.homeScore ?: 0) + (it.awayScore ?: 0)) > 0 }
@@ -539,37 +543,37 @@ fun CardHomeScreen(
         }
     }
 
-    // bajnokság-választó ablak
+    // bajnokság-választó ablak: keresés, többes választás, meccsszám / élő / „nálam” jelzés
     if (leagueDialog) {
-        val leagues = remember(matches) {
-            matches.groupBy { leagueKeyOf(it) }
-                .map { (k, v) -> Triple(k, v.first().leagueName + if (v.first().leagueCountry.isNotBlank()) " · " + v.first().leagueCountry else "", v.size) }
-                .sortedBy { it.second.lowercase(Locale.ROOT) }
-        }
-        AlertDialog(
-            onDismissRequest = { leagueDialog = false },
-            confirmButton = { TextButton(onClick = { leagueDialog = false }) { Text("Kész") } },
-            title = { Text("Bajnokság szűrő") },
-            text = {
-                Column(modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-                    Text(
-                        "Összes bajnokság" + if (leagueKey == null) "  ✓" else "",
-                        modifier = Modifier.fillMaxWidth().clickable { leagueKey = null; leagueDialog = false }.padding(vertical = 10.dp),
-                        fontWeight = FontWeight.Bold
-                    )
-                    leagues.forEach { (k, label, n) ->
-                        Text(
-                            "$label ($n)" + if (leagueKey == k) "  ✓" else "",
-                            modifier = Modifier.fillMaxWidth().clickable { leagueKey = k; leagueDialog = false }.padding(vertical = 8.dp),
-                            fontSize = 14.sp
-                        )
+        val pickerSource = if (tab == 2) neededDays.flatMap { listFor(it) }.distinctBy { it.id } else matches
+        val pickerRows = remember(pickerSource, tab, myLegs) {
+            pickerSource
+                .filter {
+                    when (tab) {
+                        1 -> it.isLive
+                        2 -> ListFilter.isFinished(it)
+                        3 -> it.isFavorite || it.isHomeTeamFollowed || it.isAwayTeamFollowed
+                        else -> !it.isLive && !ListFilter.isFinished(it)
                     }
                 }
-            }
+                .groupBy { leagueKeyOf(it) }
+                .map { (k, v) ->
+                    LeagueRow(k, v.first().leagueName, v.first().leagueCountry, v.size, v.count { it.isLive }, v.any { isMine(it) })
+                }
+        }
+        LeaguePickerDialog(
+            rows = pickerRows,
+            selected = leagueSet,
+            onChange = { set -> leagueSel = set.joinToString("\u0001") },
+            onDismiss = { leagueDialog = false }
         )
     }
 
-    val leagueLabel = leagueKey?.substringAfter("|") ?: "Bajnokságok"
+    val leagueLabel = when (leagueSet.size) {
+        0 -> "Bajnokságok"
+        1 -> leagueSet.first().substringAfter("|")
+        else -> "${leagueSet.size} bajnokság"
+    }
 
     run {
         Box(modifier = Modifier.fillMaxSize().background(pal.page)) {
@@ -672,8 +676,9 @@ fun CardHomeScreen(
                         }
                     }
                 }
-                SmallChip(leagueLabel + if (leagueKey == null) " ▾" else " ✕", leagueKey != null, pal.selected) {
-                    if (leagueKey != null) leagueKey = null else leagueDialog = true
+                SmallChip(leagueLabel + " ▾", leagueSet.isNotEmpty(), pal.selected) { leagueDialog = true }
+                if (leagueSet.isNotEmpty()) {
+                    SmallChip("✕", false, pal.selected) { leagueSel = "" }
                 }
             }
 
@@ -1522,6 +1527,107 @@ private fun CardMarketChips(
                     fontWeight = FontWeight.ExtraBold,
                     maxLines = 1
                 )
+            }
+        }
+    }
+}
+
+private class LeagueRow(val key: String, val name: String, val country: String, val count: Int, val live: Int, val mine: Boolean)
+
+/** Bajnokság-választó: keresés, többes kijelölés, rendezés (legtöbb meccs / ABC / ország), „Nálam” gyorsgomb. */
+@Composable
+private fun LeaguePickerDialog(rows: List<LeagueRow>, selected: Set<String>, onChange: (Set<String>) -> Unit, onDismiss: () -> Unit) {
+    val pal = CardHomeSettings.palette
+    var q by remember { mutableStateOf("") }
+    var sort by remember { mutableStateOf(0) }   // 0 legtöbb meccs, 1 ABC, 2 ország
+    val words = searchWords(q)
+    val shown = remember(rows, q, sort) {
+        val f = rows.filter { r -> words.isEmpty() || normText(r.name + " " + r.country).let { h -> words.all { h.contains(it) } } }
+        when (sort) {
+            1 -> f.sortedBy { normText(it.name) }
+            2 -> f.sortedWith(compareBy<LeagueRow> { normText(it.country) }.thenBy { normText(it.name) })
+            else -> f.sortedWith(compareByDescending<LeagueRow> { it.mine }.thenByDescending { it.count }.thenBy { normText(it.name) })
+        }
+    }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(
+            modifier = Modifier.fillMaxWidth().padding(14.dp).fillMaxHeight(0.88f),
+            shape = RoundedCornerShape(20.dp),
+            color = pal.card
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Bajnokságok", modifier = Modifier.weight(1f), color = pal.text, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(
+                        "Törlés",
+                        color = pal.accent,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable { onChange(emptySet()) }.padding(8.dp)
+                    )
+                }
+                Surface(modifier = Modifier.fillMaxWidth().padding(top = 6.dp), shape = RoundedCornerShape(12.dp), color = pal.tint) {
+                    Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 11.dp)) {
+                        if (q.isEmpty()) Text("Keresés: bajnokság vagy ország…", color = pal.sub, fontSize = 14.sp, maxLines = 1)
+                        BasicTextField(
+                            value = q,
+                            onValueChange = { q = it },
+                            singleLine = true,
+                            textStyle = TextStyle(color = pal.text, fontSize = 14.sp),
+                            cursorBrush = SolidColor(pal.accent),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    SmallChip("Legtöbb meccs", sort == 0, pal.selected) { sort = 0 }
+                    SmallChip("ABC", sort == 1, pal.selected) { sort = 1 }
+                    SmallChip("Ország", sort == 2, pal.selected) { sort = 2 }
+                    val mineKeys = rows.filter { it.mine }.map { it.key }.toSet()
+                    if (mineKeys.isNotEmpty()) {
+                        SmallChip("⭐ Nálam (${mineKeys.size})", mineKeys.isNotEmpty() && selected == mineKeys, pal.selected) { onChange(mineKeys) }
+                    }
+                    SmallChip("Mind (${rows.size})", selected.isEmpty(), pal.selected) { onChange(emptySet()) }
+                }
+                Spacer(Modifier.height(6.dp))
+                if (shown.isEmpty()) {
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Text("Nincs találat.", color = pal.sub, fontSize = 13.sp)
+                    }
+                } else {
+                    LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        items(shown, key = { it.key }) { r ->
+                            val on = r.key in selected
+                            Row(
+                                modifier = Modifier.fillMaxWidth()
+                                    .clickable { onChange(if (on) selected - r.key else selected + r.key) }
+                                    .padding(vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                androidx.compose.material3.Checkbox(checked = on, onCheckedChange = null)
+                                Spacer(Modifier.width(8.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(r.name, color = pal.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    if (r.country.isNotBlank()) Text(r.country, color = pal.sub, fontSize = 11.sp, maxLines = 1)
+                                }
+                                if (r.mine) Text("⭐", fontSize = 12.sp, modifier = Modifier.padding(end = 6.dp))
+                                if (r.live > 0) Text("🔴${r.live}", fontSize = 11.sp, color = pal.text, modifier = Modifier.padding(end = 6.dp))
+                                Text("${r.count}", color = pal.sub, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+                Row(modifier = Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        if (selected.isEmpty()) "Minden bajnokság látszik" else "${selected.size} bajnokság kijelölve",
+                        modifier = Modifier.weight(1f),
+                        color = pal.sub,
+                        fontSize = 12.sp
+                    )
+                    androidx.compose.material3.Button(onClick = onDismiss) { Text("Kész") }
+                }
             }
         }
     }
