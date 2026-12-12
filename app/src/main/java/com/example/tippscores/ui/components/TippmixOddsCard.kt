@@ -152,7 +152,11 @@ fun TippmixOddsCard(match: Match, onAdded: () -> Unit = {}) {
                 s == null -> Note("Szorzók töltése…", colors.secondaryText)
                 s.status == "notfound" -> Note("Ehhez a meccshez nincs Tippmix adat.", colors.secondaryText)
                 s.status == "pending" || s.status == "budget" ->
-                    Note("A szerver most nem töltött le adatot (napi keret vagy várakozás). Próbáld később.", colors.secondaryText)
+                    Note(
+                        "A szerver most nem töltött le adatot" + (if (s.message.isNotBlank()) " (${s.message})" else " (várakozás vagy napi keret)") +
+                            ". Zárd be és nyisd meg újra a panelt egy perc múlva.",
+                        colors.secondaryText
+                    )
                 s.status == "error" -> Note("Nem sikerült a lekérés: " + s.message, colors.secondaryText)
                 !s.hasAny -> {
                     Note("A Tippmix nem adott szorzót ehhez a meccshez.", colors.secondaryText)
