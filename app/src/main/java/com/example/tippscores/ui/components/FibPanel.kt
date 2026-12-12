@@ -181,7 +181,25 @@ fun FibPanel(
                             }.padding(4.dp)
                         )
                     }
-                    Text(
+                    val pendSt = st.pending
+                    val winStake = FibSeries.baseStake(1, cfg.unit).toInt()
+                    val lossStake = pendSt?.let {
+                        FibSeries.stakeFor(st.level + 1, st.cumLoss + it.stake, cfg.unit, st.lastOdd.takeIf { o -> o > 1.0 })
+                    }
+                    if (pendSt != null && lossStake != null) {
+                        Text(
+                            "⏳ ${st.level}. szinten függő szelvény: ${FibSeries.money(pendSt.stake.toDouble())}",
+                            color = colors.primaryText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            "Ha nyer → 1. szint, következő tét: ${FibSeries.money(winStake.toDouble())}",
+                            color = FibGood, fontSize = 12.sp, fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            "Ha veszít → ${st.level + 1}. szint, következő tét: ${FibSeries.money(lossStake.toDouble())}",
+                            color = FibBad, fontSize = 12.sp, fontWeight = FontWeight.SemiBold
+                        )
+                    } else Text(
                         "${st.level}. szint · következő tét: " +
                             (if (adv.recovery) "≥ " else "") + FibSeries.money(adv.stake.toDouble()) +
                             (if (adv.recovery) " (visszahozó)" else " (${FibSeries.units(st.level)} egység × ${cfg.unit} Ft)"),
@@ -192,14 +210,6 @@ fun FibPanel(
                             "${st.wins} nyert, ${st.losses} vesztett",
                         color = colors.secondaryText, fontSize = 11.sp
                     )
-                    val pend = st.pending
-                    if (pend != null) {
-                        Text(
-                            "⏳ Függő szelvény: ${FibSeries.money(pend.stake.toDouble())}" +
-                                (pend.legs.firstOrNull()?.let { " · ${it.homeTeam} – ${it.awayTeam}" } ?: ""),
-                            color = FibWarn, fontSize = 11.sp, fontWeight = FontWeight.SemiBold
-                        )
-                    }
                     if (st.level >= FibSeries.WARN_LEVEL) {
                         Text(
                             adv.warning ?: "⚠ Magas szint!",
@@ -207,9 +217,9 @@ fun FibPanel(
                         )
                     }
                     if (st.lastOdd > 1.0) {
-                        val net = adv.stake * (st.lastOdd - 1.0) - st.cumLoss
+                        val net = (pendSt?.stake ?: adv.stake) * (st.lastOdd - 1.0) - st.cumLoss
                         Text(
-                            "Ha a következő nyer (utolsó szorzó ${FibSeries.fmt(st.lastOdd)}): " +
+                            (if (pendSt != null) "Ha a függő szelvény nyer" else "Ha a következő nyer") + " (szorzó ${FibSeries.fmt(st.lastOdd)}): " +
                                 (if (net >= 0) "+" else "−") + FibSeries.money(Math.abs(net)),
                             color = if (net >= 0) FibGood else FibBad, fontSize = 11.sp
                         )
@@ -234,10 +244,12 @@ fun FibPanel(
                     Surface(
                         modifier = Modifier.fillMaxWidth().clickable { onStartNext(cfg.label) },
                         shape = RoundedCornerShape(10.dp),
-                        color = FibGood
+                        color = if (pendSt != null) FibWarn else FibGood
                     ) {
                         Text(
-                            "➜ Következő szelvény (${FibSeries.money(adv.stake.toDouble())})",
+                            if (pendSt != null && lossStake != null) {
+                                "⏳ Eredményre vár · nyer: ${FibSeries.money(winStake.toDouble())} · veszít: ${FibSeries.money(lossStake.toDouble())}"
+                            } else "➜ Következő szelvény (${FibSeries.money(adv.stake.toDouble())})",
                             modifier = Modifier.fillMaxWidth().padding(vertical = 9.dp),
                             color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center
