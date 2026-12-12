@@ -1,6 +1,11 @@
 package com.example.tippscores.ui.components
 
 import androidx.compose.foundation.background
+import com.example.tippscores.ui.theme.GLASS_BG_IMAGE
+import com.example.tippscores.ui.theme.GLASS_PRESETS
+import com.example.tippscores.ui.theme.GlassImage
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -156,6 +161,99 @@ fun CardHomeStyleSection() {
                 onCheckedChange = { CardHomeSettings.updateGlass(context, it) }
             )
         }
+        if (CardHomeSettings.glass) GlassExtras(context)
     }
     Spacer(Modifier.height(12.dp))
+}
+
+/** Az üveghatás finomhangolása: áttetszőség, csillanás, lebegő sáv, háttér (előbeállítás vagy saját kép). */
+@Composable
+private fun GlassExtras(context: android.content.Context) {
+    val pal = CardHomeSettings.palette
+    val picker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            Thread {
+                val ok = GlassImage.save(context, uri)
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    if (ok) CardHomeSettings.updateGlassBg(context, GLASS_BG_IMAGE)
+                    else android.widget.Toast.makeText(context, "A képet nem sikerült betölteni.", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }.start()
+        }
+    }
+    Spacer(Modifier.height(6.dp))
+    Text("Áttetszőség (balra: üvegesebb, jobbra: tömörebb)", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Slider(
+        value = CardHomeSettings.glassAlpha,
+        onValueChange = { CardHomeSettings.updateGlassAlpha(context, it) },
+        valueRange = 0f..1f
+    )
+    Text("Csillanás és szegély", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Slider(
+        value = CardHomeSettings.glassGlint,
+        onValueChange = { CardHomeSettings.updateGlassGlint(context, it) },
+        valueRange = 0f..1f
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable { CardHomeSettings.updateGlassFloat(context, !CardHomeSettings.glassFloat) },
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text("Lebegő alsó sáv", modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+        androidx.compose.material3.Switch(
+            checked = CardHomeSettings.glassFloat,
+            onCheckedChange = { CardHomeSettings.updateGlassFloat(context, it) }
+        )
+    }
+    Spacer(Modifier.height(6.dp))
+    Text("Háttér", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+    Spacer(Modifier.height(4.dp))
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        val names = GLASS_PRESETS.map { it.name } + "Saját kép"
+        names.forEachIndexed { i, label ->
+            val on = CardHomeSettings.glassBg == i
+            Surface(
+                modifier = Modifier.clickable {
+                    if (i == GLASS_BG_IMAGE && !GlassImage.exists(context)) picker.launch("image/*")
+                    else CardHomeSettings.updateGlassBg(context, i)
+                },
+                shape = RoundedCornerShape(10.dp),
+                color = if (on) pal.selected else MaterialTheme.colorScheme.surfaceVariant
+            ) {
+                Text(
+                    label,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    color = if (on) pal.onSelected else MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp
+                )
+            }
+        }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(top = 6.dp)) {
+        Text(
+            "🖼 Kép választása…",
+            color = pal.accent,
+            fontWeight = FontWeight.Bold,
+            fontSize = 12.sp,
+            modifier = Modifier.clickable { picker.launch("image/*") }.padding(vertical = 6.dp)
+        )
+        if (GlassImage.exists(context)) {
+            Text(
+                "🗑 Kép törlése",
+                color = MaterialTheme.colorScheme.error,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp,
+                modifier = Modifier.clickable {
+                    GlassImage.clear(context)
+                    if (CardHomeSettings.glassBg == GLASS_BG_IMAGE) CardHomeSettings.updateGlassBg(context, 0)
+                }.padding(vertical = 6.dp)
+            )
+        }
+    }
+    Spacer(Modifier.height(6.dp))
 }
