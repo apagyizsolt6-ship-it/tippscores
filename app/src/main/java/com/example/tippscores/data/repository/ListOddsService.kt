@@ -124,7 +124,7 @@ object ListOddsService {
     private val books = ConcurrentHashMap<String, ListBook>()
     private val booksStored = LinkedHashMap<String, ListBook>()
     private var booksLoaded = false
-    private const val KEY_BOOKS = "books"
+    private const val KEY_BOOKS = "books2"
     private const val MAX_BOOKS = 800
 
     fun book(matchId: String): ListBook? = books[matchId]
@@ -140,7 +140,19 @@ object ListOddsService {
         }
         val yo = LinkedHashMap<String, Double>()
         for (line in listOf("2.5", "3.5")) {
-            src.firstNotNullOfOrNull { b -> b.combos[line]?.get("yes/over")?.takeIf { it > 1.0 } }?.let { yo[line] = it }
+            // Hihetőségi szűrő: a „G/G + több” szorzó nem lehet kisebb, mint a G/G igen vagy a több szorzója,
+            // és nem lehet jóval nagyobb a kettő szorzatánál (ha mindkettő ismert). Ami kilóg, hibás/kevert adat.
+            val yes = btts?.getOrNull(0)
+            val over = tot[line]?.getOrNull(0)
+            val v = src.firstNotNullOfOrNull { b ->
+                b.combos[line]?.get("yes/over")?.takeIf { c ->
+                    c > 1.0 &&
+                        (yes == null || c >= yes * 0.97) &&
+                        (over == null || c >= over * 0.97) &&
+                        (yes == null || over == null || c <= yes * over * 1.2)
+                }
+            }
+            if (v != null) yo[line] = v
         }
         return if (btts == null && tot.isEmpty() && yo.isEmpty()) null else ListBook(btts, tot, yo)
     }
