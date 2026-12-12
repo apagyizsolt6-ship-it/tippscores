@@ -4,6 +4,7 @@ import com.example.tippscores.ui.components.onDark
 import com.example.tippscores.ui.components.heroBrush
 import com.example.tippscores.ui.components.premiumTopBar
 import com.example.tippscores.data.localization.TeamNames
+import com.example.tippscores.ui.theme.glassBackdrop
 import com.example.tippscores.ui.theme.ThemeSettings
 import android.content.Intent
 import androidx.compose.animation.core.Animatable
@@ -320,8 +321,10 @@ fun MatchDetailScreen(
     }
 
     val cardPal = com.example.tippscores.ui.theme.CardHomeSettings.palette
+    val glassDetail = cardStyle && com.example.tippscores.ui.theme.CardHomeSettings.glassOn
     Scaffold(
-        containerColor = if (cardStyle && !colors.isDark) cardPal.page
+        modifier = if (glassDetail) Modifier.glassBackdrop(colors.isDark) else Modifier,
+        containerColor = if (cardStyle && (!colors.isDark || glassDetail)) cardPal.page
         else ThemeSettings.tabBackgroundFor("DETAIL", colors.screenBackground, colors.isDark),
         bottomBar = {
             if (cardStyle && match != null && !match.isLive && !TipStore.isFinishedStatus(match.status)) {

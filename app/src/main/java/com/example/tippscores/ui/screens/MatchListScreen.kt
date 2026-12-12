@@ -1,6 +1,7 @@
 package com.example.tippscores.ui.screens
 
 import com.example.tippscores.ui.theme.CardHomeSettings
+import com.example.tippscores.ui.theme.glassBackdrop
 import androidx.compose.ui.graphics.compositeOver
 import com.example.tippscores.ui.theme.ThemeSettings
 import androidx.compose.ui.graphics.Brush
@@ -745,6 +746,8 @@ fun MatchListScreen(
 
     Scaffold(
 
+        modifier = if (CardHomeSettings.glassOn) Modifier.glassBackdrop(colors.isDark) else Modifier,
+
         containerColor =
             screenBg,
         // ====================================================
@@ -955,7 +958,7 @@ fun MatchListScreen(
                     else ThemeSettings.tabBackground(colors.cardBackground, colors.isDark),
 
                 tonalElevation =
-                    8.dp
+                    if (CardHomeSettings.glassOn) 0.dp else 8.dp
             ) {
 
                 // Meccslista (Összes / Kedvencek / Bajnokságok nézettel)

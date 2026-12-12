@@ -733,7 +733,8 @@ fun CardHomeScreen(
                         modifier = Modifier.fillMaxSize().padding(12.dp),
                         shape = RoundedCornerShape(16.dp),
                         color = pal.card,
-                        shadowElevation = 1.dp
+                        shadowElevation = if (CardHomeSettings.glassOn) 0.dp else 1.dp,
+                        border = glassBorder()
                     ) {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
@@ -788,7 +789,8 @@ private fun SearchField(query: String, onChange: (String) -> Unit, onClose: () -
         modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp),
         shape = RoundedCornerShape(12.dp),
         color = pal.card,
-        shadowElevation = 1.dp
+        shadowElevation = if (CardHomeSettings.glassOn) 0.dp else 1.dp,
+        border = glassBorder()
     ) {
         Row(modifier = Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Default.Search, null, tint = pal.sub)
@@ -1004,6 +1006,10 @@ private fun legLabel(leg: SlipLeg): String = when {
     leg.market.contains("Mindkét") -> "G/G " + leg.outcome.lowercase(Locale.ROOT)
     else -> leg.outcome
 }
+
+/** Üveghatásnál vékony, világos szegély az áttetsző felületeken. */
+private fun glassBorder(): androidx.compose.foundation.BorderStroke? =
+    if (CardHomeSettings.glassOn) androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = if (CardHomeSettings.dark) 0.18f else 0.55f)) else null
 
 private fun oddFmt(v: Double): String = String.format(Locale("hu", "HU"), "%.2f", v)
 
@@ -1577,7 +1583,7 @@ private fun LeaguePickerDialog(rows: List<LeagueRow>, selected: Set<String>, onC
         Surface(
             modifier = Modifier.fillMaxWidth().padding(14.dp).fillMaxHeight(0.88f),
             shape = RoundedCornerShape(20.dp),
-            color = pal.card
+            color = CardHomeSettings.solidCard()
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
