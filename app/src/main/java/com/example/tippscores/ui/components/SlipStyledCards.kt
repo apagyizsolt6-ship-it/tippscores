@@ -45,6 +45,10 @@ import java.util.Locale
 private val SGood = Color(0xFF15803D)
 private val SBad = Color(0xFFC62828)
 private val SWait = Color(0xFFB45309)
+private val StateGreen = Color(0xFF16A34A)
+private val StateRed = Color(0xFFDC2626)
+private val StateOrange = Color(0xFFF0A04B)
+private val StateTeal = Color(0xFF0D9488)
 
 private fun odd2(v: Double): String = String.format(Locale.US, "%.2f", v).replace('.', ',')
 private fun mny(v: Double): String = FibSeries.money(v)
@@ -76,13 +80,24 @@ fun SlipStyledCard(
     onFold: () -> Unit,
     detail: @Composable (Modifier) -> Unit
 ) {
-    val mood = moodColor(now.mood)
     val open = slip.status == SlipStatus.OPEN && !slip.isCashedOut
     val single = slip.legs.size == 1
     val shortId = "#" + slip.id.takeLast(5).uppercase()
+    // Állapot: Élő (halvány narancs; ha jól áll, zöld) · Nyert (zöld) · Vesztett (piros) · Vár (türkiz)
+    val liveNow = open && next.liveCount > 0
     val stateLabel = when {
         slip.isCashedOut -> "KISZÁLLT"
-        else -> now.mood.label
+        slip.status == SlipStatus.WON -> "NYERT"
+        slip.status == SlipStatus.LOST -> "VESZTETT"
+        liveNow -> "ÉLŐ"
+        else -> "VÁR"
+    }
+    val mood = when {
+        slip.isCashedOut -> Color(0xFF64748B)
+        slip.status == SlipStatus.WON -> StateGreen
+        slip.status == SlipStatus.LOST -> StateRed
+        liveNow -> if (now.mood == com.example.tippscores.domain.SlipMood.SAFE) StateGreen else StateOrange
+        else -> StateTeal
     }
 
     // Cím és alcím
