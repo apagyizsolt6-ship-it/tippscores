@@ -92,6 +92,18 @@ class NormalizeTest(unittest.TestCase):
         self.assertNotIn("0.5", tm["totals"])           # félidős vonal nem kerül a fő gólszámba
         self.assertIn("Totals HT", tm["other"])
 
+    def test_combo_only_from_btts_total_market(self):
+        odds = {"id": 1, "bookmakers": {"Tippmix": [
+            {"name": "1st Half BTTS & Totals", "odds": [{"hdp": 3.5, "yes_over": "20.00", "no_under": "1.01"}]},
+            {"name": "Team Total & BTTS", "odds": [{"hdp": 3.5, "yes_over": "15.00"}]},
+            {"name": "Corners & BTTS", "odds": [{"hdp": 3.5, "yes_over": "12.00"}]},
+            {"name": "BTTS & Totals", "odds": [{"hdp": 3.5, "yes_over": "5.50", "no_under": "1.60"}]},
+            {"name": "BTTS & Total Goals", "odds": [{"hdp": 3.5, "yes_over": "9.99"}]},
+        ]}}
+        b = T.normalize_event_odds(odds)["tippmix"]
+        self.assertEqual(b["combos"]["3.5"]["yes/over"], 5.5)      # a főpiac értéke marad
+        self.assertEqual(b["combos"]["3.5"]["no/under"], 1.6)
+
     def test_names(self):
         self.assertEqual(T.norm_name("AJ Auxerre"), "aj auxerre")
         self.assertGreaterEqual(T.similarity("auxerre", "aj auxerre"), 60)
