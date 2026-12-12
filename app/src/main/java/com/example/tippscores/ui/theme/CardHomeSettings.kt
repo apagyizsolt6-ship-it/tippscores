@@ -90,6 +90,22 @@ object CardHomeSettings {
 
     val glassOn: Boolean get() = isCard && glass
 
+    /** Az áttetszőség (0 = áttetsző, 1 = kevésbé átlátszó kártya). */
+    var glassAlpha by mutableFloatStateOf(0.5f)
+        private set
+
+    /** A felső csillanás és a szegély erőssége (0–1). */
+    var glassGlint by mutableFloatStateOf(0.5f)
+        private set
+
+    /** Lebegő, lekerekített alsó sáv üveghatásnál. */
+    var glassFloat by mutableStateOf(true)
+        private set
+
+    /** Háttér: 0 = a választott szín, 1–4 előbeállítás, 5 = saját kép. */
+    var glassBg by mutableIntStateOf(0)
+        private set
+
     /** Csapatlogók a kártyás listában. */
     var showLogos by mutableStateOf(true)
         private set
@@ -110,7 +126,7 @@ object CardHomeSettings {
         if (dark != value) dark = value
     }
 
-    private var cacheKey = Int.MIN_VALUE
+    private var cacheKey = Long.MIN_VALUE
     private var cachePal: CardPalette? = null
     private var cacheSolid: CardPalette? = null
 
@@ -122,13 +138,14 @@ object CardHomeSettings {
     fun paletteFor(isDark: Boolean): CardPalette {
         val key = (if (colorIndex in PALETTES.indices) colorIndex
         else if (colorIndex == AUTO_INDEX) 2000 + autoHue.toInt()
-        else 10_000_000 + customHue.toInt() * 10201 + Math.round(customSat * 100) * 101 + Math.round(customVal * 100)) * 4 + (if (isDark) 1 else 0) + (if (glassOn) 2 else 0)
+        else 10_000_000 + customHue.toInt() * 10201 + Math.round(customSat * 100) * 101 + Math.round(customVal * 100)).toLong() * 4L + (if (isDark) 1 else 0) + (if (glassOn) 2 else 0)
+        val keyFull = key * 101L + Math.round(glassAlpha * 100)
         val hit = cachePal
-        if (hit != null && key == cacheKey) return hit
+        if (hit != null && keyFull == cacheKey) return hit
         val base = baseFor()
         val solid = if (isDark) darkOf(base) else base
         val out = if (glassOn) glassOf(solid, isDark) else solid
-        cacheKey = key
+        cacheKey = keyFull
         cachePal = out
         cacheSolid = solid
         return out
@@ -144,19 +161,23 @@ object CardHomeSettings {
     fun solidCard(): Color = backdropPalette(dark).card
 
     /** Üveghatás: áttetsző kártya / sáv / fejléc, átlátszó oldalháttér (a színátmenetet a Scaffold rajzolja). */
-    private fun glassOf(p: CardPalette, isDark: Boolean): CardPalette = CardPalette(
-        name = p.name,
-        dark = p.dark.copy(alpha = 0.80f),
-        mid = p.mid,
-        accent = p.accent,
-        tint = if (isDark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.50f),
-        page = Color.Transparent,
-        selected = p.selected,
-        onSelected = p.onSelected,
-        card = if (isDark) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.62f),
-        text = p.text,
-        sub = p.sub
-    )
+    private fun glassOf(p: CardPalette, isDark: Boolean): CardPalette {
+        // 0,5-nél: világos kb. 62%, sötét 9% fehér
+        val cardA = if (isDark) 0.18f * glassAlpha else 0.35f + 0.53f * glassAlpha
+        return CardPalette(
+            name = p.name,
+            dark = p.dark.copy(alpha = 0.80f),
+            mid = p.mid,
+            accent = p.accent,
+            tint = Color.White.copy(alpha = if (isDark) 0.02f + cardA * 0.9f else cardA * 0.8f),
+            page = Color.Transparent,
+            selected = p.selected,
+            onSelected = p.onSelected,
+            card = Color.White.copy(alpha = cardA),
+            text = p.text,
+            sub = p.sub
+        )
+    }
 
     private fun baseFor(): CardPalette {
         if (colorIndex in PALETTES.indices) return PALETTES[colorIndex]
@@ -210,6 +231,11 @@ object CardHomeSettings {
         customSat = p.getFloat("sat", 0.70f)
         customVal = p.getFloat("val", 0.62f)
         glass = p.getBoolean("glass", false)
+        glassAlpha = p.getFloat("glassAlpha", 0.5f)
+        glassGlint = p.getFloat("glassGlint", 0.5f)
+        glassFloat = p.getBoolean("glassFloat", true)
+        glassBg = p.getInt("glassBg", 0)
+        if (glassBg == GLASS_BG_IMAGE) GlassImage.loadAsync(context)
         mineOnly = p.getBoolean("mine", true)
         autoHue = p.getFloat("autoHue", 220f)
         autoTeam = p.getString("autoTeam", "") ?: ""
@@ -240,6 +266,26 @@ object CardHomeSettings {
     fun updateListMarket(context: Context, value: Int) {
         listMarket = value
         save(context) { putInt("listMarket", value) }
+    }
+
+    fun updateGlassAlpha(context: Context, value: Float) {
+        glassAlpha = value
+        save(context) { putFloat("glassAlpha", value) }
+    }
+
+    fun updateGlassGlint(context: Context, value: Float) {
+        glassGlint = value
+        save(context) { putFloat("glassGlint", value) }
+    }
+
+    fun updateGlassFloat(context: Context, value: Boolean) {
+        glassFloat = value
+        save(context) { putBoolean("glassFloat", value) }
+    }
+
+    fun updateGlassBg(context: Context, value: Int) {
+        glassBg = value
+        save(context) { putInt("glassBg", value) }
     }
 
     fun updateGlass(context: Context, value: Boolean) {
