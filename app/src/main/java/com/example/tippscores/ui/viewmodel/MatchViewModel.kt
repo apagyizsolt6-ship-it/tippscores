@@ -440,6 +440,21 @@ class MatchViewModel(
         }
     }
 
+    /** A nyitott szelvényeken (és a készülő szelvényen) szereplő meccsek: ezek góljairól az előtérben is jelez a sáv. */
+    private fun slipMatchIds(): Set<String> {
+        return try {
+            val ctx = com.example.tippscores.data.remote.NetworkModule.appContext ?: return emptySet()
+            val store = com.example.tippscores.data.local.SlipStore(ctx)
+            val ids = HashSet<String>()
+            store.slips().filter { it.status == com.example.tippscores.data.local.SlipStatus.OPEN }
+                .forEach { sl -> sl.legs.forEach { ids.add(it.matchId) } }
+            store.draft().forEach { ids.add(it.matchId) }
+            ids
+        } catch (_: Exception) {
+            emptySet()
+        }
+    }
+
     private fun detectGoals(list: List<Match>) {
         val current = HashMap<String, Pair<Int, Int>>()
         list.forEach { m ->
@@ -483,7 +498,8 @@ class MatchViewModel(
                     favIds.contains(m.id) ||
                         favTeams.contains(m.homeTeam) ||
                         favTeams.contains(m.awayTeam) ||
-                        openedMatchId == m.id
+                        openedMatchId == m.id ||
+                        slipMatchIds().contains(m.id)
 
                 if (relevant) {
                     _goalEvents.tryEmit(
@@ -563,7 +579,7 @@ class MatchViewModel(
             else -> 180_000L
         }
 
-        val ctx = com.example.tippscores.data.remote.NetworkModule.appContext
+        val ctx = com.example.tippscores.data.remote.NetworkModule.appContext ?: return emptySet()
         val budget = apiPreferences.dailyApiBudget
         if (ctx != null && budget > 0) {
             val used = com.example.tippscores.data.local.ApiUsageStats.today(ctx)
