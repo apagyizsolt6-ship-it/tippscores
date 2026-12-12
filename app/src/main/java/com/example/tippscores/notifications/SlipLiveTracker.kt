@@ -146,6 +146,7 @@ object SlipLiveTracker {
                 val k = "slip:${slip.id}:${slip.status.name}"
                 if (k in notified) return@forEach
                 notified.add(k)
+                fibNotice(appContext, slip, store.slips(), k)
                 val money = String.format(Locale.US, "%,d", (slip.profit ?: -slip.stake.toDouble()).toInt())
                     .replace(',', ' ')
                 if (slip.status == SlipStatus.WON) {
@@ -167,6 +168,31 @@ object SlipLiveTracker {
         // Az értesítés-memória ne nőjön a végtelenségig
         val trimmed = if (notified.size > 300) notified.toList().takeLast(200).toSet() else notified
         state.edit().putStringSet("notified", trimmed).apply()
+    }
+
+    /** Fibonacci-sorozathoz tartozó szelvény lezárult: jelzi az új szintet és a következő tétet. */
+    private fun fibNotice(
+        app: Context,
+        slip: com.example.tippscores.data.local.Slip,
+        all: List<com.example.tippscores.data.local.Slip>,
+        key: String
+    ) {
+        try {
+            val cfg = com.example.tippscores.data.local.FibStore(app).all()
+                .firstOrNull { com.example.tippscores.domain.FibSeries.matches(slip, it.label) } ?: return
+            val st = com.example.tippscores.domain.FibSeries.replay(all, cfg)
+            val adv = com.example.tippscores.domain.FibSeries.advice(st, cfg, null)
+            val won = slip.status == SlipStatus.WON
+            val next = (if (adv.recovery) "legalább " else "") +
+                com.example.tippscores.domain.FibSeries.money(adv.stake.toDouble())
+            NotificationHelper.showReminderNotification(
+                app, 9700 + (key.hashCode() and 0xFFF),
+                "🔢 #${cfg.label}: " + (if (won) "nyert" else "vesztett"),
+                (if (won) "Vissza az 1. szintre" else "${st.level}. szint") + ", következő tét: $next" +
+                    (adv.warning?.let { "\n$it" } ?: "")
+            )
+        } catch (_: Exception) {
+        }
     }
 
     private val MINUTE_RE = Regex("^\\d{1,3}(\\+\\d{1,2})?'?$")
