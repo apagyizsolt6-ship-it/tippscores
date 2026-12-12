@@ -10,6 +10,7 @@ Kevés kéréssel dolgozik (az ingyenes keret 100/óra, 500/nap):
 import difflib
 import re
 import threading
+from concurrent.futures import ThreadPoolExecutor
 import time
 import unicodedata
 from collections import deque
@@ -29,6 +30,8 @@ MAX_MATCHES = 60
 INDEX_TTL_S = 3 * 3600
 INDEX_HOURS = 72
 MULTI_SIZE = 10
+LOCK_WAIT_S = 8.0
+INDEX_WAIT_S = 12.0
 MAX_OTHER_MARKETS = 60
 MAX_ROWS = 24
 
@@ -244,12 +247,15 @@ def event_list(data) -> List[dict]:
 # ---------------------------------------------------------------- szolgáltatás
 class TippmixService:
     def __init__(self, key: str, http_get: Optional[Callable] = None, clock: Callable[[], float] = time.time,
-                 timeout: float = 20.0):
+                 timeout: float = 20.0, sync: Optional[bool] = None):
         self.key = key
         self._get = http_get or requests.get
         self._clock = clock
         self.timeout = timeout
         self._lock = threading.Lock()
+        self._bg_lock = threading.Lock()
+        self._bg: Optional[threading.Thread] = None
+        self._sync = (http_get is not None) if sync is None else sync   # tesztben szinkron
         self._fetch_lock = threading.Lock()
         self._calls: Deque[float] = deque()
         self._index: List[dict] = []          # {id, home, away, date, ts, nh, na, league}
@@ -311,11 +317,16 @@ class TippmixService:
         end = datetime.fromtimestamp(now + INDEX_HOURS * 3600, timezone.utc)
         seen: Dict[str, dict] = {}
         ok_any = False
-        for book in ("Tippmix", "TippmixPRO"):
-            data = self._call("events", {
+
+        def one(book: str):
+            return self._call("events", {
                 "sport": "football", "status": "pending", "bookmaker": book, "limit": 5000,
                 "from": start.strftime("%Y-%m-%dT%H:%M:%SZ"), "to": end.strftime("%Y-%m-%dT%H:%M:%SZ"),
             })
+
+        with ThreadPoolExecutor(max_workers=2) as ex:     # a két iroda egyszerre, nem egymás után
+            datas = list(ex.map(one, ("Tippmix", "TippmixPRO")))
+        for data in datas:
             if data is None:
                 continue
             ok_any = True
@@ -338,6 +349,38 @@ class TippmixService:
         self._notfound.clear()
         self._event_odds = {k: v for k, v in self._event_odds.items() if k in seen}
         return True
+
+    def _index_busy(self) -> bool:
+        return self._bg is not None and self._bg.is_alive()
+
+    def _bg_refresh(self) -> None:
+        with self._bg_lock:
+            if self._index_busy():
+                return
+            self._bg = threading.Thread(target=self._refresh_index, kwargs={"force": True}, daemon=True)
+            self._bg.start()
+
+    def warm(self) -> None:
+        """Induláskor háttérszálon betölti az eseménylistát, hogy az első kérésnek ne kelljen rá várnia."""
+        if self.configured and not self._index:
+            self._bg_refresh()
+
+    def _ensure_index(self) -> bool:
+        """Van használható index? Régi indexszel is dolgozunk, a frissítés a háttérben megy."""
+        now = self._clock()
+        if self._index:
+            if now - self._index_at >= INDEX_TTL_S:
+                if self._sync:
+                    return self._refresh_index()
+                self._bg_refresh()
+            return True
+        if self._sync:
+            return self._refresh_index()
+        self._bg_refresh()
+        t = self._bg
+        if t is not None:
+            t.join(timeout=INDEX_WAIT_S)
+        return bool(self._index)
 
     def match_event(self, home: str, away: str, ts: Optional[float],
                     tod: Optional[int] = None, tz: int = 0) -> Optional[dict]:
@@ -407,10 +450,20 @@ class TippmixService:
                     tzs[mid] = 0
         if not valid:
             return results
-        with self._fetch_lock:
-            if not self._refresh_index():
-                return {mid: {"status": "error", "reason": self.last_error or "eseménylista sikertelen"}
-                        for mid, *_ in valid}
+        if not self._ensure_index():
+            return {mid: {"status": "pending" if self._index_busy() else "error",
+                          "reason": "a szerver még tölti az eseménylistát" if self._index_busy()
+                          else (self.last_error or "eseménylista sikertelen")}
+                    for mid, *_ in valid}
+        if not self._fetch_lock.acquire(timeout=LOCK_WAIT_S):     # másik kérés tölt: ne várjunk a végtelenségig
+            for mid, home, away, ts in valid:
+                ev = self.match_event(home, away, float(ts) if ts else None)
+                c = self._event_odds.get(ev["id"]) if ev else None
+                results[mid] = ({"status": "ok" if c[1] else "empty", "event": {"id": ev["id"], "home": ev["home"],
+                                "away": ev["away"], "date": ev["date"], "league": ev["league"]}, "books": c[1],
+                                "age_s": int(now - c[0])} if c else {"status": "pending"})
+            return results
+        try:
             pending_ids: List[str] = []
             mapping: Dict[str, dict] = {}
             for mid, home, away, ts in valid:
@@ -439,12 +492,13 @@ class TippmixService:
                 if not c or now - c[0] >= ODDS_TTL_S:
                     if ev["id"] not in pending_ids:
                         pending_ids.append(ev["id"])
-            calls = 0
-            for i in range(0, len(pending_ids), MULTI_SIZE):
-                if calls >= MAX_MULTI_PER_CALL or not self._budget_ok():
-                    break
-                self._fetch_multi(pending_ids[i:i + MULTI_SIZE])
-                calls += 1
+            chunks = [pending_ids[i:i + MULTI_SIZE] for i in range(0, len(pending_ids), MULTI_SIZE)][:MAX_MULTI_PER_CALL]
+            chunks = chunks if self._budget_ok() else []
+            if len(chunks) == 1:
+                self._fetch_multi(chunks[0])
+            elif chunks:
+                with ThreadPoolExecutor(max_workers=3) as ex:     # a 10-es csomagok párhuzamosan
+                    list(ex.map(self._fetch_multi, chunks))
             for mid, ev in mapping.items():
                 c = self._event_odds.get(ev["id"])
                 if not c or now - c[0] >= ODDS_TTL_S:
@@ -458,6 +512,8 @@ class TippmixService:
                     "books": books,
                     "age_s": int(now - c[0]),
                 }
+        finally:
+            self._fetch_lock.release()
         return results
 
     def stats(self) -> dict:

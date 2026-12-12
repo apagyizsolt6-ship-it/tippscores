@@ -60,6 +60,8 @@ def create_app(
 
     oddsio = OddsIo(cfg.oddsio_key)
     tippmix = tippmix_service or TippmixService(cfg.oddsio_key)
+    if tippmix_service is None:
+        tippmix.warm()      # induláskor háttérben betölti a Tippmix eseménylistát
 
     app = Flask(__name__)
     app.config["proxy"] = proxy
