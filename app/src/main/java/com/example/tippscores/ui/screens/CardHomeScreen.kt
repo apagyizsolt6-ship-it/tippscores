@@ -67,6 +67,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -1176,13 +1177,25 @@ private fun CardMatchRow(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    TeamLine(m.homeTeam, m.homeTeamLogo, m.homeTeamId, m.leagueCountry, scorerSide == 1)
-                    TeamLine(m.awayTeam, m.awayTeamLogo, m.awayTeamId, m.leagueCountry, scorerSide == 2)
+                    val reds = if (m.isLive && !finished) com.example.tippscores.data.local.LiveReds.get(m.id) else (0 to 0)
+                    TeamLine(m.homeTeam, m.homeTeamLogo, m.homeTeamId, m.leagueCountry, scorerSide == 1, reds.first)
+                    TeamLine(m.awayTeam, m.awayTeamLogo, m.awayTeamId, m.leagueCountry, scorerSide == 2, reds.second)
                 }
                 if (hasScore && (m.isLive || finished)) {
+                    // élő állás: piros; zöld, ha a szelvényre tett piac(ok) a jelenlegi állásban teljesülnek
+                    val scoreColor = if (m.isLive && !finished) {
+                        val hs = m.homeScore ?: 0
+                        val aws = m.awayScore ?: 0
+                        val placed = legs.filter { it.placed }
+                        val allGood = placed.isNotEmpty() && placed.all {
+                            val st = SlipLive.state(it.leg.market, it.leg.outcome, hs, aws, false)
+                            st == LegLive.WINNING || st == LegLive.WON
+                        }
+                        if (allGood) Color(0xFF12A150) else Color(0xFFD92D20)
+                    } else colors.primaryText
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(28.dp)) {
-                        Text("${m.homeScore}", modifier = popModifier, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = colors.primaryText)
-                        Text("${m.awayScore}", modifier = popModifier, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = colors.primaryText)
+                        Text("${m.homeScore}", modifier = popModifier, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = scoreColor)
+                        Text("${m.awayScore}", modifier = popModifier, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = scoreColor)
                     }
                 } else if (LIST_MARKETS.getOrElse(CardHomeSettings.listMarket) { LIST_MARKETS[0] }.line != null) {
                     val def = LIST_MARKETS[CardHomeSettings.listMarket]
@@ -1326,7 +1339,7 @@ private fun CardOddsChips(
 
 /** Csapatsor: (opcionális) kis logó + név. */
 @Composable
-private fun TeamLine(name: String, logo: String?, teamId: String?, country: String, justScored: Boolean = false) {
+private fun TeamLine(name: String, logo: String?, teamId: String?, country: String, justScored: Boolean = false, reds: Int = 0) {
     val colors = LocalAppColors.current
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (CardHomeSettings.showLogos) {
@@ -1342,6 +1355,11 @@ private fun TeamLine(name: String, logo: String?, teamId: String?, country: Stri
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+        if (reds > 0) {
+            Spacer(Modifier.width(5.dp))
+            Box(Modifier.size(width = 9.dp, height = 12.dp).background(Color(0xFFD92D20), RoundedCornerShape(2.dp)))
+            if (reds > 1) Text("×$reds", color = Color(0xFFD92D20), fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 2.dp))
+        }
         if (justScored) {
             Spacer(Modifier.width(6.dp))
             CardGoalBadge()
