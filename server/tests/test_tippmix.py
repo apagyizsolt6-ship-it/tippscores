@@ -199,6 +199,28 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual(len(calls), n)               # újraindítás után sem kér újra
         self.assertGreaterEqual(b.budget()["day"], 1)  # a kvótaszámláló is megmaradt
 
+    def test_429_cooldown_stops_hammering(self):
+        calls = []
+
+        def get(url, params=None, timeout=None):
+            calls.append(url)
+            return R(429)
+
+        clock = Clock()
+        svc = T.TippmixService("K", http_get=get, clock=clock)
+        r = svc.lookup([{"id": "m", "home": "Auxerre", "away": "Toulouse"}])
+        self.assertIn(r["m"]["status"], ("budget", "error"))
+        n = len(calls)
+        self.assertLessEqual(n, 2)                       # nincs újrapróbálás 429-nél
+        for _ in range(5):
+            r = svc.lookup([{"id": "m", "home": "Auxerre", "away": "Toulouse"}])
+        self.assertEqual(len(calls), n)                  # a várakozás alatt nincs új kérés
+        self.assertEqual(r["m"]["status"], "budget")
+        self.assertGreater(svc.stats()["cooldown_s"], 0)
+        clock.t += T.COOLDOWN_BASE_S + 5
+        svc.lookup([{"id": "m", "home": "Auxerre", "away": "Toulouse"}])
+        self.assertGreater(len(calls), n)                # letelt: újra próbálkozik
+
     def test_wrong_date_rejected(self):
         svc, _ = mk()
         r = svc.lookup([{"id": "d", "home": "Auxerre", "away": "Toulouse", "ts": 1700000000}])
