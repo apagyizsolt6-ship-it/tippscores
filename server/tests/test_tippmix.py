@@ -147,6 +147,58 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual(r["c"]["status"], "empty")
         self.assertEqual(r["d"]["status"], "notfound")
 
+    def test_ttl_tiers(self):
+        now = 1000.0
+        self.assertEqual(T.odds_ttl(now + 30 * 3600, now), 12 * 3600)
+        self.assertEqual(T.odds_ttl(now + 10 * 3600, now), 8 * 3600)
+        self.assertEqual(T.odds_ttl(now + 3 * 3600, now), 4 * 3600)
+        self.assertEqual(T.odds_ttl(now + 1800, now), 2 * 3600)
+        self.assertEqual(T.odds_ttl(None, now), T.ODDS_TTL_S)
+
+    def test_stale_served_without_budget(self):
+        svc, calls = mk()
+        r = svc.lookup([{"id": "m1", "home": "Auxerre", "away": "Toulouse"}])
+        self.assertEqual(r["m1"]["status"], "ok")
+        self.assertFalse(r["m1"]["stale"])
+        svc._clock.t += 13 * 3600
+        T.HOUR_CAP = 0
+        try:
+            r2 = svc.lookup([{"id": "m1", "home": "Auxerre", "away": "Toulouse"}])
+        finally:
+            T.HOUR_CAP = 85
+        self.assertEqual(r2["m1"]["status"], "ok")
+        self.assertTrue(r2["m1"]["stale"])
+
+    def test_chunk_topped_up_with_soon_events(self):
+        svc, calls = mk()
+        svc._clock.t = T.parse_date("2026-12-12T19:00:00Z")
+        svc.lookup([{"id": "m1", "home": "Auxerre", "away": "Toulouse"}])
+        multi = [c for c in calls if c[0].endswith("odds/multi")]
+        self.assertEqual(len(multi), 1)
+        self.assertEqual(sorted(multi[0][1]["eventIds"].split(",")), ["7", "8", "9"])
+
+    def test_persistence_roundtrip(self):
+        import tempfile
+        path = os.path.join(tempfile.mkdtemp(), "c.json")
+        calls = []
+
+        def get(url, params=None, timeout=None):
+            calls.append(url)
+            if url.endswith("/events"):
+                return R(obj=EVENTS if params.get("bookmaker") == "Tippmix" else EVENTS[:1])
+            return R(obj=[{**ODDS, "id": int(i)} for i in params["eventIds"].split(",")])
+
+        clock = Clock()
+        a = T.TippmixService("K", http_get=get, clock=clock, persist_path=path)
+        a.lookup([{"id": "m1", "home": "Auxerre", "away": "Toulouse"}])
+        a._save(force=True)
+        n = len(calls)
+        b = T.TippmixService("K", http_get=get, clock=clock, persist_path=path)
+        r = b.lookup([{"id": "m1", "home": "Auxerre", "away": "Toulouse"}])
+        self.assertEqual(r["m1"]["status"], "ok")
+        self.assertEqual(len(calls), n)               # újraindítás után sem kér újra
+        self.assertGreaterEqual(b.budget()["day"], 1)  # a kvótaszámláló is megmaradt
+
     def test_wrong_date_rejected(self):
         svc, _ = mk()
         r = svc.lookup([{"id": "d", "home": "Auxerre", "away": "Toulouse", "ts": 1700000000}])
