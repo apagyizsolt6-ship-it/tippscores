@@ -141,7 +141,7 @@ fun TippmixOddsCard(match: Match, onAdded: () -> Unit = {}) {
                 )
                 Text(if (open) "▾" else "▸", color = accent, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             }
-            if (!open) return@Column
+            if (open) {
 
             Spacer(Modifier.height(8.dp))
             val s = state
@@ -210,7 +210,8 @@ fun TippmixOddsCard(match: Match, onAdded: () -> Unit = {}) {
                     }
                 }
             }
-        }
+            }
+}
     }
 }
 

@@ -720,8 +720,7 @@ private fun FibLegLive(leg: com.example.tippscores.data.local.SlipLeg, m: Match?
         val a = m?.awayScore
         if (m == null) {
             Text("$marketText · @${FibSeries.fmt(leg.odd)} · nincs élő adat (a meccs nem a megjelenített napon van)", color = colors.tertiaryText, fontSize = 11.sp)
-            return@Column
-        }
+        } else {
         val finished = TipStore.isFinishedStatus(m.status)
         val score = if (h != null && a != null) "$h–$a" else "–"
         val now = if (h != null && a != null) com.example.tippscores.data.local.SlipStore.evaluate(leg.market, leg.outcome, h, a) else null
@@ -749,5 +748,6 @@ private fun FibLegLive(leg: com.example.tippscores.data.local.SlipLeg, m: Match?
             )
         }
         Text("$marketText · @${FibSeries.fmt(leg.odd)} · ${m.leagueName}", color = colors.secondaryText, fontSize = 11.sp)
+    }
     }
 }

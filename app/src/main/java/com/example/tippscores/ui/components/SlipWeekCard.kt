@@ -165,8 +165,7 @@ private fun WeekBody(slips: List<Slip>, weeksBack: Int, onWeek: (Int) -> Unit, c
                     color = colors.tertiaryText,
                     fontSize = 12.sp
                 )
-                return@Column
-            }
+            } else {
 
             Spacer(Modifier.height(8.dp))
 
@@ -241,6 +240,7 @@ private fun WeekBody(slips: List<Slip>, weeksBack: Int, onWeek: (Int) -> Unit, c
                 color = colors.tertiaryText,
                 fontSize = 9.sp
             )
+        }
         }
     }
 }
