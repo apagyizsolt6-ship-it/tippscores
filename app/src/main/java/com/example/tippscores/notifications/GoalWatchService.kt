@@ -72,8 +72,9 @@ class GoalWatchService : Service() {
                 val watched = GoalChecker.run(applicationContext, withLineups = tick % 6 == 0)
                 // Élő követett meccs alatt ébren tartja a processzort és a Wi-Fit (kikapcsolt kijelzőnél is)
                 if (watched > 0) KeepAlive.hold(applicationContext) else KeepAlive.release()
-                val clock = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date())
-                (if (watched > 0) "Élő követett meccsek: $watched" else "Nincs élő követett meccs") + " · $clock"
+                // Nincs benne óra: az értesítés szövege csak akkor változik, ha a követett meccsek száma változik,
+                // így nem frissül (és nem jelez újra) 20 másodpercenként.
+                if (watched > 0) "Élő követett meccsek: $watched" else "Nincs élő követett meccs"
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -133,6 +134,8 @@ class GoalWatchService : Service() {
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setShowWhen(false)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setContentIntent(openPending)
@@ -149,7 +152,8 @@ class GoalWatchService : Service() {
 
     companion object {
         private const val NOTIFICATION_ID = 7001
-        private const val CHANNEL_ID = "goal_watch_service"
+        private const val CHANNEL_ID = "goal_watch_service_v2"
+        private const val OLD_CHANNEL_ID = "goal_watch_service"
         private const val ACTION_STOP = "com.example.tippscores.action.STOP_GOAL_WATCH"
         private const val INTERVAL_MS = 20_000L
 
@@ -157,6 +161,8 @@ class GoalWatchService : Service() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val manager =
                     context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                // a régi csatorna hangbeállítása a telefonon megmaradhatott: új, csendes csatornát használunk
+                if (manager.getNotificationChannel(OLD_CHANNEL_ID) != null) manager.deleteNotificationChannel(OLD_CHANNEL_ID)
                 if (manager.getNotificationChannel(CHANNEL_ID) == null) {
                     manager.createNotificationChannel(
                         NotificationChannel(
@@ -166,6 +172,9 @@ class GoalWatchService : Service() {
                         ).apply {
                             description = "Az állandó értesítés jelzi, hogy a valós idejű gólkövetés fut"
                             setShowBadge(false)
+                            setSound(null, null)
+                            enableVibration(false)
+                            enableLights(false)
                         }
                     )
                 }
