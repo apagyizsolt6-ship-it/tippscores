@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -100,10 +101,28 @@ fun CardHomeStyleSection() {
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold
         )
+        Text("Árnyalat", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Box(
+            Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(8.dp).clip(RoundedCornerShape(4.dp)).background(
+                Brush.horizontalGradient((0..12).map { Color.hsv(it * 30f, 0.85f, 0.9f) })
+            )
+        )
         Slider(
             value = CardHomeSettings.customHue,
             onValueChange = { CardHomeSettings.updateCustomHue(context, it) },
             valueRange = 0f..360f
+        )
+        Text("Telítettség (balra: szürke, jobbra: élénk)", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Slider(
+            value = CardHomeSettings.customSat,
+            onValueChange = { CardHomeSettings.updateCustomSat(context, it) },
+            valueRange = 0f..1f
+        )
+        Text("Világosság (balra: sötét, jobbra: világos)", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Slider(
+            value = CardHomeSettings.customVal,
+            onValueChange = { CardHomeSettings.updateCustomVal(context, it) },
+            valueRange = 0.2f..0.95f
         )
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
             val pc = CardHomeSettings.palette
