@@ -1,6 +1,20 @@
 package com.example.tippscores.ui.screens
 
 import android.content.Context
+import com.example.tippscores.ui.components.goalPulseFrame
+import com.example.tippscores.ui.components.GOAL_PULSE_MS
+import com.example.tippscores.ui.components.GoalPulseMemory
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
 import com.example.tippscores.ui.components.addTippmixLeg
 import com.example.tippscores.ui.components.TeamBadge
 import com.example.tippscores.ui.theme.LogoHue
@@ -1059,6 +1073,54 @@ private fun CardMatchRow(
     val finished = ListFilter.isFinished(m)
     val hasScore = m.homeScore != null && m.awayScore != null
     var menu by remember { mutableStateOf(false) }
+
+    // Gól után ugyanaz, mint a klasszikus listán: zöld pulzáló keret + villogó „GÓL” felirat ~25 másodpercig
+    val goalPulse = remember(m.id) {
+        val elapsed = GoalPulseMemory.elapsedMs(m.id)
+        Animatable(if (elapsed < GOAL_PULSE_MS) elapsed / GOAL_PULSE_MS.toFloat() else 1f)
+    }
+    var scorerSide by remember(m.id) {
+        mutableStateOf(if (GoalPulseMemory.elapsedMs(m.id) < GOAL_PULSE_MS) GoalPulseMemory.side(m.id) else 0)
+    }
+    LaunchedEffect(m.id) {
+        val v = goalPulse.value
+        if (v < 1f) {
+            goalPulse.animateTo(1f, tween(((1f - v) * GOAL_PULSE_MS).toInt().coerceAtLeast(1), easing = LinearEasing))
+        }
+        scorerSide = 0
+    }
+    val scorePop = remember { Animatable(1f) }
+    val seenScore = remember { intArrayOf(m.homeScore ?: -1, m.awayScore ?: -1) }
+    LaunchedEffect(m.homeScore, m.awayScore) {
+        val h = m.homeScore ?: -1
+        val a2 = m.awayScore ?: -1
+        val homeUp = h > seenScore[0] && seenScore[0] >= 0
+        val changed = h != seenScore[0] || a2 != seenScore[1]
+        val scored = h.coerceAtLeast(0) + a2.coerceAtLeast(0) >
+            seenScore[0].coerceAtLeast(0) + seenScore[1].coerceAtLeast(0)
+        seenScore[0] = h
+        seenScore[1] = a2
+        if (changed && m.isLive) {
+            scorePop.snapTo(1f)
+            if (scored) {
+                val side = if (homeUp) 1 else 2
+                GoalPulseMemory.mark(m.id, side)
+                scorerSide = side
+                goalPulse.snapTo(0f)
+            }
+            scorePop.animateTo(1.4f, tween(120))
+            scorePop.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
+            if (scored) {
+                goalPulse.animateTo(1f, tween(GOAL_PULSE_MS.toInt(), easing = LinearEasing))
+                scorerSide = 0
+            }
+        }
+    }
+    val popModifier = Modifier.graphicsLayer {
+        scaleX = scorePop.value
+        scaleY = scorePop.value
+        transformOrigin = TransformOrigin(1f, 0.5f)
+    }
     val odds = extras.odds
     val tag = slipTag(m, legs, finished)
     val koText = when {
@@ -1073,7 +1135,7 @@ private fun CardMatchRow(
         onLeft = { actions.onTogglePin(m) }
     ) {
     Box {
-        Column(modifier = Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = { menu = true })) {
+        Column(modifier = Modifier.fillMaxWidth().goalPulseFrame(goalPulse.asState()).combinedClickable(onClick = onClick, onLongClick = { menu = true })) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -1107,13 +1169,13 @@ private fun CardMatchRow(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    TeamLine(m.homeTeam, m.homeTeamLogo, m.homeTeamId, m.leagueCountry)
-                    TeamLine(m.awayTeam, m.awayTeamLogo, m.awayTeamId, m.leagueCountry)
+                    TeamLine(m.homeTeam, m.homeTeamLogo, m.homeTeamId, m.leagueCountry, scorerSide == 1)
+                    TeamLine(m.awayTeam, m.awayTeamLogo, m.awayTeamId, m.leagueCountry, scorerSide == 2)
                 }
                 if (hasScore && (m.isLive || finished)) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(28.dp)) {
-                        Text("${m.homeScore}", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = colors.primaryText)
-                        Text("${m.awayScore}", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = colors.primaryText)
+                        Text("${m.homeScore}", modifier = popModifier, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = colors.primaryText)
+                        Text("${m.awayScore}", modifier = popModifier, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = colors.primaryText)
                     }
                 } else if (LIST_MARKETS.getOrElse(CardHomeSettings.listMarket) { LIST_MARKETS[0] }.line != null) {
                     val def = LIST_MARKETS[CardHomeSettings.listMarket]
@@ -1253,7 +1315,7 @@ private fun CardOddsChips(
 
 /** Csapatsor: (opcionális) kis logó + név. */
 @Composable
-private fun TeamLine(name: String, logo: String?, teamId: String?, country: String) {
+private fun TeamLine(name: String, logo: String?, teamId: String?, country: String, justScored: Boolean = false) {
     val colors = LocalAppColors.current
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (CardHomeSettings.showLogos) {
@@ -1262,12 +1324,37 @@ private fun TeamLine(name: String, logo: String?, teamId: String?, country: Stri
         }
         Text(
             name,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f, fill = false),
             color = colors.primaryText,
             fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
+        )
+        if (justScored) {
+            Spacer(Modifier.width(6.dp))
+            CardGoalBadge()
+        }
+    }
+}
+
+/** Villogó „GÓL” felirat (ugyanaz, mint a klasszikus listán). */
+@Composable
+private fun CardGoalBadge() {
+    val transition = rememberInfiniteTransition(label = "cardGoalFlash")
+    val flashAlpha by transition.animateFloat(
+        initialValue = 1f,
+        targetValue = 0.3f,
+        animationSpec = infiniteRepeatable(animation = tween(durationMillis = 550, easing = LinearEasing), repeatMode = RepeatMode.Reverse),
+        label = "cardGoalFlashAlpha"
+    )
+    Surface(shape = RoundedCornerShape(5.dp), color = Color(0xFF16A34A).copy(alpha = flashAlpha)) {
+        Text(
+            "GÓL",
+            color = Color.White.copy(alpha = flashAlpha),
+            fontSize = 8.sp,
+            fontWeight = FontWeight.ExtraBold,
+            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
         )
     }
 }
