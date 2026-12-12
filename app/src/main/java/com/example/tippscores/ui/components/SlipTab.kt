@@ -1908,9 +1908,7 @@ private fun PlacedSlipCard(
             onFold = onFold,
             detail = detailBody
         )
-        return
-    }
-
+    } else {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = TicketEdgeShape(),
@@ -1984,6 +1982,7 @@ private fun PlacedSlipCard(
 
             if (!folded) detailBody(Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 20.dp))
         }
+    }
     }
 }
 

@@ -250,19 +250,20 @@ private fun FooterCell(label: String, value: String, valueColor: Color, colors: 
 
 @Composable
 private fun NowRow(now: SlipNowResult, chance: Double?, open: Boolean, colors: AppColorScheme) {
-    if (!open) return
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(top = 9.dp),
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        FooterCell(
-            "Most állás szerint", mny(now.current),
-            if (now.current > 0.0) SGood else SBad, colors
-        )
-        if (chance != null) {
-            FooterCell("Esély", String.format(Locale.US, "%.0f", chance * 100.0) + "%", colors.primaryText, colors)
+    if (open) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 9.dp),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            FooterCell(
+                "Most állás szerint", mny(now.current),
+                if (now.current > 0.0) SGood else SBad, colors
+            )
+            if (chance != null) {
+                FooterCell("Esély", String.format(Locale.US, "%.0f", chance * 100.0) + "%", colors.primaryText, colors)
+            }
+            FooterCell("Még elérhető", mny(now.best), colors.primaryText, colors)
         }
-        FooterCell("Még elérhető", mny(now.best), colors.primaryText, colors)
     }
 }
 
@@ -322,7 +323,7 @@ private fun ChipCard(
                         Text(sub, color = colors.secondaryText, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
                         if (open && chance != null) {
                             Box(modifier = Modifier.padding(top = 7.dp).fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(colors.divider)) {
-                                Box(modifier = Modifier.fillMaxWidth(chance.toFloat().coerceIn(0.02f, 1f)).height(4.dp).background(mood))
+                                Box(modifier = Modifier.fillMaxWidth((if (chance.isNaN()) 0.02f else chance.toFloat()).coerceIn(0.02f, 1f)).height(4.dp).background(mood))
                             }
                         }
                     }
