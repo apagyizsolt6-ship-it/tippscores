@@ -236,6 +236,25 @@ object GoalChecker {
 
                     var homeCancelled = prevHome != null && homeScore != null && homeScore < prevHome
                     var awayCancelled = prevAway != null && awayScore != null && awayScore < prevAway
+                    // Kezdéskor a feed pár másodpercre magasabb állást is mutathat: ha a magasabb állás csak <90 mp-ig
+                    // látszott, az nem volt valódi gól, az új állást csendben elfogadjuk.
+                    val satKey = "sat:$localId"
+                    seenStatusKeys.add(satKey)
+                    val nowMs = System.currentTimeMillis()
+                    val satParts = state.getString(satKey, null)?.split("@")
+                    val satScore = satParts?.getOrNull(0)
+                    val satAt = satParts?.getOrNull(1)?.toLongOrNull() ?: 0L
+                    val curScoreStr = "${homeScore ?: -1}-${awayScore ?: -1}"
+                    if ((homeCancelled || awayCancelled) && satScore == "${prevHome ?: -1}-${prevAway ?: -1}" &&
+                        nowMs - satAt < 90_000L
+                    ) {
+                        homeCancelled = false
+                        awayCancelled = false
+                        suppressCancelEvents = true
+                    } else if (homeCancelled || awayCancelled) {
+                        // valódi (hosszabb ideje fennálló) állás csökkent: az eredeti ellenőrzés dönt
+                    }
+                    if (satScore != curScoreStr) stateEditor.putString(satKey, "$curScoreStr@$nowMs")
                     // Kezdéskor a feed néha ingadozik: a csökkenést csak akkor hisszük el, ha a meccs már
                     // korábban is futott, és a csökkent állás a következő ellenőrzésnél is ugyanaz.
                     val pendingKey = "cpend:$localId"
