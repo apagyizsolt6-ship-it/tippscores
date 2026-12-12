@@ -66,6 +66,24 @@ class FibStore(context: Context) {
         }
     }
 
+    /** A piaci szűrő léptetése: Bármi → G/G + 3,5 → G/G + 2,5 → Bármi. */
+    fun cycleMarket(label: String) {
+        val cfg = all().firstOrNull { it.label.equals(label, true) } ?: return
+        val keys = FibSeries.MARKETS.map { it.first }
+        val i = keys.indexOf(cfg.market ?: "")
+        update(cfg.copy(market = keys[(i + 1) % keys.size]))
+    }
+
+    fun toggleSingle(label: String) {
+        val cfg = all().firstOrNull { it.label.equals(label, true) } ?: return
+        update(cfg.copy(maxLegs = if (cfg.maxLegs == 1) 0 else 1))
+    }
+
+    fun toggleRemind(label: String) {
+        val cfg = all().firstOrNull { it.label.equals(label, true) } ?: return
+        update(cfg.copy(remind = !cfg.remind))
+    }
+
     fun remove(label: String) {
         save(all().filterNot { it.label.equals(label, true) })
         if (active().equals(label, true)) setActive(all().firstOrNull()?.label)
