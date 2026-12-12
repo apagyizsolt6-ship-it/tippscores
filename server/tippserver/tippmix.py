@@ -3,11 +3,14 @@
 Kevés kéréssel dolgozik (az ingyenes keret 100/óra, 500/nap):
 - ESEMÉNYINDEX: `GET /events?bookmaker=Tippmix` (és TippmixPRO) – egyetlen kéréssel az összes közelgő meccs, amelyre van
   Tippmix szorzó; 3 óránként frissül
-- SZORZÓK: `GET /odds/multi` – 10 meccs szorzója 1 kérésből; 3 óráig gyorsítótárban
+- SZORZÓK: `GET /odds/multi` – 10 meccs szorzója 1 kérésből; a kezdéshez igazított ideig gyorsítótárban
+  (a távoli meccs szorzója órákig él, csak a közeli frissül sűrűbben); lejárt adat is kiszolgálódik, ha a kvóta elfogyott
 - az app meccseit (csapatnevek) az indexhez párosítja, nincs külön keresés meccsenként
 - kvótavédelem: óránként / naponta legfeljebb HOUR_CAP / DAY_CAP kérés; a kulcs a válaszba és a naplóba nem kerül
 """
 import difflib
+import json
+import os
 import re
 import threading
 from concurrent.futures import ThreadPoolExecutor
@@ -23,11 +26,12 @@ BASE = "https://api.odds-api.io/v3"
 BOOKMAKERS = "Tippmix,TippmixPRO"
 HOUR_CAP = 85
 DAY_CAP = 450
-ODDS_TTL_S = 3 * 3600
-NOTFOUND_TTL_S = 3600
-MAX_MULTI_PER_CALL = 6
+ODDS_TTL_S = 4 * 3600                  # ha a kezdés ideje nem ismert
+NOTFOUND_TTL_S = 3 * 3600
+MAX_MULTI_PER_CALL = 4
+PERSIST_MIN_GAP_S = 60.0
 MAX_MATCHES = 60
-INDEX_TTL_S = 3 * 3600
+INDEX_TTL_S = 6 * 3600
 INDEX_HOURS = 72
 MULTI_SIZE = 10
 LOCK_WAIT_S = 8.0
@@ -39,6 +43,22 @@ _META = {"hdp", "line", "total", "updatedat", "max", "limit", "id", "name", "lab
          "score", "odd", "odds", "price", "value", "date", "status", "link", "url", "href"}
 _HALF = re.compile(r"\b(ht|1h|2h|1st|2nd)\b|half")
 _COMBO_LABEL = re.compile(r"^(yes|no)[/_](over|under)$")
+
+
+def odds_ttl(event_ts: Optional[float], now: float) -> float:
+    """Meddig érvényes egy meccs szorzója: a távoli meccsé hosszabb, a közelié rövidebb (a pontosság nem kritikus)."""
+    if not event_ts:
+        return ODDS_TTL_S
+    d = event_ts - now
+    if d < 0:
+        return 6 * 3600          # már elkezdődött: a szorzó úgysem számít
+    if d > 24 * 3600:
+        return 12 * 3600
+    if d > 6 * 3600:
+        return 8 * 3600
+    if d > 2 * 3600:
+        return 4 * 3600
+    return 2 * 3600
 
 
 # ---------------------------------------------------------------- név- és számkezelés
@@ -247,8 +267,12 @@ def event_list(data) -> List[dict]:
 # ---------------------------------------------------------------- szolgáltatás
 class TippmixService:
     def __init__(self, key: str, http_get: Optional[Callable] = None, clock: Callable[[], float] = time.time,
-                 timeout: float = 20.0, sync: Optional[bool] = None):
+                 timeout: float = 20.0, sync: Optional[bool] = None, persist_path: Optional[str] = None):
         self.key = key
+        self._persist_path = persist_path
+        self._save_lock = threading.Lock()
+        self._last_save = 0.0
+        self._dirty = False
         self._get = http_get or requests.get
         self._clock = clock
         self.timeout = timeout
@@ -265,6 +289,60 @@ class TippmixService:
         self._notfound: Dict[str, float] = {}
         self.calls_total = 0
         self.last_error = ""
+        self._load()
+
+    # ---- lemezre mentés (újraindítás után ne vesszen el a gyorsítótár és a kvótaszámláló)
+    def _load(self) -> None:
+        if not self._persist_path:
+            return
+        try:
+            with open(self._persist_path, "r", encoding="utf-8") as f:
+                d = json.load(f)
+            now = self._clock()
+            self._index = list(d.get("index", []))
+            self._index_at = float(d.get("index_at", 0.0))
+            self._by_pair = {(e["nh"], e["na"]): e for e in self._index}
+            for eid, v in (d.get("event_odds") or {}).items():
+                t, books = float(v[0]), v[1]
+                if now - t < 24 * 3600:
+                    self._event_odds[str(eid)] = (t, books)
+            for t in d.get("calls", []):
+                if now - float(t) <= 86400:
+                    self._calls.append(float(t))
+        except FileNotFoundError:
+            pass
+        except Exception:
+            self._index, self._index_at, self._by_pair = [], 0.0, {}
+            self._event_odds.clear()
+
+    def _save(self, force: bool = False) -> None:
+        if not self._persist_path:
+            return
+        now = self._clock()
+        if not force and now - self._last_save < PERSIST_MIN_GAP_S:
+            self._dirty = True
+            return
+        if not self._save_lock.acquire(blocking=False):
+            return
+        try:
+            data = {
+                "index": self._index, "index_at": self._index_at,
+                "event_odds": {k: [v[0], v[1]] for k, v in list(self._event_odds.items())},
+                "calls": list(self._calls),
+            }
+            folder = os.path.dirname(self._persist_path)
+            if folder:
+                os.makedirs(folder, exist_ok=True)
+            tmp = self._persist_path + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(data, f)
+            os.replace(tmp, self._persist_path)
+            self._last_save = now
+            self._dirty = False
+        except Exception:
+            pass
+        finally:
+            self._save_lock.release()
 
     @property
     def configured(self) -> bool:
@@ -291,11 +369,11 @@ class TippmixService:
         if not self._budget_ok():
             self.last_error = "kvóta"
             return None
-        with self._lock:
-            self._calls.append(self._clock())
-        self.calls_total += 1
         r = None
         for attempt in range(2):               # átmeneti hiba (429 / 5xx / időtúllépés): egy újrapróbálás
+            with self._lock:                   # minden tényleges kérés számít a kvótába (az újrapróbálás is)
+                self._calls.append(self._clock())
+            self.calls_total += 1
             try:
                 r = self._get(f"{BASE}/{path}", params={**params, "apiKey": self.key}, timeout=self.timeout)
             except requests.RequestException:
@@ -357,6 +435,7 @@ class TippmixService:
         self._index_at = now
         self._notfound.clear()
         self._event_odds = {k: v for k, v in self._event_odds.items() if k in seen}
+        self._save(force=True)
         return True
 
     def _index_busy(self) -> bool:
@@ -472,8 +551,8 @@ class TippmixService:
                                 "away": ev["away"], "date": ev["date"], "league": ev["league"]}, "books": c[1],
                                 "age_s": int(now - c[0])} if c else {"status": "pending"})
             return results
+        pending_ids: List[str] = []
         try:
-            pending_ids: List[str] = []
             mapping: Dict[str, dict] = {}
             for mid, home, away, ts in valid:
                 nf = self._notfound.get(mid)
@@ -498,9 +577,22 @@ class TippmixService:
                     continue
                 mapping[mid] = ev
                 c = self._event_odds.get(ev["id"])
-                if not c or now - c[0] >= ODDS_TTL_S:
+                if not c or now - c[0] >= odds_ttl(ev.get("ts"), now):
                     if ev["id"] not in pending_ids:
                         pending_ids.append(ev["id"])
+            # a legközelebb kezdődők kerülnek előre (ha több a lejárt, mint amennyit egy kérésben lekérünk)
+            ts_of = {ev["id"]: (ev.get("ts") or 1e18) for ev in mapping.values()}
+            pending_ids.sort(key=lambda i: ts_of.get(i, 1e18))
+            # a kérést 10-esre töltjük fel más, hamarosan kezdődő, lejárt/hiányzó meccsekkel (ugyanannyi kvótáért több meccs)
+            if pending_ids and len(pending_ids) % MULTI_SIZE:
+                need = MULTI_SIZE - len(pending_ids) % MULTI_SIZE
+                have = set(pending_ids)
+                extras = [e for e in self._index
+                          if e["id"] not in have and e.get("ts") and now - 3600 <= e["ts"] <= now + 36 * 3600
+                          and (e["id"] not in self._event_odds
+                               or now - self._event_odds[e["id"]][0] >= odds_ttl(e["ts"], now))]
+                extras.sort(key=lambda e: e["ts"])
+                pending_ids.extend(e["id"] for e in extras[:need])
             chunks = [pending_ids[i:i + MULTI_SIZE] for i in range(0, len(pending_ids), MULTI_SIZE)][:MAX_MULTI_PER_CALL]
             chunks = chunks if self._budget_ok() else []
             if len(chunks) == 1:
@@ -510,12 +602,14 @@ class TippmixService:
                     list(ex.map(self._fetch_multi, chunks))
             for mid, ev in mapping.items():
                 c = self._event_odds.get(ev["id"])
-                if not c or now - c[0] >= ODDS_TTL_S:
+                if not c:
                     results[mid] = {"status": "budget" if not self._budget_ok() else "pending",
                                     "reason": self.last_error or ""}
                     continue
                 books = c[1]
+                stale = now - c[0] >= odds_ttl(ev.get("ts"), now)     # lejárt, de jobb a régi adat, mint a hibaüzenet
                 results[mid] = {
+                    "stale": stale,
                     "status": "ok" if books else "empty",
                     "event": {"id": ev["id"], "home": ev["home"], "away": ev["away"], "date": ev["date"],
                               "league": ev["league"]},
@@ -524,6 +618,8 @@ class TippmixService:
                 }
         finally:
             self._fetch_lock.release()
+        if self._dirty or pending_ids:
+            self._save()
         return results
 
     def stats(self) -> dict:

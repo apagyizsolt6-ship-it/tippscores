@@ -59,7 +59,9 @@ def create_app(
     )
 
     oddsio = OddsIo(cfg.oddsio_key)
-    tippmix = tippmix_service or TippmixService(cfg.oddsio_key)
+    import os as _os
+    _cache_file = _os.path.join(_os.path.dirname(cfg.db_path) or ".", "tippmix_cache.json") if cfg.oddsio_key else None
+    tippmix = tippmix_service or TippmixService(cfg.oddsio_key, persist_path=_cache_file)
     if tippmix_service is None:
         tippmix.warm()      # induláskor háttérben betölti a Tippmix eseménylistát
 
