@@ -70,7 +70,7 @@ fun FibPanel(
     val context = LocalContext.current
     val list = store.all()
     var detail by rememberSaveable { mutableStateOf("") }
-    // Melyik sorozat „Eszközök” szakasza van nyitva (alapból mind zárt)
+    // Melyik sorozat kártyája van nyitva (alapból mind zárt: csak a fejléc látszik)
     var toolsRaw by rememberSaveable { mutableStateOf("") }
     var calcOdd by rememberSaveable { mutableStateOf("") }
     val active = store.active()
@@ -185,7 +185,7 @@ fun FibPanel(
                             color = if (toolsOpen) FibGood else colors.cardBackground
                         ) {
                             Text(
-                                if (toolsOpen) "⚙ Eszközök ▴" else "⚙ Eszközök ▾",
+                                if (toolsOpen) "▾ Zár" else "▸ Nyit",
                                 modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
                                 color = if (toolsOpen) Color.White else colors.primaryText,
                                 fontSize = 11.sp, fontWeight = FontWeight.Bold
@@ -200,165 +200,160 @@ fun FibPanel(
                             }.padding(4.dp)
                         )
                     }
-                    val pendSt = st.pending
-                    val winStake = FibSeries.baseStake(1, cfg.unit).toInt()
-                    val lossStake = pendSt?.let {
-                        FibSeries.stakeFor(st.level + 1, st.cumLoss + it.stake, cfg.unit, st.lastOdd.takeIf { o -> o > 1.0 })
-                    }
-                    if (pendSt != null && lossStake != null) {
-                        Text(
-                            "⏳ ${st.level}. szinten függő szelvény: ${FibSeries.money(pendSt.stake.toDouble())}",
+                    if (toolsOpen) {
+                        val pendSt = st.pending
+                        val winStake = FibSeries.baseStake(1, cfg.unit).toInt()
+                        val lossStake = pendSt?.let {
+                            FibSeries.stakeFor(st.level + 1, st.cumLoss + it.stake, cfg.unit, st.lastOdd.takeIf { o -> o > 1.0 })
+                        }
+                        if (pendSt != null && lossStake != null) {
+                            Text(
+                                "⏳ ${st.level}. szinten függő szelvény: ${FibSeries.money(pendSt.stake.toDouble())}",
+                                color = colors.primaryText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                "Ha nyer → 1. szint, következő tét: ${FibSeries.money(winStake.toDouble())}",
+                                color = FibGood, fontSize = 12.sp, fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                "Ha veszít → ${st.level + 1}. szint, következő tét: ${FibSeries.money(lossStake.toDouble())}",
+                                color = FibBad, fontSize = 12.sp, fontWeight = FontWeight.SemiBold
+                            )
+                            pendSt.legs.forEach { lg ->
+                                FibLegLive(lg, matches.firstOrNull { it.id == lg.matchId }, colors)
+                            }
+                        } else Text(
+                            "${st.level}. szint · következő tét: " +
+                                (if (adv.recovery) "≥ " else "") + FibSeries.money(adv.stake.toDouble()) +
+                                (if (adv.recovery) " (visszahozó)" else " (${FibSeries.units(st.level)} egység × ${cfg.unit} Ft)"),
                             color = colors.primaryText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold
                         )
-                        Text(
-                            "Ha nyer → 1. szint, következő tét: ${FibSeries.money(winStake.toDouble())}",
-                            color = FibGood, fontSize = 12.sp, fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            "Ha veszít → ${st.level + 1}. szint, következő tét: ${FibSeries.money(lossStake.toDouble())}",
-                            color = FibBad, fontSize = 12.sp, fontWeight = FontWeight.SemiBold
-                        )
-                        pendSt.legs.forEach { lg ->
-                            FibLegLive(lg, matches.firstOrNull { it.id == lg.matchId }, colors)
-                        }
-                    } else Text(
-                        "${st.level}. szint · következő tét: " +
-                            (if (adv.recovery) "≥ " else "") + FibSeries.money(adv.stake.toDouble()) +
-                            (if (adv.recovery) " (visszahozó)" else " (${FibSeries.units(st.level)} egység × ${cfg.unit} Ft)"),
-                        color = colors.primaryText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold
-                    )
-                    if (toolsOpen) {
-                        Text(
-                            "Eddig elvesztett (a legutóbbi nyerés óta): ${FibSeries.money(st.cumLoss)} · " +
-                                "${st.wins} nyert, ${st.losses} vesztett",
-                            color = colors.secondaryText, fontSize = 11.sp
-                        )
-                    }
-                    if (st.level >= FibSeries.WARN_LEVEL) {
-                        Text(
-                            adv.warning ?: "⚠ Magas szint!",
-                            color = FibBad, fontSize = 11.sp, fontWeight = FontWeight.Bold
-                        )
-                    }
-                    if (toolsOpen) {
-                        if (st.lastOdd > 1.0) {
-                            val net = (pendSt?.stake ?: adv.stake) * (st.lastOdd - 1.0) - st.cumLoss
                             Text(
-                                (if (pendSt != null) "Ha a függő szelvény nyer" else "Ha a következő nyer") + " (szorzó ${FibSeries.fmt(st.lastOdd)}): " +
-                                    (if (net >= 0) "+" else "−") + FibSeries.money(Math.abs(net)),
-                                color = if (net >= 0) FibGood else FibBad, fontSize = 11.sp
+                                "Eddig elvesztett (a legutóbbi nyerés óta): ${FibSeries.money(st.cumLoss)} · " +
+                                    "${st.wins} nyert, ${st.losses} vesztett",
+                                color = colors.secondaryText, fontSize = 11.sp
+                            )
+                        if (st.level >= FibSeries.WARN_LEVEL) {
+                            Text(
+                                adv.warning ?: "⚠ Magas szint!",
+                                color = FibBad, fontSize = 11.sp, fontWeight = FontWeight.Bold
                             )
                         }
-                        if (cfg.overrideLevel >= 1) {
-                            Text("✎ Kézi szint: ${cfg.overrideLevel} (az ezt követő szelvényeket számoljuk)", color = colors.tertiaryText, fontSize = 10.sp)
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            "Piac: ${FibSeries.marketLabel(cfg.market)} · ${if (cfg.maxLegs == 1) "csak egy meccses" else "bármennyi tipp"} · " +
-                                "emlékeztető: ${if (cfg.remind) "be" else "ki"}",
-                            color = colors.tertiaryText, fontSize = 10.sp
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 2.dp, bottom = 6.dp)) {
-                            Text("Piac ▸", color = colors.primaryText, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                                modifier = Modifier.clickable { store.cycleMarket(cfg.label); onChanged() })
-                            Text("Egy meccs ▸", color = colors.primaryText, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                                modifier = Modifier.clickable { store.toggleSingle(cfg.label); onChanged() })
-                            Text("Emlékeztető ▸", color = colors.primaryText, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                                modifier = Modifier.clickable { store.toggleRemind(cfg.label); onChanged() })
-                        }
-                    }
-                    if (!toolsOpen) Spacer(Modifier.height(8.dp))
-                    Surface(
-                        modifier = Modifier.fillMaxWidth().clickable { onStartNext(cfg.label) },
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (pendSt != null) FibWarn else FibGood
-                    ) {
-                        Text(
-                            if (pendSt != null && lossStake != null) {
-                                "⏳ Eredményre vár · nyer: ${FibSeries.money(winStake.toDouble())} · veszít: ${FibSeries.money(lossStake.toDouble())}"
-                            } else "➜ Következő szelvény (${FibSeries.money(adv.stake.toDouble())})",
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 9.dp),
-                            color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                        )
-                    }
-                    if (toolsOpen) {
-                        androidx.compose.foundation.layout.FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
-                            modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
-                        ) {
-                            listOf("analysis" to "📊 Elemzés", "chart" to "📈 Grafikon", "calc" to "🧮 Kalkulátor", "rounds" to "🗂 Körök").forEach { (k, label) ->
-                                val key = cfg.label + "|" + k
+                            if (st.lastOdd > 1.0) {
+                                val net = (pendSt?.stake ?: adv.stake) * (st.lastOdd - 1.0) - st.cumLoss
                                 Text(
-                                    label,
-                                    color = if (detail == key) FibGood else colors.primaryText,
-                                    fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.clickable { detail = if (detail == key) "" else key }
+                                    (if (pendSt != null) "Ha a függő szelvény nyer" else "Ha a következő nyer") + " (szorzó ${FibSeries.fmt(st.lastOdd)}): " +
+                                        (if (net >= 0) "+" else "−") + FibSeries.money(Math.abs(net)),
+                                    color = if (net >= 0) FibGood else FibBad, fontSize = 11.sp
                                 )
                             }
+                            if (cfg.overrideLevel >= 1) {
+                                Text("✎ Kézi szint: ${cfg.overrideLevel} (az ezt követő szelvényeket számoljuk)", color = colors.tertiaryText, fontSize = 10.sp)
+                            }
+                            Spacer(Modifier.height(6.dp))
                             Text(
-                                "📤 Export",
-                                color = colors.primaryText, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                                modifier = Modifier.clickable {
-                                    val csv = com.example.tippscores.domain.FibAnalysis.csv(slips, cfg)
-                                    val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-                                        type = "text/plain"
-                                        putExtra(android.content.Intent.EXTRA_SUBJECT, "Fibonacci #${cfg.label}")
-                                        putExtra(android.content.Intent.EXTRA_TEXT, csv)
-                                    }
-                                    try {
-                                        context.startActivity(
-                                            android.content.Intent.createChooser(send, "Export (CSV)")
-                                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                                        )
-                                    } catch (_: Exception) {
-                                    }
-                                }
+                                "Piac: ${FibSeries.marketLabel(cfg.market)} · ${if (cfg.maxLegs == 1) "csak egy meccses" else "bármennyi tipp"} · " +
+                                    "emlékeztető: ${if (cfg.remind) "be" else "ki"}",
+                                color = colors.tertiaryText, fontSize = 10.sp
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 2.dp, bottom = 6.dp)) {
+                                Text("Piac ▸", color = colors.primaryText, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.clickable { store.cycleMarket(cfg.label); onChanged() })
+                                Text("Egy meccs ▸", color = colors.primaryText, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.clickable { store.toggleSingle(cfg.label); onChanged() })
+                                Text("Emlékeztető ▸", color = colors.primaryText, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.clickable { store.toggleRemind(cfg.label); onChanged() })
+                            }
+                        Surface(
+                            modifier = Modifier.fillMaxWidth().clickable { onStartNext(cfg.label) },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (pendSt != null) FibWarn else FibGood
+                        ) {
+                            Text(
+                                if (pendSt != null && lossStake != null) {
+                                    "⏳ Eredményre vár · nyer: ${FibSeries.money(winStake.toDouble())} · veszít: ${FibSeries.money(lossStake.toDouble())}"
+                                } else "➜ Következő szelvény (${FibSeries.money(adv.stake.toDouble())})",
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 9.dp),
+                                color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
                             )
                         }
-                        if (detail.startsWith(cfg.label + "|")) {
-                            val rep = remember(slips, cfg) { FibSeries.report(slips, cfg) }
-                            when (detail.substringAfter("|")) {
-                                "analysis" -> FibAnalysisView(slips, cfg, st.lastOdd, colors)
-                                "chart" -> FibChart(rep.points, colors)
-                                "rounds" -> FibRounds(rep.rounds, colors)
-                                "calc" -> {
-                                    val odd = calcOdd.replace(',', '.').toDoubleOrNull()
-                                        ?: st.lastOdd.takeIf { it > 1.0 } ?: 2.9
-                                    OutlinedTextField(
-                                        value = calcOdd, onValueChange = { calcOdd = it.filter { c -> c.isDigit() || c == ',' || c == '.' }.take(6) },
-                                        modifier = Modifier.fillMaxWidth(), singleLine = true,
-                                        label = { Text("Szorzó (üresen: ${FibSeries.fmt(odd)})", fontSize = 11.sp) },
-                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                            androidx.compose.foundation.layout.FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
+                            ) {
+                                listOf("analysis" to "📊 Elemzés", "chart" to "📈 Grafikon", "calc" to "🧮 Kalkulátor", "rounds" to "🗂 Körök").forEach { (k, label) ->
+                                    val key = cfg.label + "|" + k
+                                    Text(
+                                        label,
+                                        color = if (detail == key) FibGood else colors.primaryText,
+                                        fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.clickable { detail = if (detail == key) "" else key }
                                     )
-                                    if (odd <= 1.0) {
-                                        Text("A szorzónak 1,00-nál nagyobbnak kell lennie.", color = FibBad, fontSize = 11.sp)
-                                    } else {
-                                        FibSeries.levelTable(st, cfg, odd).forEach { r ->
-                                            Text(
-                                                "${r.level}. szint: tét ${FibSeries.money(r.stake.toDouble())} · előtte elvesztett ${FibSeries.money(r.lossBefore)} · " +
-                                                    "nyerve: " + (if (r.netIfWin >= 0) "+" else "−") + FibSeries.money(Math.abs(r.netIfWin)),
-                                                color = if (r.netIfWin >= 0) FibGood else FibBad,
-                                                fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp)
+                                }
+                                Text(
+                                    "📤 Export",
+                                    color = colors.primaryText, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.clickable {
+                                        val csv = com.example.tippscores.domain.FibAnalysis.csv(slips, cfg)
+                                        val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                            type = "text/plain"
+                                            putExtra(android.content.Intent.EXTRA_SUBJECT, "Fibonacci #${cfg.label}")
+                                            putExtra(android.content.Intent.EXTRA_TEXT, csv)
+                                        }
+                                        try {
+                                            context.startActivity(
+                                                android.content.Intent.createChooser(send, "Export (CSV)")
+                                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
                                             )
+                                        } catch (_: Exception) {
+                                        }
+                                    }
+                                )
+                            }
+                            if (detail.startsWith(cfg.label + "|")) {
+                                val rep = remember(slips, cfg) { FibSeries.report(slips, cfg) }
+                                when (detail.substringAfter("|")) {
+                                    "analysis" -> FibAnalysisView(slips, cfg, st.lastOdd, colors)
+                                    "chart" -> FibChart(rep.points, colors)
+                                    "rounds" -> FibRounds(rep.rounds, colors)
+                                    "calc" -> {
+                                        val odd = calcOdd.replace(',', '.').toDoubleOrNull()
+                                            ?: st.lastOdd.takeIf { it > 1.0 } ?: 2.9
+                                        OutlinedTextField(
+                                            value = calcOdd, onValueChange = { calcOdd = it.filter { c -> c.isDigit() || c == ',' || c == '.' }.take(6) },
+                                            modifier = Modifier.fillMaxWidth(), singleLine = true,
+                                            label = { Text("Szorzó (üresen: ${FibSeries.fmt(odd)})", fontSize = 11.sp) },
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                                        )
+                                        if (odd <= 1.0) {
+                                            Text("A szorzónak 1,00-nál nagyobbnak kell lennie.", color = FibBad, fontSize = 11.sp)
+                                        } else {
+                                            FibSeries.levelTable(st, cfg, odd).forEach { r ->
+                                                Text(
+                                                    "${r.level}. szint: tét ${FibSeries.money(r.stake.toDouble())} · előtte elvesztett ${FibSeries.money(r.lossBefore)} · " +
+                                                        "nyerve: " + (if (r.netIfWin >= 0) "+" else "−") + FibSeries.money(Math.abs(r.netIfWin)),
+                                                    color = if (r.netIfWin >= 0) FibGood else FibBad,
+                                                    fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp)
+                                                )
+                                            }
                                         }
                                     }
                                 }
                             }
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                            Text("Egység", color = colors.primaryText, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                                modifier = Modifier.clickable { fieldText = cfg.unit.toString(); editUnit = cfg })
-                            Text("Szint", color = colors.primaryText, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                                modifier = Modifier.clickable { fieldText = st.level.toString(); editLevel = cfg })
-                            if (cfg.overrideLevel >= 1) {
-                                Text("Újraszámolás", color = colors.primaryText, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.clickable { store.clearOverride(cfg.label); onChanged() })
+                            Spacer(Modifier.height(6.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                Text("Egység", color = colors.primaryText, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.clickable { fieldText = cfg.unit.toString(); editUnit = cfg })
+                                Text("Szint", color = colors.primaryText, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.clickable { fieldText = st.level.toString(); editLevel = cfg })
+                                if (cfg.overrideLevel >= 1) {
+                                    Text("Újraszámolás", color = colors.primaryText, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.clickable { store.clearOverride(cfg.label); onChanged() })
+                                }
+                                Text("Törlés", color = FibBad, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.clickable { removeTarget = cfg })
                             }
-                            Text("Törlés", color = FibBad, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                                modifier = Modifier.clickable { removeTarget = cfg })
-                        }
                     }
                 }
             }
