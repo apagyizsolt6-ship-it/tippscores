@@ -630,7 +630,7 @@ class PreviewRepository(
         } catch (e: Exception) {
             failedLeagueUntil[id] = System.currentTimeMillis() + FAILED_LEAGUE_BLOCK_MS
             com.example.tippscores.data.local.LeagueCooldown.failure(
-                ctx, com.example.tippscores.data.local.LeagueCooldown.ODDS, id
+                ctx, com.example.tippscores.data.local.LeagueCooldown.ODDS, id, e
             )
             com.example.tippscores.data.remote.OddsFeedStatus.leagueError(id, e)
             null

@@ -62,7 +62,7 @@ class StandingsRepository(
         } catch (e: Exception) {
             e.printStackTrace()
             com.example.tippscores.data.local.LeagueCooldown.failure(
-                ctx, com.example.tippscores.data.local.LeagueCooldown.STANDINGS, id
+                ctx, com.example.tippscores.data.local.LeagueCooldown.STANDINGS, id, e
             )
             emptyList()
         }
