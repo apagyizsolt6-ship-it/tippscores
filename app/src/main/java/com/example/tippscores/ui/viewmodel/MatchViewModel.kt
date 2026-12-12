@@ -432,6 +432,10 @@ class MatchViewModel(
     /** Gyanús állás-csökkenés megerősítésre vár (kezdéskor a feed néha ingadozik): meccs → új állás. */
     private val pendingCancel = HashMap<String, Pair<Int, Int>>()
 
+    /** Mióta látjuk az adott meccs jelenlegi (alap) állását: a pár másodpercig látott „gól” feed-ingadozás, nem valódi gól. */
+    private val scoreSince = HashMap<String, Pair<Pair<Int, Int>, Long>>()
+    private val GLITCH_WINDOW_MS = 90_000L
+
     private fun startGoalDetection() {
         viewModelScope.launch {
             repository.allMatches.collect { list ->
@@ -481,6 +485,13 @@ class MatchViewModel(
                 val awayCancelled = cur.second < prev.second
                 val cancelled = (homeCancelled || awayCancelled) && !homeGoal && !awayGoal
                 if (cancelled) {
+                    // Ha a magasabb állás csak rövid ideig látszott (kezdéskor a feed ingadozik), az nem volt valódi gól:
+                    // az új állást csendben elfogadjuk, nincs „Gól visszavonva” jelzés.
+                    val seen = scoreSince[m.id]
+                    if (seen != null && seen.first == prev && System.currentTimeMillis() - seen.second < GLITCH_WINDOW_MS) {
+                        pendingCancel.remove(m.id)
+                        return@forEach
+                    }
                     // Csak akkor jelezzük, ha a csökkent állás a következő frissítésnél is ugyanaz;
                     // addig a régi állás marad az összehasonlítás alapja.
                     if (pendingCancel[m.id] != cur) {
@@ -520,7 +531,13 @@ class MatchViewModel(
             }
         }
 
-        lastLiveScores = if (hold.isEmpty()) current else current + hold
+        val baseline = if (hold.isEmpty()) current else current + hold
+        val nowMs = System.currentTimeMillis()
+        baseline.forEach { (id, sc) ->
+            if (scoreSince[id]?.first != sc) scoreSince[id] = sc to nowMs
+        }
+        scoreSince.keys.retainAll(baseline.keys)
+        lastLiveScores = baseline
         liveScoresPrimed = true
     }
 
