@@ -78,7 +78,9 @@ class DetectorTest(unittest.TestCase):
 
     def test_cancelled_by_score_drop(self):
         st, _ = evaluate(None, first(feed(status="50'", hg="1")))
-        _, n = evaluate(st, first(feed(status="52'", hg="0")))
+        st, n0 = evaluate(st, first(feed(status="52'", hg="0")))
+        self.assertEqual(n0, [])                      # az első csökkenést még nem hisszük el
+        _, n = evaluate(st, first(feed(status="53'", hg="0")))
         self.assertEqual([x["type"] for x in n], ["cancel"])
         self.assertTrue(n[0]["force"])
 
@@ -210,6 +212,44 @@ class ApiTest(unittest.TestCase):
         self.c.post("/v1/register", headers=self.h, json={"token": "t"})
         self.c.post("/v1/unregister", headers=self.h, json={"token": "t"})
         self.assertEqual(self.app.config["store"].devices(), [])
+
+class FlapTest(unittest.TestCase):
+    def _m(self, hg, ag, status="33'"):
+        return {"id": "m1", "status": status, "home_name": "A", "away_name": "B", "hg": hg, "ag": ag, "events": []}
+
+    def test_single_dip_does_not_notify(self):
+        st, _ = evaluate(None, self._m(0, 0))
+        st, n1 = evaluate(st, self._m(0, 1))          # gól
+        self.assertEqual([x["type"] for x in n1], ["goal"])
+        st, n2 = evaluate(st, self._m(0, 0))          # ingadozás: még nem hisszük el
+        self.assertEqual(n2, [])
+        st, n3 = evaluate(st, self._m(0, 1))          # visszaáll: se gól, se visszavonás
+        self.assertEqual(n3, [])
+
+    def test_confirmed_cancel_notifies_once(self):
+        st, _ = evaluate(None, self._m(0, 0))
+        st, _ = evaluate(st, self._m(0, 1))
+        st, n2 = evaluate(st, self._m(0, 0))
+        self.assertEqual(n2, [])
+        st, n3 = evaluate(st, self._m(0, 0))
+        self.assertEqual([x["type"] for x in n3], ["cancel"])
+        st, n4 = evaluate(st, self._m(0, 0))
+        self.assertEqual(n4, [])
+
+    def test_alternating_feed_is_silent(self):
+        st, _ = evaluate(None, self._m(0, 0))
+        st, _ = evaluate(st, self._m(0, 1))
+        for i in range(6):
+            st, n = evaluate(st, self._m(0, 0 if i % 2 == 0 else 1))
+            self.assertEqual(n, [])
+
+    def test_duplicate_blocks_prefer_live(self):
+        def blk(goals):
+            return {"league": {"id": "1", "name": "L", "match": {"main_id": "m1", "status": "33", "home": {"name": "A", "goals": "0"}, "away": {"name": "B", "goals": goals}}}}
+        payload = {"matches_old": blk("0"), "live_matches": blk("1")}
+        res = parse_live_feed(payload)
+        self.assertEqual(len(res), 1)
+        self.assertEqual(res[0]["ag"], 1)
 
 
 if __name__ == "__main__":
