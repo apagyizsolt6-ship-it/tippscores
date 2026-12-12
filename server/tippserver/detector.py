@@ -82,7 +82,9 @@ def evaluate(prev: Optional[Dict[str, Any]], m: Dict[str, Any]) -> Tuple[Dict[st
     score = f"{h} {hg if hg is not None else 0} - {ag if ag is not None else 0} {a}"
     reds = _reds(m)
     cancels = _cancel_events(m)
-    new_state = {"status": status, "hg": hg, "ag": ag, "reds": len(reds), "varc": cancels}
+    prev_varc = prev.get("varc", -1) if prev else -1
+    # a VAR-visszavonás számláló csak nőhet (a feed ingadozása ne jelezzen újra)
+    new_state = {"status": status, "hg": hg, "ag": ag, "reds": len(reds), "varc": max(cancels, prev_varc)}
     out: List[Dict[str, Any]] = []
 
     if prev is None:
@@ -107,10 +109,24 @@ def evaluate(prev: Optional[Dict[str, Any]], m: Dict[str, Any]) -> Tuple[Dict[st
 
     home_cancel = ph is not None and hg is not None and hg < ph
     away_cancel = pa is not None and ag is not None and ag < pa
+    confirmed_cancel = False
+    if home_cancel or away_cancel:
+        # A csökkenést csak akkor hisszük el, ha a következő körben is ugyanaz az állás (a feed néha ingadozik);
+        # addig a régi állás marad az alap, így az ingadozás nem ad sem „gólt”, sem „visszavonást”.
+        now_pair = [hg, ag]
+        if prev.get("pend") == now_pair:
+            confirmed_cancel = True
+        else:
+            new_state["pend"] = now_pair
+            if home_cancel:
+                new_state["hg"] = ph
+            if away_cancel:
+                new_state["ag"] = pa
+            home_cancel = away_cancel = False
     if home_cancel or away_cancel:
         who = h if home_cancel else a
         out.append(notice("GOAL", "cancel", f"❌ Gól visszavonva! {who}", score, m["id"], base + 6, force=True))
-    elif prev.get("varc", -1) >= 0 and cancels > prev["varc"]:
+    elif prev.get("varc", -1) >= 0 and cancels > prev["varc"] and not new_state.get("pend"):
         out.append(notice("GOAL", "cancel", "❌ Gól visszavonva! (VAR)", score, m["id"], base + 6, force=True))
 
     if prev.get("reds", -1) >= 0 and len(reds) > prev["reds"]:

@@ -43,6 +43,8 @@ def parse_live_feed(payload: Dict[str, Any]) -> List[Dict[str, Any]]:
     out: List[Dict[str, Any]] = []
     if not isinstance(payload, dict):
         return out
+    best: Dict[str, Any] = {}
+    order: List[str] = []
     for key, block in payload.items():
         if not (key == "live_matches" or key.startswith("matches_")) or not isinstance(block, dict):
             continue
@@ -68,7 +70,7 @@ def parse_live_feed(payload: Dict[str, Any]) -> List[Dict[str, Any]]:
                 mid = _s(m.get("main_id"))
                 if not mid:
                     continue
-                out.append(
+                entry = (
                     {
                         "id": mid,
                         "league_id": _s(league.get("id")),
@@ -83,7 +85,14 @@ def parse_live_feed(payload: Dict[str, Any]) -> List[Dict[str, Any]]:
                         "events": events,
                     }
                 )
-    return out
+                rank = (1 if key == "live_matches" else 0, (_int(home.get("goals")) or 0) + (_int(away.get("goals")) or 0), len(events))
+                if mid not in best:
+                    order.append(mid)
+                    best[mid] = (rank, entry)
+                elif rank > best[mid][0]:
+                    best[mid] = (rank, entry)
+    # ugyanaz a meccs több blokkban is szerepelhet (eltérő, elavult állással): egyet tartunk meg, a „live” blokkot előnyben
+    return [best[mid][1] for mid in order]
 
 
 class StatpalProvider(LiveProvider):
