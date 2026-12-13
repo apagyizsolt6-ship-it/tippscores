@@ -105,6 +105,19 @@ object UiLayout {
     const val SUMMARY_CARD = "summary_card"
     const val NAV_LIVE = "nav_live"
     const val NAV_SLIP = "nav_slip"
+    const val NAV_FIB = "nav_fib"
+    const val FIB_STRIP = "fib_strip"
+    const val FIB_INFO = "fib_info"
+    const val FIB_RISK = "fib_risk"
+    const val FIB_LIMITS = "fib_limits"
+    const val FIB_STAIRS = "fib_stairs"
+    const val FIB_SETTINGS = "fib_settings"
+    const val FIB_TOOLS = "fib_tools"
+    const val FIB_PICKER = "fib_picker"
+    const val FIB_NEW = "fib_new"
+    const val FIB_OPEN = "fib_open"
+    const val FIB_TODAY = "fib_today"
+    const val FIB_HISTORY = "fib_history"
     const val NAV_TIPS = "nav_tips"
     const val NAV_DASH = "nav_dash"
     const val NAV_STATS = "nav_stats"
@@ -159,6 +172,7 @@ object UiLayout {
             UiItem(NAV_FAV, "Kedvencek"),
             UiItem(NAV_LIVE, "Élő"),
             UiItem(NAV_SLIP, "Szelvény"),
+            UiItem(NAV_FIB, "Fibonacci"),
             UiItem(NAV_TIPS, "Tippek"),
             UiItem(NAV_DASH, "Áttekintő"),
             UiItem(NAV_STATS, "Statisztika")
@@ -198,6 +212,20 @@ object UiLayout {
             "📊 Összesítés", "📓 Fogadási napló", "🧩 Fogadáskészítő statisztika", "📅 Profit naptár",
             "🏦 Fogadóirodák", "🏷 Címkék", "🏆 Ligák", "👕 Csapatok",
             "🧩 Mentett fogadáskészítő-kombók", "📌 Mentett sablonok")),
+        UiGroup("🔢 Fibonacci fül", listOf(
+            UiItem(FIB_STRIP, "Felső sáv (Keret / Kint van / Mai eredmény)"),
+            UiItem(FIB_INFO, "Leírás a tetején"),
+            UiItem(FIB_RISK, "Együttes kockázat"),
+            UiItem(FIB_LIMITS, "Korlátok (szint / kitettség)"),
+            UiItem(FIB_STAIRS, "Lépcső (szintek oszlopai)"),
+            UiItem(FIB_SETTINGS, "Sorozat beállításai (Mód, Egység, Szint, Piac…)"),
+            UiItem(FIB_TOOLS, "Elemzés / Grafikon / Kalkulátor / Körök / Export"),
+            UiItem(FIB_PICKER, "Meccsajánló"),
+            UiItem(FIB_NEW, "Új sorozat űrlap"),
+            UiItem(FIB_OPEN, "Nyitott Fibonacci-szelvények"),
+            UiItem(FIB_TODAY, "„Lezárt ma” sor"),
+            UiItem(FIB_HISTORY, "Előzmény")
+        )),
         UiGroup("📈 Statisztika fül", card("stats",
             "🤖 Bot", "🧪 Stratégia labor", "📅 Szezon adatok", "🎯 Esélyes tippek elemzése", "🎫 Szelvények",
             "💡 Tippek", "🧠 Modell", "⏪ Visszatesztelés", "📊 Teljesítmény", "🎛 Szűrőhangoló",
@@ -209,10 +237,10 @@ object UiLayout {
     /** Előre elkészített nézetek: név -> az elrejtendő kulcsok. Az "Alap" mindent mutat. */
     val presets: List<Pair<String, Set<String>>> = listOf(
         "Alap (minden látszik)" to emptySet(),
-        "Minimalista" to setOf(HDR_UPDATED, HDR_COLLAPSE, SAVED_VIEWS, SUMMARY_CARD, NAV_DASH, NAV_STATS),
+        "Minimalista" to setOf(HDR_UPDATED, HDR_COLLAPSE, SAVED_VIEWS, SUMMARY_CARD, NAV_FIB, NAV_DASH, NAV_STATS),
         "Csak a lista" to setOf(
             HDR_UPDATED, HDR_COLLAPSE, HDR_CALENDAR,
-            LIST_TABS, STATUS_CHIPS, SAVED_VIEWS, SUMMARY_CARD, NAV_DASH, NAV_STATS, NAV_TIPS
+            LIST_TABS, STATUS_CHIPS, SAVED_VIEWS, SUMMARY_CARD, NAV_FIB, NAV_DASH, NAV_STATS, NAV_TIPS
         )
     )
 
