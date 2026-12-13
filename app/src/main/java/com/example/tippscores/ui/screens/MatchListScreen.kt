@@ -991,122 +991,138 @@ fun MatchListScreen(
                     if (CardHomeSettings.glassOn) 0.dp else 8.dp
             ) {
 
-                // Meccslista (Összes / Kedvencek / Bajnokságok nézettel)
-                NavigationBarItem(
-                    selected = selectedTab.isListMode() && selectedTab != BottomTab.FAVORITES,
-                    onClick = {
-                        if (!selectedTab.isListMode() || selectedTab == BottomTab.FAVORITES) selectedTab = BottomTab.ALL
-                        leagueFilter = null
-                    },
-                    icon = { Text("⚽") },
-                    label = { Text("Meccslista", fontSize = 9.sp, maxLines = 1) },
-                    alwaysShowLabel = true,
-                    colors = navItemColors
-                )
+                // Az alsó sáv elemei a felhasználó sorrendjében (Megjelenés → Alsó sáv)
+                com.example.tippscores.data.local.UiLayout.ordered("nav").forEach { navKey ->
+                    when (navKey) {
+                        // Meccslista (Összes / Kedvencek / Bajnokságok nézettel), mindig látszik
+                        com.example.tippscores.data.local.UiLayout.NAV_ALL ->
+                        NavigationBarItem(
+                            selected = selectedTab.isListMode() && selectedTab != BottomTab.FAVORITES,
+                            onClick = {
+                                if (!selectedTab.isListMode() || selectedTab == BottomTab.FAVORITES) selectedTab = BottomTab.ALL
+                                leagueFilter = null
+                            },
+                            icon = { Text("⚽") },
+                            label = { Text("Meccslista", fontSize = 9.sp, maxLines = 1) },
+                            alwaysShowLabel = true,
+                            colors = navItemColors
+                        )
 
-                if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.NAV_FAV)) NavigationBarItem(
-                    selected = selectedTab == BottomTab.FAVORITES,
-                    onClick = {
-                        selectedTab = BottomTab.FAVORITES
-                        leagueFilter = null
-                    },
-                    icon = { Text("★") },
-                    label = { Text("Kedvencek", fontSize = 9.sp, maxLines = 1) },
-                    alwaysShowLabel = true,
-                    colors = navItemColors
-                )
+                        com.example.tippscores.data.local.UiLayout.NAV_FAV ->
+                        if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.NAV_FAV)) NavigationBarItem(
+                            selected = selectedTab == BottomTab.FAVORITES,
+                            onClick = {
+                                selectedTab = BottomTab.FAVORITES
+                                leagueFilter = null
+                            },
+                            icon = { Text("★") },
+                            label = { Text("Kedvencek", fontSize = 9.sp, maxLines = 1) },
+                            alwaysShowLabel = true,
+                            colors = navItemColors
+                        )
 
-                if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.NAV_LIVE)) NavigationBarItem(
-                    selected = selectedTab == BottomTab.LIVE,
-                    onClick = {
-                        selectedTab = BottomTab.LIVE
-                        leagueFilter = null
-                    },
-                    icon = {
-                        if (liveBadge > 0) {
-                            BadgedBox(badge = {
-                                Badge(containerColor = ThemeSettings.liveColor) { Text(liveBadge.toString(), color = Color.White) }
-                            }) { LiveNavDot() }
-                        } else {
-                            LiveNavDot()
-                        }
-                    },
-                    label = { Text("Élő", fontSize = 9.sp, maxLines = 1) },
-                    alwaysShowLabel = true,
-                    colors = navItemColors
-                )
+                        com.example.tippscores.data.local.UiLayout.NAV_LIVE ->
+                        if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.NAV_LIVE)) NavigationBarItem(
+                            selected = selectedTab == BottomTab.LIVE,
+                            onClick = {
+                                selectedTab = BottomTab.LIVE
+                                leagueFilter = null
+                            },
+                            icon = {
+                                if (liveBadge > 0) {
+                                    BadgedBox(badge = {
+                                        Badge(containerColor = ThemeSettings.liveColor) { Text(liveBadge.toString(), color = Color.White) }
+                                    }) { LiveNavDot() }
+                                } else {
+                                    LiveNavDot()
+                                }
+                            },
+                            label = { Text("Élő", fontSize = 9.sp, maxLines = 1) },
+                            alwaysShowLabel = true,
+                            colors = navItemColors
+                        )
 
-                if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.NAV_SLIP)) NavigationBarItem(
-                    selected = selectedTab == BottomTab.SLIP,
-                    onClick = {
-                        selectedTab = BottomTab.SLIP
-                        leagueFilter = null
-                    },
-                    icon = {
-                        if (slipBadge > 0) {
-                            BadgedBox(badge = { Badge { Text(slipBadge.toString()) } }) { Text("🎟") }
-                        } else {
-                            Text("🎟")
-                        }
-                    },
-                    label = { Text("Szelvény", fontSize = 9.sp, maxLines = 1) },
-                    alwaysShowLabel = true,
-                    colors = navItemColors
-                )
+                        com.example.tippscores.data.local.UiLayout.NAV_SLIP ->
+                        if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.NAV_SLIP)) NavigationBarItem(
+                            selected = selectedTab == BottomTab.SLIP,
+                            onClick = {
+                                selectedTab = BottomTab.SLIP
+                                leagueFilter = null
+                            },
+                            icon = {
+                                if (slipBadge > 0) {
+                                    BadgedBox(badge = { Badge { Text(slipBadge.toString()) } }) { Text("🎟") }
+                                } else {
+                                    Text("🎟")
+                                }
+                            },
+                            label = { Text("Szelvény", fontSize = 9.sp, maxLines = 1) },
+                            alwaysShowLabel = true,
+                            colors = navItemColors
+                        )
 
-                if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.NAV_FIB)) NavigationBarItem(
-                    selected = selectedTab == BottomTab.FIB,
-                    onClick = {
-                        selectedTab = BottomTab.FIB
-                        leagueFilter = null
-                    },
-                    icon = {
-                        if (fibBadge > 0) {
-                            BadgedBox(badge = { Badge { Text(fibBadge.toString()) } }) { Text("🔢") }
-                        } else {
-                            Text("🔢")
-                        }
-                    },
-                    label = { Text("Fibonacci", fontSize = 9.sp, maxLines = 1) },
-                    alwaysShowLabel = true,
-                    colors = navItemColors
-                )
+                        com.example.tippscores.data.local.UiLayout.NAV_FIB ->
+                        if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.NAV_FIB)) NavigationBarItem(
+                            selected = selectedTab == BottomTab.FIB,
+                            onClick = {
+                                selectedTab = BottomTab.FIB
+                                leagueFilter = null
+                            },
+                            icon = {
+                                if (fibBadge > 0) {
+                                    BadgedBox(badge = { Badge { Text(fibBadge.toString()) } }) { Text("🔢") }
+                                } else {
+                                    Text("🔢")
+                                }
+                            },
+                            label = { Text("Fibonacci", fontSize = 9.sp, maxLines = 1) },
+                            alwaysShowLabel = true,
+                            colors = navItemColors
+                        )
 
-                if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.NAV_TIPS)) NavigationBarItem(
-                    selected = selectedTab == BottomTab.TIPS,
-                    onClick = {
-                        selectedTab = BottomTab.TIPS
-                        leagueFilter = null
-                    },
-                    icon = { Text("💎") },
-                    label = { Text("Tippek", fontSize = 9.sp, maxLines = 1) },
-                    alwaysShowLabel = true,
-                    colors = navItemColors
-                )
+                        com.example.tippscores.data.local.UiLayout.NAV_TIPS ->
+                        if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.NAV_TIPS)) NavigationBarItem(
+                            selected = selectedTab == BottomTab.TIPS,
+                            onClick = {
+                                selectedTab = BottomTab.TIPS
+                                leagueFilter = null
+                            },
+                            icon = { Text("💎") },
+                            label = { Text("Tippek", fontSize = 9.sp, maxLines = 1) },
+                            alwaysShowLabel = true,
+                            colors = navItemColors
+                        )
 
-                if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.NAV_DASH)) NavigationBarItem(
-                    selected = selectedTab == BottomTab.DASH,
-                    onClick = {
-                        selectedTab = BottomTab.DASH
-                        leagueFilter = null
-                    },
-                    icon = { Text("📊") },
-                    label = { Text("Áttekintő", fontSize = 9.sp, maxLines = 1) },
-                    alwaysShowLabel = true,
-                    colors = navItemColors
-                )
+                        com.example.tippscores.data.local.UiLayout.NAV_DASH ->
+                        if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.NAV_DASH)) NavigationBarItem(
+                            selected = selectedTab == BottomTab.DASH,
+                            onClick = {
+                                selectedTab = BottomTab.DASH
+                                leagueFilter = null
+                            },
+                            icon = { Text("📊") },
+                            label = { Text("Áttekintő", fontSize = 9.sp, maxLines = 1) },
+                            alwaysShowLabel = true,
+                            colors = navItemColors
+                        )
 
-                if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.NAV_STATS)) NavigationBarItem(
-                    selected = selectedTab == BottomTab.STATS,
-                    onClick = {
-                        selectedTab = BottomTab.STATS
-                        leagueFilter = null
-                    },
-                    icon = { Text("📈") },
-                    label = { Text("Statisztika", fontSize = 9.sp, maxLines = 1) },
-                    alwaysShowLabel = true,
-                    colors = navItemColors
-                )
+                        com.example.tippscores.data.local.UiLayout.NAV_STATS ->
+                        if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.NAV_STATS)) NavigationBarItem(
+                            selected = selectedTab == BottomTab.STATS,
+                            onClick = {
+                                selectedTab = BottomTab.STATS
+                                leagueFilter = null
+                            },
+                            icon = { Text("📈") },
+                            label = { Text("Statisztika", fontSize = 9.sp, maxLines = 1) },
+                            alwaysShowLabel = true,
+                            colors = navItemColors
+                        )
+
+                        else -> {}
+                    }
+                    Unit
+                }
             }
         }
 
