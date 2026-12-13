@@ -388,7 +388,7 @@ class SlipStore(context: Context) {
             val legs = slip.legs.map { leg ->
                 if (leg.won != null) return@map leg
 
-                val match = matches.firstOrNull { it.id == leg.matchId } ?: return@map leg
+                val match = com.example.tippscores.domain.LegMatch.find(leg, matches) ?: return@map leg
                 val home = match.homeScore
                 val away = match.awayScore
                 if (!TipStore.isFinishedStatus(match.status) || home == null || away == null) {
