@@ -166,6 +166,8 @@ fun SlipTab(
     }
     // Az építő panel (alulról felcsúszó) nyitva van-e
     var builderOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    // A Testreszabás szerkesztő nyitva van-e
+    var customizing by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val styleContext = androidx.compose.ui.platform.LocalContext.current
     remember { com.example.tippscores.data.local.SlipCardStyle.load(styleContext); 0 }
     LaunchedEffect(draft.isEmpty()) { if (draft.isEmpty()) builderOpen = false }
@@ -946,6 +948,30 @@ fun SlipTab(
             }
         }
 
+        // ---- Testreszabás: Fibonacci fül (Sorozatok nézet) és Szelvény fül (Eszközök nézet) ----
+        if ((fibMode && viewMode == 1) || (!fibMode && viewMode == 3)) {
+            item(key = "customize-button") {
+                CustomizeButton(editing = customizing, onToggle = { customizing = !customizing })
+            }
+            if (customizing) {
+                item(key = "customize-editor") {
+                    if (fibMode) {
+                        TabEditorCard(
+                            "✎ Fibonacci fül: sorrend és láthatóság",
+                            com.example.tippscores.data.local.UiLayout.groups.first { it.scope == "fib" },
+                            com.example.tippscores.data.local.UiLayout.groups.firstOrNull { it.title.startsWith("🔢 Fibonacci fül – további") }
+                        )
+                    } else {
+                        TabEditorCard(
+                            "✎ Eszközök nézet: sorrend és láthatóság",
+                            com.example.tippscores.data.local.UiLayout.groups.first { it.scope == "slip" },
+                            com.example.tippscores.data.local.UiLayout.groups.firstOrNull { it.title.startsWith("🎟 Szelvény fül – nézetek") }
+                        )
+                    }
+                }
+            }
+        }
+
         if (viewMode == 1) {
             item {
                 Column {
@@ -973,20 +999,8 @@ fun SlipTab(
             }
         }
 
-        if (viewMode == 3) item {
-            FoldCard("💰 Bankroll", group = "slip") {
-                BankrollCard(
-                    store = bankrollStore,
-                    slips = slipsAll,
-                    version = bankrollVersion,
-                    onChanged = { bankrollVersion++ }
-                )
-            }
-        }
-
         // ---- Készülő szelvény: csak ha van készülő tipp; az Eszközök nézetben az üres állapot (gyors szelvény) ----
         // ---- Üres szelvény (gyors szelvény) az Eszközök nézetben; a készülő tippek építője a felcsúszó panelben van ----
-        if (draft.isEmpty() && viewMode == 3) item { builderTicket() }
 
         // ---- Üzenet ----
         if (infoMessage != null) {
@@ -1195,8 +1209,22 @@ fun SlipTab(
         // ---- Heti nézet (összecsukható, alapból zárt): az Előzmény nézetben ----
         if (viewMode == 2) item { SlipWeekSection(slips = slips, colors = colors) }
 
-        // ---- Eszközök (összecsukható) ----
-        if (viewMode == 3 && com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.SLIP_TOOLS)) item {
+        // ---- Eszközök nézet: a szakaszok a felhasználó sorrendjében (Testreszabás) ----
+        if (viewMode == 3) {
+            com.example.tippscores.data.local.UiLayout.ordered("slip").forEach { slipKey ->
+                when (slipKey) {
+                "slip:💰 Bankroll" -> item {
+            FoldCard("💰 Bankroll", group = "slip") {
+                BankrollCard(
+                    store = bankrollStore,
+                    slips = slipsAll,
+                    version = bankrollVersion,
+                    onChanged = { bankrollVersion++ }
+                )
+            }
+        }
+                com.example.tippscores.data.local.UiLayout.SLIP_QUICK -> if (draft.isEmpty()) item { builderTicket() }
+                com.example.tippscores.data.local.UiLayout.SLIP_TOOLS -> if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.SLIP_TOOLS)) item {
             CollapsibleTools(
                 expanded = toolsOpen,
                 onToggle = { toolsOpen = !toolsOpen },
@@ -1232,30 +1260,24 @@ fun SlipTab(
                 }
             }
         }
-
-        // ---- Összesítés és az Eszközök nézet többi kártyája ----
-        if (viewMode == 3) {
-        if (stats.settled > 0) {
-            item {
+                "slip:📊 Összesítés" -> if (stats.settled > 0) item {
                 FoldCard("📊 Összesítés", group = "slip") { SlipPerformanceCard(slips = slips, stats = stats, colors = colors) }
             }
-            item {
+                "slip:📓 Fogadási napló" -> if (stats.settled > 0) item {
                 FoldCard("📓 Fogadási napló", group = "slip") { BetJournalCard(slips = slips, colors = colors) }
             }
-            if (slips.any { sl -> sl.legs.any { it.market == com.example.tippscores.domain.BetMarkets.BUILDER && it.won != null } }) {
-                item {
+                "slip:🧩 Fogadáskészítő statisztika" -> if (stats.settled > 0 && slips.any { sl -> sl.legs.any { it.market == com.example.tippscores.domain.BetMarkets.BUILDER && it.won != null } }) item {
                     FoldCard("🧩 Fogadáskészítő statisztika", group = "slip") { BuilderStatsCard(slips = slips, colors = colors) }
                 }
-            }
-            item {
+                "slip:📐 Piac-mérleg" -> if (stats.settled > 0) item {
                 FoldCard("📐 Piac-mérleg", group = "slip") { MarketBalanceCard(slips = slips, colors = colors) }
             }
-            item {
+                "slip:📅 Profit naptár" -> if (stats.settled > 0) item {
                 FoldCard("📅 Profit naptár", group = "slip") { ProfitCalendarCard(slips = slips, colors = colors) }
             }
-            val bookmakerStats = com.example.tippscores.domain.SlipBookmakers.from(slips)
-            if (bookmakerStats.isNotEmpty()) {
-                item {
+                "slip:🏦 Fogadóirodák" -> if (stats.settled > 0) {
+                    val bookmakerStats = com.example.tippscores.domain.SlipBookmakers.from(slips)
+                    if (bookmakerStats.isNotEmpty()) item {
                     FoldCard("🏦 Fogadóirodák", group = "slip") {
                         SlipBookmakerCard(
                             stats = bookmakerStats,
@@ -1264,29 +1286,26 @@ fun SlipTab(
                         )
                     }
                 }
-            }
-            val tagStats = com.example.tippscores.domain.SlipTagStats.from(slips)
-            if (tagStats.isNotEmpty()) {
-                item {
+                }
+                "slip:🏷 Címkék" -> if (stats.settled > 0) {
+                    val tagStats = com.example.tippscores.domain.SlipTagStats.from(slips)
+                    if (tagStats.isNotEmpty()) item {
                     FoldCard("🏷 Címkék", group = "slip") { SlipTagStatsCard(stats = tagStats, colors = colors) }
                 }
-            }
-            val leagueStats = com.example.tippscores.domain.LeagueRecord.from(slips)
-            if (leagueStats.any { it.units != 0.0 }) {
-                item {
+                }
+                "slip:🏆 Ligák" -> if (stats.settled > 0) {
+                    val leagueStats = com.example.tippscores.domain.LeagueRecord.from(slips)
+                    if (leagueStats.any { it.units != 0.0 }) item {
                     FoldCard("🏆 Ligák", group = "slip") { LeagueRecordCard(stats = leagueStats, colors = colors) }
                 }
-            }
-            val teamStats = com.example.tippscores.domain.TeamRecord.from(slips)
-            if (teamStats.any { it.units != 0.0 }) {
-                item {
+                }
+                "slip:👕 Csapatok" -> if (stats.settled > 0) {
+                    val teamStats = com.example.tippscores.domain.TeamRecord.from(slips)
+                    if (teamStats.any { it.units != 0.0 }) item {
                     FoldCard("👕 Csapatok", group = "slip") { TeamRecordCard(stats = teamStats, colors = colors) }
                 }
-            }
-        }
-
-        // ---- Mentett fogadáskészítő-kombók ----
-        item {
+                }
+                "slip:🧩 Mentett fogadáskészítő-kombók" -> item {
             FoldCard("🧩 Mentett fogadáskészítő-kombók", group = "slip") {
                 SavedComboCard(
                     matches = matches,
@@ -1296,10 +1315,7 @@ fun SlipTab(
                 )
             }
         }
-
-        // ---- Sablonok ----
-        if (templates.isNotEmpty()) {
-            item {
+                "slip:📌 Mentett sablonok" -> if (templates.isNotEmpty()) item {
               FoldCard("📌 Mentett sablonok", group = "slip") {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -1338,10 +1354,14 @@ fun SlipTab(
                 }
               }
             }
+                    else -> {}
+                }
+                Unit
+            }
         }
 
 
-        }
+
 
         // ---- Előzmények (lezárt szelvények): az Előzmény nézetben ----
         if (viewMode == 2 && (settledBase.isNotEmpty() || allTags.isNotEmpty()) && com.example.tippscores.data.local.UiLayout.visible(if (fibMode) com.example.tippscores.data.local.UiLayout.FIB_HISTORY else com.example.tippscores.data.local.UiLayout.SLIP_HISTORY)) {

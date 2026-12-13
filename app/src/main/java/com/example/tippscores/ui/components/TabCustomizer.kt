@@ -119,7 +119,7 @@ fun TabOrderRows(group: UiGroup) {
 
 /** A Testreszabás gombbal nyíló kártya: egy rendezhető csoport sorai. */
 @Composable
-fun TabEditorCard(title: String, group: UiGroup) {
+fun TabEditorCard(title: String, group: UiGroup, extra: UiGroup? = null) {
     val colors = LocalAppColors.current
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -131,6 +131,28 @@ fun TabEditorCard(title: String, group: UiGroup) {
             Text(title, color = colors.primaryText, fontWeight = FontWeight.Bold, fontSize = 13.sp)
             Spacer(Modifier.height(6.dp))
             TabOrderRows(group)
+            if (extra != null) {
+                Spacer(Modifier.height(8.dp))
+                Text(extra.title, color = colors.secondaryText, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                extra.items.forEach { item ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 1.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val context = LocalContext.current
+                        Switch(
+                            checked = UiLayout.visible(item.key),
+                            onCheckedChange = { UiLayout.set(context, item.key, it) }
+                        )
+                        Text(
+                            item.label,
+                            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                            color = if (UiLayout.visible(item.key)) colors.primaryText else colors.tertiaryText,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+            }
         }
     }
 }

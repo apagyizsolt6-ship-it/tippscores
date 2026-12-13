@@ -92,6 +92,7 @@ fun FibPanel(
     var fieldText by remember { mutableStateOf("") }
 
     Column(modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+        val secInfo: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
         if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.FIB_INFO)) {
         Text(
             "Klasszikus mód: 1, 2, 3, 5, 8, 13 … egység (a második „1” kimarad). Van Fibo 5.5, Fibo 7.5 és egyéni táblázat is " +
@@ -101,7 +102,9 @@ fun FibPanel(
         )
         Spacer(Modifier.height(8.dp))
         }
+        }
 
+        val secRisk: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
         if (list.isNotEmpty() && com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.FIB_RISK)) {
             val rk = FibSeries.risk(slips, list)
             Surface(
@@ -134,7 +137,9 @@ fun FibPanel(
                 }
             }
         }
+        }
 
+        val secLimits: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
         if (list.isNotEmpty() && com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.FIB_LIMITS)) {
             val lvCap = store.maxLevel()
             val exCap = store.maxExposurePct()
@@ -166,7 +171,9 @@ fun FibPanel(
                 }
             }
         }
+        }
 
+        val secSeries: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
         if (list.isEmpty()) {
             Text("Még nincs sorozat. Adj hozzá egyet lent (pl. 1GG35).", color = colors.tertiaryText, fontSize = 12.sp)
         }
@@ -433,7 +440,9 @@ fun FibPanel(
                 }
             }
         }
+        }
 
+        val secNew: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
         if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.FIB_NEW)) {
         Text("Új sorozat", color = colors.primaryText, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         Row(modifier = Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -463,7 +472,9 @@ fun FibPanel(
             color = colors.tertiaryText, fontSize = 10.sp, modifier = Modifier.padding(top = 2.dp)
         )
         }
+        }
 
+        val secPick: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
         // ---- Meccsajánló az aktív sorozat piacához ----
         val actCfg = store.activeConfig()
         val pickerOn = com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.FIB_PICKER)
@@ -555,6 +566,15 @@ fun FibPanel(
                     Text("Érték szerint rendezve. A becslés a piac gólvonalából és az 1X2 szorzókból jön (nem pontos modell). Koppintásra a meccs a szelvényre kerül.", color = colors.tertiaryText, fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp))
                 }
             }
+        }
+        }
+
+        val fibSecs = mapOf(
+            com.example.tippscores.data.local.UiLayout.FIB_INFO to secInfo, com.example.tippscores.data.local.UiLayout.FIB_RISK to secRisk, com.example.tippscores.data.local.UiLayout.FIB_LIMITS to secLimits,
+            com.example.tippscores.data.local.UiLayout.FIB_SERIES to secSeries, com.example.tippscores.data.local.UiLayout.FIB_NEW to secNew, com.example.tippscores.data.local.UiLayout.FIB_PICKER to secPick
+        )
+        com.example.tippscores.data.local.UiLayout.ordered("fib").forEach { secKey ->
+            androidx.compose.runtime.key(secKey) { fibSecs[secKey]?.invoke(this@Column) }
         }
     }
 
