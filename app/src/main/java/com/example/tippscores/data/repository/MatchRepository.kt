@@ -679,11 +679,24 @@ class MatchRepository(
      */
     private val missingLiveSince = HashMap<String, Long>()
 
+    /**
+     * Az utolsó frissítés ideje ebben a futásban. Ha az app újraindult, vagy régen frissült, az adatbázisban
+     * maradt "élő" sorok elavultak (pl. tegnap esti meccsek 89'-nál megakadva): azokat nem szabad megtartani.
+     */
+    @Volatile
+    private var lastRetainCheckAt = 0L
+
     private fun retainMissingLive(
         previousById: Map<String, MatchEntity>,
         presentIds: Set<String>
     ): List<MatchEntity> {
         val now = System.currentTimeMillis()
+        val last = lastRetainCheckAt
+        lastRetainCheckAt = now
+        if (last == 0L || now - last > MISSING_LIVE_GRACE_MS) {
+            synchronized(missingLiveSince) { missingLiveSince.clear() }
+            return emptyList()
+        }
         synchronized(missingLiveSince) {
             // Visszatért meccsek naplózása (a Diagnosztikában látszik, mennyi ideig hiányzott).
             missingLiveSince.entries.filter { it.key in presentIds }.forEach { (id, since) ->
