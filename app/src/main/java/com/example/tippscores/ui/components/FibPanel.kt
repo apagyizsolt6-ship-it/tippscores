@@ -4,6 +4,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -163,22 +165,47 @@ fun FibPanel(
             val adv = FibSeries.advice(st, cfg, null)
             val isActive = cfg.label.equals(active, true)
             val toolsOpen = cfg.label in toolsRaw.split("|")
+            // Kártyastílus (Szelvények nézet "Kártya:" választója): 0 = Klasszikus, 1 = Chip, 2 = Jegy, 3 = Színes fejléc
+            val sty = com.example.tippscores.data.local.SlipCardStyle.style
+            val pendLive = st.pending?.legs?.any { lg -> matches.firstOrNull { it.id == lg.matchId }?.isLive == true } == true
+            val serColor = when {
+                st.pending != null && pendLive -> Color(0xFFF0A04B)
+                st.pending != null -> Color(0xFF0D9488)
+                else -> Color(0xFF64748B)
+            }
+            val hdrText = if (sty == 3) Color.White else colors.primaryText
+            val hdrSub = if (sty == 3) Color.White.copy(alpha = 0.9f) else colors.secondaryText
             Surface(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                shape = RoundedCornerShape(12.dp),
-                color = colors.chipBackground
+                shape = RoundedCornerShape(if (sty == 0) 12.dp else 16.dp),
+                color = if (sty == 0) colors.chipBackground else colors.cardBackground,
+                shadowElevation = when (sty) { 0 -> 0.dp; 1 -> 2.dp; else -> 3.dp }
             ) {
                 Column(modifier = Modifier.padding(10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = if (sty == 3) Modifier.fillMaxWidth().background(serColor, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 8.dp) else Modifier,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (sty == 1) {
+                            Box(modifier = Modifier.padding(end = 8.dp).size(10.dp).background(serColor, androidx.compose.foundation.shape.CircleShape))
+                        } else if (sty == 2) {
+                            Surface(shape = RoundedCornerShape(8.dp), color = serColor, modifier = Modifier.padding(end = 8.dp)) {
+                                Text(
+                                    "${st.level}. SZINT",
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1
+                                )
+                            }
+                        }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                "#${cfg.label}", color = colors.primaryText,
+                                "#${cfg.label}", color = hdrText,
                                 fontSize = 15.sp, fontWeight = FontWeight.ExtraBold
                             )
                             Text(
                                 if (st.pending != null) "${st.level}. szint · függő: ${FibSeries.money(st.pending.stake.toDouble())}"
                                 else "${st.level}. szint · tét: " + (if (adv.recovery) "≥ " else "") + FibSeries.money(adv.stake.toDouble()),
-                                color = colors.secondaryText, fontSize = 11.sp, maxLines = 1
+                                color = hdrSub, fontSize = 11.sp, maxLines = 1
                             )
                         }
                         Surface(
@@ -199,7 +226,7 @@ fun FibPanel(
                         }
                         Text(
                             if (isActive) "● Aktív" else "○ Aktívvá tesz",
-                            color = if (isActive) FibGood else colors.secondaryText,
+                            color = if (sty == 3) Color.White else if (isActive) FibGood else colors.secondaryText,
                             fontSize = 12.sp, fontWeight = FontWeight.Bold,
                             modifier = Modifier.clickable {
                                 store.setActive(if (isActive) null else cfg.label); onChanged()
