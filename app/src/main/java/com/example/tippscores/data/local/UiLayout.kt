@@ -131,6 +131,8 @@ object UiLayout {
     const val NAV_DASH = "nav_dash"
     const val NAV_STATS = "nav_stats"
     const val SLIP_BANKROLL = "slip:💰 Bankroll"
+    const val SLIP_QUICK = "slip_quick"
+    const val FIB_SERIES = "fib_series"
     const val SLIP_OPEN = "slip_open"
     const val SLIP_HISTORY = "slip_history"
     const val SLIP_TOOLS = "slip_tools"
@@ -228,25 +230,31 @@ object UiLayout {
             UiItem(DASH_EDIT, "Testreszabás gomb"),
             UiItem(DASH_FAB, "Lebegő „＋ Szelvény” gomb")
         ) + DashboardPrefs.DEFAULT_ORDER.map { UiItem("dash:$it", DashboardPrefs.title(it)) }),
-        UiGroup("🎟 Szelvény fül", listOf(
-            UiItem(SLIP_BANKROLL, "Bankroll"),
+        UiGroup("🎟 Szelvény fül – nézetek", listOf(
             UiItem(SLIP_OPEN, "Nyitott szelvények"),
-            UiItem(SLIP_TOOLS, "Eszközök"),
             UiItem(SLIP_HISTORY, "Előzmények")
+        )),
+        UiGroup("🎟 Szelvény fül – Eszközök nézet (sorrend)", listOf(
+            UiItem(SLIP_BANKROLL, "Bankroll"),
+            UiItem(SLIP_QUICK, "Gyors szelvény (üres szelvény)"),
+            UiItem(SLIP_TOOLS, "Eszközök")
         ) + card("slip",
-            "📊 Összesítés", "📓 Fogadási napló", "🧩 Fogadáskészítő statisztika", "📅 Profit naptár",
+            "📊 Összesítés", "📓 Fogadási napló", "🧩 Fogadáskészítő statisztika", "📐 Piac-mérleg", "📅 Profit naptár",
             "🏦 Fogadóirodák", "🏷 Címkék", "🏆 Ligák", "👕 Csapatok",
-            "🧩 Mentett fogadáskészítő-kombók", "📌 Mentett sablonok")),
-        UiGroup("🔢 Fibonacci fül", listOf(
-            UiItem(FIB_STRIP, "Felső sáv (Keret / Kint van / Mai eredmény)"),
+            "🧩 Mentett fogadáskészítő-kombók", "📌 Mentett sablonok"), scope = "slip", fixed = setOf(SLIP_QUICK)),
+        UiGroup("🔢 Fibonacci fül – szakaszok (sorrend)", listOf(
             UiItem(FIB_INFO, "Leírás a tetején"),
             UiItem(FIB_RISK, "Együttes kockázat"),
             UiItem(FIB_LIMITS, "Korlátok (szint / kitettség)"),
+            UiItem(FIB_SERIES, "Sorozat-kártyák"),
+            UiItem(FIB_NEW, "Új sorozat űrlap"),
+            UiItem(FIB_PICKER, "Meccsajánló")
+        ), scope = "fib", fixed = setOf(FIB_SERIES)),
+        UiGroup("🔢 Fibonacci fül – további elemek", listOf(
+            UiItem(FIB_STRIP, "Felső sáv (Keret / Kint van / Mai eredmény)"),
             UiItem(FIB_STAIRS, "Lépcső (szintek oszlopai)"),
             UiItem(FIB_SETTINGS, "Sorozat beállításai (Mód, Egység, Szint, Piac…)"),
             UiItem(FIB_TOOLS, "Elemzés / Grafikon / Kalkulátor / Körök / Export"),
-            UiItem(FIB_PICKER, "Meccsajánló"),
-            UiItem(FIB_NEW, "Új sorozat űrlap"),
             UiItem(FIB_OPEN, "Nyitott Fibonacci-szelvények"),
             UiItem(FIB_TODAY, "„Lezárt ma” sor"),
             UiItem(FIB_HISTORY, "Előzmény")
