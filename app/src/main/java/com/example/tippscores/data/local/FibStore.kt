@@ -50,12 +50,31 @@ class FibStore(context: Context) {
     /** Kézi szint: a megadott szinttől számol tovább (a korábbi szelvényeket figyelmen kívül hagyja). */
     fun setLevel(label: String, level: Int) {
         val cfg = all().firstOrNull { it.label.equals(label, true) } ?: return
-        val lv = level.coerceIn(1, 60)
+        val lv = level.coerceIn(1, 60).coerceAtMost(FibSeries.lastLevel(cfg))
         update(
             cfg.copy(
                 overrideLevel = lv,
                 overrideAt = System.currentTimeMillis(),
-                overrideLoss = FibSeries.lossBefore(lv, cfg.unit)
+                overrideLoss = FibSeries.lossBeforeCfg(cfg, lv)
+            )
+        )
+    }
+
+    /** Számítási mód beállítása (0 klasszikus, 1 Fibo 5.5, 2 Fibo 7.5, 3 egyéni). A kézi szint törlődik. */
+    fun setMode(label: String, mode: Int) {
+        val cfg = all().firstOrNull { it.label.equals(label, true) } ?: return
+        update(cfg.copy(mode = mode.coerceIn(0, 3), overrideLevel = 0, overrideAt = 0L, overrideLoss = 0.0))
+    }
+
+    /** Egyéni tábla és célszorzó mentése (a mód 3 lesz). */
+    fun setCustom(label: String, stakes: List<Long>, targetOdd: Double) {
+        val cfg = all().firstOrNull { it.label.equals(label, true) } ?: return
+        val clean = stakes.filter { it > 0L }.take(FibSeries.MAX_CUSTOM_LEVELS)
+        if (clean.isEmpty()) return
+        update(
+            cfg.copy(
+                mode = 3, custom = clean, targetOdd = targetOdd.coerceIn(0.0, 100.0),
+                overrideLevel = 0, overrideAt = 0L, overrideLoss = 0.0
             )
         )
     }
