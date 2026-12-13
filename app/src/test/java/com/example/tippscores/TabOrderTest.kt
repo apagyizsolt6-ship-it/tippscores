@@ -28,4 +28,15 @@ class TabOrderTest {
         assertTrue(UiLayout.NAV_ALL in g.fixed)
         assertEquals(UiLayout.NAV_ALL, UiLayout.ordered("nav").first())
     }
+
+    @Test
+    fun fibAndSlipGroups_areOrderable() {
+        val fib = UiLayout.groups.first { it.scope == "fib" }
+        assertTrue(UiLayout.FIB_SERIES in fib.fixed)
+        assertEquals(fib.items.map { it.key }, UiLayout.ordered("fib"))
+        val slip = UiLayout.groups.first { it.scope == "slip" }
+        assertTrue(slip.items.any { it.key == UiLayout.SLIP_BANKROLL })
+        assertTrue(slip.items.any { it.key == "slip:📐 Piac-mérleg" })
+        assertEquals(slip.items.map { it.key }, UiLayout.ordered("slip"))
+    }
 }
