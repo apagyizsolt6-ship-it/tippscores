@@ -167,7 +167,6 @@ fun SlipTab(
     // Az építő panel (alulról felcsúszó) nyitva van-e
     var builderOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     // A Testreszabás szerkesztő nyitva van-e
-    var customizing by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val styleContext = androidx.compose.ui.platform.LocalContext.current
     remember { com.example.tippscores.data.local.SlipCardStyle.load(styleContext); 0 }
     LaunchedEffect(draft.isEmpty()) { if (draft.isEmpty()) builderOpen = false }
@@ -942,30 +941,6 @@ fun SlipTab(
                             maxLines = 1,
                             fontWeight = FontWeight.ExtraBold,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                        )
-                    }
-                }
-            }
-        }
-
-        // ---- Testreszabás: Fibonacci fül (Sorozatok nézet) és Szelvény fül (Eszközök nézet) ----
-        if ((fibMode && viewMode == 1) || (!fibMode && viewMode == 3)) {
-            item(key = "customize-button") {
-                CustomizeButton(editing = customizing, onToggle = { customizing = !customizing })
-            }
-            if (customizing) {
-                item(key = "customize-editor") {
-                    if (fibMode) {
-                        TabEditorCard(
-                            "✎ Fibonacci fül: sorrend és láthatóság",
-                            com.example.tippscores.data.local.UiLayout.groups.first { it.scope == "fib" },
-                            com.example.tippscores.data.local.UiLayout.groups.firstOrNull { it.title.startsWith("🔢 Fibonacci fül – további") }
-                        )
-                    } else {
-                        TabEditorCard(
-                            "✎ Eszközök nézet: sorrend és láthatóság",
-                            com.example.tippscores.data.local.UiLayout.groups.first { it.scope == "slip" },
-                            com.example.tippscores.data.local.UiLayout.groups.firstOrNull { it.title.startsWith("🎟 Szelvény fül – Előzmény") }
                         )
                     }
                 }

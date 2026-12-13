@@ -63,7 +63,6 @@ fun ReportTab(slipVersion: Int) {
     val context = LocalContext.current
 
     var periodIndex by remember { mutableIntStateOf(0) }
-    var editing by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
 
     // A tárak feldolgozása háttérszálon, mielőtt a kártyák megjelennek
     val warm by androidx.compose.runtime.produceState(false) {
@@ -110,16 +109,6 @@ fun ReportTab(slipVersion: Int) {
                         )
                     }
                 }
-            }
-        }
-
-        item { CustomizeButton(editing = editing, onToggle = { editing = !editing }) }
-        if (editing) {
-            item {
-                TabEditorCard(
-                    "✎ Kártyák sorrendje és láthatósága",
-                    com.example.tippscores.data.local.UiLayout.groups.first { it.scope == "stats" }
-                )
             }
         }
 
