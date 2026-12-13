@@ -183,7 +183,7 @@ fun FibPanel(
             val adv = FibSeries.advice(st, cfg, null)
             val isActive = cfg.label.equals(active, true)
             val toolsOpen = cfg.label in toolsRaw.split("|")
-            // Kártyastílus (Szelvények nézet "Kártya:" választója): 0 = Klasszikus, 1 = Chip, 2 = Jegy, 3 = Színes fejléc
+            // Kártyastílus (Szelvények nézet "Kártya:" választója): 0 = Klasszikus, 1 = Chip, 2 = Jegy, 3 = Színes fejléc, 4–9 = új stílusok
             val sty = com.example.tippscores.data.local.SlipCardStyle.style
             val pendLive = st.pending?.legs?.any { lg -> com.example.tippscores.domain.LegMatch.find(lg, matches)?.isLive == true } == true
             val serColor = when {
@@ -214,6 +214,8 @@ fun FibPanel(
                                     color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1
                                 )
                             }
+                        } else if (sty >= 4) {
+                            SlipSkinLevelTag(sty, st.level, serColor, Modifier.padding(end = 8.dp))
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {

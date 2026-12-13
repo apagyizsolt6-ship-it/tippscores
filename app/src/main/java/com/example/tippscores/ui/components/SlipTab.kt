@@ -355,14 +355,9 @@ fun SlipTab(
     }
 
     val builderTicket: @Composable () -> Unit = {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = TicketEdgeShape(),
-                color = colors.cardBackground,
-                shadowElevation = 5.dp
-            ) {
+            SlipBuilderSurface(colors) {
                 Column(modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 20.dp, bottom = 20.dp)) {
-                    TicketTitle(
+                    SlipBuilderTitle(
                         title = "SZELVÉNY",
                         right = if (draft.isEmpty()) "üres" else "${draft.size} tipp • piszkozat",
                         colors = colors
@@ -388,7 +383,7 @@ fun SlipTab(
                         Spacer(Modifier.height(8.dp))
 
                         draft.forEachIndexed { index, leg ->
-                            TicketLegRow(index = index + 1, leg = leg, matches = matches, colors = colors, onRemove = {
+                            SlipBuilderLegRow(index = index + 1, leg = leg, matches = matches, colors = colors, onRemove = {
                                 store.removeFromDraft(leg.matchId)
                                 changed()
                             })
@@ -1089,27 +1084,7 @@ fun SlipTab(
                 if (fibMode) com.example.tippscores.data.local.UiLayout.FIB_OPEN else com.example.tippscores.data.local.UiLayout.SLIP_OPEN
             )) {
             item { OpenSlipsStrip(openSum, colors) }
-            item(key = "card-style-picker") {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Kártya:", color = colors.secondaryText, fontSize = 11.sp)
-                    com.example.tippscores.data.local.SlipCardStyle.NAMES.forEachIndexed { idx, name ->
-                        val sel = com.example.tippscores.data.local.SlipCardStyle.style == idx
-                        Surface(
-                            modifier = Modifier.weight(1f).clickable { com.example.tippscores.data.local.SlipCardStyle.set(styleContext, idx) },
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (sel) Color(0xFF2563EB) else colors.chipBackground
-                        ) {
-                            Text(
-                                name,
-                                modifier = Modifier.padding(vertical = 6.dp).fillMaxWidth(),
-                                textAlign = TextAlign.Center,
-                                color = if (sel) Color.White else colors.primaryText,
-                                fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1
-                            )
-                        }
-                    }
-                }
-            }
+            item(key = "card-style-picker") { SlipCardStylePicker(colors) }
             listOf(Triple("Élő", openLive, Color(0xFFD64545)), Triple("Hamarosan", openSoon, Color(0xFFE08A00))).forEach { (groupName, groupSlips, groupColor) ->
               if (groupSlips.isNotEmpty()) {
                 item(key = "open-hdr-$groupName") {
@@ -1360,6 +1335,7 @@ fun SlipTab(
                         "📜 Előzmények", settledAll.size, null, colors,
                         open = historyOpen, onToggle = { historyOpen = !historyOpen }
                     )
+                    if (historyOpen) SlipCardStylePicker(colors)
                     if (historyOpen) SlipTagFilterRow(
                         tags = allTags,
                         selected = tagFilter,

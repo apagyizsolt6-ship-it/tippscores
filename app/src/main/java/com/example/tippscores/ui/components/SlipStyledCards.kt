@@ -63,7 +63,7 @@ private fun legColor(st: LegNow?, colors: AppColorScheme): Color = when (st) {
 }
 
 /**
- * A szelvény kártyája a választott stílusban (1 = Chip, 2 = Jegy, 3 = Színes fejléc).
+ * A szelvény kártyája a választott stílusban (1 = Chip, 2 = Jegy, 3 = Színes fejléc, 4–9 = új stílusok: SlipSkins.kt).
  * A részletes tartalom (lábak jegyzettel, műveletek, kiszállás) a "Részletek és műveletek" alatt nyílik meg.
  */
 @Composable
@@ -148,8 +148,12 @@ fun SlipStyledCard(
             slip, matches, colors, now, legStates, chance, folded, onFold, detail, mood, open,
             title, sub, stateLabel, shortId, rightMain, rightColor, rightSub
         )
-        else -> HeaderCard(
+        3 -> HeaderCard(
             slip, matches, colors, now, legStates, chance, folded, onFold, detail, mood, open,
+            title, sub, stateLabel, shortId, rightMain, rightColor, rightSub
+        )
+        else -> SkinnedSlipCard(
+            style, slip, matches, colors, now, legStates, chance, folded, onFold, detail, mood, open,
             title, sub, stateLabel, shortId, rightMain, rightColor, rightSub
         )
     }
@@ -269,7 +273,7 @@ private fun NowRow(now: SlipNowResult, chance: Double?, open: Boolean, colors: A
 
 /** A "Részletek és műveletek" kapcsoló: alatta a régi, teljes tartalom (jegyzetek, Újra, szerkesztés, kiszállás…). */
 @Composable
-private fun DetailsSection(slipId: String, colors: AppColorScheme, detail: @Composable (Modifier) -> Unit) {
+internal fun DetailsSection(slipId: String, colors: AppColorScheme, detail: @Composable (Modifier) -> Unit) {
     var shown by rememberSaveable(slipId) { mutableStateOf(false) }
     Text(
         if (shown) "Részletek és műveletek ▴" else "Részletek és műveletek ▾",
