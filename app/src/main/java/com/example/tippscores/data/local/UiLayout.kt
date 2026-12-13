@@ -9,7 +9,14 @@ import androidx.compose.runtime.setValue
 data class UiItem(val key: String, val label: String)
 
 /** Egy csoport (fül) kapcsolható elemekkel. */
-data class UiGroup(val title: String, val items: List<UiItem>)
+data class UiGroup(
+    val title: String,
+    val items: List<UiItem>,
+    /** Ha meg van adva, a csoport elemei átrendezhetők (a Testreszabás gombbal / a Megjelenésben). */
+    val scope: String? = null,
+    /** A rendezhető csoport azon elemei, amelyek nem rejthetők el (csak mozgathatók). */
+    val fixed: Set<String> = emptySet()
+)
 
 /**
  * A felület testreszabása: az elrejtett elemek kulcsai. Alapból semmi sincs elrejtve (= az "Alap" nézet).
@@ -62,6 +69,7 @@ object UiLayout {
     fun ensureLoaded(context: Context) {
         if (loaded) return
         loaded = true
+        TabOrder.ensureLoaded(context)
         try {
             profiles = decodeProfiles(
                 context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -104,6 +112,7 @@ object UiLayout {
     const val SEARCH = "search"
     const val SUMMARY_CARD = "summary_card"
     const val NAV_LIVE = "nav_live"
+    const val NAV_ALL = "nav_all"
     const val NAV_SLIP = "nav_slip"
     const val NAV_FIB = "nav_fib"
     const val FIB_STRIP = "fib_strip"
@@ -151,6 +160,21 @@ object UiLayout {
     private fun card(prefix: String, vararg titles: String) =
         titles.map { UiItem("$prefix:$it", it) }
 
+    /** A Statisztika fül kártyái az alapsorrendben (a címük egyben a kulcsuk része: "stats:cím"). */
+    val STATS_TITLES: List<String> = listOf(
+        "🤖 Bot", "🧪 Stratégia labor", "📅 Szezon adatok", "🎯 Esélyes tippek elemzése", "🎫 Szelvények",
+        "💡 Tippek", "🧠 Modell", "⏪ Visszatesztelés", "📊 Teljesítmény", "🎛 Szűrőhangoló",
+        "🔮 Mi lett volna, ha", "📈 CLV", "🗓 Havi összesítő", "🏦 Fogadóirodák", "💹 Tőkegörbe",
+        "⚠ Kockázat", "😤 Tilt-figyelő", "📆 Éves riport", "🏆 Ligák pontossága",
+        "🕘 Javaslat-előzmények", "ℹ Adatforrás", "🌍 Liga profilok"
+    )
+
+    /** Egy rendezhető csoport elemei a felhasználó sorrendjében (kulcsok). */
+    fun ordered(scope: String): List<String> {
+        val g = groups.firstOrNull { it.scope == scope } ?: return emptyList()
+        return TabOrder.order(scope, g.items.map { it.key })
+    }
+
     val groups: List<UiGroup> = listOf(
         UiGroup("⚽ Meccslista – fejléc", listOf(
             UiItem(HDR_DATE, "Dátum a fejlécben"),
@@ -168,7 +192,8 @@ object UiLayout {
             UiItem(SUMMARY_CARD, "Dátum / meccsszám kártya"),
             UiItem(ROW_FORECAST, "Meccssor: várható szöglet / lap")
         )),
-        UiGroup("🔻 Alsó sáv", listOf(
+        UiGroup("🔻 Alsó sáv (sorrend és láthatóság)", listOf(
+            UiItem(NAV_ALL, "Meccslista"),
             UiItem(NAV_FAV, "Kedvencek"),
             UiItem(NAV_LIVE, "Élő"),
             UiItem(NAV_SLIP, "Szelvény"),
@@ -176,7 +201,7 @@ object UiLayout {
             UiItem(NAV_TIPS, "Tippek"),
             UiItem(NAV_DASH, "Áttekintő"),
             UiItem(NAV_STATS, "Statisztika")
-        )),
+        ), scope = "nav", fixed = setOf(NAV_ALL)),
         UiGroup("🔴 Élő fül", listOf(
             UiItem(LIVE_SUMMARY, "Élő összefoglaló sáv"),
             UiItem(LIVE_SLIPS, "Nyitott szelvényeim élőben"),
@@ -226,12 +251,7 @@ object UiLayout {
             UiItem(FIB_TODAY, "„Lezárt ma” sor"),
             UiItem(FIB_HISTORY, "Előzmény")
         )),
-        UiGroup("📈 Statisztika fül", card("stats",
-            "🤖 Bot", "🧪 Stratégia labor", "📅 Szezon adatok", "🎯 Esélyes tippek elemzése", "🎫 Szelvények",
-            "💡 Tippek", "🧠 Modell", "⏪ Visszatesztelés", "📊 Teljesítmény", "🎛 Szűrőhangoló",
-            "🔮 Mi lett volna, ha", "📈 CLV", "🗓 Havi összesítő", "🏦 Fogadóirodák", "💹 Tőkegörbe",
-            "⚠ Kockázat", "😤 Tilt-figyelő", "📆 Éves riport", "🏆 Ligák pontossága",
-            "🕘 Javaslat-előzmények", "ℹ Adatforrás", "🌍 Liga profilok"))
+        UiGroup("📈 Statisztika fül", STATS_TITLES.map { UiItem("stats:$it", it) }, scope = "stats")
     )
 
     /** Előre elkészített nézetek: név -> az elrejtendő kulcsok. Az "Alap" mindent mutat. */
