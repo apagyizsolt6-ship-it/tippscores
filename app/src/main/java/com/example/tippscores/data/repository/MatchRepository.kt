@@ -152,6 +152,7 @@ class MatchRepository(
                     val have =
                         sortedEntities.map { it.id }.toHashSet()
 
+                    val haveById = sortedEntities.associateBy { it.id }
                     val extra =
                         buildEntities(
                             leagues = liveResponse.data?.leagues.orEmpty(),
@@ -159,7 +160,10 @@ class MatchRepository(
                             forceLive = false,
                             previousById = previousById,
                             teamLogos = emptyMap()
-                        ).filter {
+                        ).map { e ->
+                            val f = haveById[e.id]
+                            if (f != null && (f.homeTeam != e.homeTeam || f.awayTeam != e.awayTeam)) e.copy(id = uniqueIdFor(e)) else e
+                        }.filter {
                             it.id !in have &&
                                 it.isLive &&
                                 !TipStore.isFinishedStatus(it.status)
@@ -1135,8 +1139,39 @@ class MatchRepository(
             }
         }
 
-        return result
+        return dedupeIds(result)
     }
+
+    /**
+     * A feedben előfordulhat, hogy két különböző meccs ugyanazt az azonosítót kapja; az adatbázis egy azonosítóhoz
+     * egy sort tárol, így az egyik eltűnne a listából (és a szelvény másik meccs állását mutatná).
+     * Ilyenkor a későbbi meccs egyedi azonosítót kap. Ugyanaz a meccs kétszer: egyszer marad.
+     */
+    private fun dedupeIds(list: List<MatchEntity>): List<MatchEntity> {
+        val seen = HashMap<String, MatchEntity>()
+        val out = ArrayList<MatchEntity>(list.size)
+        for (e in list) {
+            val first = seen[e.id]
+            if (first == null) {
+                seen[e.id] = e
+                out.add(e)
+            } else if (first.homeTeam == e.homeTeam && first.awayTeam == e.awayTeam) {
+                // ugyanaz a meccs többször: marad az első
+            } else {
+                val uid = uniqueIdFor(e)
+                AppLog.warn("AzonosítóÜtközés", LiveDropout("${first.homeTeam} – ${first.awayTeam} és ${e.homeTeam} – ${e.awayTeam} ugyanazt az azonosítót kapta"))
+                if (seen[uid] == null) {
+                    val fixed = e.copy(id = uid)
+                    seen[uid] = fixed
+                    out.add(fixed)
+                }
+            }
+        }
+        return out
+    }
+
+    private fun uniqueIdFor(e: MatchEntity): String =
+        e.id + "~" + Integer.toHexString((e.homeTeam + "|" + e.awayTeam).hashCode())
 
     // ========================================================
     // BAJNOKSÁG / ORSZÁG
