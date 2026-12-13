@@ -10,7 +10,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Surface
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -155,4 +159,61 @@ fun TabEditorCard(title: String, group: UiGroup, extra: UiGroup? = null) {
             }
         }
     }
+}
+
+/** A felső sávi „✎” gomb ablaka: az adott fül átrendezhető és kapcsolható elemei egy helyen. */
+@Composable
+fun TabEditDialog(tab: String, onDismiss: () -> Unit) {
+    val colors = LocalAppColors.current
+    val context = LocalContext.current
+    val groups = UiLayout.groupsForTab(tab)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("✎ Testreszabás") },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                if (tab == "DASH") {
+                    Text(
+                        "Az Áttekintő kártyáinak sorrendjét a lap tetején lévő „✎ Testreszabás” gomb állítja.",
+                        color = colors.secondaryText, fontSize = 12.sp
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
+                if (groups.isEmpty()) {
+                    Text("Ennél a fülnél nincs átrendezhető elem.", color = colors.secondaryText, fontSize = 12.sp)
+                }
+                groups.forEach { g ->
+                    Spacer(Modifier.height(6.dp))
+                    Text(g.title, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    if (g.scope != null) {
+                        TabOrderRows(g)
+                    } else {
+                        g.items.forEach { item ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 1.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Switch(
+                                    checked = UiLayout.visible(item.key),
+                                    onCheckedChange = { UiLayout.set(context, item.key, it) }
+                                )
+                                Text(
+                                    item.label,
+                                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                                    color = if (UiLayout.visible(item.key)) colors.primaryText else colors.tertiaryText,
+                                    fontSize = 12.sp
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "Az alsó sáv sorrendje: Beállítások → Megjelenés → Alsó sáv.",
+                    color = colors.tertiaryText, fontSize = 10.sp
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Kész") } }
+    )
 }

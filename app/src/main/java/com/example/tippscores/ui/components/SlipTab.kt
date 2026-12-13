@@ -965,7 +965,7 @@ fun SlipTab(
                         TabEditorCard(
                             "✎ Eszközök nézet: sorrend és láthatóság",
                             com.example.tippscores.data.local.UiLayout.groups.first { it.scope == "slip" },
-                            com.example.tippscores.data.local.UiLayout.groups.firstOrNull { it.title.startsWith("🎟 Szelvény fül – nézetek") }
+                            com.example.tippscores.data.local.UiLayout.groups.firstOrNull { it.title.startsWith("🎟 Szelvény fül – Előzmény") }
                         )
                     }
                 }
@@ -1009,6 +1009,7 @@ fun SlipTab(
             }
         }
 
+        val secSaved: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {
         // ---- Mentett, még nem feladott szelvények ----
         if (savedSlips.isNotEmpty() && viewMode == 0) {
             item {
@@ -1106,7 +1107,8 @@ fun SlipTab(
                 }
             }
         }
-
+        }
+        val secOpen: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {
         // ---- Nyitott szelvények (legfelül, kompakt kártyákkal) ----
         if (viewMode <= 1 && openSlips.isNotEmpty() && com.example.tippscores.data.local.UiLayout.visible(
                 if (fibMode) com.example.tippscores.data.local.UiLayout.FIB_OPEN else com.example.tippscores.data.local.UiLayout.SLIP_OPEN
@@ -1190,10 +1192,11 @@ fun SlipTab(
               }
             }
         }
-
+        }
+        val secToday: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {
         // ---- Lezárt ma: összegzés, koppintásra az Előzmény nézet ----
         if (viewMode <= 1 && todaySettled.isNotEmpty() &&
-            (!fibMode || com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.FIB_TODAY))
+            com.example.tippscores.data.local.UiLayout.visible(if (fibMode) com.example.tippscores.data.local.UiLayout.FIB_TODAY else com.example.tippscores.data.local.UiLayout.SLIP_TODAY)
         ) {
             item(key = "today-closed") {
                 SlipTodayClosedRow(
@@ -1203,6 +1206,17 @@ fun SlipTab(
                     colors = colors,
                     onClick = { viewMode = 2 }
                 )
+            }
+        }
+        }
+        // A fő nézet szakaszai: a Szelvény fülön a felhasználó sorrendjében, a Fibonacci fülön fixen
+        val mainOrder = if (fibMode) listOf(com.example.tippscores.data.local.UiLayout.SLIP_OPEN, com.example.tippscores.data.local.UiLayout.SLIP_TODAY) else com.example.tippscores.data.local.UiLayout.ordered("slipMain")
+        mainOrder.forEach { mainKey ->
+            when (mainKey) {
+                com.example.tippscores.data.local.UiLayout.SLIP_SAVED -> secSaved()
+                com.example.tippscores.data.local.UiLayout.SLIP_OPEN -> secOpen()
+                com.example.tippscores.data.local.UiLayout.SLIP_TODAY -> secToday()
+                else -> {}
             }
         }
 
