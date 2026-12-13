@@ -57,4 +57,11 @@ class TabOrderTest {
         assertTrue(UiLayout.groupsForTab("SLIP").any { it.scope == "slip" })
         assertTrue(UiLayout.groupsForTab("STATS").any { it.scope == "stats" })
     }
+
+    @Test
+    fun cardHome_groupsAreOrderable() {
+        assertTrue(UiLayout.groupsForTab("CARD").any { it.scope == "card" })
+        assertEquals(listOf(UiLayout.CARD_TABS, UiLayout.CARD_FILTERS), UiLayout.ordered("card"))
+        assertTrue(UiLayout.groupsForTab("LIST").none { it.scope == "card" })
+    }
 }
