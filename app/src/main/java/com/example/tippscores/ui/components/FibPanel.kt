@@ -22,6 +22,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
@@ -81,12 +84,18 @@ fun FibPanel(
     var editUnit by remember { mutableStateOf<FibConfig?>(null) }
     var editLevel by remember { mutableStateOf<FibConfig?>(null) }
     var removeTarget by remember { mutableStateOf<FibConfig?>(null) }
+    var editMode by remember { mutableStateOf<FibConfig?>(null) }
+    var modeSel by remember { mutableStateOf(0) }
+    val customTexts = remember { androidx.compose.runtime.mutableStateListOf<String>() }
+    var targetText by remember { mutableStateOf("") }
+    var modeError by remember { mutableStateOf("") }
     var fieldText by remember { mutableStateOf("") }
 
     Column(modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
         Text(
-            "Szint: 1, 2, 3, 5, 8, 13 … egység (a második „1” kimarad). Nyer → vissza az 1. szintre, " +
-                "veszít → eggyel feljebb. A sorozatot a szelvény címkéje azonosítja.",
+            "Klasszikus mód: 1, 2, 3, 5, 8, 13 … egység (a második „1” kimarad). Van Fibo 5.5, Fibo 7.5 és egyéni táblázat is " +
+                "(kártya megnyitva → Mód). Nyer → vissza az 1. szintre, veszít → eggyel feljebb; táblázatnál az utolsó szint " +
+                "elvesztése után újraindul. A sorozatot a szelvény címkéje azonosítja.",
             color = colors.secondaryText, fontSize = 11.sp
         )
         Spacer(Modifier.height(8.dp))
@@ -241,11 +250,12 @@ fun FibPanel(
                         )
                     }
                     if (toolsOpen) {
-                        FibStairs(level = st.level, colors = colors, modifier = Modifier.padding(top = 8.dp, bottom = 8.dp))
+                        FibStairs(level = st.level, colors = colors, modifier = Modifier.padding(top = 8.dp, bottom = 8.dp), stakes = FibSeries.table(cfg))
                         val pendSt = st.pending
-                        val winStake = FibSeries.baseStake(1, cfg.unit).toInt()
+                        val winStake = FibSeries.stakeAt(cfg, 1).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
                         val lossStake = pendSt?.let {
-                            FibSeries.stakeFor(st.level + 1, st.cumLoss + it.stake, cfg.unit, st.lastOdd.takeIf { o -> o > 1.0 })
+                            val nl = FibSeries.nextLevel(cfg, st.level)
+                            FibSeries.stakeForCfg(cfg, nl, if (nl == 1) 0.0 else st.cumLoss + it.stake, st.lastOdd.takeIf { o -> o > 1.0 })
                         }
                         if (pendSt != null && lossStake != null) {
                             Text(
@@ -265,7 +275,7 @@ fun FibPanel(
                         } else Text(
                             "${st.level}. szint · következő tét: " +
                                 (if (adv.recovery) "≥ " else "") + FibSeries.money(adv.stake.toDouble()) +
-                                (if (adv.recovery) " (visszahozó)" else " (${FibSeries.units(st.level)} egység × ${cfg.unit} Ft)"),
+                                (if (adv.recovery) " (visszahozó)" else if (FibSeries.table(cfg) != null) " (${FibSeries.modeName(cfg)} tábla)" else " (${FibSeries.units(st.level)} egység × ${cfg.unit} Ft)"),
                             color = colors.primaryText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold
                         )
                             Text(
@@ -291,6 +301,12 @@ fun FibPanel(
                                 Text("✎ Kézi szint: ${cfg.overrideLevel} (az ezt követő szelvényeket számoljuk)", color = colors.tertiaryText, fontSize = 10.sp)
                             }
                             Spacer(Modifier.height(6.dp))
+                            Text(
+                                "Mód: ${FibSeries.modeName(cfg)}" +
+                                    (FibSeries.table(cfg)?.let { " · ${it.size} szint" } ?: "") +
+                                    (FibSeries.targetOdd(cfg).takeIf { it > 1.0 }?.let { " · célszorzó ${FibSeries.fmt(it)}" } ?: ""),
+                                color = colors.secondaryText, fontSize = 11.sp, fontWeight = FontWeight.SemiBold
+                            )
                             Text(
                                 "Piac: ${FibSeries.marketLabel(cfg.market)} · ${if (cfg.maxLegs == 1) "csak egy meccses" else "bármennyi tipp"} · " +
                                     "emlékeztető: ${if (cfg.remind) "be" else "ki"}",
@@ -359,6 +375,7 @@ fun FibPanel(
                                     "rounds" -> FibRounds(rep.rounds, colors)
                                     "calc" -> {
                                         val odd = calcOdd.replace(',', '.').toDoubleOrNull()
+                                            ?: FibSeries.targetOdd(cfg).takeIf { it > 1.0 }
                                             ?: st.lastOdd.takeIf { it > 1.0 } ?: 2.9
                                         OutlinedTextField(
                                             value = calcOdd, onValueChange = { calcOdd = it.filter { c -> c.isDigit() || c == ',' || c == '.' }.take(6) },
@@ -382,7 +399,17 @@ fun FibPanel(
                                 }
                             }
                             Spacer(Modifier.height(6.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                Text("Mód", color = FibGood, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.clickable {
+                                        modeSel = cfg.mode.coerceIn(0, 3)
+                                        customTexts.clear()
+                                        val base = FibSeries.table(cfg) ?: FibSeries.PRESET_55.map { it * cfg.unit }
+                                        base.forEach { customTexts.add(it.toString()) }
+                                        targetText = FibSeries.targetOdd(cfg).takeIf { it > 1.0 }?.let { FibSeries.fmt(it) } ?: ""
+                                        modeError = ""
+                                        editMode = cfg
+                                    })
                                 Text("Egység", color = colors.primaryText, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                                     modifier = Modifier.clickable { fieldText = cfg.unit.toString(); editUnit = cfg })
                                 Text("Szint", color = colors.primaryText, fontSize = 12.sp, fontWeight = FontWeight.Bold,
@@ -520,6 +547,115 @@ fun FibPanel(
         }
     }
 
+    editMode?.let { cfg ->
+        AlertDialog(
+            onDismissRequest = { editMode = null },
+            title = { Text("#${cfg.label}: számítási mód") },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 420.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    FibSeries.MODE_NAMES.forEachIndexed { i, name ->
+                        val sub = when (i) {
+                            0 -> "1, 2, 3, 5, 8, 13 … egység"
+                            1 -> "10 szint · célszorzó 5,50 · max. ${FibSeries.money((FibSeries.PRESET_55.last() * cfg.unit).toDouble())}"
+                            2 -> "10 szint · célszorzó 7,50 · max. ${FibSeries.money((FibSeries.PRESET_75.last() * cfg.unit).toDouble())}"
+                            else -> "saját tábla, legfeljebb ${FibSeries.MAX_CUSTOM_LEVELS} szint"
+                        }
+                        Column(
+                            modifier = Modifier.fillMaxWidth().clickable { modeSel = i; modeError = "" }.padding(vertical = 6.dp)
+                        ) {
+                            Text(
+                                (if (modeSel == i) "● " else "○ ") + name,
+                                fontWeight = FontWeight.Bold, fontSize = 14.sp
+                            )
+                            Text(sub, fontSize = 11.sp, color = colors.secondaryText)
+                        }
+                    }
+                    if (modeSel == 1 || modeSel == 2) {
+                        val units = if (modeSel == 1) FibSeries.PRESET_55 else FibSeries.PRESET_75
+                        Text(
+                            units.mapIndexed { i, u -> "${i + 1}. " + FibSeries.money((u * cfg.unit).toDouble()) }.joinToString(" · "),
+                            fontSize = 11.sp, color = colors.secondaryText, modifier = Modifier.padding(top = 4.dp)
+                        )
+                        Text(
+                            "A tábla az egység (${cfg.unit} Ft) többszöröse, az Egység átállításával együtt skálázódik.",
+                            fontSize = 10.sp, color = colors.tertiaryText, modifier = Modifier.padding(top = 2.dp)
+                        )
+                    }
+                    if (modeSel == 3) {
+                        Text("Tét szintenként (Ft)", fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
+                        customTexts.indices.toList().chunked(2).forEach { pair ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                pair.forEach { i ->
+                                    OutlinedTextField(
+                                        value = customTexts[i],
+                                        onValueChange = { v -> customTexts[i] = v.filter { c -> c.isDigit() }.take(7); modeError = "" },
+                                        modifier = Modifier.weight(1f), singleLine = true,
+                                        label = { Text("${i + 1}. szint", fontSize = 10.sp) },
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                                    )
+                                }
+                                if (pair.size == 1) Spacer(Modifier.weight(1f))
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(top = 6.dp)) {
+                            if (customTexts.size < FibSeries.MAX_CUSTOM_LEVELS) {
+                                Text("+ Szint", color = FibGood, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp,
+                                    modifier = Modifier.clickable { customTexts.add(customTexts.lastOrNull() ?: "1000"); modeError = "" })
+                            }
+                            if (customTexts.size > 1) {
+                                Text("− Szint", color = FibBad, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp,
+                                    modifier = Modifier.clickable { customTexts.removeAt(customTexts.size - 1); modeError = "" })
+                            }
+                        }
+                        OutlinedTextField(
+                            value = targetText,
+                            onValueChange = { v -> targetText = v.filter { c -> c.isDigit() || c == ',' || c == '.' }.take(6) },
+                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true,
+                            label = { Text("Össz szorzó (opcionális)", fontSize = 11.sp) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                        )
+                        val nums = customTexts.map { it.toLongOrNull() ?: 0L }
+                        if (nums.zipWithNext().any { (a, b) -> b < a }) {
+                            Text("Figyelem: valahol csökken a tét a következő szinten.", color = FibWarn, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+                        }
+                        if (nums.all { it > 0L }) {
+                            Text("Összes kitett tét az utolsó szintig: " + FibSeries.money(nums.sum().toDouble()),
+                                fontSize = 11.sp, color = colors.secondaryText, modifier = Modifier.padding(top = 4.dp))
+                        }
+                    }
+                    if (modeError.isNotEmpty()) {
+                        Text(modeError, color = FibBad, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                    }
+                    Text(
+                        "Mód váltásakor a kézi szint törlődik, a sorozat a szelvények alapján újraszámolódik.",
+                        fontSize = 10.sp, color = colors.tertiaryText, modifier = Modifier.padding(top = 8.dp)
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (modeSel == 3) {
+                        val nums = customTexts.map { it.toLongOrNull() ?: 0L }
+                        if (nums.isEmpty() || nums.any { it <= 0L }) {
+                            modeError = "Minden szinthez adj meg pozitív tétet."
+                        } else {
+                            val o = targetText.replace(',', '.').toDoubleOrNull() ?: 0.0
+                            store.setCustom(cfg.label, nums, o)
+                            editMode = null; onChanged()
+                        }
+                    } else {
+                        store.setMode(cfg.label, modeSel)
+                        editMode = null; onChanged()
+                    }
+                }) { Text("Mentés") }
+            },
+            dismissButton = { TextButton(onClick = { editMode = null }) { Text("Mégse") } }
+        )
+    }
     editUnit?.let { cfg ->
         AlertDialog(
             onDismissRequest = { editUnit = null },
@@ -726,7 +862,7 @@ private fun FibAnalysisView(slips: List<Slip>, cfg: FibConfig, lastOdd: Double, 
         modifier = Modifier.padding(top = 6.dp).clickable {
             val p = ((pText.replace(',', '.').toDoubleOrNull() ?: defP) / 100.0).coerceIn(0.01, 0.99)
             val o = (oddText.replace(',', '.').toDoubleOrNull() ?: defOdd).coerceAtLeast(1.05)
-            sim = FibAnalysis.simulate(p, o, cfg.unit)
+            sim = FibAnalysis.simulate(p, o, cfg.unit, table = FibSeries.table(cfg))
         }
     )
     sim?.let { r ->

@@ -31,18 +31,23 @@ private val StairBlue = Color(0xFF2563EB)
  * Legfeljebb 7 szintet mutat: az aktuális köré igazított ablakot.
  */
 @Composable
-fun FibStairs(level: Int, colors: AppColorScheme, modifier: Modifier = Modifier) {
-    val shown = 7
-    val first = (level - shown + 2).coerceAtLeast(1)
+fun FibStairs(level: Int, colors: AppColorScheme, modifier: Modifier = Modifier, stakes: List<Long>? = null) {
+    val shown = if (stakes != null) stakes.size.coerceAtMost(10) else 7
+    val first = if (stakes != null) (level - shown + 2).coerceIn(1, (stakes.size - shown + 1).coerceAtLeast(1)) else (level - shown + 2).coerceAtLeast(1)
     val levels = (first until first + shown).toList()
-    val maxUnits = levels.maxOf { FibSeries.units(it) }.toFloat()
+    fun amount(lv: Int): Long = if (stakes != null) stakes[(lv - 1).coerceIn(0, stakes.size - 1)] else FibSeries.units(lv)
+    fun label(lv: Int): String {
+        val a = amount(lv)
+        return if (stakes != null) (if (a % 1000L == 0L) "${a / 1000}k" else a.toString()) else a.toString()
+    }
+    val maxUnits = levels.maxOf { amount(it) }.toFloat()
     Row(
         modifier = modifier.fillMaxWidth().height(64.dp),
         horizontalArrangement = Arrangement.spacedBy(5.dp),
         verticalAlignment = Alignment.Bottom
     ) {
         levels.forEach { lv ->
-            val u = FibSeries.units(lv)
+            val u = amount(lv)
             val frac = (u / maxUnits).coerceIn(0.12f, 1f)
             Column(
                 modifier = Modifier.weight(1f),
@@ -50,7 +55,7 @@ fun FibStairs(level: Int, colors: AppColorScheme, modifier: Modifier = Modifier)
                 verticalArrangement = Arrangement.Bottom
             ) {
                 Text(
-                    u.toString(),
+                    label(lv),
                     color = if (lv == level) colors.primaryText else colors.tertiaryText,
                     fontSize = 9.sp,
                     fontWeight = if (lv == level) FontWeight.ExtraBold else FontWeight.Normal
