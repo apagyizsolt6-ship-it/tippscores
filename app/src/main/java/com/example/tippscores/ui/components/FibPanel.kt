@@ -185,7 +185,7 @@ fun FibPanel(
             val toolsOpen = cfg.label in toolsRaw.split("|")
             // Kártyastílus (Szelvények nézet "Kártya:" választója): 0 = Klasszikus, 1 = Chip, 2 = Jegy, 3 = Színes fejléc
             val sty = com.example.tippscores.data.local.SlipCardStyle.style
-            val pendLive = st.pending?.legs?.any { lg -> matches.firstOrNull { it.id == lg.matchId }?.isLive == true } == true
+            val pendLive = st.pending?.legs?.any { lg -> com.example.tippscores.domain.LegMatch.find(lg, matches)?.isLive == true } == true
             val serColor = when {
                 st.pending != null && pendLive -> Color(0xFFF0A04B)
                 st.pending != null -> Color(0xFF0D9488)
@@ -279,7 +279,7 @@ fun FibPanel(
                                 modifier = Modifier.padding(vertical = 4.dp)
                             )
                             pendSt.legs.forEach { lg ->
-                                FibLegLive(lg, matches.firstOrNull { it.id == lg.matchId }, colors)
+                                FibLegLive(lg, com.example.tippscores.domain.LegMatch.find(lg, matches), colors)
                             }
                         } else Text(
                             "${st.level}. szint · következő tét: " +
@@ -917,7 +917,7 @@ private class SeriesLive(val text: String, val level: Int)
 private fun seriesLive(slip: com.example.tippscores.data.local.Slip?, matches: List<Match>): SeriesLive? {
     if (slip == null || slip.legs.isEmpty()) return null
     val states = slip.legs.map { leg ->
-        val m = matches.firstOrNull { it.id == leg.matchId }
+        val m = com.example.tippscores.domain.LegMatch.find(leg, matches)
         val h = m?.homeScore
         val a = m?.awayScore
         val now = if (m != null && h != null && a != null)
@@ -944,7 +944,7 @@ private fun seriesLive(slip: com.example.tippscores.data.local.Slip?, matches: L
     // A megjelenített meccs: az első élő, különben az első láb
     val idx = states.indexOfFirst { it in 1..3 }.let { if (it >= 0) it else 0 }
     val leg = slip.legs[idx]
-    val m = matches.firstOrNull { it.id == leg.matchId }
+    val m = com.example.tippscores.domain.LegMatch.find(leg, matches)
     val name = com.example.tippscores.data.localization.TeamNames.display(leg.homeTeam) + " – " +
         com.example.tippscores.data.localization.TeamNames.display(leg.awayTeam)
     val h = m?.homeScore
