@@ -160,6 +160,12 @@ object UiLayout {
     const val ADV_MEASURE = "adv_measure"
     const val ADV_COUNT = "adv_count"
     const val OWN_STATS = "own_stats"
+    const val CARD_TABS = "card_tabs"
+    const val CARD_FILTERS = "card_filters"
+    const val CARD_SEARCH = "card_search"
+    const val CARD_DAYS = "card_days"
+    const val CARD_SUMMARY = "card_summary"
+    const val CARD_QUICK = "card_quick"
     const val DASH_EDIT = "dash_edit"
     const val DASH_FAB = "dash_fab"
 
@@ -269,6 +275,16 @@ object UiLayout {
             UiItem(FIB_TODAY, "„Lezárt ma” sor"),
             UiItem(FIB_HISTORY, "Előzmény")
         )),
+        UiGroup("🃏 Kártyás főképernyő – sorrend", listOf(
+            UiItem(CARD_TABS, "Összes / Élő / Befejezett / Kedvencek sor"),
+            UiItem(CARD_FILTERS, "Szűrő gombok (Nálam, Csak szorzóval, 1X2, Bajnokságok)")
+        ), scope = "card", fixed = setOf(CARD_TABS)),
+        UiGroup("🃏 Kártyás főképernyő – további elemek", listOf(
+            UiItem(CARD_SEARCH, "Keresés gomb a fejlécben"),
+            UiItem(CARD_DAYS, "Napsáv a fejlécben"),
+            UiItem(CARD_SUMMARY, "Összefoglaló sor (Élő / Befejezett)"),
+            UiItem(CARD_QUICK, "Lebegő szelvénysáv alul")
+        )),
         UiGroup("📈 Statisztika fül", STATS_TITLES.map { UiItem("stats:$it", it) }, scope = "stats")
     )
 
@@ -281,6 +297,7 @@ object UiLayout {
         title.startsWith("🎟 Szelvény") -> "SLIP"
         title.startsWith("🔢 Fibonacci") -> "FIB"
         title.startsWith("📈 Statisztika") -> "STATS"
+        title.startsWith("🃏") -> "CARD"
         else -> ""
     }
 
