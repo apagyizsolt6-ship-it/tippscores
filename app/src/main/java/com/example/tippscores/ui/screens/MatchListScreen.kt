@@ -208,6 +208,7 @@ fun MatchListScreen(
     com.example.tippscores.ui.theme.CardHomeSettings.ensureLoaded(viewContext)
     val cardHome = com.example.tippscores.ui.theme.CardHomeSettings.isCard && selectedTab == BottomTab.ALL
     var showTabColor by remember { mutableStateOf(false) }
+    var showTabEdit by remember { mutableStateOf(false) }
     var statusFilter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(com.example.tippscores.domain.ListStatus.ALL) }
     var liveSort by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(com.example.tippscores.domain.LiveSort.LEAGUE) }
     // Élő fül: igaz = az összes élő meccs szorzója egy áttekintőben (meccslista helyett)
@@ -363,6 +364,12 @@ fun MatchListScreen(
         )
     }
 
+    if (showTabEdit) {
+        com.example.tippscores.ui.components.TabEditDialog(
+            tab = if (selectedTab.isListMode()) "LIST" else selectedTab.name,
+            onDismiss = { showTabEdit = false }
+        )
+    }
     if (showTabColor) {
         com.example.tippscores.ui.components.TabColorDialog(
             tabKey = if (selectedTab == BottomTab.LEAGUES) "ALL" else selectedTab.name,
@@ -783,6 +790,9 @@ fun MatchListScreen(
                         modifier = Modifier.padding(vertical = 12.dp)
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { showTabEdit = true }) {
+                            Text("✎", fontSize = 20.sp, color = Color.White)
+                        }
                         IconButton(onClick = { showTabColor = true }) {
                             Text("🎨", fontSize = 18.sp)
                         }
@@ -909,6 +919,9 @@ fun MatchListScreen(
                             Text("📅", fontSize = 18.sp)
                         }
 
+                        IconButton(onClick = { showTabEdit = true }) {
+                            Text("✎", fontSize = 20.sp, color = Color.White)
+                        }
                         IconButton(onClick = { showTabColor = true }) {
                             Text("🎨", fontSize = 18.sp)
                         }
@@ -1187,6 +1200,10 @@ fun MatchListScreen(
                 !isLoading && errorMessage.isNullOrEmpty() && matches.isNotEmpty() && displayedMatches.isNotEmpty()
 
             val headerContent: @Composable () -> Unit = {
+            com.example.tippscores.data.local.UiLayout.ordered("list").forEach { listKey ->
+                androidx.compose.runtime.key(listKey) {
+                    when (listKey) {
+                        com.example.tippscores.data.local.UiLayout.DATE_STRIP -> {
             // =================================================
             // 15 NAPOS NAPTÁR
             // =================================================
@@ -1199,7 +1216,8 @@ fun MatchListScreen(
                 onDateSelected =
                     onDateSelected
             )
-
+                        }
+                        com.example.tippscores.data.local.UiLayout.LIST_TABS -> {
             // A Meccslista három nézete: Összes / Kedvencek / Bajnokságok
             if (selectedTab.isListMode() && com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.LIST_TABS)) {
                 Row(
@@ -1239,7 +1257,8 @@ fun MatchListScreen(
                     }
                 }
             }
-
+                        }
+                        com.example.tippscores.data.local.UiLayout.STATUS_CHIPS -> {
             // Állapot-szűrők, ugrás a következő meccsre, szorzók és kompakt nézet
             if ((selectedTab == BottomTab.ALL || selectedTab == BottomTab.FAVORITES) && com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.STATUS_CHIPS)) {
                 com.example.tippscores.ui.components.ListStatusChips(
@@ -1264,7 +1283,8 @@ fun MatchListScreen(
                     }
                 )
             }
-
+                        }
+                        com.example.tippscores.data.local.UiLayout.SAVED_VIEWS -> {
             if ((selectedTab == BottomTab.ALL || selectedTab == BottomTab.FAVORITES) && com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.SAVED_VIEWS)) {
                 com.example.tippscores.ui.components.SavedListViewsRow(
                     views = savedViews,
@@ -1295,7 +1315,8 @@ fun MatchListScreen(
                     }
                 )
             }
-
+                        }
+                        com.example.tippscores.data.local.UiLayout.SEARCH -> {
             // =================================================
             // CSAPATKERESŐ
             // =================================================
@@ -1346,7 +1367,8 @@ fun MatchListScreen(
                 shape =
                     RoundedCornerShape(10.dp)
             )
-
+                        }
+                        com.example.tippscores.data.local.UiLayout.SUMMARY_CARD -> {
             // =================================================
             // DÁTUM / MECCSSZÁM KÁRTYA
             // =================================================
@@ -1557,7 +1579,12 @@ fun MatchListScreen(
                     }
                 }
             }
-
+                        }
+                        else -> {}
+                    }
+                    Unit
+                }
+            }
             }
             if (!headerInList) headerContent()
 
@@ -2075,6 +2102,10 @@ fun MatchListScreen(
                             if (selectedTab == BottomTab.LIVE) {
                                 item(key = "live-overview") {
                                     Column {
+                                        com.example.tippscores.data.local.UiLayout.ordered("live").forEach { liveKey ->
+                                            androidx.compose.runtime.key(liveKey) {
+                                                when (liveKey) {
+                                                    com.example.tippscores.data.local.UiLayout.LIVE_SUMMARY -> {
                                         if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.LIVE_SUMMARY)) com.example.tippscores.ui.components.LiveSummaryBar(
                                             summary = com.example.tippscores.domain.LiveOverview.summary(matches),
                                             open = if (openSlipsForList.isNotEmpty()) {
@@ -2084,23 +2115,35 @@ fun MatchListScreen(
                                             },
                                             colors = colors
                                         )
+                                                    }
+                                                    com.example.tippscores.data.local.UiLayout.LIVE_SLIPS -> {
                                         if (openSlipsForList.isNotEmpty() && com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.LIVE_SLIPS)) com.example.tippscores.ui.components.LiveSlipsBar(
                                             slips = openSlipsForList,
                                             matches = matches,
                                             colors = colors,
                                             onOpen = { selectedTab = BottomTab.SLIP; leagueFilter = null }
                                         )
+                                                    }
+                                                    com.example.tippscores.data.local.UiLayout.LIVE_VIEW -> {
                                         if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.LIVE_VIEW)) com.example.tippscores.ui.components.LiveViewChips(
                                             oddsMode = liveOddsMode,
                                             colors = colors,
                                             onChange = { liveOddsMode = it }
                                         )
+                                                    }
+                                                    com.example.tippscores.data.local.UiLayout.LIVE_SORT -> {
                                         if (!liveOddsMode && com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.LIVE_SORT)) {
                                             com.example.tippscores.ui.components.LiveSortChips(
                                                 selected = liveSort,
                                                 colors = colors,
                                                 onSelect = { liveSort = it }
                                             )
+                                        }
+                                                    }
+                                                    else -> {}
+                                                }
+                                                Unit
+                                            }
                                         }
                                     }
                                 }
