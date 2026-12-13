@@ -47,14 +47,10 @@ fun SystemBetsCard(
     colors: AppColorScheme,
     onSelect: (String?) -> Unit
 ) {
-    val accent = ThemeSettings.accent
+    val accent = slipSkinLink(colors, ThemeSettings.accent)
     val types = remember(legs.size) { SystemBets.available(legs.size) }
 
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        color = colors.statusChipBackground
-    ) {
+    SlipSkinPanel(colors, RoundedCornerShape(12.dp), colors.statusChipBackground) {
         Column(modifier = Modifier.padding(12.dp)) {
             Text("🧮 Rendszerszelvények", color = colors.primaryText, fontWeight = FontWeight.Bold, fontSize = 13.sp)
             Text(
@@ -104,11 +100,10 @@ private fun SystemItem(
         SystemBets.calc(legs, type.sizes, totalStake.toDouble())
     }
 
-    Surface(
+    SlipSkinPanel(
+        colors, RoundedCornerShape(10.dp), colors.cardBackground,
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-        shape = RoundedCornerShape(10.dp),
-        color = colors.cardBackground,
-        border = if (isSelected) BorderStroke(2.dp, accent) else null
+        classicBorder = if (isSelected) BorderStroke(2.dp, accent) else null
     ) {
         Column(modifier = Modifier.padding(10.dp)) {
             Row {

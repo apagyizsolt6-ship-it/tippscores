@@ -503,10 +503,9 @@ fun SlipTab(
                         Spacer(Modifier.height(8.dp))
 
                         if (fibCfg != null && fibState != null && fibAdvice != null) {
-                            Surface(
-                                modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
-                                shape = RoundedCornerShape(10.dp),
-                                color = colors.chipBackground
+                            SlipSkinPanel(
+                                colors, RoundedCornerShape(10.dp), colors.chipBackground,
+                                modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)
                             ) {
                                 Column(modifier = Modifier.padding(10.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -518,7 +517,7 @@ fun SlipTab(
                                         Text(
                                             "Következő",
                                             modifier = Modifier.clickable { fibStore.cycleActive(); fibVersion++ }.padding(horizontal = 8.dp, vertical = 4.dp),
-                                            color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold
+                                            color = slipSkinLink(colors, Accent), fontSize = 11.sp, fontWeight = FontWeight.Bold
                                         )
                                         Text(
                                             "Ki",
@@ -699,7 +698,9 @@ fun SlipTab(
                             }
                             AlertDialog(
                                 onDismissRequest = { confirmPlace = false },
-                                title = { Text("Szelvény leadása", fontWeight = FontWeight.ExtraBold) },
+                                shape = slipSkinDialogShape(),
+                                containerColor = if (com.example.tippscores.data.local.SlipCardStyle.style >= SlipSkins.FIRST) colors.cardBackground else androidx.compose.material3.AlertDialogDefaults.containerColor,
+                                title = { Text("Szelvény leadása", fontWeight = FontWeight.ExtraBold, fontFamily = slipSkinFont()) },
                                 text = {
                                     Column {
                                         draft.forEachIndexed { index, leg ->
@@ -797,7 +798,9 @@ fun SlipTab(
                                                 (if (fibCfg != null) " · a Fibonacci fülön találod" else "")
                                         }
                                         changed()
-                                    }) { Text(if (fibWarnings.isEmpty()) "Rögzítem" else "Mégis rögzítem", fontWeight = FontWeight.Bold) }
+                                    }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
+                                        contentColor = slipSkinLink(colors, androidx.compose.material3.MaterialTheme.colorScheme.primary)
+                                    )) { Text(if (fibWarnings.isEmpty()) "Rögzítem" else "Mégis rögzítem", fontWeight = FontWeight.Bold, fontFamily = slipSkinFont()) }
                                 },
                                 dismissButton = {
                                     TextButton(onClick = { confirmPlace = false }) { Text("Mégse") }

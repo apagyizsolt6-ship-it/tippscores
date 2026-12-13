@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.TextFieldColors
@@ -1097,3 +1098,52 @@ fun SlipSkinActions(label: String, enabled: Boolean, colors: AppColorScheme, onC
         }
     }
 }
+
+// ---------------------------------------------------------------- panelek és a rögzítés-megerősítő ablak
+
+/** Panel-keret (asszisztens, rendszerfogadás, Fibonacci-sor): a klasszikus stílusoknál a megadott alak és szín, az újaknál a stílusé. */
+@Composable
+fun SlipSkinPanel(
+    colors: AppColorScheme,
+    classicShape: Shape,
+    classicColor: Color,
+    modifier: Modifier = Modifier.fillMaxWidth(),
+    classicBorder: BorderStroke? = null,
+    content: @Composable () -> Unit
+) {
+    when (SlipCardStyle.style) {
+        4 -> Surface(
+            modifier = modifier, shape = RoundedCornerShape(2.dp), color = Color.Transparent,
+            border = classicBorder ?: BorderStroke(1.5.dp, colors.secondaryText), content = content
+        )
+        5 -> Surface(
+            modifier = modifier, shape = RectangleShape, color = colors.cardBackground,
+            border = classicBorder ?: BorderStroke(2.dp, colors.primaryText), content = content
+        )
+        6, 9 -> Surface(
+            modifier = modifier, shape = RoundedCornerShape(16.dp), color = colors.chipBackground,
+            border = classicBorder, content = content
+        )
+        7 -> Surface(
+            modifier = modifier, shape = RoundedCornerShape(6.dp), color = Color.Transparent,
+            border = classicBorder ?: BorderStroke(1.dp, SkAmber.copy(alpha = 0.7f)), content = content
+        )
+        8 -> Surface(
+            modifier = modifier, shape = RectangleShape, color = Color.Transparent,
+            border = classicBorder ?: BorderStroke(1.dp, colors.divider), content = content
+        )
+        else -> Surface(modifier = modifier, shape = classicShape, color = classicColor, border = classicBorder, content = content)
+    }
+}
+
+@Composable
+fun slipSkinDialogShape(): Shape = when (SlipCardStyle.style) {
+    4 -> RoundedCornerShape(4.dp)
+    5, 8 -> RectangleShape
+    6, 9 -> RoundedCornerShape(24.dp)
+    7 -> RoundedCornerShape(8.dp)
+    else -> AlertDialogDefaults.shape
+}
+
+/** Monospace betű a Nyugta és a LED stílusnál. */
+fun slipSkinFont(): FontFamily? = if (SlipCardStyle.style == 4 || SlipCardStyle.style == 7) FontFamily.Monospace else null

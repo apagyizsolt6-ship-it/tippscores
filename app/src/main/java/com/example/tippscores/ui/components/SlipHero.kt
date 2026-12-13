@@ -343,11 +343,7 @@ fun SlipAssistantPanel(
     onAddTip: (AddSuggestion) -> Unit,
     onTrySystem: (String) -> Unit
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = colors.statusChipBackground
-    ) {
+    SlipSkinPanel(colors, RoundedCornerShape(14.dp), colors.statusChipBackground) {
         Column(modifier = Modifier.padding(12.dp)) {
             Text(
                 "🧠 Okos asszisztens",
