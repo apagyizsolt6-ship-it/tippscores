@@ -198,10 +198,17 @@ fun FibPanel(
                             }
                         }
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                "#${cfg.label}", color = hdrText,
-                                fontSize = 15.sp, fontWeight = FontWeight.ExtraBold
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    "#${cfg.label}", color = hdrText,
+                                    fontSize = 15.sp, fontWeight = FontWeight.ExtraBold
+                                )
+                                val live = seriesLive(st.pending, matches)
+                                if (live != null) {
+                                    Spacer(Modifier.width(8.dp))
+                                    SeriesLiveBadge(live, Modifier.weight(1f, fill = false))
+                                }
+                            }
                             Text(
                                 if (st.pending != null) "${st.level}. szint · függő: ${FibSeries.money(st.pending.stake.toDouble())}"
                                 else "${st.level}. szint · tét: " + (if (adv.recovery) "≥ " else "") + FibSeries.money(adv.stake.toDouble()),
@@ -737,6 +744,75 @@ private fun FibAnalysisView(slips: List<Slip>, cfg: FibConfig, lastOdd: Double, 
 
 
 /** A függő Fibonacci-szelvény meccse élő állással, és hogy a piac most hol tart. */
+/** A függő szelvény meccse és állása a sorozat-chipen. level: 0 = nem kezdődött, 1 = nyerésre áll, 2 = nyert, 3 = vesztésre áll, 4 = vesztett. */
+private class SeriesLive(val text: String, val level: Int)
+
+private fun seriesLive(slip: com.example.tippscores.data.local.Slip?, matches: List<Match>): SeriesLive? {
+    if (slip == null || slip.legs.isEmpty()) return null
+    val states = slip.legs.map { leg ->
+        val m = matches.firstOrNull { it.id == leg.matchId }
+        val h = m?.homeScore
+        val a = m?.awayScore
+        val now = if (m != null && h != null && a != null)
+            com.example.tippscores.data.local.SlipStore.evaluate(leg.market, leg.outcome, h, a) else null
+        val finished = m != null && TipStore.isFinishedStatus(m.status)
+        when {
+            m == null -> 0
+            finished && now == true -> 2
+            finished && now == false -> 4
+            finished -> 0
+            m.isLive && now == true && (leg.outcome.contains("Több") || leg.outcome.contains("Igen")) -> 2
+            m.isLive && now == true -> 1
+            m.isLive && now == false -> 3
+            else -> 0
+        }
+    }
+    val level = when {
+        states.any { it == 4 } -> 4
+        states.all { it == 2 } -> 2
+        states.any { it == 3 } -> 3
+        states.any { it == 1 || it == 2 } -> 1
+        else -> 0
+    }
+    // A megjelenített meccs: az első élő, különben az első láb
+    val idx = states.indexOfFirst { it in 1..3 }.let { if (it >= 0) it else 0 }
+    val leg = slip.legs[idx]
+    val m = matches.firstOrNull { it.id == leg.matchId }
+    val name = com.example.tippscores.data.localization.TeamNames.display(leg.homeTeam) + " – " +
+        com.example.tippscores.data.localization.TeamNames.display(leg.awayTeam)
+    val h = m?.homeScore
+    val a = m?.awayScore
+    val tail = when {
+        m == null -> ""
+        h != null && a != null && (m.isLive || TipStore.isFinishedStatus(m.status)) -> "  $h–$a" + (if (m.isLive) " · ${m.status}" else "")
+        m.status.isNotBlank() -> "  ${m.status}"
+        else -> ""
+    }
+    val more = if (slip.legs.size > 1) "  +${slip.legs.size - 1}" else ""
+    return SeriesLive(name + tail + more, level)
+}
+
+@Composable
+private fun SeriesLiveBadge(live: SeriesLive, modifier: Modifier = Modifier) {
+    val bg: Color
+    val fg: Color
+    when (live.level) {
+        1 -> { bg = Color(0xFFDCFCE7); fg = Color(0xFF166534) }
+        2 -> { bg = Color(0xFF15803D); fg = Color.White }
+        3 -> { bg = Color(0xFFFEE2E2); fg = Color(0xFF991B1B) }
+        4 -> { bg = Color(0xFFB91C1C); fg = Color.White }
+        else -> { bg = Color(0xFFEEF2F7); fg = Color(0xFF475569) }
+    }
+    Surface(modifier = modifier, shape = RoundedCornerShape(8.dp), color = bg) {
+        Text(
+            live.text,
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+            color = fg, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+        )
+    }
+}
+
 @Composable
 private fun FibLegLive(leg: com.example.tippscores.data.local.SlipLeg, m: Match?, colors: AppColorScheme) {
     val title = "⚽ ${leg.homeTeam} – ${leg.awayTeam}"
