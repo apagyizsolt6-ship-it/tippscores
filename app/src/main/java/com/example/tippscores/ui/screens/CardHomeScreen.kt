@@ -273,6 +273,8 @@ fun CardHomeScreen(
     var alertVersion by remember { mutableStateOf(0) }
     var alertFor by remember { mutableStateOf<Pair<Match, Int>?>(null) }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
+    var showCardEdit by remember { mutableStateOf(false) }
+    if (showCardEdit) com.example.tippscores.ui.components.TabEditDialog(tab = "CARD", onDismiss = { showCardEdit = false })
     var query by rememberSaveable { mutableStateOf("") }
     val mineOnly = CardHomeSettings.mineOnly
     val searching = query.isNotBlank()
@@ -591,13 +593,18 @@ fun CardHomeScreen(
                 onRefresh = onRefresh,
                 onOpenSettings = onOpenSettings,
                 searchActive = searchOpen || searching,
-                onSearch = { searchOpen = !searchOpen; if (!searchOpen) query = "" }
+                onSearch = { searchOpen = !searchOpen; if (!searchOpen) query = "" },
+                onEdit = { showCardEdit = true }
             )
 
             if (searchOpen) {
                 SearchField(query, onChange = { query = it }, onClose = { searchOpen = false; query = "" })
             }
 
+            com.example.tippscores.data.local.UiLayout.ordered("card").forEach { cardKey ->
+                androidx.compose.runtime.key(cardKey) {
+                    when (cardKey) {
+                        com.example.tippscores.data.local.UiLayout.CARD_TABS -> {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -634,7 +641,8 @@ fun CardHomeScreen(
                     }
                 }
             }
-
+                        }
+                        com.example.tippscores.data.local.UiLayout.CARD_FILTERS -> {
             // szűrősor
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 8.dp),
@@ -685,16 +693,22 @@ fun CardHomeScreen(
                     SmallChip("✕", false, pal.selected) { leagueSel = "" }
                 }
             }
+                        }
+                        else -> {}
+                    }
+                    Unit
+                }
+            }
 
             // összefoglaló sorok
-            if (tab == 1 && liveSum.matches > 0) {
+            if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.CARD_SUMMARY) && tab == 1 && liveSum.matches > 0) {
                 val bg by animateColorAsState(if (flash) (if (CardHomeSettings.dark) Color(0xFF5A4A10) else Color(0xFFFFE9A8)) else pal.tint, label = "liveSumBg")
                 SummaryBar(
                     "Szelvényeid: ${liveSum.matches} élő meccs · ${liveSum.win} nyerésre áll · ${liveSum.lose} bukásra áll · ${liveSum.wait} vár",
                     bg
                 )
             }
-            if (tab == 2 && (doneSum.legsWon + doneSum.legsLost > 0)) {
+            if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.CARD_SUMMARY) && tab == 2 && (doneSum.legsWon + doneSum.legsLost > 0)) {
                 val slipsPart = if (doneSum.slipsWon + doneSum.slipsLost > 0)
                     " · Szelvények: ${doneSum.slipsWon} nyert, ${doneSum.slipsLost} bukott · " +
                         (if (doneSum.profit > 0) "+" else "") + money(doneSum.profit)
@@ -775,7 +789,7 @@ fun CardHomeScreen(
                     cfg to (st to com.example.tippscores.domain.FibSeries.advice(st, cfg, odd))
                 }
             }
-            QuickSlipBar(
+            if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.CARD_QUICK)) QuickSlipBar(
                 draft = draft,
                 stake = fibInfo?.second?.second?.stake ?: QuickStake.last(context),
                 fibLabel = fibInfo?.let { "#${it.first.label} · ${it.second.first.level}. szint" },
@@ -956,7 +970,8 @@ private fun CardHeader(
     onRefresh: () -> Unit,
     onOpenSettings: () -> Unit,
     searchActive: Boolean,
-    onSearch: () -> Unit
+    onSearch: () -> Unit,
+    onEdit: () -> Unit = {}
 ) {
     val today = remember { Calendar.getInstance() }
     val dateText = remember { SimpleDateFormat("yyyy. MMMM d.", Locale("hu", "HU")).format(Date()) }
@@ -976,11 +991,12 @@ private fun CardHeader(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            IconButton(onClick = onSearch) { Icon(Icons.Default.Search, "Keresés", tint = if (searchActive) accent else Color.White) }
+            if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.CARD_SEARCH)) IconButton(onClick = onSearch) { Icon(Icons.Default.Search, "Keresés", tint = if (searchActive) accent else Color.White) }
+            IconButton(onClick = onEdit) { Text("✎", fontSize = 20.sp, color = Color.White) }
             IconButton(onClick = onRefresh) { Icon(Icons.Default.Refresh, "Frissítés", tint = Color.White) }
             IconButton(onClick = onOpenSettings) { Icon(Icons.Default.Settings, "Beállítások", tint = Color.White) }
         }
-        LazyRow(
+        if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.CARD_DAYS)) LazyRow(
             state = listState,
             modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
