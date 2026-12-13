@@ -56,6 +56,7 @@ import kotlin.math.roundToInt
 /** Az alsó sáv fülei (a Meccslista és az Élő a MatchListScreen saját tartalma). */
 object MainSection {
     const val SLIP = "slip"
+    const val FIB = "fib"
     const val TIPS = "tips"
     const val DASH = "dash"
     const val STATS = "stats"
@@ -94,6 +95,19 @@ fun MainSectionHost(
                     dayOffset = dayOffset,
                     // Az automatikus frissítés csak a főlistán kiválasztott napra fut
                     listRefresh = if (dayOffset == baseOffset) listRefresh else null
+                )
+            }
+        }
+
+        MainSection.FIB -> {
+            com.example.tippscores.ui.components.DayScoped(day) { dayMatches, dayOffset ->
+                SlipTab(
+                    matches = dayMatches,
+                    slipVersion = slipVersion,
+                    onSlipChanged = { slipVersion++ },
+                    dayOffset = dayOffset,
+                    listRefresh = if (dayOffset == baseOffset) listRefresh else null,
+                    fibMode = true
                 )
             }
         }

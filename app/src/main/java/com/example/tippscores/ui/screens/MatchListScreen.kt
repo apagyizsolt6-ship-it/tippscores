@@ -107,7 +107,7 @@ import java.util.Locale
 // ============================================================
 
 private enum class BottomTab {
-    ALL, LIVE, FAVORITES, LEAGUES, SLIP, TIPS, DASH, STATS
+    ALL, LIVE, FAVORITES, LEAGUES, SLIP, FIB, TIPS, DASH, STATS
 }
 
 /** A Meccslista fül három nézete (Összes / Kedvencek / Bajnokságok). */
@@ -116,10 +116,11 @@ private fun BottomTab.isListMode(): Boolean =
 
 /** Az alsó sáv teljes képernyős fülei (nem a meccslista tartalmával). */
 private fun BottomTab.isSection(): Boolean =
-    this == BottomTab.SLIP || this == BottomTab.TIPS || this == BottomTab.DASH || this == BottomTab.STATS
+    this == BottomTab.SLIP || this == BottomTab.FIB || this == BottomTab.TIPS || this == BottomTab.DASH || this == BottomTab.STATS
 
 private fun BottomTab.sectionKey(): String = when (this) {
     BottomTab.SLIP -> MainSection.SLIP
+    BottomTab.FIB -> MainSection.FIB
     BottomTab.TIPS -> MainSection.TIPS
     BottomTab.DASH -> MainSection.DASH
     BottomTab.STATS -> MainSection.STATS
@@ -129,6 +130,7 @@ private fun BottomTab.sectionKey(): String = when (this) {
 
 private fun BottomTab.sectionTitle(): String = when (this) {
     BottomTab.SLIP -> "🎟 Szelvény"
+    BottomTab.FIB -> "🔢 Fibonacci"
     BottomTab.TIPS -> "💎 Tippek"
     BottomTab.DASH -> "📊 Áttekintő"
     BottomTab.STATS -> "📈 Statisztika"
@@ -137,6 +139,7 @@ private fun BottomTab.sectionTitle(): String = when (this) {
 
 private fun tabForKey(key: String): BottomTab = when (key) {
     MainSection.SLIP -> BottomTab.SLIP
+    MainSection.FIB -> BottomTab.FIB
     MainSection.TIPS -> BottomTab.TIPS
     MainSection.DASH -> BottomTab.DASH
     MainSection.STATS -> BottomTab.STATS
@@ -217,19 +220,23 @@ fun MatchListScreen(
 
     // Jelvények az alsó sávon: a szelvény-piszkozat tippjei + nyitott szelvények, és az élő meccsek száma.
     val badgeContext = androidx.compose.ui.platform.LocalContext.current
-    val slipBadge by androidx.compose.runtime.produceState(
-        initialValue = 0, matches, selectedTab, isCovered, marksVersion
+    val badges by androidx.compose.runtime.produceState(
+        initialValue = 0 to 0, matches, selectedTab, isCovered, marksVersion
     ) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             try {
                 val store = com.example.tippscores.data.local.SlipStore(badgeContext)
-                store.draft().size +
-                    store.slips().count { it.status == com.example.tippscores.data.local.SlipStatus.OPEN }
+                val labels = com.example.tippscores.data.local.FibStore(badgeContext).all().map { it.label }
+                val open = store.slips().filter { it.status == com.example.tippscores.data.local.SlipStatus.OPEN }
+                val fibOpen = open.count { s -> labels.any { l -> com.example.tippscores.domain.FibSeries.matches(s, l) } }
+                (store.draft().size + open.size - fibOpen) to fibOpen
             } catch (_: Exception) {
-                0
+                0 to 0
             }
         }
     }
+    val slipBadge = badges.first
+    val fibBadge = badges.second
     val liveBadge = matches.count { it.isLive }
 
     // A sorok jelzései: nyitott szelvényen, értékes tipp, kitűzött; és a nyitott szelvények az Élő összefoglalóhoz
@@ -1043,6 +1050,24 @@ fun MatchListScreen(
                         }
                     },
                     label = { Text("Szelvény", fontSize = 9.sp, maxLines = 1) },
+                    alwaysShowLabel = true,
+                    colors = navItemColors
+                )
+
+                if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.NAV_FIB)) NavigationBarItem(
+                    selected = selectedTab == BottomTab.FIB,
+                    onClick = {
+                        selectedTab = BottomTab.FIB
+                        leagueFilter = null
+                    },
+                    icon = {
+                        if (fibBadge > 0) {
+                            BadgedBox(badge = { Badge { Text(fibBadge.toString()) } }) { Text("🔢") }
+                        } else {
+                            Text("🔢")
+                        }
+                    },
+                    label = { Text("Fibonacci", fontSize = 9.sp, maxLines = 1) },
                     alwaysShowLabel = true,
                     colors = navItemColors
                 )
