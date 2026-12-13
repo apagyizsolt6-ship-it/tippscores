@@ -15,7 +15,9 @@ data class UiGroup(
     /** Ha meg van adva, a csoport elemei átrendezhetők (a Testreszabás gombbal / a Megjelenésben). */
     val scope: String? = null,
     /** A rendezhető csoport azon elemei, amelyek nem rejthetők el (csak mozgathatók). */
-    val fixed: Set<String> = emptySet()
+    val fixed: Set<String> = emptySet(),
+    /** Mely fül(ek) „✎ Testreszabás” ablakában jelenik meg (vesszővel elválasztva: LIST, LIVE, SLIP, FIB, TIPS, DASH, STATS). */
+    val tab: String = ""
 )
 
 /**
@@ -132,6 +134,8 @@ object UiLayout {
     const val NAV_STATS = "nav_stats"
     const val SLIP_BANKROLL = "slip:💰 Bankroll"
     const val SLIP_QUICK = "slip_quick"
+    const val SLIP_SAVED = "slip:🕓 Mentett szelvények (nincs feladva)"
+    const val SLIP_TODAY = "slip_today"
     const val FIB_SERIES = "fib_series"
     const val SLIP_OPEN = "slip_open"
     const val SLIP_HISTORY = "slip_history"
@@ -177,7 +181,7 @@ object UiLayout {
         return TabOrder.order(scope, g.items.map { it.key })
     }
 
-    val groups: List<UiGroup> = listOf(
+    private val rawGroups: List<UiGroup> = listOf(
         UiGroup("⚽ Meccslista – fejléc", listOf(
             UiItem(HDR_DATE, "Dátum a fejlécben"),
             UiItem(HDR_UPDATED, "„Frissítve” sor"),
@@ -185,13 +189,15 @@ object UiLayout {
             UiItem(HDR_COLLAPSE, "Mind összecsuk / kinyit gomb"),
             UiItem(HDR_CALENDAR, "Naptár gomb")
         )),
-        UiGroup("⚽ Meccslista – lista fölött", listOf(
+        UiGroup("⚽ Meccslista – lista fölött (sorrend)", listOf(
             UiItem(DATE_STRIP, "Napválasztó sáv"),
             UiItem(LIST_TABS, "Összes / Kedvencek / Bajnokságok"),
             UiItem(STATUS_CHIPS, "Szűrőgombok (Élő, Hamarosan…)"),
             UiItem(SAVED_VIEWS, "Mentett nézetek"),
             UiItem(SEARCH, "Keresősáv"),
-            UiItem(SUMMARY_CARD, "Dátum / meccsszám kártya"),
+            UiItem(SUMMARY_CARD, "Dátum / meccsszám kártya")
+        ), scope = "list"),
+        UiGroup("⚽ Meccslista – meccssor", listOf(
             UiItem(ROW_FORECAST, "Meccssor: várható szöglet / lap")
         )),
         UiGroup("🔻 Alsó sáv (sorrend és láthatóság)", listOf(
@@ -204,12 +210,12 @@ object UiLayout {
             UiItem(NAV_DASH, "Áttekintő"),
             UiItem(NAV_STATS, "Statisztika")
         ), scope = "nav", fixed = setOf(NAV_ALL)),
-        UiGroup("🔴 Élő fül", listOf(
+        UiGroup("🔴 Élő fül (sorrend)", listOf(
             UiItem(LIVE_SUMMARY, "Élő összefoglaló sáv"),
             UiItem(LIVE_SLIPS, "Nyitott szelvényeim élőben"),
             UiItem(LIVE_VIEW, "Lista / szorzók váltó"),
             UiItem(LIVE_SORT, "Rendezés gombok")
-        )),
+        ), scope = "live"),
         UiGroup("💎 Tippek fül", listOf(
             UiItem(TIPS_MODE_VALUE, "„Értékes” gomb"),
             UiItem(TIPS_MODE_ADV, "„Esélyes” gomb"),
@@ -230,8 +236,12 @@ object UiLayout {
             UiItem(DASH_EDIT, "Testreszabás gomb"),
             UiItem(DASH_FAB, "Lebegő „＋ Szelvény” gomb")
         ) + DashboardPrefs.DEFAULT_ORDER.map { UiItem("dash:$it", DashboardPrefs.title(it)) }),
-        UiGroup("🎟 Szelvény fül – nézetek", listOf(
+        UiGroup("🎟 Szelvény fül – fő nézet (sorrend)", listOf(
+            UiItem(SLIP_SAVED, "Mentett szelvények (nincs feladva)"),
             UiItem(SLIP_OPEN, "Nyitott szelvények"),
+            UiItem(SLIP_TODAY, "„Lezárt ma” sor")
+        ), scope = "slipMain"),
+        UiGroup("🎟 Szelvény fül – Előzmény nézet", listOf(
             UiItem(SLIP_HISTORY, "Előzmények")
         )),
         UiGroup("🎟 Szelvény fül – Eszközök nézet (sorrend)", listOf(
@@ -261,6 +271,23 @@ object UiLayout {
         )),
         UiGroup("📈 Statisztika fül", STATS_TITLES.map { UiItem("stats:$it", it) }, scope = "stats")
     )
+
+    private fun tabOf(title: String): String = when {
+        title.startsWith("⚽ Meccslista – fejléc") -> "LIST,LIVE"
+        title.startsWith("⚽ Meccslista") -> "LIST"
+        title.startsWith("🔴 Élő") -> "LIVE"
+        title.startsWith("💎 Tippek") -> "TIPS"
+        title.startsWith("📊 Áttekintő") -> "DASH"
+        title.startsWith("🎟 Szelvény") -> "SLIP"
+        title.startsWith("🔢 Fibonacci") -> "FIB"
+        title.startsWith("📈 Statisztika") -> "STATS"
+        else -> ""
+    }
+
+    val groups: List<UiGroup> = rawGroups.map { it.copy(tab = tabOf(it.title)) }
+
+    /** Egy fül „✎ Testreszabás” ablakának csoportjai. */
+    fun groupsForTab(tab: String): List<UiGroup> = groups.filter { g -> g.tab.split(",").contains(tab) }
 
     /** Előre elkészített nézetek: név -> az elrejtendő kulcsok. Az "Alap" mindent mutat. */
     val presets: List<Pair<String, Set<String>>> = listOf(
