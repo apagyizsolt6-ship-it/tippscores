@@ -86,7 +86,9 @@ fun SlipTab(
     /** A megjelenített nap a mai naphoz képest (0 = ma). */
     dayOffset: Int = 0,
     /** A főlista automatikus frissítésének állapota (frissítő sáv + húzós frissítés); null = nincs. */
-    listRefresh: ListRefreshInfo? = null
+    listRefresh: ListRefreshInfo? = null,
+    /** Igaz: a Fibonacci fül (csak a sorozatok és a Fibonacci-szelvények); hamis: a Szelvény fül (a Fibonacci nélkül). */
+    fibMode: Boolean = false
 ) {
     val colors = LocalAppColors.current
     val context = LocalContext.current
@@ -155,10 +157,13 @@ fun SlipTab(
 
     val draft = remember(slipVersion, localVersion) { store.draft() }
     val slipsAll = remember(slipVersion, localVersion) { store.slips() }
-    // Nézet: 0 = Szelvények (élő / hamarosan), 1 = Fibonacci-sorozatok, 2 = Előzmény, 3 = Eszközök
-    var viewMode by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
-    // Az Előzmény nézetben melyik szelvénycsoport: false = sima, true = Fibonacci
-    var historyFib by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    // Nézet: 0 = Szelvények (élő / hamarosan), 1 = Fibonacci-sorozatok, 2 = Előzmény, 3 = Eszközök.
+    // A Szelvény fülön 0 / 2 / 3, a Fibonacci fülön 1 / 2 lehetséges.
+    var viewMode by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(if (fibMode) 1 else 0) }
+    LaunchedEffect(fibMode) {
+        if (!fibMode && viewMode == 1) viewMode = 0
+        if (fibMode && (viewMode == 0 || viewMode == 3)) viewMode = 1
+    }
     // Az építő panel (alulról felcsúszó) nyitva van-e
     var builderOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val styleContext = androidx.compose.ui.platform.LocalContext.current
@@ -169,13 +174,9 @@ fun SlipTab(
     val fibConfigs = remember(fibVersion, slipVersion, localVersion) { fibStore.all() }
     val isFibSlip = { sl: Slip -> fibConfigs.any { c -> com.example.tippscores.domain.FibSeries.matches(sl, c.label) } }
     val fibSlipCount = remember(slipsAll, fibConfigs) { slipsAll.count(isFibSlip) }
-    val slips = remember(slipsAll, fibConfigs, viewMode, historyFib) {
-        // A Fibonacci-sorozatok szelvényei külön vannak: a Fibonacci nézetben (és az Előzmény nézet Fibonacci fülén) látszanak
-        when {
-            viewMode == 1 -> slipsAll.filter(isFibSlip)
-            viewMode == 2 && historyFib -> slipsAll.filter(isFibSlip)
-            else -> slipsAll.filterNot(isFibSlip)
-        }
+    val slips = remember(slipsAll, fibConfigs, fibMode) {
+        // A Fibonacci-sorozatok szelvényei külön vannak: a Fibonacci fülön csak azok, a Szelvény fülön a többi látszik
+        if (fibMode) slipsAll.filter(isFibSlip) else slipsAll.filterNot(isFibSlip)
     }
     val stats = remember(slips) {
         val settled = slips.filter { it.status != SlipStatus.OPEN }
@@ -912,7 +913,7 @@ fun SlipTab(
             }
         }
         // Felső sáv: keret, kint lévő tét, mai eredmény
-        item {
+        if (!fibMode || com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.FIB_STRIP)) item {
             SlipTopStrip(
                 bankroll = if (bankrollStore.configured) BankrollStore.current(bankrollStore.effectiveInitial, slipsAll) else null,
                 outStake = outStake,
@@ -923,7 +924,8 @@ fun SlipTab(
         // Nézetváltó: Szelvények / Fibonacci / Előzmény / Eszközök
         item {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(0 to "Szelvények", 1 to "Fibonacci", 2 to "Előzmény", 3 to "Eszközök").forEach { (mode, label) ->
+                (if (fibMode) listOf(1 to "Sorozatok", 2 to "Előzmény")
+                else listOf(0 to "Szelvények", 2 to "Előzmény", 3 to "Eszközök")).forEach { (mode, label) ->
                     val on = viewMode == mode
                     Surface(
                         modifier = Modifier.weight(1f).clickable { viewMode = mode },
@@ -946,7 +948,7 @@ fun SlipTab(
 
         if (viewMode == 1) {
             item {
-                FoldCard("🔢 Fibonacci-sorozatok", startOpen = true) {
+                Column {
                     FibPanel(
                         slips = slipsAll,
                         colors = colors,
@@ -960,7 +962,7 @@ fun SlipTab(
                             fibStore.setActive(label)
                             fibUse = true
                             fibVersion++
-                            infoMessage = "#$label aktív: tegyél egy tippet a szelvényre, a tét és a címke automatikus."
+                            infoMessage = "#$label aktív: tegyél egy tippet (Meccslista / Tippek), a tét és a címke automatikus. A készülő szelvény alul jelenik meg."
                         },
                         onAdded = {
                             changed()
@@ -1092,7 +1094,9 @@ fun SlipTab(
         }
 
         // ---- Nyitott szelvények (legfelül, kompakt kártyákkal) ----
-        if (viewMode <= 1 && openSlips.isNotEmpty() && com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.SLIP_OPEN)) {
+        if (viewMode <= 1 && openSlips.isNotEmpty() && com.example.tippscores.data.local.UiLayout.visible(
+                if (fibMode) com.example.tippscores.data.local.UiLayout.FIB_OPEN else com.example.tippscores.data.local.UiLayout.SLIP_OPEN
+            )) {
             item { OpenSlipsStrip(openSum, colors) }
             item(key = "card-style-picker") {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1174,39 +1178,21 @@ fun SlipTab(
         }
 
         // ---- Lezárt ma: összegzés, koppintásra az Előzmény nézet ----
-        if (viewMode <= 1 && todaySettled.isNotEmpty()) {
+        if (viewMode <= 1 && todaySettled.isNotEmpty() &&
+            (!fibMode || com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.FIB_TODAY))
+        ) {
             item(key = "today-closed") {
                 SlipTodayClosedRow(
                     count = todaySettled.size,
                     wins = todaySettled.count { it.status == SlipStatus.WON },
                     losses = todaySettled.count { it.status == SlipStatus.LOST },
                     colors = colors,
-                    onClick = { historyFib = (viewMode == 1); viewMode = 2 }
+                    onClick = { viewMode = 2 }
                 )
             }
         }
 
         // ---- Heti nézet (összecsukható, alapból zárt): az Előzmény nézetben ----
-        if (viewMode == 2) item(key = "history-scope") {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Szelvények" to false, "Fibonacci" to true).forEach { (label, fib) ->
-                    val sel = historyFib == fib
-                    Surface(
-                        modifier = Modifier.weight(1f).clickable { historyFib = fib },
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (sel) Color(0xFF2563EB) else colors.chipBackground
-                    ) {
-                        Text(
-                            label,
-                            modifier = Modifier.padding(vertical = 7.dp).fillMaxWidth(),
-                            textAlign = TextAlign.Center,
-                            color = if (sel) Color.White else colors.primaryText,
-                            fontSize = 12.sp, fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-            }
-        }
         if (viewMode == 2) item { SlipWeekSection(slips = slips, colors = colors) }
 
         // ---- Eszközök (összecsukható) ----
@@ -1358,7 +1344,7 @@ fun SlipTab(
         }
 
         // ---- Előzmények (lezárt szelvények): az Előzmény nézetben ----
-        if (viewMode == 2 && (settledBase.isNotEmpty() || allTags.isNotEmpty()) && com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.SLIP_HISTORY)) {
+        if (viewMode == 2 && (settledBase.isNotEmpty() || allTags.isNotEmpty()) && com.example.tippscores.data.local.UiLayout.visible(if (fibMode) com.example.tippscores.data.local.UiLayout.FIB_HISTORY else com.example.tippscores.data.local.UiLayout.SLIP_HISTORY)) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SlipSectionHeader(
@@ -1412,7 +1398,7 @@ fun SlipTab(
                 }
             }
         }
-        if (viewMode == 2 && historyOpen && com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.SLIP_HISTORY)) settledGroups.forEach { (groupLabel, groupSlips) ->
+        if (viewMode == 2 && historyOpen && com.example.tippscores.data.local.UiLayout.visible(if (fibMode) com.example.tippscores.data.local.UiLayout.FIB_HISTORY else com.example.tippscores.data.local.UiLayout.SLIP_HISTORY)) settledGroups.forEach { (groupLabel, groupSlips) ->
             item(key = "grp-$groupLabel") {
                 HistoryGroupHeader(
                     label = groupLabel,

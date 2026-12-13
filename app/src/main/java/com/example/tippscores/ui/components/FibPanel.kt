@@ -92,6 +92,7 @@ fun FibPanel(
     var fieldText by remember { mutableStateOf("") }
 
     Column(modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+        if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.FIB_INFO)) {
         Text(
             "Klasszikus mód: 1, 2, 3, 5, 8, 13 … egység (a második „1” kimarad). Van Fibo 5.5, Fibo 7.5 és egyéni táblázat is " +
                 "(kártya megnyitva → Mód). Nyer → vissza az 1. szintre, veszít → eggyel feljebb; táblázatnál az utolsó szint " +
@@ -99,8 +100,9 @@ fun FibPanel(
             color = colors.secondaryText, fontSize = 11.sp
         )
         Spacer(Modifier.height(8.dp))
+        }
 
-        if (list.isNotEmpty()) {
+        if (list.isNotEmpty() && com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.FIB_RISK)) {
             val rk = FibSeries.risk(slips, list)
             Surface(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
@@ -133,7 +135,7 @@ fun FibPanel(
             }
         }
 
-        if (list.isNotEmpty()) {
+        if (list.isNotEmpty() && com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.FIB_LIMITS)) {
             val lvCap = store.maxLevel()
             val exCap = store.maxExposurePct()
             Surface(
@@ -250,7 +252,7 @@ fun FibPanel(
                         )
                     }
                     if (toolsOpen) {
-                        FibStairs(level = st.level, colors = colors, modifier = Modifier.padding(top = 8.dp, bottom = 8.dp), stakes = FibSeries.table(cfg))
+                        if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.FIB_STAIRS)) FibStairs(level = st.level, colors = colors, modifier = Modifier.padding(top = 8.dp, bottom = 8.dp), stakes = FibSeries.table(cfg))
                         val pendSt = st.pending
                         val winStake = FibSeries.stakeAt(cfg, 1).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
                         val lossStake = pendSt?.let {
@@ -301,6 +303,7 @@ fun FibPanel(
                                 Text("✎ Kézi szint: ${cfg.overrideLevel} (az ezt követő szelvényeket számoljuk)", color = colors.tertiaryText, fontSize = 10.sp)
                             }
                             Spacer(Modifier.height(6.dp))
+                            if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.FIB_SETTINGS)) {
                             Text(
                                 "Mód: ${FibSeries.modeName(cfg)}" +
                                     (FibSeries.table(cfg)?.let { " · ${it.size} szint" } ?: "") +
@@ -320,6 +323,7 @@ fun FibPanel(
                                 Text("Emlékeztető ▸", color = colors.primaryText, fontSize = 11.sp, fontWeight = FontWeight.Bold,
                                     modifier = Modifier.clickable { store.toggleRemind(cfg.label); onChanged() })
                             }
+                            }
                         Surface(
                             modifier = Modifier.fillMaxWidth().clickable { onStartNext(cfg.label) },
                             shape = RoundedCornerShape(10.dp),
@@ -334,6 +338,7 @@ fun FibPanel(
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
                             )
                         }
+                            if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.FIB_TOOLS)) {
                             androidx.compose.foundation.layout.FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                                 modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
@@ -398,6 +403,8 @@ fun FibPanel(
                                     }
                                 }
                             }
+                            }
+                            if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.FIB_SETTINGS)) {
                             Spacer(Modifier.height(6.dp))
                             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                                 Text("Mód", color = FibGood, fontSize = 12.sp, fontWeight = FontWeight.Bold,
@@ -421,11 +428,13 @@ fun FibPanel(
                                 Text("Törlés", color = FibBad, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                                     modifier = Modifier.clickable { removeTarget = cfg })
                             }
+                            }
                     }
                 }
             }
         }
 
+        if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.FIB_NEW)) {
         Text("Új sorozat", color = colors.primaryText, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         Row(modifier = Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
@@ -453,17 +462,19 @@ fun FibPanel(
             "Egység: ${FibSeries.MIN_UNIT}–${FibSeries.MAX_UNIT} Ft. Az Aktív sorozat tétjét és címkéjét a gyors szelvény automatikusan átveszi.",
             color = colors.tertiaryText, fontSize = 10.sp, modifier = Modifier.padding(top = 2.dp)
         )
+        }
 
         // ---- Meccsajánló az aktív sorozat piacához ----
         val actCfg = store.activeConfig()
-        if (actCfg != null && actCfg.market.isEmpty()) {
+        val pickerOn = com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.FIB_PICKER)
+        if (pickerOn && actCfg != null && actCfg.market.isEmpty()) {
             Text(
                 "🎯 Meccsajánló: a(z) #${actCfg.label} sorozat piaca „Bármi”, ezért nincs mihez ajánlani. " +
                     "Nyisd ki a kártyát, és a Piac ▸ gombbal állítsd G/G + 3,5 vagy G/G + 2,5 igenre.",
                 color = colors.tertiaryText, fontSize = 11.sp, modifier = Modifier.padding(top = 10.dp)
             )
         }
-        if (actCfg != null && actCfg.market.isNotEmpty()) {
+        if (pickerOn && actCfg != null && actCfg.market.isNotEmpty()) {
             val actState = FibSeries.replay(slips, actCfg)
             val line = if (actCfg.market == "gg25") "2.5" else "3.5"
             val outcome = FibSeries.marketOutcome(actCfg.market) ?: "Igen + Több mint 3,5"
