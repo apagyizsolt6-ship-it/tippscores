@@ -40,7 +40,7 @@ object SlipLiveInsights {
     private val fitCache = ConcurrentHashMap<String, Pair<Double, Double>>()
 
     fun compute(slip: Slip, matches: List<Match>): SlipInsight {
-        val byId = matches.associateBy { it.id }
+        val byId by lazy(LazyThreadSafetyMode.NONE) { matches.associateBy { it.id } }
         var anyLive = false
 
         val raw = slip.legs.map { leg ->
