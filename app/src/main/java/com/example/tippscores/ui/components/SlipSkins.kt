@@ -30,6 +30,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -304,9 +305,12 @@ internal fun SkinnedSlipCard(
         slip.legs.size == 1 -> "Szimpla"
         else -> "Kombi (${slip.legs.size})"
     }
+    val legs = remember(slip, matches, legStates) {
+        slip.legs.mapIndexed { i, leg -> skLegOf(i, leg, legStates.getOrNull(i), matches) }
+    }
     val d = SkData(
         style = style, slip = slip, colors = colors,
-        legs = slip.legs.mapIndexed { i, leg -> skLegOf(i, leg, legStates.getOrNull(i), matches) },
+        legs = legs,
         open = open, mood = mood, stateLabel = stateLabel, shortId = shortId, title = title, sub = sub,
         rightMain = rightMain, rightColor = rightColor, rightSub = rightSub,
         heroLabel = heroLabel,
