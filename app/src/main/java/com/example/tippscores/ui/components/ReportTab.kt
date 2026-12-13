@@ -63,6 +63,7 @@ fun ReportTab(slipVersion: Int) {
     val context = LocalContext.current
 
     var periodIndex by remember { mutableIntStateOf(0) }
+    var editing by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
 
     // A tárak feldolgozása háttérszálon, mielőtt a kártyák megjelennek
     val warm by androidx.compose.runtime.produceState(false) {
@@ -112,10 +113,15 @@ fun ReportTab(slipVersion: Int) {
             }
         }
 
-        item { FoldCard("🤖 Bot", group = "stats") { Deferred(warm) { BotCard(slipVersion) } } }
-        item { FoldCard("🧪 Stratégia labor", group = "stats") { Deferred(warm) { StrategyLabCard(slipVersion) } } }
-        item { FoldCard("📅 Szezon adatok", group = "stats") { Deferred(warm) { SeasonDataCard(slipVersion) } } }
-        item { FoldCard("🎯 Esélyes tippek elemzése", group = "stats") { Deferred(warm) { AdvisorReportCard(slipVersion) } } }
+        item { CustomizeButton(editing = editing, onToggle = { editing = !editing }) }
+        if (editing) {
+            item {
+                TabEditorCard(
+                    "✎ Kártyák sorrendje és láthatósága",
+                    com.example.tippscores.data.local.UiLayout.groups.first { it.scope == "stats" }
+                )
+            }
+        }
 
         if (report == null) {
             item {
@@ -144,26 +150,20 @@ fun ReportTab(slipVersion: Int) {
                     )
                 }
             }
-        } else {
-            item { FoldCard("🎫 Szelvények", group = "stats") { Deferred(warm) { SlipsCard(report) } } }
-            item { FoldCard("💡 Tippek", group = "stats") { Deferred(warm) { TipsCard(report) } } }
-            item { FoldCard("🧠 Modell", group = "stats") { Deferred(warm) { ModelCard(report) } } }
-            item { FoldCard("⏪ Visszatesztelés", group = "stats") { Deferred(warm) { BacktestCard(slipVersion) } } }
-            item { FoldCard("📊 Teljesítmény", group = "stats") { Deferred(warm) { PerformanceCard(slipVersion) } } }
-            item { FoldCard("🎛 Szűrőhangoló", group = "stats") { Deferred(warm) { FilterTunerCard(slipVersion) } } }
-            item { FoldCard("🔮 Mi lett volna, ha", group = "stats") { Deferred(warm) { WhatIfCard(slipVersion) } } }
-            item { FoldCard("📈 CLV", group = "stats") { Deferred(warm) { ClvCard(slipVersion) } } }
-            item { FoldCard("🗓 Havi összesítő", group = "stats") { Deferred(warm) { MonthlyCard(slipVersion) } } }
-            item { FoldCard("🏦 Fogadóirodák", group = "stats") { Deferred(warm) { BookmakerCard(slipVersion) } } }
-            item { FoldCard("💹 Tőkegörbe", group = "stats") { Deferred(warm) { EquityCard(slipVersion) } } }
-            item { FoldCard("⚠ Kockázat", group = "stats") { Deferred(warm) { RiskCard(slipVersion) } } }
-            item { FoldCard("😤 Tilt-figyelő", group = "stats") { Deferred(warm) { TiltCard(slipVersion) } } }
-            item { FoldCard("📆 Éves riport", group = "stats") { Deferred(warm) { YearlyReportCard(slipVersion) } } }
-            item { FoldCard("🏆 Ligák pontossága", group = "stats") { Deferred(warm) { LeagueAccuracyCard(slipVersion) } } }
-            item { FoldCard("🕘 Javaslat-előzmények", group = "stats") { Deferred(warm) { SuggestionHistoryCard(slipVersion) } } }
-            item { FoldCard("ℹ Adatforrás", group = "stats") { Deferred(warm) { SourceCard(slipVersion) } } }
-            item { FoldCard("🌍 Liga profilok", group = "stats") { Deferred(warm) { LeagueProfilesCard(slipVersion) } } }
+        }
 
+        val reportReady = report != null && !report.isEmpty
+        // Az első négy kártya a riporttól függetlenül látszik, a többi csak adat esetén
+        com.example.tippscores.data.local.UiLayout.ordered("stats").forEach { key ->
+            val title = key.removePrefix("stats:")
+            if (title in ALWAYS_CARDS || reportReady) {
+                item(key = key) {
+                    FoldCard(title, group = "stats") { StatCardBody(title, warm, slipVersion, report) }
+                }
+            }
+        }
+
+        if (reportReady && report != null) {
             item {
                 Surface(
                     modifier = Modifier
@@ -185,6 +185,38 @@ fun ReportTab(slipVersion: Int) {
                 }
             }
         }
+    }
+}
+
+private val ALWAYS_CARDS = setOf("🤖 Bot", "🧪 Stratégia labor", "📅 Szezon adatok", "🎯 Esélyes tippek elemzése")
+
+/** Egy Statisztika-kártya tartalma a címe alapján (a sorrendet a Testreszabás adja). */
+@Composable
+private fun StatCardBody(title: String, warm: Boolean, slipVersion: Int, report: PeriodReport?) {
+    when (title) {
+        "🤖 Bot" -> Deferred(warm) { BotCard(slipVersion) }
+        "🧪 Stratégia labor" -> Deferred(warm) { StrategyLabCard(slipVersion) }
+        "📅 Szezon adatok" -> Deferred(warm) { SeasonDataCard(slipVersion) }
+        "🎯 Esélyes tippek elemzése" -> Deferred(warm) { AdvisorReportCard(slipVersion) }
+        "🎫 Szelvények" -> if (report != null) Deferred(warm) { SlipsCard(report) }
+        "💡 Tippek" -> if (report != null) Deferred(warm) { TipsCard(report) }
+        "🧠 Modell" -> if (report != null) Deferred(warm) { ModelCard(report) }
+        "⏪ Visszatesztelés" -> Deferred(warm) { BacktestCard(slipVersion) }
+        "📊 Teljesítmény" -> Deferred(warm) { PerformanceCard(slipVersion) }
+        "🎛 Szűrőhangoló" -> Deferred(warm) { FilterTunerCard(slipVersion) }
+        "🔮 Mi lett volna, ha" -> Deferred(warm) { WhatIfCard(slipVersion) }
+        "📈 CLV" -> Deferred(warm) { ClvCard(slipVersion) }
+        "🗓 Havi összesítő" -> Deferred(warm) { MonthlyCard(slipVersion) }
+        "🏦 Fogadóirodák" -> Deferred(warm) { BookmakerCard(slipVersion) }
+        "💹 Tőkegörbe" -> Deferred(warm) { EquityCard(slipVersion) }
+        "⚠ Kockázat" -> Deferred(warm) { RiskCard(slipVersion) }
+        "😤 Tilt-figyelő" -> Deferred(warm) { TiltCard(slipVersion) }
+        "📆 Éves riport" -> Deferred(warm) { YearlyReportCard(slipVersion) }
+        "🏆 Ligák pontossága" -> Deferred(warm) { LeagueAccuracyCard(slipVersion) }
+        "🕘 Javaslat-előzmények" -> Deferred(warm) { SuggestionHistoryCard(slipVersion) }
+        "ℹ Adatforrás" -> Deferred(warm) { SourceCard(slipVersion) }
+        "🌍 Liga profilok" -> Deferred(warm) { LeagueProfilesCard(slipVersion) }
+        else -> {}
     }
 }
 

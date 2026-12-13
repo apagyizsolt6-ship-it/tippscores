@@ -130,7 +130,9 @@ fun AppearanceDialog(
                 UiLayout.groups.forEach { group ->
                     Spacer(Modifier.height(12.dp))
                     Text(group.title, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                    group.items.forEach { item ->
+                    if (group.scope != null) {
+                        TabOrderRows(group)
+                    } else group.items.forEach { item ->
                         SwitchRow(item.label, UiLayout.visible(item.key)) { UiLayout.set(context, item.key, it) }
                     }
                 }
