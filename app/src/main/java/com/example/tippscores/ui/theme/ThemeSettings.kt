@@ -86,6 +86,7 @@ object ThemeSettings {
         "FAVORITES" to "Kedvencek",
         "LIVE" to "Élő",
         "SLIP" to "Szelvény",
+        "FIB" to "Fibonacci",
         "TIPS" to "Tippek",
         "DASH" to "Áttekintő",
         "STATS" to "Statisztika",
