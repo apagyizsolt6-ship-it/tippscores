@@ -102,4 +102,53 @@ class FibSeriesTest {
         assertEquals(3000.0, r.openStake, 0.001)
         assertEquals(1, r.openCount)
     }
+
+    @Test
+    fun presetTables_values() {
+        val c55 = cfg.copy(mode = 1)
+        val c75 = cfg.copy(mode = 2)
+        assertEquals(listOf(1000L, 2000L, 3000L, 4000L, 6000L, 9000L, 13000L, 19000L, 28000L, 41000L), FibSeries.table(c55))
+        assertEquals(listOf(1000L, 2000L, 3000L, 4000L, 5000L, 6000L, 8000L, 11000L, 15000L, 20000L), FibSeries.table(c75))
+        assertEquals(5.5, FibSeries.targetOdd(c55), 1e-9)
+        assertEquals(7.5, FibSeries.targetOdd(c75), 1e-9)
+        assertEquals(126000L, FibSeries.table(c55)!!.sum())
+        assertEquals(75000L, FibSeries.table(c75)!!.sum())
+    }
+
+    @Test
+    fun tableMode_scalesWithUnit() {
+        assertEquals(2000L, FibSeries.stakeAt(cfg.copy(mode = 2, unit = 2000), 1))
+        assertEquals(8000L, FibSeries.stakeAt(cfg.copy(mode = 2, unit = 1000), 7))
+    }
+
+    @Test
+    fun tableMode_restartsAfterLastLevelLoss() {
+        val c = cfg.copy(mode = 3, custom = listOf(1000L, 2000L, 3000L))
+        val s = listOf(slip(1, 1000, false), slip(2, 2000, false), slip(3, 3000, false))
+        val st = FibSeries.replay(s, c)
+        assertEquals(1, st.level)
+        assertEquals(0.0, st.cumLoss, 0.001)
+        assertEquals(3, st.losses)
+        assertEquals(1, FibSeries.nextLevel(c, 3))
+        assertEquals(3, FibSeries.nextLevel(c, 2))
+    }
+
+    @Test
+    fun tableMode_winResetsAndAdviceUsesTable() {
+        val c = cfg.copy(mode = 1)
+        val s = listOf(slip(1, 1000, false), slip(2, 2000, false), slip(3, 3000, false))
+        val st = FibSeries.replay(s, c)
+        assertEquals(4, st.level)
+        assertEquals(6000.0, st.cumLoss, 0.001)
+        assertEquals(4000, FibSeries.advice(st, c, null).stake)
+        val won = FibSeries.replay(s + slip(4, 4000, true), c)
+        assertEquals(1, won.level)
+    }
+
+    @Test
+    fun customMode_withoutTableFallsBackToClassic() {
+        val c = cfg.copy(mode = 3, custom = null)
+        assertNull(FibSeries.table(c))
+        assertEquals(5000L, FibSeries.stakeAt(c, 4))
+    }
 }
