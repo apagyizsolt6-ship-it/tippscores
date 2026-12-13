@@ -332,12 +332,15 @@ fun CardHomeScreen(
             try {
                 val out = HashMap<String, MutableList<MyLeg>>()
                 val slips = SlipStore(context).slips()
+                val byId = matches.associateBy { it.id }
+                // hibás azonosítójú láb (a csapatnevek nem egyeznek a meccsével) nem kerülhet másik meccs sorára
+                fun ok(l: SlipLeg): Boolean { val mm = byId[l.matchId]; return mm == null || com.example.tippscores.domain.LegMatch.compatible(l, mm) }
                 slips.forEach { s ->
-                    s.legs.forEach { out.getOrPut(it.matchId) { ArrayList() }.add(MyLeg(it, true)) }
+                    s.legs.filter { ok(it) }.forEach { out.getOrPut(it.matchId) { ArrayList() }.add(MyLeg(it, true)) }
                 }
-                draft.forEach { out.getOrPut(it.matchId) { ArrayList() }.add(MyLeg(it, false)) }
+                draft.filter { ok(it) }.forEach { out.getOrPut(it.matchId) { ArrayList() }.add(MyLeg(it, false)) }
                 SavedSlipStore(context).all().forEach { sv ->
-                    sv.legs.forEach { out.getOrPut(it.matchId) { ArrayList() }.add(MyLeg(it, false)) }
+                    sv.legs.filter { ok(it) }.forEach { out.getOrPut(it.matchId) { ArrayList() }.add(MyLeg(it, false)) }
                 }
                 MyData(out as Map<String, List<MyLeg>>, slips)
             } catch (_: Exception) {
