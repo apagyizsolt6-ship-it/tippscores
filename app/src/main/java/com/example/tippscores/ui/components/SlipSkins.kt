@@ -57,11 +57,13 @@ import com.example.tippscores.data.local.SlipStatus
 import com.example.tippscores.data.local.TipStore
 import com.example.tippscores.data.localization.TeamNames
 import com.example.tippscores.data.model.Match
+import com.example.tippscores.domain.CashOut
 import com.example.tippscores.domain.FibSeries
 import com.example.tippscores.domain.LegMatch
 import com.example.tippscores.domain.LegNow
 import com.example.tippscores.domain.SlipNowResult
 import com.example.tippscores.ui.theme.AppColorScheme
+import com.example.tippscores.ui.theme.ThemeSettings
 import java.util.Locale
 
 /**
@@ -1147,3 +1149,139 @@ fun slipSkinDialogShape(): Shape = when (SlipCardStyle.style) {
 
 /** Monospace betű a Nyugta és a LED stílusnál. */
 fun slipSkinFont(): FontFamily? = if (SlipCardStyle.style == 4 || SlipCardStyle.style == 7) FontFamily.Monospace else null
+
+// ---------------------------------------------------------------- közös segédek a régi elemek stílus-ágaihoz
+
+fun skinOn(): Boolean = SlipCardStyle.style >= SlipSkins.FIRST
+
+/** Az új stílusok kis sugarú alakja (a klasszikus stílusoknál a megadott alak). */
+fun skinShape(classic: Shape): Shape = when (SlipCardStyle.style) {
+    4 -> RoundedCornerShape(2.dp)
+    5, 8 -> RectangleShape
+    6, 9 -> RoundedCornerShape(14.dp)
+    7 -> RoundedCornerShape(6.dp)
+    else -> classic
+}
+
+/** Kiemelő szín: az új stílusoknál a stílusé, egyébként a megadott (téma) szín. */
+fun skinAccent(classic: Color, colors: AppColorScheme?): Color = when (SlipCardStyle.style) {
+    4, 5, 8 -> colors?.primaryText ?: classic
+    6, 9 -> SkTeal
+    7 -> Color(0xFFB45309)
+    else -> classic
+}
+
+/** A [skinAccent]-re kerülő szöveg színe. */
+fun skinOnAccent(colors: AppColorScheme): Color = when (SlipCardStyle.style) {
+    4, 5, 8 -> colors.cardBackground
+    else -> Color.White
+}
+
+/** A készülő szelvény felső (sötét) kártyájának háttere az új stílusoknál. */
+fun skinHeroBrush(classic: Brush): Brush = when (SlipCardStyle.style) {
+    4 -> Brush.verticalGradient(listOf(Color(0xFF111111), Color(0xFF2B2B2B)))
+    5 -> Brush.linearGradient(listOf(SkNavy, SkNavy))
+    6 -> Brush.linearGradient(listOf(SkTeal, SkBlue))
+    7 -> Brush.linearGradient(listOf(SkLedBg, SkLedBg))
+    8 -> Brush.linearGradient(listOf(Color(0xFF111111), Color(0xFF111111)))
+    9 -> Brush.linearGradient(listOf(SkTeal, Color(0xFF115E59)))
+    else -> classic
+}
+
+fun skinHeroShape(classic: Shape): Shape = when (SlipCardStyle.style) {
+    4 -> RoundedCornerShape(6.dp)
+    5, 8 -> RectangleShape
+    6 -> RoundedCornerShape(22.dp)
+    7 -> RoundedCornerShape(8.dp)
+    9 -> RoundedCornerShape(20.dp)
+    else -> classic
+}
+
+/** A TicketTotals új stílusú változata: három csempe (kötés / szorzó / tét) és a nyeremény-sor. */
+@Composable
+fun SkinTotals(
+    combinedOdd: Double, stake: Int, legCount: Int, bindingLabel: String?,
+    possibleLabel: String, possibleValue: String, colors: AppColorScheme
+) {
+    val st = SlipCardStyle.style
+    val mono = st == 4 || st == 7
+    val bind = bindingLabel ?: when {
+        legCount <= 0 -> "–"
+        legCount == 1 -> "Egyes"
+        else -> "Kombi ($legCount)"
+    }
+    val valueColor = when {
+        possibleValue.startsWith("+") -> SkGood
+        possibleValue.startsWith("−") -> SkBad
+        else -> colors.primaryText
+    }
+    SlipSkinPanel(colors, RoundedCornerShape(12.dp), colors.chipBackground, Modifier.fillMaxWidth().padding(top = 10.dp)) {
+        Column {
+            SkTrio(
+                listOf("KÖTÉS" to bind, "SZORZÓ" to skOdd(combinedOdd), "TÉT" to skMoney(stake.toDouble())),
+                colors.primaryText, colors.secondaryText, colors.divider, mono
+            )
+            Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(colors.divider))
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SkText(possibleLabel.uppercase(), colors.secondaryText, 11, FontWeight.Bold, mono, letter = 1f, modifier = Modifier.weight(1f), maxLines = 1)
+                SkText(possibleValue, valueColor, 20, FontWeight.ExtraBold, mono, maxLines = 1)
+            }
+        }
+    }
+}
+
+/** A leadott szelvény kártyájának „Részletek” felső része az új stílusoknál: csak az, ami a kártyán még nincs rajta. */
+@Composable
+fun SkinSummaryBlock(slip: Slip, matches: List<Match>, now: SlipNowResult, next: NextEvent, colors: AppColorScheme) {
+    val mono = slipSkinFont() != null
+    val muted = colors.secondaryText
+    val open = slip.status == SlipStatus.OPEN
+    if (slip.isCashedOut) {
+        Row(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            SkText("Kiszálláskor kifizetve", muted, 12, mono = mono)
+            SkText(skMoney(slip.cashOut ?: 0.0), colors.primaryText, 12, FontWeight.ExtraBold, mono)
+        }
+    }
+    if (!open) return
+    if (next.liveCount > 0) SkText("● ${next.liveCount} láb élőben", SkBad, 11, FontWeight.SemiBold, mono, modifier = Modifier.padding(top = 2.dp))
+    next.nextText?.let { SkText("⏱ $it", muted, 11, mono = mono, modifier = Modifier.padding(top = 2.dp)) }
+    next.endText?.let { SkText("🏁 $it", muted, 11, mono = mono, modifier = Modifier.padding(top = 2.dp)) }
+    next.overdueText?.let { SkText("⏳ $it", muted, 11, mono = mono, modifier = Modifier.padding(top = 2.dp)) }
+    if (slip.isSystem) {
+        val alive = com.example.tippscores.domain.SystemBets.aliveBets(slip.legs.map { it.won == false }, slip.systemSizes)
+        SkText(
+            "Életben lévő fogadások: $alive / ${slip.betCount}", if (alive > 0) SkGood else SkBad, 11,
+            FontWeight.SemiBold, mono, modifier = Modifier.padding(top = 2.dp)
+        )
+    }
+    val states = legNowStates(slip, matches)
+    val cash = CashOut.estimate(slip, states)
+    if (cash != null && !slip.isSystem) {
+        val wonLegs = states.count { it == LegNow.WON }
+        val losingLegs = states.count { it == LegNow.LOSING }
+        val full = slip.stake * slip.combinedOdd
+        val hint: Pair<String, Color>? = when {
+            wonLegs >= 1 && losingLegs == 0 && cash >= slip.stake * 1.2 && cash >= full * 0.45 ->
+                "Megfontolható a kiszállás: becsült ${skMoney(cash)} (tét: ${skMoney(slip.stake.toDouble())}). Nézd meg az iroda ajánlatát!" to SkGood
+            wonLegs >= 1 && losingLegs >= 1 && cash >= slip.stake * 0.5 ->
+                "$losingLegs láb vesztésre áll: becsült kiszállás ${skMoney(cash)}. Ha az iroda ennyit ad, érdemes mérlegelni." to Color(0xFFB45309)
+            else -> null
+        }
+        hint?.let { (text, c) ->
+            SlipSkinPanel(colors, RoundedCornerShape(10.dp), c.copy(alpha = 0.12f), Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                SkText(text, c, 11, FontWeight.SemiBold, mono, modifier = Modifier.padding(10.dp))
+            }
+        }
+        Row(modifier = Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            SkText("Becsült cash-out", muted, 12, mono = mono)
+            SkText(skMoney(cash), Color(0xFFB45309), 12, FontWeight.ExtraBold, mono)
+        }
+        SkText(
+            "Az esélyekből és az élő állásból számolt becslés iroda-szerű levonással; az iroda tényleges ajánlata eltérhet.",
+            colors.tertiaryText, 9, mono = mono
+        )
+    }
+}

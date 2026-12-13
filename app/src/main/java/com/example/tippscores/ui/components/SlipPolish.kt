@@ -51,6 +51,29 @@ fun signedFt(v: Double): String = (if (v >= 0) "+" else "−") + pMoney(v)
 /** Lekerekített, halványan színezett gomb a szelvénykártyák alsó sorához. */
 @Composable
 fun SlipPill(text: String, color: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    if (skinOn()) {
+        val st = com.example.tippscores.data.local.SlipCardStyle.style
+        val upper = st == 4 || st == 5 || st == 7
+        Surface(
+            modifier = modifier.bounceClickable(onClick = onClick),
+            shape = skinShape(RoundedCornerShape(50)),
+            color = Color.Transparent,
+            border = androidx.compose.foundation.BorderStroke(if (st == 5) 2.dp else 1.5.dp, color)
+        ) {
+            Box(modifier = Modifier.padding(horizontal = 6.dp, vertical = 11.dp), contentAlignment = Alignment.Center) {
+                Text(
+                    if (upper) text.uppercase() else text,
+                    color = color,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontFamily = slipSkinFont(),
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+        return
+    }
     Surface(
         modifier = modifier.bounceClickable(onClick = onClick),
         shape = RoundedCornerShape(50),
@@ -80,9 +103,10 @@ fun SlipActionRow(
     onCopy: () -> Unit,
     onEdit: () -> Unit,
     onShare: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    colors: AppColorScheme? = null
 ) {
-    val accent = ThemeSettings.accent
+    val accent = skinAccent(ThemeSettings.accent, colors)
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(6.dp),

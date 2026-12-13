@@ -341,6 +341,10 @@ fun TicketTotals(
     /** Igaz: a nyeremény a megjelenéskor / változáskor felszámol az új értékig (a készülő szelvényen). */
     animateValue: Boolean = false
 ) {
+    if (skinOn()) {
+        SkinTotals(combinedOdd, stake, legCount, bindingLabel, possibleLabel, possibleValue, colors)
+        return
+    }
     val accent = ThemeSettings.accent
     val notchColor = ThemeSettings.tabBackground(colors.screenBackground, colors.isDark)
     val tearColor = colors.divider

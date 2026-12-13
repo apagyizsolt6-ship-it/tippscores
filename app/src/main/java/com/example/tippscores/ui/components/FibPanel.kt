@@ -241,7 +241,7 @@ fun FibPanel(
                                 if (cfg.label in set) set.remove(cfg.label) else set.add(cfg.label)
                                 toolsRaw = set.joinToString("|")
                             },
-                            shape = RoundedCornerShape(10.dp),
+                            shape = skinShape(RoundedCornerShape(10.dp)),
                             color = if (toolsOpen) FibGood else colors.cardBackground
                         ) {
                             Text(
@@ -335,7 +335,7 @@ fun FibPanel(
                             }
                         Surface(
                             modifier = Modifier.fillMaxWidth().clickable { onStartNext(cfg.label) },
-                            shape = RoundedCornerShape(10.dp),
+                            shape = skinShape(RoundedCornerShape(10.dp)),
                             color = if (pendSt != null) FibWarn else FibGood
                         ) {
                             Text(
@@ -344,6 +344,7 @@ fun FibPanel(
                                 } else "➜ Következő szelvény (${FibSeries.money(adv.stake.toDouble())})",
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 9.dp),
                                 color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold,
+                                fontFamily = slipSkinFont(),
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
                             )
                         }
@@ -356,14 +357,14 @@ fun FibPanel(
                                     val key = cfg.label + "|" + k
                                     Text(
                                         label,
-                                        color = if (detail == key) FibGood else colors.primaryText,
-                                        fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                                        color = if (detail == key) skinAccent(FibGood, colors) else colors.primaryText,
+                                        fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = slipSkinFont(),
                                         modifier = Modifier.clickable { detail = if (detail == key) "" else key }
                                     )
                                 }
                                 Text(
                                     "📤 Export",
-                                    color = colors.primaryText, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                                    color = colors.primaryText, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = slipSkinFont(),
                                     modifier = Modifier.clickable {
                                         val csv = com.example.tippscores.domain.FibAnalysis.csv(slips, cfg)
                                         val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
@@ -394,7 +395,8 @@ fun FibPanel(
                                         OutlinedTextField(
                                             value = calcOdd, onValueChange = { calcOdd = it.filter { c -> c.isDigit() || c == ',' || c == '.' }.take(6) },
                                             modifier = Modifier.fillMaxWidth(), singleLine = true,
-                                            label = { Text("Szorzó (üresen: ${FibSeries.fmt(odd)})", fontSize = 11.sp) },
+                                            shape = slipSkinFieldShape(), colors = slipSkinFieldColors(colors),
+                label = { Text("Szorzó (üresen: ${FibSeries.fmt(odd)})", fontSize = 11.sp) },
                                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
                                         )
                                         if (odd <= 1.0) {
@@ -416,7 +418,7 @@ fun FibPanel(
                             if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.FIB_SETTINGS)) {
                             Spacer(Modifier.height(6.dp))
                             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                                Text("Mód", color = FibGood, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                                Text("Mód", color = skinAccent(FibGood, colors), fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = slipSkinFont(),
                                     modifier = Modifier.clickable {
                                         modeSel = cfg.mode.coerceIn(0, 3)
                                         customTexts.clear()
@@ -426,15 +428,15 @@ fun FibPanel(
                                         modeError = ""
                                         editMode = cfg
                                     })
-                                Text("Egység", color = colors.primaryText, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                                Text("Egység", color = colors.primaryText, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = slipSkinFont(),
                                     modifier = Modifier.clickable { fieldText = cfg.unit.toString(); editUnit = cfg })
-                                Text("Szint", color = colors.primaryText, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                                Text("Szint", color = colors.primaryText, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = slipSkinFont(),
                                     modifier = Modifier.clickable { fieldText = st.level.toString(); editLevel = cfg })
                                 if (cfg.overrideLevel >= 1) {
-                                    Text("Újraszámolás", color = colors.primaryText, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                                    Text("Újraszámolás", color = colors.primaryText, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = slipSkinFont(),
                                         modifier = Modifier.clickable { store.clearOverride(cfg.label); onChanged() })
                                 }
-                                Text("Törlés", color = FibBad, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                                Text("Törlés", color = FibBad, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = slipSkinFont(),
                                     modifier = Modifier.clickable { removeTarget = cfg })
                             }
                             }
@@ -451,12 +453,14 @@ fun FibPanel(
             OutlinedTextField(
                 value = newLabel, onValueChange = { newLabel = it.take(20) },
                 modifier = Modifier.weight(1f), singleLine = true,
+                shape = slipSkinFieldShape(), colors = slipSkinFieldColors(colors),
                 label = { Text("Címke (pl. 1GG35)", fontSize = 11.sp) }
             )
             Spacer(Modifier.width(6.dp))
             OutlinedTextField(
                 value = newUnit, onValueChange = { newUnit = it.filter { c -> c.isDigit() }.take(5) },
                 modifier = Modifier.width(96.dp), singleLine = true,
+                shape = slipSkinFieldShape(), colors = slipSkinFieldColors(colors),
                 label = { Text("Egység Ft", fontSize = 11.sp) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
             )

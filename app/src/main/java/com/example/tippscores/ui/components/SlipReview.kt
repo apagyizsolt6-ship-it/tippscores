@@ -36,7 +36,7 @@ private fun rMoney(v: Double): String =
 fun WhatIfNote(result: LostLegWhatIf, colors: AppColorScheme) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = skinShape(RoundedCornerShape(12.dp)),
         color = Color(0xFFFEF3C7)
     ) {
         Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {

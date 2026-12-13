@@ -366,13 +366,15 @@ fun BookmakerChipRow(
                 modifier = Modifier
                     .padding(end = 6.dp)
                     .clickable { onSelect(if (on) "" else name) },
-                shape = RoundedCornerShape(10.dp),
-                color = if (on) ThemeSettings.accent else colors.chipBackground
+                shape = skinShape(RoundedCornerShape(10.dp)),
+                color = if (on) skinAccent(ThemeSettings.accent, colors) else if (skinOn()) Color.Transparent else colors.chipBackground,
+                border = if (skinOn() && !on) androidx.compose.foundation.BorderStroke(1.dp, colors.secondaryText.copy(alpha = 0.5f)) else null
             ) {
                 Text(
                     name,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    color = if (on) Color.White else colors.primaryText,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    color = if (on) skinOnAccent(colors) else colors.primaryText,
+                    fontFamily = slipSkinFont(),
                     fontWeight = FontWeight.Bold,
                     fontSize = 11.sp
                 )

@@ -1,6 +1,7 @@
 package com.example.tippscores.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,6 +42,9 @@ fun FibStairs(level: Int, colors: AppColorScheme, modifier: Modifier = Modifier,
         return if (stakes != null) (if (a % 1000L == 0L) "${a / 1000}k" else a.toString()) else a.toString()
     }
     val maxUnits = levels.maxOf { amount(it) }.toFloat()
+    val cur = skinAccent(StairBlue, colors)
+    val barShape = skinShape(RoundedCornerShape(4.dp))
+    val mono = slipSkinFont()
     Row(
         modifier = modifier.fillMaxWidth().height(64.dp),
         horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -58,6 +62,7 @@ fun FibStairs(level: Int, colors: AppColorScheme, modifier: Modifier = Modifier,
                     label(lv),
                     color = if (lv == level) colors.primaryText else colors.tertiaryText,
                     fontSize = 9.sp,
+                    fontFamily = mono,
                     fontWeight = if (lv == level) FontWeight.ExtraBold else FontWeight.Normal
                 )
                 Spacer(Modifier.height(2.dp))
@@ -65,10 +70,10 @@ fun FibStairs(level: Int, colors: AppColorScheme, modifier: Modifier = Modifier,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height((38f * frac).dp.coerceAtLeast(5.dp))
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(barShape)
                         .background(
                             when {
-                                lv == level -> StairBlue
+                                lv == level -> cur
                                 lv < level -> StairBad.copy(alpha = 0.35f)
                                 else -> colors.tertiaryText.copy(alpha = 0.25f)
                             }
@@ -76,7 +81,8 @@ fun FibStairs(level: Int, colors: AppColorScheme, modifier: Modifier = Modifier,
                 )
                 Text(
                     lv.toString(),
-                    color = if (lv == level) StairBlue else colors.tertiaryText,
+                    color = if (lv == level) cur else colors.tertiaryText,
+                    fontFamily = mono,
                     fontSize = 9.sp,
                     fontWeight = if (lv == level) FontWeight.ExtraBold else FontWeight.Normal
                 )
@@ -98,9 +104,12 @@ fun FibOutcomeRow(pending: Double, onWin: Double, onLose: Double, colors: AppCol
 @Composable
 private fun FibOutcomeCell(label: String, value: String, valueColor: Color, colors: AppColorScheme, modifier: Modifier) {
     Column(
-        modifier = modifier.clip(RoundedCornerShape(10.dp)).background(colors.cardBackground).padding(horizontal = 8.dp, vertical = 6.dp)
+        modifier = modifier.clip(skinShape(RoundedCornerShape(10.dp)))
+            .background(if (skinOn()) androidx.compose.ui.graphics.Color.Transparent else colors.cardBackground)
+            .then(if (skinOn()) Modifier.border(1.dp, colors.secondaryText.copy(alpha = 0.5f), skinShape(RoundedCornerShape(10.dp))) else Modifier)
+            .padding(horizontal = 8.dp, vertical = 6.dp)
     ) {
-        Text(label, color = colors.tertiaryText, fontSize = 10.sp)
-        Text(value, color = valueColor, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+        Text(label, color = colors.tertiaryText, fontSize = 10.sp, fontFamily = slipSkinFont())
+        Text(value, color = valueColor, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, fontFamily = slipSkinFont())
     }
 }

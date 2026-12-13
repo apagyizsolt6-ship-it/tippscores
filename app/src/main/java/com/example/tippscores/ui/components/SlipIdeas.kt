@@ -84,7 +84,7 @@ fun LegNoteLine(
         } else {
             Surface(
                 modifier = Modifier.clickable(onClick = onClick),
-                shape = RoundedCornerShape(8.dp),
+                shape = skinShape(RoundedCornerShape(8.dp)),
                 color = Color(0xFFFEF3C7)
             ) {
                 Text(
@@ -101,7 +101,7 @@ fun LegNoteLine(
             Text(
                 "ⓘ elemzés",
                 modifier = Modifier.clickable(onClick = onInfo),
-                color = ThemeSettings.accent,
+                color = skinAccent(ThemeSettings.accent, colors),
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold
             )

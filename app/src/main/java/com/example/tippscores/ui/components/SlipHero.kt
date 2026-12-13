@@ -84,12 +84,13 @@ fun SlipHeroCard(
 ) {
     val risk = SlipAssistant.riskLevel(blendedChance)
     val dark = Color(0xFF10182E)
-    val brush = Brush.linearGradient(listOf(dark, lerp(dark, ThemeSettings.accent, 0.55f)))
+    val brush = skinHeroBrush(Brush.linearGradient(listOf(dark, lerp(dark, ThemeSettings.accent, 0.55f))))
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = dark
+        shape = skinHeroShape(RoundedCornerShape(20.dp)),
+        color = dark,
+        border = if (com.example.tippscores.data.local.SlipCardStyle.style == 7) androidx.compose.foundation.BorderStroke(2.dp, Color(0xFFFFB000)) else null
     ) {
         Column(
             modifier = Modifier
@@ -440,8 +441,8 @@ fun SlipAssistantPanel(
 private fun SmallAction(label: String, onClick: () -> Unit) {
     Surface(
         modifier = Modifier.clickable(onClick = onClick),
-        shape = RoundedCornerShape(8.dp),
-        color = ThemeSettings.accent
+        shape = skinShape(RoundedCornerShape(8.dp)),
+        color = skinAccent(ThemeSettings.accent, null)
     ) {
         Text(
             label,

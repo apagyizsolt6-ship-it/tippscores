@@ -103,6 +103,11 @@ fun SlipLivePanel(slip: Slip, insight: SlipInsight, matches: List<Match>, colors
         if (insight.anyLive) listOf(LLive, tone) else listOf(tone.copy(alpha = 0.7f), tone.copy(alpha = 0.25f))
     )
 
+    if (skinOn()) {
+        SkinLiveBox(slip, insight, colors, tone, alert)
+        return
+    }
+
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -209,6 +214,56 @@ fun SlipLivePanel(slip: Slip, insight: SlipInsight, matches: List<Match>, colors
     }
 }
 
+/** Az élő panel az új szelvénystílusokban: kompakt, a stílus keretével (az esély sávja a kártya tetején már látszik). */
+@Composable
+private fun SkinLiveBox(slip: Slip, insight: SlipInsight, colors: AppColorScheme, tone: Color, alert: String?) {
+    val chance = insight.chance ?: return
+    val mono = slipSkinFont()
+    SlipSkinPanel(colors, RoundedCornerShape(12.dp), colors.cardBackground, Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "SZELVÉNY ESÉLYE", modifier = Modifier.weight(1f), color = colors.secondaryText, fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, fontFamily = mono
+                )
+                if (insight.anyLive) {
+                    Text("● ÉLŐ", color = LLive, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, fontFamily = mono)
+                    Spacer(Modifier.width(10.dp))
+                }
+                Text(
+                    SlipLiveInsights.percent(chance), color = tone, fontSize = 18.sp,
+                    fontWeight = FontWeight.ExtraBold, fontFamily = mono
+                )
+            }
+            Text(
+                if (insight.anyLive) "élő állásból számolva" else "a feladáskori szorzókból",
+                color = colors.tertiaryText, fontSize = 10.sp, fontFamily = mono
+            )
+            insight.criticalIndex?.let { ci ->
+                val leg = slip.legs.getOrNull(ci)
+                val info = insight.legs.getOrNull(ci)
+                if (leg != null && info != null) {
+                    Text(
+                        "Kritikus láb: ${TeamNames.display(leg.homeTeam)} – ${TeamNames.display(leg.awayTeam)}" +
+                            (info.probability?.let { " • esély ${SlipLiveInsights.percent(it)}" } ?: ""),
+                        modifier = Modifier.padding(top = 6.dp),
+                        color = colors.primaryText, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = mono
+                    )
+                    info.need?.let { Text(it, color = colors.secondaryText, fontSize = 11.sp, fontFamily = mono) }
+                }
+            }
+            alert?.let {
+                Text(
+                    it,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp).background(LLive, skinShape(RoundedCornerShape(10.dp)))
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, fontFamily = mono
+                )
+            }
+        }
+    }
+}
+
 /** Lábankénti sor: mi kell még, élő / feladáskori esély, és a kritikus láb jelölése. */
 @Composable
 fun LegInsightLine(info: LegInsight, colors: AppColorScheme) {
@@ -235,7 +290,7 @@ fun LegInsightLine(info: LegInsight, colors: AppColorScheme) {
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier
-                        .background(c.copy(alpha = 0.12f), RoundedCornerShape(50))
+                        .background(c.copy(alpha = 0.12f), skinShape(RoundedCornerShape(50)))
                         .padding(horizontal = 8.dp, vertical = 2.dp)
                 )
             }
@@ -246,7 +301,7 @@ fun LegInsightLine(info: LegInsight, colors: AppColorScheme) {
                     fontSize = 10.sp,
                     fontWeight = FontWeight.ExtraBold,
                     modifier = Modifier
-                        .background(Color(0xFF7C3AED).copy(alpha = 0.12f), RoundedCornerShape(50))
+                        .background(Color(0xFF7C3AED).copy(alpha = 0.12f), skinShape(RoundedCornerShape(50)))
                         .padding(horizontal = 8.dp, vertical = 2.dp)
                 )
             }

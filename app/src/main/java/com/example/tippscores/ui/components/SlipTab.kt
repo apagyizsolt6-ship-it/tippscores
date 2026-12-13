@@ -803,7 +803,12 @@ fun SlipTab(
                                     )) { Text(if (fibWarnings.isEmpty()) "Rögzítem" else "Mégis rögzítem", fontWeight = FontWeight.Bold, fontFamily = slipSkinFont()) }
                                 },
                                 dismissButton = {
-                                    TextButton(onClick = { confirmPlace = false }) { Text("Mégse") }
+                                    TextButton(
+                                        onClick = { confirmPlace = false },
+                                        colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
+                                            contentColor = slipSkinLink(colors, androidx.compose.material3.MaterialTheme.colorScheme.primary)
+                                        )
+                                    ) { Text("Mégse", fontFamily = slipSkinFont()) }
                                 }
                             )
                         }
@@ -1729,7 +1734,8 @@ private fun PlacedSlipCard(
 
     val detailBody: @Composable (Modifier) -> Unit = { bodyModifier ->
         Column(modifier = bodyModifier) {
-                SlipSummaryBlock(slip = slip, matches = matches, now = now, next = next, colors = colors)
+                if (skinOn()) SkinSummaryBlock(slip, matches, now, next, colors)
+                else SlipSummaryBlock(slip = slip, matches = matches, now = now, next = next, colors = colors)
                 if (status == SlipStatus.OPEN && !slip.isCashedOut) {
                     SlipLivePanel(slip = slip, insight = insight, matches = matches, colors = colors)
                 }
@@ -1741,7 +1747,18 @@ private fun PlacedSlipCard(
                 if (expanded) {
                     Spacer(Modifier.height(6.dp))
                     slip.legs.forEachIndexed { index, leg ->
-                        TicketLegRow(index = index + 1, leg = leg, matches = matches, colors = colors, onRemove = null)
+                        if (skinOn()) {
+                            Text(
+                                "${index + 1}. ${TeamNames.display(leg.homeTeam)} – ${TeamNames.display(leg.awayTeam)}",
+                                modifier = Modifier.padding(top = 8.dp),
+                                color = colors.primaryText,
+                                fontFamily = slipSkinFont(),
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp
+                            )
+                        } else {
+                            TicketLegRow(index = index + 1, leg = leg, matches = matches, colors = colors, onRemove = null)
+                        }
                         LegNoteLine(notes[leg.matchId], colors, onInfo = { onInfo(leg) }) { onNote(leg) }
                         if (leg.voided) {
                             Row(
@@ -1759,7 +1776,7 @@ private fun PlacedSlipCard(
                                     Text(
                                         "Visszavonás",
                                         modifier = Modifier.clickable { onVoidLeg(leg, false) },
-                                        color = Accent,
+                                        color = skinAccent(Accent, colors),
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -1780,7 +1797,7 @@ private fun PlacedSlipCard(
                                 Text(
                                     "✎ Eredmény megadása",
                                     modifier = Modifier.clickable { onManualResult(leg, true) },
-                                    color = Accent,
+                                    color = skinAccent(Accent, colors),
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -1800,7 +1817,7 @@ private fun PlacedSlipCard(
                                 Text(
                                     "Visszavonás",
                                     modifier = Modifier.clickable { onManualResult(leg, false) },
-                                    color = Accent,
+                                    color = skinAccent(Accent, colors),
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -1851,7 +1868,7 @@ private fun PlacedSlipCard(
                         }
                     }
 
-                    TicketTotals(
+                    if (!skinOn()) TicketTotals(
                         combinedOdd = slip.combinedOdd,
                         stake = slip.stake,
                         legCount = slip.legs.size,
@@ -1873,6 +1890,7 @@ private fun PlacedSlipCard(
                 Spacer(Modifier.height(12.dp))
                 val context = LocalContext.current
                 SlipActionRow(
+                    colors = colors,
                     expanded = expanded,
                     onToggle = onToggle,
                     onCopy = onCopy,
