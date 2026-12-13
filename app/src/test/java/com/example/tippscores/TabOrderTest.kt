@@ -39,4 +39,22 @@ class TabOrderTest {
         assertTrue(slip.items.any { it.key == "slip:📐 Piac-mérleg" })
         assertEquals(slip.items.map { it.key }, UiLayout.ordered("slip"))
     }
+
+    @Test
+    fun listLiveSlipMain_groupsAreOrderable() {
+        assertEquals(6, UiLayout.groups.first { it.scope == "list" }.items.size)
+        assertEquals(4, UiLayout.groups.first { it.scope == "live" }.items.size)
+        val main = UiLayout.groups.first { it.scope == "slipMain" }
+        assertEquals(listOf(UiLayout.SLIP_SAVED, UiLayout.SLIP_OPEN, UiLayout.SLIP_TODAY), main.items.map { it.key })
+        assertEquals(main.items.map { it.key }, UiLayout.ordered("slipMain"))
+    }
+
+    @Test
+    fun groupsForTab_findsTheRightGroups() {
+        assertTrue(UiLayout.groupsForTab("LIST").any { it.scope == "list" })
+        assertTrue(UiLayout.groupsForTab("LIVE").any { it.scope == "live" })
+        assertTrue(UiLayout.groupsForTab("FIB").any { it.scope == "fib" })
+        assertTrue(UiLayout.groupsForTab("SLIP").any { it.scope == "slip" })
+        assertTrue(UiLayout.groupsForTab("STATS").any { it.scope == "stats" })
+    }
 }
