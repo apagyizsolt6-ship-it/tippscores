@@ -7,13 +7,15 @@ import androidx.compose.runtime.setValue
 
 /**
  * A nyitott / lezárt szelvények kártyastílusa a Szelvény fülön.
- * 0 = Klasszikus (a régi jegy), 1 = Chip, 2 = Jegy, 3 = Színes fejléc.
+ * 0 = Klasszikus (a régi jegy), 1 = Chip, 2 = Jegy, 3 = Színes fejléc,
+ * 4 = Nyugta, 5 = Lottó, 6 = Prémium, 7 = LED, 8 = Minimal, 9 = Idővonal (ui/components/SlipSkins.kt).
+ * A sorrend nem változtatható: a mentett választás az indexet tárolja.
  */
 object SlipCardStyle {
     private const val PREFS = "tippscores_slip_card_style"
     private const val KEY = "style"
 
-    val NAMES = listOf("Klasszikus", "Chip", "Jegy", "Színes fejléc")
+    val NAMES = listOf("Klasszikus", "Chip", "Jegy", "Színes fejléc", "Nyugta", "Lottó", "Prémium", "LED", "Minimal", "Idővonal")
 
     var style: Int by mutableStateOf(0)
         private set
