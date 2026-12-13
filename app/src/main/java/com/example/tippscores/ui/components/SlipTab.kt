@@ -460,6 +460,9 @@ fun SlipTab(
                         }
 
                         // Gyors tét: egy koppintással beállítható összegek
+                        if (com.example.tippscores.data.local.SlipCardStyle.style >= SlipSkins.FIRST) {
+                            SlipSkinStakeChips(listOf(500, 1000, 2000, 5000, 10000), stake, colors) { stakeText = it.toString() }
+                        } else {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -482,6 +485,7 @@ fun SlipTab(
                                 }
                             }
                         }
+                        }
 
                         var draftNameText by remember { mutableStateOf(store.draftName()) }
                         OutlinedTextField(
@@ -492,6 +496,8 @@ fun SlipTab(
                             },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
+                            shape = slipSkinFieldShape(),
+                            colors = slipSkinFieldColors(colors),
                             label = { Text("Szelvény neve (nem kötelező)", fontSize = 11.sp) }
                         )
                         Spacer(Modifier.height(8.dp))
@@ -555,6 +561,8 @@ fun SlipTab(
                             onValueChange = { stakeText = it.filter { c -> c.isDigit() }.take(7) },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
+                            shape = slipSkinFieldShape(),
+                            colors = slipSkinFieldColors(colors),
                             label = { Text("Tét (Ft)", fontSize = 11.sp) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                         )
@@ -625,7 +633,7 @@ fun SlipTab(
                                     templateVersion++
                                     infoMessage = "Sablon elmentve."
                                 },
-                            color = Accent,
+                            color = slipSkinLink(colors, Accent),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -652,7 +660,7 @@ fun SlipTab(
                                         changed()
                                     }
                                 },
-                            color = Accent,
+                            color = slipSkinLink(colors, Accent),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -797,6 +805,32 @@ fun SlipTab(
                             )
                         }
 
+                        val placeLabel = if (overLimit) {
+                                        if (overrideLimit) "Átlépi a keretet – rögzítés mégis" else "Szelvény rögzítése (keretet átlépi)"
+                                    } else if (coolDown) {
+                                        if (overrideLimit) "Biztosan leadom – rögzítés" else "Szelvény rögzítése (előbb gondold át)"
+                                    } else {
+                                        "Szelvény rögzítése"
+                                    }
+                        val placeAction: () -> Unit = {
+                            if (needConfirm && !overrideLimit) {
+                                overrideLimit = true
+                            } else {
+                                confirmPlace = true
+                            }
+                        }
+                        if (com.example.tippscores.data.local.SlipCardStyle.style >= SlipSkins.FIRST) {
+                            SlipSkinActions(
+                                label = placeLabel,
+                                enabled = stake > 0,
+                                colors = colors,
+                                onClear = {
+                                    store.clearDraft()
+                                    changed()
+                                },
+                                onPlace = placeAction
+                            )
+                        } else {
                         Row(modifier = Modifier.fillMaxWidth()) {
                             Surface(
                                 modifier = Modifier
@@ -851,13 +885,14 @@ fun SlipTab(
                                 )
                             }
                         }
+                        }
 
                         Spacer(Modifier.height(6.dp))
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable { shareSlip(context, draft, stake, null) },
-                            shape = RoundedCornerShape(10.dp),
+                            shape = if (com.example.tippscores.data.local.SlipCardStyle.style >= SlipSkins.FIRST) slipSkinFieldShape() else RoundedCornerShape(10.dp),
                             color = colors.chipBackground
                         ) {
                             Text(
@@ -865,7 +900,7 @@ fun SlipTab(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(vertical = 9.dp),
-                                color = Accent,
+                                color = slipSkinLink(colors, Accent),
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 12.sp,
                                 textAlign = TextAlign.Center

@@ -24,7 +24,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.TextFieldColors
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -36,6 +38,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
@@ -914,16 +918,16 @@ fun SlipBuilderLegRow(
     val muted = colors.secondaryText
     Row(
         modifier = Modifier.fillMaxWidth().let { if (st == 4) it.skDashed(muted) else it }.padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.Top
     ) {
         when (st) {
-            5 -> Box(modifier = Modifier.size(26.dp).border(2.dp, ink), contentAlignment = Alignment.Center) {
+            5 -> Box(modifier = Modifier.padding(top = 2.dp).size(26.dp).border(2.dp, ink), contentAlignment = Alignment.Center) {
                 SkText("$index", ink, 13, FontWeight.ExtraBold)
             }
-            6, 9 -> Box(modifier = Modifier.size(28.dp).background(SkTeal.copy(alpha = 0.16f), CircleShape), contentAlignment = Alignment.Center) {
+            6, 9 -> Box(modifier = Modifier.padding(top = 2.dp).size(28.dp).background(SkTeal.copy(alpha = 0.16f), CircleShape), contentAlignment = Alignment.Center) {
                 SkText("$index", SkTeal, 12, FontWeight.ExtraBold)
             }
-            else -> SkText("$index.", muted, 12, mono = mono, modifier = Modifier.width(24.dp))
+            else -> SkText("$index.", muted, 12, mono = mono, modifier = Modifier.width(24.dp).padding(top = 2.dp))
         }
         Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
@@ -962,6 +966,134 @@ fun SlipSkinLevelTag(style: Int, level: Int, color: Color, modifier: Modifier = 
         8 -> SkText(t, color, 10, FontWeight.ExtraBold, letter = 1.2f, modifier = modifier, maxLines = 1)
         else -> Box(modifier = modifier.size(26.dp).background(color.copy(alpha = 0.18f), CircleShape).border(2.dp, color, CircleShape), contentAlignment = Alignment.Center) {
             SkText("$level", color, 11, FontWeight.ExtraBold)
+        }
+    }
+}
+
+// ---------------------------------------------------------------- készülő szelvény: alsó rész (tét-chipek, mezők, gombok, linkek)
+
+/** Az aktuális stílus kiemelő színe a készülő szelvény alsó részén (a klasszikus stílusoknál a megadott [classic]). */
+@Composable
+fun slipSkinLink(colors: AppColorScheme, classic: Color): Color = when (SlipCardStyle.style) {
+    4, 5, 8 -> colors.primaryText
+    6, 9 -> SkTeal
+    7 -> Color(0xFFB45309)
+    else -> classic
+}
+
+@Composable
+fun slipSkinFieldShape(): Shape = when (SlipCardStyle.style) {
+    4 -> RoundedCornerShape(2.dp)
+    5, 8 -> RectangleShape
+    6, 9 -> RoundedCornerShape(14.dp)
+    7 -> RoundedCornerShape(6.dp)
+    else -> OutlinedTextFieldDefaults.shape
+}
+
+@Composable
+fun slipSkinFieldColors(colors: AppColorScheme): TextFieldColors {
+    val st = SlipCardStyle.style
+    if (st < SlipSkins.FIRST) return OutlinedTextFieldDefaults.colors()
+    val a = slipSkinLink(colors, colors.primaryText)
+    val idle = if (st == 5) colors.primaryText else if (st == 7) SkAmber.copy(alpha = 0.7f) else colors.secondaryText.copy(alpha = 0.55f)
+    return OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = a, unfocusedBorderColor = idle, focusedLabelColor = a, cursorColor = a
+    )
+}
+
+@Composable
+fun SlipSkinStakeChips(amounts: List<Int>, stake: Int, colors: AppColorScheme, onPick: (Int) -> Unit) {
+    val st = SlipCardStyle.style
+    val ink = colors.primaryText
+    val fill: Color = when (st) {
+        5 -> SkNavy
+        6, 9 -> SkTeal
+        7 -> SkAmber
+        else -> ink
+    }
+    val onFill: Color = when (st) {
+        7 -> SkLedBg
+        4, 8 -> colors.cardBackground
+        else -> Color.White
+    }
+    val shape: Shape = when (st) {
+        4 -> RoundedCornerShape(2.dp)
+        5, 8 -> RectangleShape
+        6, 9 -> RoundedCornerShape(12.dp)
+        else -> RoundedCornerShape(4.dp)
+    }
+    val bw = if (st == 5) 2.dp else if (st == 8) 1.dp else 1.5.dp
+    val bc = if (st == 6 || st == 9) colors.divider else if (st == 7) SkLedLine else ink
+    Row(modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        amounts.forEach { amount ->
+            val sel = stake == amount
+            Surface(
+                modifier = Modifier.weight(1f).height(44.dp).clickable { onPick(amount) },
+                shape = shape,
+                color = if (sel) fill else Color.Transparent,
+                border = BorderStroke(bw, if (sel) fill else bc)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    SkText(
+                        if (amount >= 1000) "${amount / 1000}e" else "$amount",
+                        if (sel) onFill else ink, 13, FontWeight.ExtraBold, mono = st == 4 || st == 7
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Rögzítés és Törlés a stílus szerint. */
+@Composable
+fun SlipSkinActions(label: String, enabled: Boolean, colors: AppColorScheme, onClear: () -> Unit, onPlace: () -> Unit) {
+    val st = SlipCardStyle.style
+    val mono = st == 4 || st == 7
+    val upper = st == 4 || st == 5 || st == 7
+    val shape: Shape = when (st) {
+        4 -> RoundedCornerShape(2.dp)
+        5, 8 -> RectangleShape
+        6, 9 -> RoundedCornerShape(16.dp)
+        else -> RoundedCornerShape(6.dp)
+    }
+    val txt = if (upper) label.uppercase() else label
+    val onFill: Color = when (st) {
+        7 -> SkLedBg
+        4, 8 -> colors.cardBackground
+        else -> Color.White
+    }
+    val bgBrush: Brush = when {
+        !enabled -> Brush.linearGradient(listOf(colors.chipBackground, colors.chipBackground))
+        st == 6 -> Brush.linearGradient(listOf(SkTeal, SkBlue))
+        st == 5 -> Brush.linearGradient(listOf(SkNavy, SkNavy))
+        st == 7 -> Brush.linearGradient(listOf(SkAmber, SkAmber))
+        st == 9 -> Brush.linearGradient(listOf(SkTeal, SkTeal))
+        else -> Brush.linearGradient(listOf(colors.primaryText, colors.primaryText))
+    }
+    Box(
+        modifier = Modifier.fillMaxWidth().height(54.dp).clip(shape).background(bgBrush)
+            .clickable(enabled = enabled) { onPlace() },
+        contentAlignment = Alignment.Center
+    ) {
+        SkText(
+            txt, if (enabled) onFill else colors.tertiaryText, if (st == 8) 15 else 14, FontWeight.ExtraBold, mono,
+            letter = if (upper) 1.2f else 0f, maxLines = 1, align = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 12.dp)
+        )
+    }
+    Spacer(Modifier.height(8.dp))
+    val red = Color(0xFFB91C1C)
+    if (st == 8) {
+        Box(modifier = Modifier.fillMaxWidth().height(44.dp).clickable { onClear() }, contentAlignment = Alignment.Center) {
+            SkText("Törlés", red, 13, FontWeight.Bold)
+        }
+    } else {
+        Box(
+            modifier = Modifier.fillMaxWidth().height(44.dp).clip(shape)
+                .border(if (st == 5) 2.dp else 1.5.dp, red, shape).clickable { onClear() },
+            contentAlignment = Alignment.Center
+        ) {
+            SkText(if (upper) "TÖRLÉS" else "Törlés", red, 13, FontWeight.ExtraBold, mono, letter = if (upper) 1.2f else 0f)
         }
     }
 }
