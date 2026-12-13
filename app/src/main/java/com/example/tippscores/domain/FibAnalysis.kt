@@ -68,7 +68,7 @@ object FibAnalysis {
     )
 
     /** Monte Carlo: `bets` fogadás, `trials` próbálkozás a megadott találati aránnyal és szorzóval. */
-    fun simulate(p: Double, odd: Double, unit: Int, bets: Int = 100, trials: Int = 4000, seed: Long = 7L): SimResult {
+    fun simulate(p: Double, odd: Double, unit: Int, bets: Int = 100, trials: Int = 4000, seed: Long = 7L, table: List<Long>? = null): SimResult {
         val rnd = Random(seed)
         val maxLevels = IntArray(trials)
         val maxLosses = DoubleArray(trials)
@@ -81,7 +81,9 @@ object FibAnalysis {
             var maxL = 1
             var maxLoss = 0.0
             for (b in 0 until bets) {
-                val stake = if (level > FibSeries.WARN_LEVEL && odd > 1.0) {
+                val stake = if (table != null) {
+                    table[(level - 1).coerceIn(0, table.size - 1)].toDouble()
+                } else if (level > FibSeries.WARN_LEVEL && odd > 1.0) {
                     cum / (odd - 1.0)
                 } else {
                     FibSeries.baseStake(level.coerceAtMost(60), unit).toDouble()
@@ -93,6 +95,7 @@ object FibAnalysis {
                     bal -= stake
                     cum += stake
                     level++
+                    if (table != null && level > table.size) { level = 1; cum = 0.0 }
                     if (level > maxL) maxL = level
                     if (cum > maxLoss) maxLoss = cum
                 }

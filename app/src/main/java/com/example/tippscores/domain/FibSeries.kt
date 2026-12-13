@@ -18,7 +18,13 @@ data class FibConfig(
     /** Legfeljebb ennyi tippes szelvény számít (0 = bármennyi, 1 = egy meccses). */
     val maxLegs: Int = 0,
     /** Emlékeztető, ha a sorozat félúton áll és nincs nyitott szelvény. */
-    val remind: Boolean = true
+    val remind: Boolean = true,
+    /** Számítási mód: 0 = klasszikus Fibonacci, 1 = Fibo 5.5, 2 = Fibo 7.5, 3 = egyéni tábla. */
+    val mode: Int = 0,
+    /** Egyéni tábla: szintenkénti tét forintban (csak a 3-as módban). */
+    val custom: List<Long>? = null,
+    /** Egyéni tábla célszorzója (0 = nincs megadva). */
+    val targetOdd: Double = 0.0
 )
 
 /** A sorozat jelenlegi állapota a címkézett szelvényekből visszajátszva. */
@@ -51,6 +57,56 @@ object FibSeries {
             b = c
         }
         return if (level == 2) 2L else b
+    }
+
+    /** Fibo 5.5 tábla egységekben (10 szint), célszorzó: 5,5. */
+    val PRESET_55: List<Long> = listOf(1, 2, 3, 4, 6, 9, 13, 19, 28, 41)
+
+    /** Fibo 7.5 tábla egységekben (10 szint), célszorzó: 7,5. */
+    val PRESET_75: List<Long> = listOf(1, 2, 3, 4, 5, 6, 8, 11, 15, 20)
+
+    const val MAX_CUSTOM_LEVELS = 15
+
+    val MODE_NAMES = listOf("Klasszikus", "Fibo 5.5", "Fibo 7.5", "Egyéni")
+
+    fun modeName(cfg: FibConfig): String = MODE_NAMES.getOrElse(cfg.mode) { MODE_NAMES[0] }
+
+    /** A mód szintenkénti tétjei forintban (null = klasszikus, képlet szerint). */
+    fun table(cfg: FibConfig): List<Long>? = when (cfg.mode) {
+        1 -> PRESET_55.map { it * cfg.unit }
+        2 -> PRESET_75.map { it * cfg.unit }
+        3 -> cfg.custom?.filter { it > 0L }?.take(MAX_CUSTOM_LEVELS)?.takeIf { it.isNotEmpty() }
+        else -> null
+    }
+
+    /** A mód célszorzója (0 = nincs). */
+    fun targetOdd(cfg: FibConfig): Double = when (cfg.mode) {
+        1 -> 5.5
+        2 -> 7.5
+        3 -> cfg.targetOdd
+        else -> 0.0
+    }
+
+    /** A táblás mód utolsó szintje (klasszikusnál nincs: nagy szám). */
+    fun lastLevel(cfg: FibConfig): Int = table(cfg)?.size ?: Int.MAX_VALUE
+
+    /** Az adott szint tétje a mód szerint (táblás módban a tábla, különben Fibonacci). */
+    fun stakeAt(cfg: FibConfig, level: Int): Long {
+        val tb = table(cfg) ?: return baseStake(level, cfg.unit)
+        return tb[(level - 1).coerceIn(0, tb.size - 1)]
+    }
+
+    /** Az addig elveszített összeg, ha az 1. szinttől (level-1)-ig mind veszített. */
+    fun lossBeforeCfg(cfg: FibConfig, level: Int): Double {
+        var s = 0.0
+        for (l in 1 until level) s += stakeAt(cfg, l).toDouble()
+        return s
+    }
+
+    /** Vesztés után a következő szint: táblás módban a végén újraindul az 1. szintről. */
+    fun nextLevel(cfg: FibConfig, level: Int): Int {
+        val n = level + 1
+        return if (n > lastLevel(cfg)) 1 else n
     }
 
     /** A szint tétje a sima Fibonacci-szabály szerint. */
@@ -97,7 +153,7 @@ object FibSeries {
 
     /** A sorozat állapota: nyer → 1. szint, veszít → +1, érvénytelen → marad. */
     fun replay(all: List<Slip>, cfg: FibConfig): FibState {
-        var level = if (cfg.overrideLevel >= 1) cfg.overrideLevel else 1
+        var level = if (cfg.overrideLevel >= 1) cfg.overrideLevel.coerceAtMost(lastLevel(cfg)) else 1
         var loss = if (cfg.overrideLevel >= 1) cfg.overrideLoss else 0.0
         var pending: Slip? = null
         var wins = 0
@@ -109,7 +165,11 @@ object FibSeries {
                 s.status == SlipStatus.OPEN -> pending = s
                 isVoid(s) -> Unit
                 s.status == SlipStatus.WON -> { level = 1; loss = 0.0; wins++ }
-                else -> { loss += s.stake; level++; losses++ }
+                else -> {
+                    losses++
+                    if (level + 1 > lastLevel(cfg)) { level = 1; loss = 0.0 }
+                    else { loss += s.stake; level++ }
+                }
             }
         }
         return FibState(level, loss, pending, wins, losses, lastOdd)
@@ -131,8 +191,15 @@ object FibSeries {
     }
 
     fun advice(state: FibState, cfg: FibConfig, odd: Double?): Advice {
-        val o = odd?.takeIf { it > 1.0 } ?: state.lastOdd.takeIf { it > 1.0 }
+        val o = odd?.takeIf { it > 1.0 } ?: state.lastOdd.takeIf { it > 1.0 } ?: targetOdd(cfg).takeIf { it > 1.0 }
         val level = state.level
+        val tb = table(cfg)
+        if (tb != null) {
+            val lv = level.coerceIn(1, tb.size)
+            val st = tb[lv - 1].coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            val w = if (lv == tb.size) "⚠ Utolsó szint (${tb.size}.). Ha veszít, a sorozat újraindul az 1. szintről." else null
+            return Advice(st, false, w, o?.let { st * (it - 1.0) - state.cumLoss })
+        }
         val base = baseStake(level, cfg.unit)
         if (level > WARN_LEVEL) {
             if (o != null) {
@@ -161,6 +228,10 @@ object FibSeries {
         return baseStake(level, unit)
     }
 
+    /** Mint a stakeFor, de a mód (táblázat) szerint. */
+    fun stakeForCfg(cfg: FibConfig, level: Int, cumLoss: Double, odd: Double?): Long =
+        if (table(cfg) != null) stakeAt(cfg, level) else stakeFor(level, cumLoss, cfg.unit, odd)
+
     /** A kalkulátor egy sora: ha a megadott szorzóval a sorozat ezen a szinten nyer. */
     data class CalcRow(val level: Int, val stake: Long, val lossBefore: Double, val netIfWin: Double)
 
@@ -169,8 +240,10 @@ object FibSeries {
         val out = ArrayList<CalcRow>()
         var loss = state.cumLoss
         var level = state.level
-        repeat(rows) {
-            val st = stakeFor(level, loss, cfg.unit, odd)
+        val tb = table(cfg)
+        val n = if (tb != null) rows.coerceAtMost((tb.size - level + 1).coerceAtLeast(1)) else rows
+        repeat(n) {
+            val st = stakeForCfg(cfg, level, loss, odd)
             out.add(CalcRow(level, st, loss, st * (odd - 1.0) - loss))
             loss += st
             level++
@@ -193,7 +266,7 @@ object FibSeries {
     data class Report(val rounds: List<Round>, val points: List<Point>)
 
     fun report(all: List<Slip>, cfg: FibConfig): Report {
-        var level = if (cfg.overrideLevel >= 1) cfg.overrideLevel else 1
+        var level = if (cfg.overrideLevel >= 1) cfg.overrideLevel.coerceAtMost(lastLevel(cfg)) else 1
         var balance = 0.0
         val rounds = ArrayList<Round>()
         val points = ArrayList<Point>()
@@ -210,6 +283,9 @@ object FibSeries {
             roundProfit += pr
             balance += pr
             if (sl.status == SlipStatus.WON) {
+                rounds.add(Round(start, count, staked, roundProfit, true))
+                level = 1; count = 0; staked = 0.0; roundProfit = 0.0
+            } else if (level + 1 > lastLevel(cfg)) {
                 rounds.add(Round(start, count, staked, roundProfit, true))
                 level = 1; count = 0; staked = 0.0; roundProfit = 0.0
             } else {
@@ -236,10 +312,11 @@ object FibSeries {
             if (p != null) {
                 open += p.stake
                 n++
-                next += stakeFor(st.level + 1, st.cumLoss + p.stake, c.unit, lastOdd).toDouble()
+                val nl = nextLevel(c, st.level)
+                next += stakeForCfg(c, nl, if (nl == 1) 0.0 else st.cumLoss + p.stake, lastOdd).toDouble()
                 loss += st.cumLoss + p.stake
             } else {
-                next += stakeFor(st.level, st.cumLoss, c.unit, lastOdd).toDouble()
+                next += stakeForCfg(c, st.level, st.cumLoss, lastOdd).toDouble()
                 loss += st.cumLoss
             }
         }
