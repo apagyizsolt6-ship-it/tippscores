@@ -105,12 +105,29 @@ private fun TmGradSlider(value: Float, onChange: (Float) -> Unit, onDone: () -> 
     }
 }
 
-/** A szelvényfejlécek globális színe: Alap, Auto, előre megadott szín vagy egyedi (színes csúszkákkal). */
+/** A minta fejlécsáv a globális ablak alján. */
 @Composable
-fun SlipHeaderColorDialog(colors: AppColorScheme, onDismiss: () -> Unit) {
+private fun TmPreviewBar(color: Color?, label: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(color ?: Color(0xFF0F172A))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text("SZELVÉNY #14629", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        Text(label, color = Color.White.copy(alpha = 0.9f), fontSize = 11.sp)
+    }
+}
+
+/**
+ * Az egyedi szín csúszkái és a minta. A húzás helyi állapotot változtat, és ez külön függvényben él, hogy mozgatás közben
+ * csak ez a kis rész rajzolódjon újra (se a párbeszédablak, se a háttérben lévő kártyák); a mentés elengedéskor történik.
+ */
+@Composable
+private fun TmCustomSliders(colors: AppColorScheme) {
     val ctx = LocalContext.current
-    val mode = SlipHeaderColor.mode
-    // Húzás közben csak ez a helyi állapot változik (a háttérben lévő kártyák nem rajzolódnak újra), elengedéskor mentjük
     var dh by remember { mutableStateOf(SlipHeaderColor.hue) }
     var ds by remember { mutableStateOf(SlipHeaderColor.sat) }
     var dl by remember { mutableStateOf(SlipHeaderColor.lig) }
@@ -118,72 +135,69 @@ fun SlipHeaderColorDialog(colors: AppColorScheme, onDismiss: () -> Unit) {
         SlipHeaderColor.preview(dh, ds, dl)
         SlipHeaderColor.commit(ctx)
     }
-    val preview: Color? = if (mode == SlipHeaderColor.MODE_CUSTOM) SlipHeaderColor.safe(SlipHeaderColor.hsl(dh, ds, dl))
-    else SlipHeaderColor.resolve(null, Color(0xFF0F766E))
+    Spacer(Modifier.height(10.dp))
+    Text("Árnyalat", color = colors.secondaryText, fontSize = 11.sp)
+    TmGradSlider(dh, { dh = it }, { commitDrag() }, 0f..360f, TmRainbow)
+    Text("Telítettség (balra szürke, jobbra élénk)", color = colors.secondaryText, fontSize = 11.sp)
+    TmGradSlider(ds, { ds = it }, { commitDrag() }, 0.1f..1f, listOf(SlipHeaderColor.hsl(dh, 0.1f, dl), SlipHeaderColor.hsl(dh, 1f, dl)))
+    Text("Világosság (balra sötét, jobbra világos)", color = colors.secondaryText, fontSize = 11.sp)
+    TmGradSlider(dl, { dl = it }, { commitDrag() }, 0.18f..0.55f, listOf(SlipHeaderColor.hsl(dh, ds, 0.18f), SlipHeaderColor.hsl(dh, ds, 0.55f)))
+    Spacer(Modifier.height(10.dp))
+    TmPreviewBar(SlipHeaderColor.safe(SlipHeaderColor.hsl(dh, ds, dl)), "VÁR")
+}
+
+@Composable
+private fun TmHeaderColorBody(colors: AppColorScheme) {
+    val ctx = LocalContext.current
+    val mode = SlipHeaderColor.mode
+    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+        Text(
+            "Minden kártyastílusra érvényes. Ha egy szelvénynek saját színt adsz (név és címkék), az ezt felülírja.",
+            color = colors.secondaryText, fontSize = 11.sp
+        )
+        Spacer(Modifier.height(10.dp))
+        TmDotGrid(
+            buildList {
+                add(TmDotItem("Alap", null, null, mode == SlipHeaderColor.MODE_STYLE) { SlipHeaderColor.setMode(ctx, SlipHeaderColor.MODE_STYLE) })
+                add(TmDotItem("Auto", TmAutoBrush, null, mode == SlipHeaderColor.MODE_AUTO) { SlipHeaderColor.setMode(ctx, SlipHeaderColor.MODE_AUTO) })
+                SlipHeaderColor.PRESETS.forEachIndexed { i, (name, argb) ->
+                    add(TmDotItem(name, null, Color(argb), mode == SlipHeaderColor.MODE_PRESET0 + i) {
+                        SlipHeaderColor.setMode(ctx, SlipHeaderColor.MODE_PRESET0 + i)
+                    })
+                }
+                add(TmDotItem("Egyedi", Brush.horizontalGradient(TmRainbow), null, mode == SlipHeaderColor.MODE_CUSTOM) {
+                    SlipHeaderColor.setMode(ctx, SlipHeaderColor.MODE_CUSTOM)
+                })
+            },
+            colors
+        )
+        Text(
+            when {
+                mode == SlipHeaderColor.MODE_STYLE -> "Alap: minden stílus a saját színét használja."
+                mode == SlipHeaderColor.MODE_AUTO -> "Auto: a fejléc a szelvény állapotát követi (vár, élő, jó állás, nyert, vesztett)."
+                else -> "A fejléc fehér szövege olvasható marad: a túl világos színt kissé sötétítjük."
+            },
+            color = colors.tertiaryText, fontSize = 10.sp, modifier = Modifier.padding(top = 6.dp)
+        )
+        if (mode == SlipHeaderColor.MODE_CUSTOM) {
+            TmCustomSliders(colors)
+        } else {
+            Spacer(Modifier.height(10.dp))
+            TmPreviewBar(
+                SlipHeaderColor.resolve(null, Color(0xFF0F766E)),
+                if (mode == SlipHeaderColor.MODE_STYLE) "minta (sötét)" else "VÁR"
+            )
+        }
+    }
+}
+
+/** A szelvényfejlécek globális színe: Alap, Auto, előre megadott szín vagy egyedi (színes csúszkákkal). */
+@Composable
+fun SlipHeaderColorDialog(colors: AppColorScheme, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("🎨 Szelvényfejléc színe", fontWeight = FontWeight.ExtraBold) },
-        text = {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                Text(
-                    "Minden kártyastílusra érvényes. Ha egy szelvénynek saját színt adsz (név és címkék), az ezt felülírja.",
-                    color = colors.secondaryText, fontSize = 11.sp
-                )
-                Spacer(Modifier.height(10.dp))
-                TmDotGrid(
-                    buildList {
-                        add(TmDotItem("Alap", null, null, mode == SlipHeaderColor.MODE_STYLE) { SlipHeaderColor.setMode(ctx, SlipHeaderColor.MODE_STYLE) })
-                        add(TmDotItem("Auto", TmAutoBrush, null, mode == SlipHeaderColor.MODE_AUTO) { SlipHeaderColor.setMode(ctx, SlipHeaderColor.MODE_AUTO) })
-                        SlipHeaderColor.PRESETS.forEachIndexed { i, (name, argb) ->
-                            add(TmDotItem(name, null, Color(argb), mode == SlipHeaderColor.MODE_PRESET0 + i) {
-                                SlipHeaderColor.setMode(ctx, SlipHeaderColor.MODE_PRESET0 + i)
-                            })
-                        }
-                        add(TmDotItem("Egyedi", Brush.horizontalGradient(TmRainbow), null, mode == SlipHeaderColor.MODE_CUSTOM) {
-                            SlipHeaderColor.setMode(ctx, SlipHeaderColor.MODE_CUSTOM)
-                        })
-                    },
-                    colors
-                )
-                Text(
-                    when {
-                        mode == SlipHeaderColor.MODE_STYLE -> "Alap: minden stílus a saját színét használja."
-                        mode == SlipHeaderColor.MODE_AUTO -> "Auto: a fejléc a szelvény állapotát követi (vár, élő, jó állás, nyert, vesztett)."
-                        else -> "A fejléc fehér szövege olvasható marad: a túl világos színt kissé sötétítjük."
-                    },
-                    color = colors.tertiaryText, fontSize = 10.sp, modifier = Modifier.padding(top = 6.dp)
-                )
-
-                if (mode == SlipHeaderColor.MODE_CUSTOM) {
-                    Spacer(Modifier.height(10.dp))
-                    Text("Árnyalat", color = colors.secondaryText, fontSize = 11.sp)
-                    TmGradSlider(dh, { dh = it }, { commitDrag() }, 0f..360f, TmRainbow)
-                    Text("Telítettség (balra szürke, jobbra élénk)", color = colors.secondaryText, fontSize = 11.sp)
-                    TmGradSlider(
-                        ds, { ds = it }, { commitDrag() }, 0.1f..1f,
-                        listOf(SlipHeaderColor.hsl(dh, 0.1f, dl), SlipHeaderColor.hsl(dh, 1f, dl))
-                    )
-                    Text("Világosság (balra sötét, jobbra világos)", color = colors.secondaryText, fontSize = 11.sp)
-                    TmGradSlider(
-                        dl, { dl = it }, { commitDrag() }, 0.18f..0.55f,
-                        listOf(SlipHeaderColor.hsl(dh, ds, 0.18f), SlipHeaderColor.hsl(dh, ds, 0.55f))
-                    )
-                }
-
-                Spacer(Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(preview ?: Color(0xFF0F172A))
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("SZELVÉNY #14629", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                    Text(if (mode == SlipHeaderColor.MODE_STYLE) "minta (sötét)" else "VÁR", color = Color.White.copy(alpha = 0.9f), fontSize = 11.sp)
-                }
-            }
-        },
+        text = { TmHeaderColorBody(colors) },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Kész", fontWeight = FontWeight.Bold) } }
     )
 }
