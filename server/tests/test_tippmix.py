@@ -347,3 +347,13 @@ class FuzzyMatchTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_other_market_keeps_many_rows_and_merges_duplicates():
+    from tippserver import tippmix as tm
+    rows = [{"hdp": 0.5 + i, "home/over": 2.0 + i, "draw/over": 3.0} for i in range(30)]
+    book = tm.normalize_book([{"name": "Result & Totals", "odds": rows[:15]},
+                              {"name": "Result & Totals", "odds": rows[15:]}])
+    lst = book["other"]["Result & Totals"]
+    assert len(lst) == 30
+    assert lst[-1]["o"]["home/over"] == 31.0
