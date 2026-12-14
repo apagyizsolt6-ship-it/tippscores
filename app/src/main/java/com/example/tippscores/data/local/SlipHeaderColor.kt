@@ -95,6 +95,25 @@ object SlipHeaderColor {
 
     fun custom(): Color = hsl(hue, sat, lig)
 
+    /** Szín -> [árnyalat, telítettség, világosság] a csúszkák tartományába vágva. */
+    fun toHsl(c: Color): FloatArray {
+        val r = c.red
+        val g = c.green
+        val b = c.blue
+        val mx = maxOf(r, maxOf(g, b))
+        val mn = minOf(r, minOf(g, b))
+        val l = (mx + mn) / 2f
+        val d = mx - mn
+        if (d < 1e-6f) return floatArrayOf(0f, 0.1f, l.coerceIn(0.18f, 0.55f))
+        val s = d / (1f - Math.abs(2f * l - 1f))
+        val h = when (mx) {
+            r -> ((g - b) / d + (if (g < b) 6f else 0f)) * 60f
+            g -> ((b - r) / d + 2f) * 60f
+            else -> ((r - g) / d + 4f) * 60f
+        }
+        return floatArrayOf(h.coerceIn(0f, 360f), s.coerceIn(0.1f, 1f), l.coerceIn(0.18f, 0.55f))
+    }
+
     /** A fejléc színe; null = a stílus saját színe. [mood] a szelvény állapotának színe. */
     fun resolve(slipColor: Int?, mood: Color): Color? {
         val base: Color? = when {
