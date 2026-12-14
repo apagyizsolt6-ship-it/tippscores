@@ -236,8 +236,8 @@ private fun money(v: Double): String = String.format(Locale("hu", "HU"), "%,.0f"
 
 /**
  * Az új, „kártyás” főképernyő.
- * Fejléc + napsáv + Összes / Élő / Befejezett / Kedvencek fülek + egyetlen, folyamatos, időrendi lista.
- * Az Összes fülön szűrők (Nálam, Csak szorzóval, Bajnokságok); a szorzó-chipre koppintva a tipp a szelvényre kerül,
+ * Fejléc + napsáv + Következő / Élő / Befejezett / Kedvencek fülek + egyetlen, folyamatos, időrendi lista.
+ * A Következő fülön szűrők (Nálam, Csak szorzóval, Bajnokságok); a szorzó-chipre koppintva a tipp a szelvényre kerül,
  * és alul lebegő szelvénysáv jelenik meg. Az Élő és a Befejezett fülön alapból csak a saját meccsek látszanak
  * („Nálam” / „Mind”), összefoglaló sorral (élő állás a szelvényeken, illetve a lejátszott tippek és szelvények eredménye).
  */
@@ -264,8 +264,8 @@ fun CardHomeScreen(
     var tab by rememberSaveable { mutableStateOf(0) }
     var doneMode by rememberSaveable { mutableStateOf(0) }       // 0 Ma+tegnap, 1 Ma, 2 Tegnap, 3 a fejlécben választott nap
     var resultFilter by rememberSaveable { mutableStateOf(0) }   // 0 mind, 1 nyert, 2 bukott
-    var mineFilter by rememberSaveable { mutableStateOf(false) } // Összes fül: csak a saját meccsek
-    var onlyOdds by rememberSaveable { mutableStateOf(false) }   // Összes fül: csak szorzóval
+    var mineFilter by rememberSaveable { mutableStateOf(false) } // Következő fül: csak a saját meccsek
+    var onlyOdds by rememberSaveable { mutableStateOf(false) }   // Következő fül: csak szorzóval
     var goalsOnly by rememberSaveable { mutableStateOf(false) }  // Élő fül: csak ahol esett gól
     var leagueSel by rememberSaveable { mutableStateOf("") }
     var leagueDialog by remember { mutableStateOf(false) }
@@ -459,7 +459,7 @@ fun CardHomeScreen(
             3 -> matches.filter { (it.isFavorite || it.isHomeTeamFollowed || it.isAwayTeamFollowed) && inLeague(it) }
                 .sortedBy { kickoffMin(it) ?: if (it.isLive) -1 else Int.MAX_VALUE }
                 .map { CardItem(it, selectedOffset) }
-            // Összes: csak a még nem kezdődött meccsek; a mai napon az is kiesik, aminek a kezdési ideje már elmúlt
+            // Következő: csak a még nem kezdődött meccsek; a mai napon az is kiesik, aminek a kezdési ideje már elmúlt
             else -> {
                 val cal = Calendar.getInstance()
                 val nowMin = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
@@ -613,7 +613,7 @@ fun CardHomeScreen(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 val liveShown = if (mineOnly) liveMine else liveAll
-                listOf("Összes", if (liveShown > 0) "Élő $liveShown" else "Élő", "Befejezett", "★ Kedvencek").forEachIndexed { i, label ->
+                listOf("Következő", if (liveShown > 0) "Élő $liveShown" else "Élő", "Befejezett", "★ Kedvencek").forEachIndexed { i, label ->
                     val on = tab == i
                     Surface(
                         modifier = Modifier.weight(1f).clickable { tab = i },
@@ -743,7 +743,7 @@ fun CardHomeScreen(
                             1 -> "Most nincs élő meccs."
                             2 -> "Nincs befejezett meccs ebben az időszakban."
                             3 -> "Nincs kedvenc meccs ezen a napon."
-                            else -> "Nincs a szűrőknek megfelelő kezdés előtti meccs."
+                            else -> if (selectedOffset < 0) "Múltbeli napon nincs következő meccs, nézd a Befejezett fület." else "Nincs a szűrőknek megfelelő, még el nem kezdődött meccs."
                         }
                     )
                 else -> {
