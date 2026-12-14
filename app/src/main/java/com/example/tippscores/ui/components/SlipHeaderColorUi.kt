@@ -110,7 +110,16 @@ private fun TmGradSlider(value: Float, onChange: (Float) -> Unit, onDone: () -> 
 fun SlipHeaderColorDialog(colors: AppColorScheme, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     val mode = SlipHeaderColor.mode
-    val preview = SlipHeaderColor.resolve(null, Color(0xFF0F766E))
+    // Húzás közben csak ez a helyi állapot változik (a háttérben lévő kártyák nem rajzolódnak újra), elengedéskor mentjük
+    var dh by remember { mutableStateOf(SlipHeaderColor.hue) }
+    var ds by remember { mutableStateOf(SlipHeaderColor.sat) }
+    var dl by remember { mutableStateOf(SlipHeaderColor.lig) }
+    fun commitDrag() {
+        SlipHeaderColor.preview(dh, ds, dl)
+        SlipHeaderColor.commit(ctx)
+    }
+    val preview: Color? = if (mode == SlipHeaderColor.MODE_CUSTOM) SlipHeaderColor.safe(SlipHeaderColor.hsl(dh, ds, dl))
+    else SlipHeaderColor.resolve(null, Color(0xFF0F766E))
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("🎨 Szelvényfejléc színe", fontWeight = FontWeight.ExtraBold) },
@@ -146,21 +155,18 @@ fun SlipHeaderColorDialog(colors: AppColorScheme, onDismiss: () -> Unit) {
                 )
 
                 if (mode == SlipHeaderColor.MODE_CUSTOM) {
-                    val h = SlipHeaderColor.hue
-                    val s = SlipHeaderColor.sat
-                    val l = SlipHeaderColor.lig
                     Spacer(Modifier.height(10.dp))
                     Text("Árnyalat", color = colors.secondaryText, fontSize = 11.sp)
-                    TmGradSlider(h, { SlipHeaderColor.preview(it, s, l) }, { SlipHeaderColor.commit(ctx) }, 0f..360f, TmRainbow)
+                    TmGradSlider(dh, { dh = it }, { commitDrag() }, 0f..360f, TmRainbow)
                     Text("Telítettség (balra szürke, jobbra élénk)", color = colors.secondaryText, fontSize = 11.sp)
                     TmGradSlider(
-                        s, { SlipHeaderColor.preview(h, it, l) }, { SlipHeaderColor.commit(ctx) }, 0.1f..1f,
-                        listOf(SlipHeaderColor.hsl(h, 0.1f, l), SlipHeaderColor.hsl(h, 1f, l))
+                        ds, { ds = it }, { commitDrag() }, 0.1f..1f,
+                        listOf(SlipHeaderColor.hsl(dh, 0.1f, dl), SlipHeaderColor.hsl(dh, 1f, dl))
                     )
                     Text("Világosság (balra sötét, jobbra világos)", color = colors.secondaryText, fontSize = 11.sp)
                     TmGradSlider(
-                        l, { SlipHeaderColor.preview(h, s, it) }, { SlipHeaderColor.commit(ctx) }, 0.18f..0.55f,
-                        listOf(SlipHeaderColor.hsl(h, s, 0.18f), SlipHeaderColor.hsl(h, s, 0.55f))
+                        dl, { dl = it }, { commitDrag() }, 0.18f..0.55f,
+                        listOf(SlipHeaderColor.hsl(dh, ds, 0.18f), SlipHeaderColor.hsl(dh, ds, 0.55f))
                     )
                 }
 
@@ -207,11 +213,11 @@ fun SlipColorRow(selected: Int?, colors: AppColorScheme, onSelect: (Int?) -> Uni
     )
     if (customOpen) {
         Text("Árnyalat", color = colors.secondaryText, fontSize = 11.sp)
-        TmGradSlider(h, { h = it; pushCustom() }, {}, 0f..360f, TmRainbow)
+        TmGradSlider(h, { h = it }, { pushCustom() }, 0f..360f, TmRainbow)
         Text("Telítettség (balra szürke, jobbra élénk)", color = colors.secondaryText, fontSize = 11.sp)
-        TmGradSlider(s, { s = it; pushCustom() }, {}, 0.1f..1f, listOf(SlipHeaderColor.hsl(h, 0.1f, l), SlipHeaderColor.hsl(h, 1f, l)))
+        TmGradSlider(s, { s = it }, { pushCustom() }, 0.1f..1f, listOf(SlipHeaderColor.hsl(h, 0.1f, l), SlipHeaderColor.hsl(h, 1f, l)))
         Text("Világosság (balra sötét, jobbra világos)", color = colors.secondaryText, fontSize = 11.sp)
-        TmGradSlider(l, { l = it; pushCustom() }, {}, 0.18f..0.55f, listOf(SlipHeaderColor.hsl(h, s, 0.18f), SlipHeaderColor.hsl(h, s, 0.55f)))
+        TmGradSlider(l, { l = it }, { pushCustom() }, 0.18f..0.55f, listOf(SlipHeaderColor.hsl(h, s, 0.18f), SlipHeaderColor.hsl(h, s, 0.55f)))
         Box(
             modifier = Modifier
                 .fillMaxWidth()
