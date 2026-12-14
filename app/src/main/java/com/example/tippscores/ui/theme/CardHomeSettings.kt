@@ -116,6 +116,10 @@ object CardHomeSettings {
     var glassBg by mutableIntStateOf(0)
         private set
 
+    /** Kompakt meccssorok a kártyás listában (kisebb térközök, alacsonyabb szorzócsempék). */
+    var compact by mutableStateOf(false)
+        private set
+
     /** Csapatlogók a kártyás listában. */
     var showLogos by mutableStateOf(true)
         private set
@@ -273,6 +277,7 @@ object CardHomeSettings {
         autoHue = p.getFloat("autoHue", 220f)
         autoTeam = p.getString("autoTeam", "") ?: ""
         showLogos = p.getBoolean("logos", true)
+        compact = p.getBoolean("compact", false)
         listMarket = p.getInt("listMarket", 0)
         loaded = true
     }
@@ -329,6 +334,11 @@ object CardHomeSettings {
     fun updateGlass(context: Context, value: Boolean) {
         glass = value
         save(context) { putBoolean("glass", value) }
+    }
+
+    fun updateCompact(context: Context, value: Boolean) {
+        compact = value
+        save(context) { putBoolean("compact", value) }
     }
 
     fun updateLogos(context: Context, value: Boolean) {
