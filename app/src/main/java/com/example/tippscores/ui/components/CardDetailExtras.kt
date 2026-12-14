@@ -29,6 +29,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import com.example.tippscores.ui.theme.SportStyle
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -72,8 +77,11 @@ fun CardDetailHeader(
 ) {
     val pal = CardHomeSettings.palette
     val upcoming = match != null && !match.isLive && !finished
+    val sport = SportStyle.on
     Column(
-        modifier = Modifier.fillMaxWidth().background(pal.dark).padding(start = 14.dp, end = 10.dp, top = 12.dp, bottom = 14.dp)
+        modifier = Modifier.fillMaxWidth().background(pal.dark)
+            .then(if (sport) Modifier.drawBehind { drawRect(pal.accent, topLeft = Offset(0f, size.height - 3.dp.toPx()), size = Size(size.width, 3.dp.toPx())) } else Modifier)
+            .padding(start = 14.dp, end = 10.dp, top = 12.dp, bottom = 14.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -107,10 +115,11 @@ fun CardDetailHeader(
         }
         if (match != null) {
             Text(
-                TeamNames.display(match.homeTeam) + " – " + TeamNames.display(match.awayTeam),
+                SportStyle.caps(TeamNames.display(match.homeTeam) + " – " + TeamNames.display(match.awayTeam)),
                 color = Color.White,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.ExtraBold,
+                fontStyle = SportStyle.fontStyle(),
                 modifier = Modifier.padding(top = 6.dp),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
@@ -122,7 +131,13 @@ fun CardDetailHeader(
                 finished && h != null && a != null -> "Végeredmény: $h – $a"
                 else -> "Kezdés: ${match.status}"
             }
-            Text(sub, color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+            if (sport && (match.isLive || finished) && h != null && a != null) {
+                // sportos témánál óriás eredményjelző
+                Text("$h : $a", color = pal.accent, fontSize = 38.sp, fontWeight = FontWeight.ExtraBold, fontStyle = FontStyle.Italic, modifier = Modifier.padding(top = 4.dp))
+                Text(if (match.isLive) "● ${match.status}" else "Végeredmény", color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+            } else {
+                Text(sub, color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+            }
         }
     }
 }
@@ -140,16 +155,17 @@ fun CardDetailTabs(selected: Int, tabs: List<Pair<Int, String>>, onSelect: (Int)
             val on = index == selected
             Surface(
                 modifier = Modifier.clickable { onSelect(index) },
-                shape = RoundedCornerShape(999.dp),
+                shape = SportStyle.shape(RoundedCornerShape(999.dp)),
                 color = if (on) pal.selected else colors.cardBackground,
                 shadowElevation = 1.dp
             ) {
                 Text(
-                    title,
+                    SportStyle.caps(title),
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                     color = if (on) pal.onSelected else colors.primaryText,
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = SportStyle.weight(FontWeight.SemiBold),
+                    fontStyle = SportStyle.fontStyle(),
                     maxLines = 1
                 )
             }
