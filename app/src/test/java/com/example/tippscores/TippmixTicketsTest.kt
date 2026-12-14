@@ -147,4 +147,21 @@ class TippmixTicketsTest {
     fun goalAndComboCategories() {
         assertEquals(TM_CAT_GOALS, all.first { it.title == "Gólszám 1,5" }.category)
     }
+
+    @Test
+    fun secondHalfMarketsAreMappedAndSettleable() {
+        val book = TippmixBook(
+            other = mapOf(
+                "Result & Both Teams To Score 2H" to listOf(row(null, "home/yes" to 6.0, "away/no" to 5.0)),
+                "Result & Totals 2H" to listOf(row("1.5", "home/over" to 4.0, "draw/under" to 3.0))
+            )
+        )
+        val tickets = buildTippmixTickets(book, null)
+        val btts = tickets.first { it.title == "2. félidő · Eredmény + mindkét csapat szerez gólt" }
+        assertEquals(TM_CAT_HALF, btts.category)
+        assertEquals(BetMarkets.BUILDER, btts.rows.first { it.outcome == "2. félidő: Hazai + 2. félidő: Igen" }.market)
+        val tot = tickets.first { it.title == "2. félidő · Eredmény + gólszám 1,5" }
+        assertNotNull(tot.rows.firstOrNull { it.outcome == "2. félidő: Hazai + 2. félidő: Több mint 1,5" })
+        assertNotNull(tot.rows.firstOrNull { it.outcome == "2. félidő: Döntetlen + 2. félidő: Kevesebb mint 1,5" })
+    }
 }

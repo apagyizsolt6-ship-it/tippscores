@@ -73,6 +73,17 @@ class BetMarketsAsianTest {
         assertFalse(BetMarkets.needsRecord(BetMarkets.ASIAN, "Hazai -0,5"))
     }
 
+    @Test
+    fun secondHalfBuilders() {
+        val rec = MatchStatRecord(matchId = "1", homeId = "", homeName = "", awayId = "", awayName = "", htHome = 0, htAway = 1)
+        // 2. félidő: 2-0 (végeredmény 2-1, félidő 0-1)
+        assertEquals(true, BetMarkets.evaluate(BetMarkets.BUILDER, "2. félidő: Hazai + 2. félidő: Több mint 1,5", 2, 1, rec))
+        assertEquals(false, BetMarkets.evaluate(BetMarkets.BUILDER, "2. félidő: Hazai + 2. félidő: Igen", 2, 1, rec))
+        assertEquals(true, BetMarkets.evaluate(BetMarkets.BUILDER, "2. félidő: Hazai + 2. félidő: Nem", 2, 1, rec))
+        assertNull(BetMarkets.evaluate(BetMarkets.BUILDER, "2. félidő: Hazai + 2. félidő: Nem", 2, 1, null))
+        assertTrue(BetMarkets.needsRecord(BetMarkets.BUILDER, "2. félidő: Hazai + 2. félidő: Nem"))
+    }
+
     private fun leg(outcome: String, odd: Double) = SlipLeg(
         matchId = "m", homeTeam = "A", awayTeam = "B", market = BetMarkets.ASIAN, outcome = outcome,
         odd = odd, modelProb = 0.5, marketProb = 0.5
