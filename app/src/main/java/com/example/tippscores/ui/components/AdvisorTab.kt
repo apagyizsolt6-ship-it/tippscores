@@ -147,6 +147,31 @@ fun AdvisorTab(
     var moreOpen by remember { mutableStateOf(setOf<String>()) }
     var slipTarget by remember { mutableStateOf<AdvisorPick?>(null) }
     var proTarget by remember { mutableStateOf<AdvisorPick?>(null) }
+    // Automatikus szorzó: a mért (naplózott) legutóbbi szorzót használja; ha nincs, marad a kézi bekérés.
+    val requestSlip: (AdvisorPick) -> Unit = { pick ->
+        val auto = advAutoOdd(context, pick)
+        if (auto != null) {
+            advAddLeg(context, pick, auto)
+            onSlipChanged()
+            android.widget.Toast.makeText(
+                context,
+                "Szelvényvázlatra került @ " + String.format(Locale.US, "%.2f", auto) + " (automatikus szorzó)",
+                android.widget.Toast.LENGTH_SHORT
+            ).show()
+        } else {
+            slipTarget = pick
+        }
+    }
+    val requestCombo: (List<AdvisorPick>) -> Unit = { legs ->
+        val autos = legs.map { advAutoOdd(context, it) }
+        if (autos.isNotEmpty() && autos.all { it != null }) {
+            legs.forEachIndexed { i, pick -> advAddLeg(context, pick, autos[i]!!) }
+            onSlipChanged()
+            android.widget.Toast.makeText(context, "A hármas a szelvényvázlatra került (automatikus szorzókkal)", android.widget.Toast.LENGTH_SHORT).show()
+        } else {
+            comboDialog = AdvisorCombo(legs)
+        }
+    }
     var statsMessage by remember { mutableStateOf<String?>(null) }
     var statsRunning by remember { mutableStateOf(false) }
 
@@ -428,7 +453,7 @@ fun AdvisorTab(
                 sidelined = sidelined,
                 colors = colors,
                 onOpen = { proTarget = it },
-                onCombo = { legs -> comboDialog = AdvisorCombo(legs) }
+                onCombo = { legs -> requestCombo(legs) }
             )
         }
 
@@ -483,7 +508,7 @@ fun AdvisorTab(
                         PickRow(head, true, head.fullKey in expanded, colors) {
                             expanded = if (head.fullKey in expanded) expanded - head.fullKey else expanded + head.fullKey
                         }
-                        if (head.fullKey in expanded) PickDetail(head, colors, { proTarget = head }) { slipTarget = head }
+                        if (head.fullKey in expanded) PickDetail(head, colors, { proTarget = head }) { requestSlip(head) }
                         if ((factors[head.group.key] ?: 1.0) < 0.97) {
                             Text(
                                 "⚠ Ebben a piacban (${head.group.label}) a modell a saját mérésed szerint eddig a vártnál ritkábban talált.",
@@ -507,7 +532,7 @@ fun AdvisorTab(
                                     PickRow(p, false, p.fullKey in expanded, colors) {
                                         expanded = if (p.fullKey in expanded) expanded - p.fullKey else expanded + p.fullKey
                                     }
-                                    if (p.fullKey in expanded) PickDetail(p, colors, { proTarget = p }) { slipTarget = p }
+                                    if (p.fullKey in expanded) PickDetail(p, colors, { proTarget = p }) { requestSlip(p) }
                                 }
                             }
                         }
@@ -560,7 +585,7 @@ fun AdvisorTab(
     }
 
     comboDialog?.let { c ->
-        var odds by remember(c) { mutableStateOf(List(c.legs.size) { "" }) }
+        var odds by remember(c) { mutableStateOf(c.legs.map { pk -> advAutoOdd(context, pk)?.let { String.format(Locale.US, "%.2f", it) } ?: "" }) }
         val parsed = odds.map { it.replace(',', '.').toDoubleOrNull() }
         val ready = parsed.all { it != null && it > 1.0 }
         AlertDialog(
@@ -632,13 +657,13 @@ fun AdvisorTab(
             onDismiss = { proTarget = null },
             onSlip = {
                 proTarget = null
-                slipTarget = p
+                requestSlip(p)
             }
         )
     }
 
     slipTarget?.let { p ->
-        var oddText by remember(p.fullKey) { mutableStateOf("") }
+        var oddText by remember(p.fullKey) { mutableStateOf(advAutoOdd(context, p)?.let { String.format(Locale.US, "%.2f", it) } ?: "") }
         val odd = oddText.replace(',', '.').toDoubleOrNull()
         AlertDialog(
             onDismissRequest = { slipTarget = null },
@@ -1027,4 +1052,35 @@ private fun CountDataCard(
             }
         }
     }
+}
+
+
+/** A tipp piacának legutóbb mért szorzója a szorzónaplóból (null, ha a meccs ezen a piacon még nem volt mérve). */
+private fun advAutoOdd(context: android.content.Context, p: AdvisorPick): Double? {
+    val market = p.slipMarket ?: return null
+    val outcome = p.slipOutcome ?: return null
+    val key = com.example.tippscores.data.local.OddsHistoryStore.key(market, outcome)
+    return try {
+        com.example.tippscores.data.local.OddsHistoryStore.points(context, p.matchId)
+            .asReversed().firstNotNullOfOrNull { it.odds[key] }
+            ?.takeIf { it > 1.0 }
+    } catch (_: Exception) {
+        null
+    }
+}
+
+private fun advAddLeg(context: android.content.Context, p: AdvisorPick, odd: Double) {
+    SlipStore(context).addToDraft(
+        SlipLeg(
+            matchId = p.matchId,
+            homeTeam = p.home,
+            awayTeam = p.away,
+            leagueName = p.leagueLabel.substringAfter(" • "),
+            market = p.slipMarket.orEmpty(),
+            outcome = p.slipOutcome.orEmpty(),
+            odd = odd,
+            modelProb = p.prob,
+            marketProb = (1.0 / odd).coerceIn(0.01, 0.99)
+        )
+    )
 }
