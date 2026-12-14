@@ -349,7 +349,7 @@ private fun CoachOverviewTab(profile: CoachProfile, colors: AppColorScheme) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(latest.teamName, color = colors.primaryText, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+                            Text(com.example.tippscores.data.localization.TeamNames.display(latest.teamName), color = colors.primaryText, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
                             Text(
                                 "${rememberHu(latest.from) ?: "?"} – ${rememberHu(latest.to?.takeIf { it.isNotBlank() }) ?: "jelenleg"}",
                                 color = colors.secondaryText,

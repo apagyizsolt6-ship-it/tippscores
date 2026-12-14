@@ -1446,7 +1446,7 @@ private fun TeamLine(name: String, logo: String?, teamId: String?, country: Stri
             Spacer(Modifier.width(6.dp))
         }
         Text(
-            name,
+            com.example.tippscores.data.localization.TeamNames.display(name),
             modifier = Modifier.weight(1f, fill = false),
             color = colors.primaryText,
             fontSize = if (CardHomeSettings.compact) 13.sp else 14.sp,
@@ -1555,7 +1555,7 @@ private fun OddsAlertDialog(match: Match, idx: Int, odds: ListOdds, onDismiss: (
         text = {
             Column {
                 Text(
-                    "${match.homeTeam} – ${match.awayTeam}\n$label · most " + String.format(Locale.US, "%.2f", cur),
+                    "${com.example.tippscores.data.localization.TeamNames.display(match.homeTeam)} – ${com.example.tippscores.data.localization.TeamNames.display(match.awayTeam)}\n$label · most " + String.format(Locale.US, "%.2f", cur),
                     fontSize = 13.sp
                 )
                 Row(modifier = Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
