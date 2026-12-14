@@ -52,6 +52,13 @@ object BetMarkets {
     /** Egyetlen szolgáltatói piac-kimenetel egyes tippként (a kimenetel egy részkód, pl. "Hazai szerez gólt"). */
     const val PART_SINGLE = "Egyedi piac"
 
+    /**
+     * Ázsiai (egész és negyed vonalas) hendikep és gólszám, valamint a döntetlennél pénzvisszaadás:
+     * a kimenetel "Hazai -0,25", "Vendég +1", "Több mint 2,25" (félidőre "1. félidő: " előtaggal).
+     * Visszajáró (push) vagy fél nyeremény / fél vesztés is lehet, ezért a kiértékelés [asianHalves]-szel megy.
+     */
+    const val ASIAN = "Ázsiai piac"
+
     const val HOME_SCORES = "Hazai szerez gólt"
     const val HOME_NO_SCORE = "Hazai nem szerez gólt"
     const val AWAY_SCORES = "Vendég szerez gólt"
@@ -81,6 +88,9 @@ object BetMarkets {
     private val TEAMEXACT_RE = Regex("^(Hazai|Vendég) gólszám: (\\d)(\\+?)$")
     private val MARGIN_RE = Regex("^(Hazai|Vendég) pontosan (\\d)(\\+?) góllal nyer$")
     private val EXACT_RE = Regex("^Pontos gólszám: (\\d)(\\+?)$")
+    private val EURO_RE = Regex("^Európai hendikep ([+-]?\\d+): (Hazai|Döntetlen|Vendég)$")
+    private val AHCP_RE = Regex("^(Hazai|Vendég) ([+-]?\\d+(?:,\\d+)?)$")
+    private val ATOT_RE = Regex("^(Több|Kevesebb) mint (\\d{1,2}(?:,\\d+)?)$")
 
     fun isLineMarket(market: String): Boolean =
         market.startsWith(LINE_PREFIX) || market.startsWith(LEGACY_LINE_PREFIX)
@@ -90,7 +100,7 @@ object BetMarkets {
     fun isCountMarket(market: String): Boolean = market == CORNER_MARKET || isCardMarket(market)
 
     fun isExtra(market: String): Boolean =
-        market == DOUBLE_CHANCE || isLineMarket(market) || market == BUILDER || isCountMarket(market) || market == CORRECT_MARKET || market == PART_SINGLE
+        market == DOUBLE_CHANCE || isLineMarket(market) || market == BUILDER || isCountMarket(market) || market == CORRECT_MARKET || market == PART_SINGLE || market == ASIAN
 
     fun exactPart(goals: Int): String = "Pontos gólszám: " + if (goals >= 4) "4+" else goals.toString()
 
@@ -113,6 +123,7 @@ object BetMarkets {
         part == "Igen" || part == "Nem" -> "Mindkét csapat gól"
         part == EVEN || part == ODD -> "Páros/páratlan"
         part == HOME_BY_2 || part == AWAY_BY_2 -> "Nyerési különbség"
+        EURO_RE.matches(part) -> "Európai hendikep"
         EXACT_RE.matches(part) -> "Pontos gólszám"
         SCORE_RE.matches(part) -> "Pontos eredmény"
         HALF_RE.matches(part) -> "Félidő"
@@ -184,6 +195,14 @@ object BetMarkets {
             (market == PART_SINGLE && parts(outcome).any { isHalfPart(it) })
 
     /**
+     * Igaz, ha a lezáráshoz a meccsrekord is kell: szöglet-/lapszám vagy félidei állás (félidős rész bármely
+     * piacon, az ázsiai félidős kimenetelen is). Csak a lezárás használja, az élő számlálók nem.
+     */
+    fun needsRecord(market: String, outcome: String): Boolean =
+        needsStats(market, outcome) ||
+            ((market == BUILDER || market == PART_SINGLE || market == ASIAN) && parts(outcome).any { isHalfPart(it) })
+
+    /**
      * Egy önálló kimenetel (a fogadáskészítő egy része) kiértékelése; null, ha ismeretlen, vagy ha a
      * szöglet-/lapszámhoz nincs adat ([rec]).
      */
@@ -202,6 +221,14 @@ object BetMarkets {
             val ha = rec.htAway ?: return null
             fun sym(x: Int, y: Int) = if (x > y) "Hazai" else if (x == y) "Döntetlen" else "Vendég"
             return sym(hh, ha) == m.groupValues[1] && sym(h, a) == m.groupValues[2]
+        }
+        EURO_RE.matchEntire(part)?.let { m ->
+            val adj = h + m.groupValues[1].toInt()
+            return when (m.groupValues[2]) {
+                "Hazai" -> adj > a
+                "Döntetlen" -> adj == a
+                else -> adj < a
+            }
         }
         when (part) {
             "Hazai" -> return h > a
@@ -296,10 +323,59 @@ object BetMarkets {
             }
             return if (unknown) null else true
         }
+        if (market == ASIAN) {
+            // Élő / közelítő állás: nyerő (van nyerő fél és nincs vesztő), vesztő, vagy null (push: visszajár)
+            val hv = asianHalves(outcome, h, a, rec) ?: return null
+            return when {
+                hv.any { it > 0 } && hv.none { it < 0 } -> true
+                hv.any { it < 0 } && hv.none { it > 0 } -> false
+                else -> null
+            }
+        }
         if (market == DOUBLE_CHANCE || isLineMarket(market)) return partWins(outcome, h, a)
         if (isCountMarket(market)) return partWins(countMarketPart(market, outcome), h, a, rec)
         if (market == CORRECT_MARKET) return partWins("Pontos eredmény: $outcome", h, a)
         if (market == PART_SINGLE) return partWins(outcome, h, a, rec)
+        return null
+    }
+
+    /** Az ázsiai vonal felosztása: a negyedes vonal (±0,25, ±0,75…) két szomszédos vonalra esik szét. */
+    private fun splitLine(line: Double): List<Double> {
+        val q = Math.round(line * 4).toInt()
+        return if (q % 2 != 0) listOf((q - 1) / 4.0, (q + 1) / 4.0) else listOf(q / 4.0)
+    }
+
+    private fun signOf(d: Double): Int = if (d > 1e-9) 1 else if (d < -1e-9) -1 else 0
+
+    /**
+     * Az ázsiai kimenetel részeinek eredménye: 1 = nyer, 0 = visszajár (push), -1 = veszít. Egy elem egész vagy
+     * fél-egész vonalnál, két elem negyed vonalnál (a tét fele-fele). Félidős kimenetelhez [rec] félidei állása kell.
+     * Null, ha a kimenetel nem ismert vagy hiányzik az adat.
+     */
+    fun asianHalves(outcome: String, h: Int, a: Int, rec: com.example.tippscores.domain.MatchStatRecord? = null): List<Int>? {
+        var o = outcome
+        var gh = h
+        var ga = a
+        HALF_RE.matchEntire(o)?.let { m ->
+            val hh = rec?.htHome ?: return null
+            val ha = rec.htAway ?: return null
+            val first = m.groupValues[1] == "1"
+            gh = if (first) hh else h - hh
+            ga = if (first) ha else a - ha
+            if (gh < 0 || ga < 0) return null
+            o = m.groupValues[2]
+        }
+        AHCP_RE.matchEntire(o)?.let { m ->
+            val line = m.groupValues[2].replace(',', '.').toDoubleOrNull() ?: return null
+            val diff = if (m.groupValues[1] == "Hazai") gh - ga else ga - gh
+            return splitLine(line).map { signOf(diff + it) }
+        }
+        ATOT_RE.matchEntire(o)?.let { m ->
+            val line = m.groupValues[2].replace(',', '.').toDoubleOrNull() ?: return null
+            val total = gh + ga
+            val over = m.groupValues[1] == "Több"
+            return splitLine(line).map { signOf(if (over) total - it else it - total) }
+        }
         return null
     }
 
