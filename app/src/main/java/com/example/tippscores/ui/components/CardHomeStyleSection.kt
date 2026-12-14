@@ -182,6 +182,19 @@ fun CardHomeStyleSection() {
             )
         }
         Row(
+            modifier = Modifier.fillMaxWidth().clickable { CardHomeSettings.updateCompact(context, !CardHomeSettings.compact) },
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Kompakt meccssorok", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                Text("Kisebb térközök és alacsonyabb szorzócsempék: több meccs fér egy képernyőre", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            androidx.compose.material3.Switch(
+                checked = CardHomeSettings.compact,
+                onCheckedChange = { CardHomeSettings.updateCompact(context, it) }
+            )
+        }
+        Row(
             modifier = Modifier.fillMaxWidth().clickable { CardHomeSettings.updateGlass(context, !CardHomeSettings.glass) },
             verticalAlignment = Alignment.CenterVertically
         ) {
