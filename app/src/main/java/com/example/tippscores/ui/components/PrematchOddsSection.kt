@@ -276,6 +276,8 @@ fun PrematchOddsSection(
                             slipStore = slipStore,
                             onAdded = { slipVersion++ },
                             onOpenSlip = onOpenSlip
+                        ,
+                            tmOdds = com.example.tippscores.data.repository.TippmixOddsService.cached(match.id)
                         )
                     }
                 }

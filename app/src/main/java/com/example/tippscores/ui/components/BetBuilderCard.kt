@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -33,6 +34,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.tippscores.data.local.BuilderComboStore
@@ -40,6 +43,8 @@ import com.example.tippscores.data.local.SlipLeg
 import com.example.tippscores.data.local.SlipStore
 import com.example.tippscores.data.model.Match
 import com.example.tippscores.data.model.OddsMarket
+import com.example.tippscores.data.model.OddsOutcome
+import com.example.tippscores.data.repository.TippmixOdds
 import com.example.tippscores.domain.BetMarkets
 import com.example.tippscores.ui.theme.LocalAppColors
 import com.example.tippscores.ui.theme.ThemeSettings
@@ -48,7 +53,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** Egy választható rész a felületen. [part] a szelvénybe kerülő kód, [label] a megjelenített felirat. */
-private class BuilderOption(val part: String, val label: String, val hint: String)
+private class BuilderOption(val part: String, val label: String, val hint: String, val hint2: String? = null)
 
 private class BuilderMarket(
     val title: String,
@@ -68,6 +73,45 @@ private class BuilderData(
     val extraMarkets: List<BuilderMarket>,
     val suggestions: List<BetMarkets.Suggestion>
 )
+
+private fun odd2(v: Double): String = String.format(Locale.US, "%.2f", v)
+
+/**
+ * A fogadáskészítő piacai a Tippmix / PRO aktuális szorzóiból (ugyanazok a jegyek, mint a Tippmix szorzók kártyán).
+ * Csak az egyetlen kimenetelként kiértékelhető, félidő nélküli részek kerülnek be; üres lista, ha nincs Tippmix adat.
+ */
+private fun builderMarketsFromTippmix(odds: TippmixOdds?): List<BuilderMarket> {
+    if (odds == null || !odds.hasAny) return emptyList()
+    return buildTippmixTickets(odds.tippmix, odds.pro).mapNotNull { t ->
+        val opts = t.rows.mapNotNull { r ->
+            val market = r.market ?: return@mapNotNull null
+            if (market == BetMarkets.ASIAN || market == BetMarkets.BUILDER) return@mapNotNull null
+            val part = r.outcome ?: return@mapNotNull null
+            if (BetMarkets.isHalfPart(part)) return@mapNotNull null
+            if (!BetMarkets.isCountPart(part) && BetMarkets.partWins(part, 0, 0) == null) return@mapNotNull null
+            if (r.tippmix == null && r.pro == null) return@mapNotNull null
+            BuilderOption(part, r.label, r.tippmix?.let { odd2(it) } ?: "–", r.pro?.let { odd2(it) } ?: "–")
+        }
+        if (opts.isEmpty()) null else BuilderMarket(t.title, opts, false, false)
+    }
+}
+
+/** A közös esély illesztéséhez a Tippmix 1X2 és 2,5-es gólvonal (ha van), különben a StatPal piacok. */
+private fun lambdaMarketsOf(odds: TippmixOdds?, fallback: List<OddsMarket>): List<OddsMarket> {
+    val b = odds?.tippmix?.takeIf { !it.isEmpty } ?: odds?.pro?.takeIf { !it.isEmpty } ?: return fallback
+    val x = b.x12?.takeIf { it.size == 3 } ?: return fallback
+    fun outs(labels: List<String>, vals: List<Double>): List<OddsOutcome> {
+        val inv = vals.map { 1.0 / it }
+        val s = inv.sum()
+        return labels.indices.map { i -> OddsOutcome(label = labels[i], average = vals[i], best = vals[i], probability = inv[i] / s) }
+    }
+    val list = ArrayList<OddsMarket>()
+    list += OddsMarket("Mérkőzés kimenetele (1X2)", outs(listOf("Hazai", "Döntetlen", "Vendég"), x))
+    b.totals["2.5"]?.takeIf { it.size >= 2 }?.let {
+        list += OddsMarket("Gólok száma (2,5)", outs(listOf("Több mint 2,5", "Kevesebb mint 2,5"), listOf(it[0], it[1])))
+    }
+    return list
+}
 
 /** Tippmix-szerű csoportosítás: Végkimenetel, Gólok, Szögletek, Büntetőlapok. */
 private fun sectionOf(title: String): String = when {
@@ -93,14 +137,18 @@ fun BetBuilderCard(
     markets: List<OddsMarket>,
     slipStore: SlipStore,
     onAdded: () -> Unit,
-    onOpenSlip: (() -> Unit)? = null
+    onOpenSlip: (() -> Unit)? = null,
+    tmOdds: TippmixOdds? = null,
+    /** Igaz: a kártya fejléce nyitja/csukja (alapból zárt), zárva nem számol semmit. */
+    collapsible: Boolean = false
 ) {
     val colors = LocalAppColors.current
     val context = LocalContext.current
     val accent = ThemeSettings.accent
+    var cardOpen by remember(match.id) { mutableStateOf(!collapsible) }
 
     // A szorzóval rendelkező (fogadóirodai) piacok
-    val feedMarkets = remember(markets) {
+    val statpalMarkets = remember(markets) {
         // A félidős piacok csak egyes tippként tehetők fel (a fogadáskészítő a teljes meccs eredményéből számol)
         markets.filter { m -> m.outcomes.none { BetMarkets.isHalfPart(it.label) } }.map { m ->
             BuilderMarket(
@@ -114,13 +162,22 @@ fun BetBuilderCard(
         }
     }
 
+    // Mindig az aktuális szorzókból dolgozunk: ha van Tippmix / PRO adat, abból; ha nincs, a StatPal piacokból
+    val tmMarkets = remember(tmOdds) { builderMarketsFromTippmix(tmOdds) }
+    val feedMarkets = if (tmMarkets.isNotEmpty()) tmMarkets else statpalMarkets
+    val usingTippmix = tmMarkets.isNotEmpty()
+    val lambdaMarkets = remember(tmOdds, markets) { lambdaMarketsOf(tmOdds, markets) }
+
     // Stabil kulcs: a piaclista tartalma (nem a példány), hogy ne induljon újra minden újrarajzoláskor
-    val marketsKey = remember(markets) { markets.joinToString("|") { it.title + ":" + it.outcomes.size } }
-    val data by produceState<BuilderData?>(null, match.id, marketsKey) {
+    val marketsKey = remember(lambdaMarkets, feedMarkets) {
+        lambdaMarkets.joinToString("|") { it.title + ":" + it.outcomes.joinToString(",") { o -> o.label + o.average } } + "#" + feedMarkets.joinToString("|") { it.title + ":" + it.options.size }
+    }
+    val data by produceState<BuilderData?>(null, match.id, marketsKey, cardOpen) {
+        if (!cardOpen) return@produceState
         // 1. lépés (gyors): a közös esélyhez szükséges alapok; hiba esetén is van érték (általános átlagok)
         val quick = withContext(Dispatchers.Default) {
             try {
-                val lam = BuilderModel.lambdas(context, match, markets)
+                val lam = BuilderModel.lambdas(context, match, lambdaMarkets)
                 val counts = BuilderModel.counts(context, match)
                 BuilderData(lam, counts, BetMarkets.scoreGrid(lam.home, lam.away), emptyList(), emptyList())
             } catch (_: Exception) {
@@ -146,7 +203,7 @@ fun BetBuilderCard(
                 }
                 // Javaslatok: a fogadóirodai és a modell-részekből (szöglet/lap is)
                 val sugg = ArrayList<BetMarkets.SuggestOption>()
-                markets.filter { !it.partMarket }.forEach { m -> m.outcomes.forEach { o -> sugg += BetMarkets.SuggestOption(m.title, o.label) } }
+                feedMarkets.forEach { m -> m.options.forEach { o -> sugg += BetMarkets.SuggestOption(m.title, o.part) } }
                 BetMarkets.modelMarkets(lam.home, lam.away, null).forEach { mm ->
                     val bm = BuilderMarket(mm.title, emptyList(), mm.splitByDirection, true)
                     mm.options.forEach { o -> sugg += BetMarkets.SuggestOption(bm.groupOf(o.part), o.part) }
@@ -248,10 +305,18 @@ fun BetBuilderCard(
         border = BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
     ) {
         Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("🧩 Fogadáskészítő", color = colors.primaryText, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
+            Row(
+                modifier = Modifier.fillMaxWidth().then(if (collapsible) Modifier.clickable { cardOpen = !cardOpen } else Modifier),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("🧩 Fogadáskészítő", modifier = Modifier.weight(1f), color = colors.primaryText, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
+                if (collapsible) Text(if (cardOpen) "▾" else "▸", color = accent, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            }
+            if (!cardOpen) return@Column
             Text(
                 "Válassz ki ${BetMarkets.MIN_PARTS}–${BetMarkets.MAX_PARTS} kimenetelt ebből a meccsből (mint a Tippmixnél). " +
-                    "Egyetlen lábként kerül a szelvényre, a közös esély a gólok eloszlásából számolódik.",
+                    "Egyetlen lábként kerül a szelvényre, a közös esély a gólok eloszlásából számolódik. " +
+                    (if (usingTippmix) "A szorzók a Tippmix / PRO aktuális árai." else "Nincs Tippmix adat, a szorzók a StatPal piaci átlagai."),
                 color = colors.tertiaryText, fontSize = 10.sp
             )
 
@@ -325,56 +390,127 @@ fun BetBuilderCard(
                 }
             }
 
-            // Piacok Tippmix-szerű csoportokban; a modell-only részek a kapcsoló mögött
+            // Piacok Tippmix-jegy stílusban (csukható fejléc, sorszámozott sorok); a modell-only részek a kapcsoló mögött
             val extras = modelExtras
             val visible = feedMarkets + (if (showModel) extras else emptyList())
-            SECTION_ORDER.forEach { section ->
-                val inSection = MarketOrder.sort(visible.filter { sectionOf(it.title) == section }) { it.title }
-                if (inSection.isNotEmpty()) {
-                    val hasPicked = inSection.any { m -> m.options.any { o -> picked.any { it.second == o.part } } }
-                    val open = sectionOpen[section] ?: hasPicked
-                    MarketSectionHeader(
-                        title = section,
-                        count = inSection.size,
-                        open = open,
-                        colors = colors,
-                        onToggle = { sectionOpen[section] = !open }
+            val ordered = SECTION_ORDER.flatMap { section -> MarketOrder.sort(visible.filter { sectionOf(it.title) == section }) { it.title } }
+            fun isOpen(m: BuilderMarket) = sectionOpen[m.title] ?: m.options.any { o -> picked.any { it.second == o.part } }
+            val allOpen = ordered.isNotEmpty() && ordered.all { isOpen(it) }
+            if (ordered.isNotEmpty()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "${ordered.size} piac · koppints a fejlécre a nyitáshoz",
+                        modifier = Modifier.weight(1f),
+                        color = colors.secondaryText, fontSize = 11.sp
                     )
-                    if (open) inSection.forEachIndexed { marketIndex, market ->
-                        if (marketIndex > 0) {
-                            androidx.compose.material3.HorizontalDivider(color = colors.divider.copy(alpha = 0.35f))
+                    Surface(
+                        modifier = Modifier
+                            .heightIn(min = 40.dp)
+                            .clickable { ordered.forEach { sectionOpen[it.title] = !allOpen } },
+                        shape = RoundedCornerShape(50),
+                        color = colors.cardBackground,
+                        border = BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.6f))
+                    ) {
+                        Text(
+                            if (allOpen) "▴▴ Mind zár" else "▾▾ Mind nyit",
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            color = accent, fontWeight = FontWeight.Bold, fontSize = 12.sp
+                        )
+                    }
+                }
+            }
+            ordered.forEach { market ->
+                val open = isOpen(market)
+                val twoCols = usingTippmix && market.options.any { it.hint2 != null }
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = colors.cardBackground,
+                    border = BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
+                ) {
+                    Column {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { sectionOpen[market.title] = !open }
+                                .background(accent.copy(alpha = 0.18f))
+                                .heightIn(min = 48.dp)
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(market.title, modifier = Modifier.weight(1f), color = colors.primaryText, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            if (market.modelOnly) {
+                                Text("modell", color = colors.secondaryText, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                                Spacer(Modifier.width(8.dp))
+                            }
+                            Text(if (open) "▾" else "▸", color = accent, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Surface(
-                                modifier = Modifier.width(4.dp).height(16.dp),
-                                shape = RoundedCornerShape(2.dp),
-                                color = accent
-                            ) {}
-                            Spacer(Modifier.width(8.dp))
-                            Text(market.title, color = colors.primaryText, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
-                        }
-                        val sortedOptions = MarketOrder.sortOutcomes(market.options) { it.label }
-                        val perRow = if (sortedOptions.size == 2 || sortedOptions.size == 4) 2 else 3
-                        sortedOptions.chunked(perRow).forEach { rowItems ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                rowItems.forEach { o ->
-                                    val g = market.groupOf(o.part)
-                                    ChipCard(
-                                        modifier = Modifier.weight(1f),
-                                        label = o.label,
-                                        mainText = o.hint,
-                                        subText = null,
-                                        bestText = null,
-                                        isTop = false,
-                                        selected = picked.any { it.first == g && it.second == o.part },
-                                        pickable = true,
-                                        colors = colors,
-                                        onClick = { toggle(g, o.part) }
-                                    )
-                                }
-                                repeat(perRow - rowItems.size) { Spacer(Modifier.weight(1f)) }
+                        if (!open) return@Column
+                        Row(modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 8.dp)) {
+                            Spacer(Modifier.weight(1f))
+                            Text(
+                                if (market.modelOnly) "ESÉLY" else if (usingTippmix) "TIPPMIX" else "SZORZÓ",
+                                modifier = Modifier.width(66.dp), textAlign = TextAlign.Center,
+                                color = colors.secondaryText, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp
+                            )
+                            if (twoCols) {
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    "PRO", modifier = Modifier.width(66.dp), textAlign = TextAlign.Center,
+                                    color = colors.secondaryText, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp
+                                )
                             }
                         }
+                        MarketOrder.sortOutcomes(market.options) { it.label }.forEachIndexed { i, o ->
+                            val g = market.groupOf(o.part)
+                            val sel = picked.any { it.second == o.part }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { toggle(g, o.part) }
+                                    .padding(horizontal = 14.dp, vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    String.format(Locale.US, "%02d", i + 1),
+                                    modifier = Modifier.width(28.dp),
+                                    color = colors.secondaryText, fontWeight = FontWeight.Bold, fontSize = 12.sp
+                                )
+                                Text(
+                                    o.label,
+                                    modifier = Modifier.weight(1f),
+                                    color = colors.primaryText, fontSize = 14.sp,
+                                    fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal,
+                                    maxLines = 2, overflow = TextOverflow.Ellipsis
+                                )
+                                Surface(
+                                    modifier = Modifier.width(66.dp).heightIn(min = 44.dp),
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (sel) accent else colors.chipBackground
+                                ) {
+                                    androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            o.hint,
+                                            color = if (sel) Color.White else colors.primaryText,
+                                            fontWeight = FontWeight.Bold, fontSize = 14.sp
+                                        )
+                                    }
+                                }
+                                if (twoCols) {
+                                    Spacer(Modifier.width(6.dp))
+                                    Surface(
+                                        modifier = Modifier.width(66.dp).heightIn(min = 44.dp),
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = colors.chipBackground
+                                    ) {
+                                        androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
+                                            Text(o.hint2 ?: "–", color = colors.secondaryText, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
                     }
                 }
             }

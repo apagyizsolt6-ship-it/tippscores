@@ -258,16 +258,17 @@ fun CardGroupedOdds(match: Match, odds: OddsInfo?, loading: Boolean, onOpenSlip:
         // A Tippmix / PRO részletes kártya (gólvonalak, G/G) rögtön a Népszerű alatt
         TippmixOddsCard(match = match, onAdded = { slipVersion++ })
 
-        // Fogadáskészítő: több kimenetel ugyanarról a meccsről egy szelvény-lábként (a StatPal szorzók elrejtése nem érinti)
-        CardOddsGroup("🧩 Fogadáskészítő", "több tipp egy meccsről", startOpen = false) {
-            BetBuilderCard(
-                match = match,
-                markets = odds?.markets.orEmpty() + extras,
-                slipStore = slipStore,
-                onAdded = { slipVersion++ },
-                onOpenSlip = onOpenSlip
-            )
-        }
+        // Fogadáskészítő: több kimenetel ugyanarról a meccsről egy szelvény-lábként; mindig az aktuális szorzókból
+        // (Tippmix / PRO, ha van; különben StatPal)
+        BetBuilderCard(
+            match = match,
+            markets = odds?.markets.orEmpty() + extras,
+            slipStore = slipStore,
+            onAdded = { slipVersion++ },
+            onOpenSlip = onOpenSlip,
+            tmOdds = tmState,
+            collapsible = true
+        )
 
         if (hideStatpal) {
             // StatPal piacok rejtve
