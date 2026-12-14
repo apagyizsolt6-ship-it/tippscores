@@ -40,7 +40,7 @@ MULTI_SIZE = 10
 LOCK_WAIT_S = 8.0
 INDEX_WAIT_S = 12.0
 MAX_OTHER_MARKETS = 60
-MAX_ROWS = 24
+MAX_ROWS = 120
 
 _META = {"hdp", "line", "total", "updatedat", "max", "limit", "id", "name", "label", "selection", "outcome",
          "score", "odd", "odds", "price", "value", "date", "status", "link", "url", "href"}
@@ -242,15 +242,19 @@ def normalize_book(markets) -> dict:
                 if _COMBO_LABEL.match(lab2) and ln:
                     # az első (főpiaci) érték marad, egy későbbi hasonló nevű piac nem írja felül
                     res["combos"].setdefault(ln, {}).setdefault(lab2, o)
-        if other_count < MAX_OTHER_MARKETS:
+        if other_count < MAX_OTHER_MARKETS or name in res["other"]:
             lst = []
             for r in rows[:MAX_ROWS]:
                 outs = row_outcomes(r)
                 if outs:
                     lst.append({"line": line_of(r), "o": outs})
             if lst:
-                res["other"][name] = lst
-                other_count += 1
+                if name in res["other"]:
+                    # ugyanazon a néven érkező második piac (pl. több vonal külön listában) kiegészíti az elsőt
+                    res["other"][name] = (res["other"][name] + lst)[:MAX_ROWS]
+                else:
+                    res["other"][name] = lst
+                    other_count += 1
     return res
 
 
