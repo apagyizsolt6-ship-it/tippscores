@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -49,6 +50,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,6 +70,8 @@ import com.example.tippscores.domain.LegMatch
 import com.example.tippscores.domain.LegNow
 import com.example.tippscores.domain.SlipNowResult
 import com.example.tippscores.ui.theme.AppColorScheme
+import com.example.tippscores.ui.theme.CardHomeSettings
+import com.example.tippscores.ui.theme.SportStyle
 import com.example.tippscores.ui.theme.ThemeSettings
 import java.util.Locale
 
@@ -192,10 +196,12 @@ private class SkData(
 @Composable
 private fun SkText(
     t: String, c: Color, sp: Int, w: FontWeight = FontWeight.Normal, mono: Boolean = false,
-    modifier: Modifier = Modifier, letter: Float = 0f, maxLines: Int = Int.MAX_VALUE, align: TextAlign? = null
+    modifier: Modifier = Modifier, letter: Float = 0f, maxLines: Int = Int.MAX_VALUE, align: TextAlign? = null,
+    italic: Boolean = false
 ) {
     Text(
         t, modifier = modifier, color = c, fontSize = sp.sp, fontWeight = w,
+        fontStyle = if (italic) FontStyle.Italic else null,
         fontFamily = if (mono) FontFamily.Monospace else null,
         letterSpacing = letter.sp, maxLines = maxLines, overflow = TextOverflow.Ellipsis, textAlign = align
     )
@@ -331,6 +337,7 @@ internal fun SkinnedSlipCard(
         6 -> SkPremium(d, detail)
         7 -> SkLed(d, detail)
         8 -> SkMinimal(d, detail)
+        10 -> SkSport(d, detail)
         else -> SkTimeline(d, detail)
     }
 }
@@ -816,6 +823,116 @@ private fun SkTimeline(d: SkData, detail: @Composable (Modifier) -> Unit) {
     }
 }
 
+// ---------------------------------------------------------------- 10 · Sportos
+
+@Composable
+private fun SkSport(d: SkData, detail: @Composable (Modifier) -> Unit) {
+    val c = d.colors
+    val hc = skHc(d)
+    val head = hc ?: CardHomeSettings.palette.dark
+    Surface(
+        modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(4.dp), color = c.cardBackground,
+        border = BorderStroke(1.dp, c.divider), shadowElevation = 2.dp
+    ) {
+        Column(
+            modifier = Modifier.animateContentSize().drawWithContent {
+                drawContent()
+                // állapotszínű csík a kártya bal szélén (a tartalom fölé rajzolva)
+                drawRect(d.mood, size = Size(5.dp.toPx(), size.height))
+            }
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().background(head).clickable { d.onFold() }
+                    .padding(start = 17.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SkText(
+                    skSlipLabel(d) + (d.slip.tags.firstOrNull()?.let { " · #$it" } ?: ""),
+                    Color.White, 12, FontWeight.ExtraBold, letter = 1f, modifier = Modifier.weight(1f), maxLines = 1, italic = true
+                )
+                Box(
+                    modifier = Modifier
+                        .background(if (hc != null) Color.White.copy(alpha = 0.22f) else d.mood, SportStyle.slant)
+                        .padding(horizontal = 12.dp, vertical = 3.dp)
+                ) {
+                    SkText(d.stateLabel.uppercase(), Color.White, 10, FontWeight.ExtraBold, letter = 1f, maxLines = 1, italic = true)
+                }
+                SkText(if (d.folded) "  ▾" else "  ▴", Color.White, 12)
+            }
+            if (d.folded) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().clickable { d.onFold() }
+                        .padding(start = 17.dp, end = 12.dp, top = 9.dp, bottom = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        SkText(d.title, c.primaryText, 13, FontWeight.ExtraBold, maxLines = 1)
+                        SkText(d.sub, c.secondaryText, 11, maxLines = 1)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Column(horizontalAlignment = Alignment.End) {
+                        SkText(d.rightMain, d.rightColor, 15, FontWeight.ExtraBold, maxLines = 1, italic = true)
+                        SkText(d.rightSub, c.secondaryText, 10, maxLines = 1)
+                    }
+                }
+            } else {
+                d.legs.forEach { l ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(start = 17.dp, end = 12.dp, top = 9.dp, bottom = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val bc = skKindColor(l.kind, c.secondaryText)
+                        Box(
+                            modifier = Modifier.size(width = 30.dp, height = 24.dp).border(2.dp, if (l.kind == 0) c.secondaryText else bc, SportStyle.slant),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            SkText(if (l.kind == 0) "${l.no}" else skMark(l.kind), bc, 12, FontWeight.ExtraBold)
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            SkText(l.title.uppercase(), c.primaryText, 12, FontWeight.ExtraBold)
+                            SkText(l.market, c.secondaryText, 11)
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Column(horizontalAlignment = Alignment.End) {
+                            SkText(l.odd, c.primaryText, 15, FontWeight.ExtraBold, italic = true)
+                            SkText(l.text, bc, 11, FontWeight.SemiBold, maxLines = 1)
+                        }
+                    }
+                    Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(c.divider))
+                }
+                SkTrio(d.trio, c.primaryText, c.secondaryText, c.divider, false)
+                d.chance?.let { p ->
+                    Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(c.divider))
+                    Column(modifier = Modifier.padding(start = 17.dp, end = 12.dp, top = 9.dp, bottom = 9.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            SkText("SZELVÉNY ESÉLYE", c.secondaryText, 11, FontWeight.Bold, letter = 1f)
+                            SkText("${Math.round(p * 100)}%", c.primaryText, 11, FontWeight.ExtraBold, italic = true)
+                        }
+                        Spacer(Modifier.height(5.dp))
+                        SkBar(p, c.primaryText, c.divider, 8, cells = 10)
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().background(d.mood.copy(alpha = 0.14f))
+                        .padding(start = 17.dp, end = 12.dp, top = 11.dp, bottom = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        SkText(d.heroLabel, c.primaryText, 12, FontWeight.ExtraBold, letter = 1f)
+                        SkText(d.heroSub, c.secondaryText, 11)
+                    }
+                    SkText(d.heroValue, if (d.open) c.primaryText else d.rightColor, 22, FontWeight.ExtraBold, maxLines = 1, italic = true)
+                }
+                Column(modifier = Modifier.padding(start = 17.dp, end = 12.dp, top = 2.dp, bottom = 0.dp)) {
+                    DetailsSection(d.slip.id, c, detail)
+                    Spacer(Modifier.height(8.dp))
+                }
+            }
+        }
+    }
+}
+
 // ---------------------------------------------------------------- stílusválasztó (a Szelvény és a Fibonacci nézetben is)
 
 @Composable
@@ -1007,7 +1124,7 @@ fun SlipSkinLevelTag(style: Int, level: Int, color: Color, modifier: Modifier = 
 /** Az aktuális stílus kiemelő színe a készülő szelvény alsó részén (a klasszikus stílusoknál a megadott [classic]). */
 @Composable
 fun slipSkinLink(colors: AppColorScheme, classic: Color): Color = when (SlipCardStyle.style) {
-    4, 5, 8 -> colors.primaryText
+    4, 5, 8, 10 -> colors.primaryText
     6, 9 -> SkTeal
     7 -> Color(0xFFB45309)
     else -> classic
@@ -1020,6 +1137,7 @@ fun slipSkinFieldShape(): Shape = when (SlipCardStyle.style) {
     8 -> RectangleShape
     6, 9 -> RoundedCornerShape(14.dp)
     7 -> RoundedCornerShape(6.dp)
+    10 -> RoundedCornerShape(4.dp)
     else -> OutlinedTextFieldDefaults.shape
 }
 
@@ -1194,12 +1312,13 @@ fun skinShape(classic: Shape): Shape = when (SlipCardStyle.style) {
     8 -> RectangleShape
     6, 9 -> RoundedCornerShape(14.dp)
     7 -> RoundedCornerShape(6.dp)
+    10 -> RoundedCornerShape(4.dp)
     else -> classic
 }
 
 /** Kiemelő szín: az új stílusoknál a stílusé, egyébként a megadott (téma) szín. */
 fun skinAccent(classic: Color, colors: AppColorScheme?): Color = when (SlipCardStyle.style) {
-    4, 5, 8 -> colors?.primaryText ?: classic
+    4, 5, 8, 10 -> colors?.primaryText ?: classic
     6, 9 -> SkTeal
     7 -> Color(0xFFB45309)
     else -> classic
@@ -1207,7 +1326,7 @@ fun skinAccent(classic: Color, colors: AppColorScheme?): Color = when (SlipCardS
 
 /** A [skinAccent]-re kerülő szöveg színe. */
 fun skinOnAccent(colors: AppColorScheme): Color = when (SlipCardStyle.style) {
-    4, 5, 8 -> colors.cardBackground
+    4, 5, 8, 10 -> colors.cardBackground
     else -> Color.White
 }
 
@@ -1215,6 +1334,7 @@ fun skinOnAccent(colors: AppColorScheme): Color = when (SlipCardStyle.style) {
 fun skinHeroBrush(classic: Brush): Brush = when (SlipCardStyle.style) {
     4 -> Brush.verticalGradient(listOf(Color(0xFF111111), Color(0xFF2B2B2B)))
     5 -> Brush.linearGradient(listOf(SkNavy, SkNavy))
+    10 -> CardHomeSettings.palette.dark.let { Brush.linearGradient(listOf(it, it)) }
     6 -> Brush.linearGradient(listOf(SkTeal, SkBlue))
     7 -> Brush.linearGradient(listOf(SkLedBg, SkLedBg))
     8 -> Brush.linearGradient(listOf(Color(0xFF111111), Color(0xFF111111)))
@@ -1226,6 +1346,7 @@ fun skinHeroShape(classic: Shape): Shape = when (SlipCardStyle.style) {
     4 -> RoundedCornerShape(6.dp)
     5 -> RoundedCornerShape(14.dp)
     8 -> RectangleShape
+    10 -> RoundedCornerShape(4.dp)
     6 -> RoundedCornerShape(22.dp)
     7 -> RoundedCornerShape(8.dp)
     9 -> RoundedCornerShape(20.dp)
