@@ -9,6 +9,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
 
+/** Egy "egyéb" piac egy sora a szerverről: opcionális vonal ("2.5") és kimenet-címke -> szorzó (a szolgáltató nevei). */
+data class TmOtherRow(val line: String?, val outs: Map<String, Double>)
+
 /** Egy iroda (Tippmix vagy TippmixPRO) szorzói egy meccsre, ahogy a családi szerver adja. */
 data class TippmixBook(
     /** hazai, döntetlen, vendég */
@@ -22,7 +25,9 @@ data class TippmixBook(
     /** gólvonal ("2.5") -> {"yes/over", "yes/under", "no/over", "no/under"} -> szorzó */
     val combos: Map<String, Map<String, Double>> = emptyMap(),
     /** Az iroda által adott piacok nevei (hibakereséshez, ha a fenti mezők üresek). */
-    val names: List<String> = emptyList()
+    val names: List<String> = emptyList(),
+    /** A szerver által továbbított egyéb piacok (a szolgáltató eredeti nevével); csak megjelenítésre. */
+    val other: Map<String, List<TmOtherRow>> = emptyMap()
 ) {
     val isEmpty: Boolean
         get() = x12 == null && dnb == null && btts == null && totals.isEmpty() && combos.isEmpty()
@@ -237,13 +242,30 @@ object TippmixOddsService {
             }
         }
         val names = o.optJSONArray("names")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
+        val other = linkedMapOf<String, List<TmOtherRow>>()
+        o.optJSONObject("other")?.let { ob ->
+            ob.keys().forEach { name ->
+                val arr = ob.optJSONArray(name) ?: return@forEach
+                val rows = ArrayList<TmOtherRow>()
+                for (i in 0 until arr.length()) {
+                    val r = arr.optJSONObject(i) ?: continue
+                    val outs = linkedMapOf<String, Double>()
+                    r.optJSONObject("o")?.let { oo ->
+                        oo.keys().forEach { lab -> oo.optDouble(lab).takeIf { !it.isNaN() && it > 1.0 }?.let { outs[lab] = it } }
+                    }
+                    if (outs.isNotEmpty()) rows += TmOtherRow(if (r.isNull("line")) null else r.optString("line").ifBlank { null }, outs)
+                }
+                if (rows.isNotEmpty()) other[name] = rows
+            }
+        }
         return TippmixBook(
             x12 = doubles(o.optJSONArray("x12")),
             dnb = doubles(o.optJSONArray("dnb")),
             btts = doubles(o.optJSONArray("btts")),
             totals = totals,
             combos = combos,
-            names = names
+            names = names,
+            other = other
         )
     }
 }
