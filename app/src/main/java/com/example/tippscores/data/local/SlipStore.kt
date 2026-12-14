@@ -76,7 +76,9 @@ data class Slip(
     /** Az iroda neve, ahol a szelvényt feladtad; null = nincs megadva. */
     val bookmaker: String? = null,
     /** Ha az irodánál idő előtt kiszálltál (cash-out), az ott kapott összeg; null = nem szálltál ki. */
-    val cashOut: Double? = null
+    val cashOut: Double? = null,
+    /** A kártya fejlécének saját színe (ARGB); null = a globális beállítás, SlipHeaderColor.SLIP_AUTO = állapotszín. */
+    val headerColor: Int? = null
 ) {
     val isCashedOut: Boolean get() = cashOut != null
 
@@ -256,7 +258,8 @@ class SlipStore(context: Context) {
                 name = s.name,
                 tags = tags,
                 bookmaker = s.bookmaker,
-                cashOut = s.cashOut
+                cashOut = s.cashOut,
+                headerColor = s.headerColor
             )
         }
     }
@@ -280,6 +283,11 @@ class SlipStore(context: Context) {
                 else it
             }
         )
+    }
+
+    /** A szelvény fejlécének saját színe (null = a globális beállítás). */
+    fun setHeaderColor(id: String, color: Int?) {
+        writeSlips(slips().map { if (it.id == id) it.copy(headerColor = color) else it })
     }
 
     /** Az iroda neve a szelvényen (null vagy üres = törlés). */
