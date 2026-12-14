@@ -408,7 +408,9 @@ private fun HeaderCard(
     ) {
         Column(modifier = Modifier.animateContentSize()) {
             Row(
-                modifier = Modifier.fillMaxWidth().clickable { onFold() }.background(mood).padding(horizontal = 14.dp, vertical = 9.dp),
+                modifier = Modifier.fillMaxWidth().clickable { onFold() }
+                    .background(com.example.tippscores.data.local.SlipHeaderColor.resolve(slip.headerColor, mood) ?: mood)
+                    .padding(horizontal = 14.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {

@@ -356,7 +356,7 @@ fun SlipMetaDialog(
     slip: Slip,
     knownTags: List<String>,
     colors: AppColorScheme,
-    onSave: (String?, List<String>, String) -> Unit,
+    onSave: (String?, List<String>, String, Int?) -> Unit,
     onDismiss: () -> Unit,
     bookmakers: List<String> = emptyList()
 ) {
@@ -364,6 +364,7 @@ fun SlipMetaDialog(
     var bookmaker by remember(slip.id) { mutableStateOf(slip.bookmaker.orEmpty()) }
     var tags by remember(slip.id) { mutableStateOf(slip.tags) }
     var custom by remember(slip.id) { mutableStateOf("") }
+    var headerColor by remember(slip.id) { mutableStateOf(slip.headerColor) }
 
     val choices = (PRESET_TAGS + knownTags + slip.tags).distinct()
 
@@ -438,10 +439,12 @@ fun SlipMetaDialog(
                         }
                     ) { Text("Hozzáad") }
                 }
+                Spacer(Modifier.height(10.dp))
+                SlipColorRow(selected = headerColor, colors = colors, onSelect = { headerColor = it })
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(name.trim().ifEmpty { null }, tags, bookmaker.trim()) }) {
+            TextButton(onClick = { onSave(name.trim().ifEmpty { null }, tags, bookmaker.trim(), headerColor) }) {
                 Text("Mentés", fontWeight = FontWeight.Bold)
             }
         },

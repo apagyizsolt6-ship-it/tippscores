@@ -30,7 +30,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.tippscores.data.local.Slip
 import com.example.tippscores.data.local.SlipCardStyle
+import com.example.tippscores.data.local.SlipHeaderColor
 import com.example.tippscores.data.local.SlipLeg
 import com.example.tippscores.data.local.SlipStatus
 import com.example.tippscores.data.local.TipStore
@@ -344,16 +348,19 @@ private fun SkReceipt(d: SkData, detail: @Composable (Modifier) -> Unit) {
                     }
                 }
             } else {
+                val hc = skHc(d)
+                val onBand = hc != null
                 Column(
-                    modifier = Modifier.fillMaxWidth().clickable { d.onFold() },
+                    modifier = Modifier.fillMaxWidth().clickable { d.onFold() }
+                        .then(if (hc != null) Modifier.background(hc, RoundedCornerShape(4.dp)).padding(vertical = 10.dp) else Modifier),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    SkText("TIPPSCORES", c.primaryText, 12, FontWeight.Bold, true, letter = 4f)
-                    SkText(skSlipLabel(d), c.secondaryText, 11, mono = true, modifier = Modifier.padding(top = 3.dp))
-                    Box(modifier = Modifier.padding(top = 10.dp).border(2.dp, d.mood).padding(horizontal = 18.dp, vertical = 5.dp)) {
-                        SkText(d.stateLabel, d.mood, 14, FontWeight.Bold, true, letter = 4f)
+                    SkText("TIPPSCORES", if (onBand) Color.White else c.primaryText, 12, FontWeight.Bold, true, letter = 4f)
+                    SkText(skSlipLabel(d), if (onBand) Color.White.copy(alpha = 0.85f) else c.secondaryText, 11, mono = true, modifier = Modifier.padding(top = 3.dp))
+                    Box(modifier = Modifier.padding(top = 10.dp).border(2.dp, if (onBand) Color.White else d.mood).padding(horizontal = 18.dp, vertical = 5.dp)) {
+                        SkText(d.stateLabel, if (onBand) Color.White else d.mood, 14, FontWeight.Bold, true, letter = 4f)
                     }
-                    SkText("▴", c.secondaryText, 11, modifier = Modifier.padding(top = 6.dp))
+                    SkText("▴", if (onBand) Color.White.copy(alpha = 0.85f) else c.secondaryText, 11, modifier = Modifier.padding(top = 6.dp))
                 }
                 Box(modifier = Modifier.fillMaxWidth().height(10.dp).skDashed(c.secondaryText))
                 d.legs.forEach { l ->
@@ -410,13 +417,14 @@ private fun SkReceipt(d: SkData, detail: @Composable (Modifier) -> Unit) {
 @Composable
 private fun SkLotto(d: SkData, detail: @Composable (Modifier) -> Unit) {
     val c = d.colors
+    val hc = skHc(d)
     Surface(
         modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(3.dp), color = c.cardBackground,
         border = BorderStroke(2.dp, c.primaryText), shadowElevation = 2.dp
     ) {
         Column(modifier = Modifier.animateContentSize()) {
             Row(
-                modifier = Modifier.fillMaxWidth().background(SkNavy).clickable { d.onFold() }
+                modifier = Modifier.fillMaxWidth().background(hc ?: SkNavy).clickable { d.onFold() }
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -424,7 +432,7 @@ private fun SkLotto(d: SkData, detail: @Composable (Modifier) -> Unit) {
                     skSlipLabel(d) + (d.slip.tags.firstOrNull()?.let { " · #$it" } ?: ""),
                     Color.White, 12, FontWeight.Bold, letter = 1f, modifier = Modifier.weight(1f), maxLines = 1
                 )
-                Box(modifier = Modifier.background(d.mood).padding(horizontal = 9.dp, vertical = 3.dp)) {
+                Box(modifier = Modifier.background(if (hc != null) Color.White.copy(alpha = 0.22f) else d.mood).padding(horizontal = 9.dp, vertical = 3.dp)) {
                     SkText(d.stateLabel, Color.White, 11, FontWeight.ExtraBold, letter = 1f, maxLines = 1)
                 }
                 SkText(if (d.folded) "  ▾" else "  ▴", Color.White, 12)
@@ -511,7 +519,7 @@ private fun SkPremium(d: SkData, detail: @Composable (Modifier) -> Unit) {
         Column(modifier = Modifier.animateContentSize()) {
             Column(
                 modifier = Modifier.fillMaxWidth()
-                    .background(Brush.linearGradient(listOf(SkTeal, SkBlue)))
+                    .background(skHc(d)?.let { Brush.linearGradient(listOf(it, skDeep(it))) } ?: Brush.linearGradient(listOf(SkTeal, SkBlue)))
                     .clickable { d.onFold() }
                     .padding(horizontal = 16.dp, vertical = if (d.folded) 11.dp else 16.dp)
             ) {
@@ -589,15 +597,16 @@ private fun SkPremium(d: SkData, detail: @Composable (Modifier) -> Unit) {
 @Composable
 private fun SkLed(d: SkData, detail: @Composable (Modifier) -> Unit) {
     val c = d.colors
+    val hc = skHc(d)
     Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), color = c.cardBackground, shadowElevation = 3.dp) {
         Column(modifier = Modifier.animateContentSize()) {
             Column(
-                modifier = Modifier.fillMaxWidth().background(SkLedBg).clickable { d.onFold() }
+                modifier = Modifier.fillMaxWidth().background(hc?.let { skDeep(it, 0.3f) } ?: SkLedBg).clickable { d.onFold() }
                     .padding(horizontal = 14.dp, vertical = 12.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    SkText("TIPPSCORES · ${d.shortId}", SkAmber, 11, FontWeight.Bold, true, letter = 2f, modifier = Modifier.weight(1f), maxLines = 1)
-                    SkText(d.stateLabel + if (d.folded) "  ▾" else "  ▴", d.mood, 11, FontWeight.Bold, true, maxLines = 1)
+                    SkText("TIPPSCORES · ${d.shortId}", if (hc != null) Color.White else SkAmber, 11, FontWeight.Bold, true, letter = 2f, modifier = Modifier.weight(1f), maxLines = 1)
+                    SkText(d.stateLabel + if (d.folded) "  ▾" else "  ▴", if (hc != null) Color.White else d.mood, 11, FontWeight.Bold, true, maxLines = 1)
                 }
                 if (d.folded) {
                     Row(modifier = Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -675,7 +684,7 @@ private fun SkMinimal(d: SkData, detail: @Composable (Modifier) -> Unit) {
                 SkText("TIPPSCORES", c.primaryText, 11, FontWeight.Bold, letter = 2f, modifier = Modifier.weight(1f))
                 SkText(d.shortId + if (d.folded) "  ▾" else "  ▴", c.secondaryText, 11)
             }
-            Box(modifier = Modifier.padding(top = 8.dp).fillMaxWidth().height(2.dp).background(c.primaryText))
+            Box(modifier = Modifier.padding(top = 8.dp).fillMaxWidth().height(2.dp).background(skHc(d) ?: c.primaryText))
             if (d.folded) {
                 Spacer(Modifier.height(8.dp))
                 SkCompactRow(d, c.primaryText, c.secondaryText, false) {
@@ -749,11 +758,12 @@ private fun SkNode(
 @Composable
 private fun SkTimeline(d: SkData, detail: @Composable (Modifier) -> Unit) {
     val c = d.colors
+    val tl = skHc(d) ?: SkTeal
     Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = c.cardBackground, shadowElevation = 3.dp) {
         Column(modifier = Modifier.animateContentSize().padding(horizontal = 14.dp, vertical = 12.dp)) {
             Row(modifier = Modifier.fillMaxWidth().clickable { d.onFold() }, verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
-                    SkText("TIPPSCORES · ${d.shortId}", SkTeal, 11, FontWeight.Bold, letter = 2f, maxLines = 1)
+                    SkText("TIPPSCORES · ${d.shortId}", tl, 11, FontWeight.Bold, letter = 2f, maxLines = 1)
                     if (d.folded) SkText(d.title, c.primaryText, 13, FontWeight.ExtraBold, maxLines = 1)
                     SkText(d.sub, c.secondaryText, 11, maxLines = 1)
                 }
@@ -769,7 +779,7 @@ private fun SkTimeline(d: SkData, detail: @Composable (Modifier) -> Unit) {
             if (!d.folded) {
                 Spacer(Modifier.height(12.dp))
                 val dash = c.secondaryText.copy(alpha = 0.45f)
-                SkNode(SkTeal.copy(alpha = 0.16f), null, "+", SkTeal, 2, dash) {
+                SkNode(tl.copy(alpha = 0.16f), null, "+", tl, 2, dash) {
                     SkText("TÉT", c.secondaryText, 10, FontWeight.Bold, letter = 1.5f)
                     SkText(d.trio[0].second, c.primaryText, 17, FontWeight.ExtraBold)
                 }
@@ -778,7 +788,7 @@ private fun SkTimeline(d: SkData, detail: @Composable (Modifier) -> Unit) {
                     SkNode(
                         if (l.kind == 0) c.chipBackground else bc.copy(alpha = 0.16f),
                         if (l.kind == 0) c.secondaryText.copy(alpha = 0.5f) else null,
-                        skMark(l.kind), bc, 2, if (l.kind == 1) SkTeal else dash
+                        skMark(l.kind), bc, 2, if (l.kind == 1) tl else dash
                     ) {
                         Column(modifier = Modifier.fillMaxWidth().background(c.chipBackground, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 9.dp)) {
                             Row(verticalAlignment = Alignment.Top) {
@@ -810,11 +820,25 @@ private fun SkTimeline(d: SkData, detail: @Composable (Modifier) -> Unit) {
 @Composable
 fun SlipCardStylePicker(colors: AppColorScheme) {
     val ctx = LocalContext.current
+    remember { SlipHeaderColor.load(ctx); 0 }
+    var colorDialog by remember { mutableStateOf(false) }
+    if (colorDialog) SlipHeaderColorDialog(colors = colors, onDismiss = { colorDialog = false })
     Row(
         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        Surface(
+            modifier = Modifier.clickable { colorDialog = true },
+            shape = RoundedCornerShape(10.dp),
+            color = colors.chipBackground
+        ) {
+            Text(
+                "🎨 Fejléc",
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                color = colors.primaryText, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1
+            )
+        }
         SkText("Kártya:", colors.secondaryText, 11)
         SlipCardStyle.NAMES.forEachIndexed { idx, name ->
             val sel = SlipCardStyle.style == idx
@@ -1290,6 +1314,12 @@ fun SkinSummaryBlock(slip: Slip, matches: List<Match>, now: SlipNowResult, next:
     }
 }
 
+
+/** A fejléc választott színe (a szelvény saját, vagy a globális); null = a stílus saját színe. */
+private fun skHc(d: SkData): Color? = SlipHeaderColor.resolve(d.slip.headerColor, d.mood)
+
+/** Mélyebb árnyalat a színátmenet / sötét sáv végéhez. */
+private fun skDeep(c: Color, t: Float = 0.35f): Color = Color(c.red * (1f - t), c.green * (1f - t), c.blue * (1f - t), c.alpha)
 
 /** A jegyfej szelvénycíme: saját név, ha van, különben "SZELVÉNY #azonosító". */
 private fun skSlipLabel(d: SkData): String =

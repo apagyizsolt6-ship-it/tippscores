@@ -168,7 +168,7 @@ fun SlipTab(
     var builderOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     // A Testreszabás szerkesztő nyitva van-e
     val styleContext = androidx.compose.ui.platform.LocalContext.current
-    remember { com.example.tippscores.data.local.SlipCardStyle.load(styleContext); 0 }
+    remember { com.example.tippscores.data.local.SlipCardStyle.load(styleContext); com.example.tippscores.data.local.SlipHeaderColor.load(styleContext); 0 }
     LaunchedEffect(draft.isEmpty()) { if (draft.isEmpty()) builderOpen = false }
     // Az Előzmény nézet megnyitásakor a lezárt szelvények listája automatikusan nyitva van
     LaunchedEffect(viewMode) { if (viewMode == 2) historyOpen = true }
@@ -1538,8 +1538,9 @@ fun SlipTab(
             slip = target,
             knownTags = allTags,
             colors = colors,
-            onSave = { newName, newTags, newBookmaker ->
+            onSave = { newName, newTags, newBookmaker, newColor ->
                 store.setMeta(target.id, newName, newTags)
+                store.setHeaderColor(target.id, newColor)
                 store.setBookmaker(target.id, newBookmaker)
                 if (newBookmaker.isNotBlank()) {
                     com.example.tippscores.data.local.BookmakerStore.setLast(context, newBookmaker)
@@ -1948,7 +1949,7 @@ private fun PlacedSlipCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { onFold() }
-                    .ticketHeaderBackground(accent)
+                    .ticketHeaderBackground(com.example.tippscores.data.local.SlipHeaderColor.resolve(slip.headerColor, accent) ?: accent)
                     .padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = if (folded) 14.dp else 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
