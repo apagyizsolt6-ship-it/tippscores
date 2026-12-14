@@ -3,8 +3,6 @@ package com.example.tippscores.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,11 +21,16 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -42,9 +45,9 @@ private val TmAutoBrush = Brush.horizontalGradient(listOf(Color(0xFF0F766E), Col
 
 /** Egy színpötty felirattal (a kijelölt keretet kap). */
 @Composable
-private fun TmDot(label: String, fill: Brush?, color: Color?, selected: Boolean, colors: AppColorScheme, onClick: () -> Unit) {
+private fun TmDot(label: String, fill: Brush?, color: Color?, selected: Boolean, colors: AppColorScheme, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Column(
-        modifier = Modifier.clickable { onClick() }.padding(horizontal = 2.dp, vertical = 2.dp),
+        modifier = modifier.clickable { onClick() }.padding(horizontal = 2.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
@@ -58,6 +61,21 @@ private fun TmDot(label: String, fill: Brush?, color: Color?, selected: Boolean,
             if (fill == null && color == null) Text("↺", color = colors.primaryText, fontSize = 18.sp)
         }
         Text(label, color = colors.secondaryText, fontSize = 10.sp, maxLines = 1)
+    }
+}
+
+private class TmDotItem(val label: String, val fill: Brush?, val color: Color?, val selected: Boolean, val onClick: () -> Unit)
+
+/** A színpöttyök rácsban (soronként 5), hogy mindegyik látszódjon, görgetés nélkül. */
+@Composable
+private fun TmDotGrid(items: List<TmDotItem>, colors: AppColorScheme) {
+    items.chunked(5).forEach { rowItems ->
+        Row(modifier = Modifier.fillMaxWidth()) {
+            rowItems.forEach { it2 ->
+                TmDot(it2.label, it2.fill, it2.color, it2.selected, colors, Modifier.weight(1f), it2.onClick)
+            }
+            repeat(5 - rowItems.size) { Spacer(Modifier.weight(1f)) }
+        }
     }
 }
 
@@ -103,21 +121,21 @@ fun SlipHeaderColorDialog(colors: AppColorScheme, onDismiss: () -> Unit) {
                     color = colors.secondaryText, fontSize = 11.sp
                 )
                 Spacer(Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    TmDot("Alap", null, null, mode == SlipHeaderColor.MODE_STYLE, colors) { SlipHeaderColor.setMode(ctx, SlipHeaderColor.MODE_STYLE) }
-                    TmDot("Auto", TmAutoBrush, null, mode == SlipHeaderColor.MODE_AUTO, colors) { SlipHeaderColor.setMode(ctx, SlipHeaderColor.MODE_AUTO) }
-                    SlipHeaderColor.PRESETS.forEachIndexed { i, (name, argb) ->
-                        TmDot(name, null, Color(argb), mode == SlipHeaderColor.MODE_PRESET0 + i, colors) {
-                            SlipHeaderColor.setMode(ctx, SlipHeaderColor.MODE_PRESET0 + i)
+                TmDotGrid(
+                    buildList {
+                        add(TmDotItem("Alap", null, null, mode == SlipHeaderColor.MODE_STYLE) { SlipHeaderColor.setMode(ctx, SlipHeaderColor.MODE_STYLE) })
+                        add(TmDotItem("Auto", TmAutoBrush, null, mode == SlipHeaderColor.MODE_AUTO) { SlipHeaderColor.setMode(ctx, SlipHeaderColor.MODE_AUTO) })
+                        SlipHeaderColor.PRESETS.forEachIndexed { i, (name, argb) ->
+                            add(TmDotItem(name, null, Color(argb), mode == SlipHeaderColor.MODE_PRESET0 + i) {
+                                SlipHeaderColor.setMode(ctx, SlipHeaderColor.MODE_PRESET0 + i)
+                            })
                         }
-                    }
-                    TmDot("Egyedi", Brush.horizontalGradient(TmRainbow), null, mode == SlipHeaderColor.MODE_CUSTOM, colors) {
-                        SlipHeaderColor.setMode(ctx, SlipHeaderColor.MODE_CUSTOM)
-                    }
-                }
+                        add(TmDotItem("Egyedi", Brush.horizontalGradient(TmRainbow), null, mode == SlipHeaderColor.MODE_CUSTOM) {
+                            SlipHeaderColor.setMode(ctx, SlipHeaderColor.MODE_CUSTOM)
+                        })
+                    },
+                    colors
+                )
                 Text(
                     when {
                         mode == SlipHeaderColor.MODE_STYLE -> "Alap: minden stílus a saját színét használja."
@@ -164,18 +182,43 @@ fun SlipHeaderColorDialog(colors: AppColorScheme, onDismiss: () -> Unit) {
     )
 }
 
-/** Egy szelvény saját fejlécszíne: Globális (nincs saját), Auto (állapot) vagy egy szín. */
+/** Egy szelvény saját fejlécszíne: Globális (nincs saját), Auto (állapot), egy szín vagy egyedi (csúszkákkal). */
 @Composable
 fun SlipColorRow(selected: Int?, colors: AppColorScheme, onSelect: (Int?) -> Unit) {
+    val isCustomNow = selected != null && selected != SlipHeaderColor.SLIP_AUTO && SlipHeaderColor.SLIP_COLORS.none { it.second == selected }
+    var customOpen by remember { mutableStateOf(isCustomNow) }
+    val init = remember { if (isCustomNow) SlipHeaderColor.toHsl(Color(selected!!)) else floatArrayOf(210f, 0.65f, 0.34f) }
+    var h by remember { mutableStateOf(init[0]) }
+    var s by remember { mutableStateOf(init[1]) }
+    var l by remember { mutableStateOf(init[2]) }
+    fun pushCustom() = onSelect(SlipHeaderColor.hsl(h, s, l).toArgb())
+
     Text("Fejléc színe (csak ennél a szelvénynél)", color = colors.secondaryText, fontSize = 11.sp)
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(top = 4.dp).horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        TmDot("Globális", null, null, selected == null, colors) { onSelect(null) }
-        TmDot("Auto", TmAutoBrush, null, selected == SlipHeaderColor.SLIP_AUTO, colors) { onSelect(SlipHeaderColor.SLIP_AUTO) }
-        SlipHeaderColor.SLIP_COLORS.forEach { (name, argb) ->
-            TmDot(name, null, Color(argb), selected == argb, colors) { onSelect(argb) }
-        }
+    TmDotGrid(
+        buildList {
+            add(TmDotItem("Globális", null, null, selected == null && !customOpen) { customOpen = false; onSelect(null) })
+            add(TmDotItem("Auto", TmAutoBrush, null, selected == SlipHeaderColor.SLIP_AUTO && !customOpen) { customOpen = false; onSelect(SlipHeaderColor.SLIP_AUTO) })
+            SlipHeaderColor.SLIP_COLORS.forEach { (name, argb) ->
+                add(TmDotItem(name, null, Color(argb), selected == argb && !customOpen) { customOpen = false; onSelect(argb) })
+            }
+            add(TmDotItem("Egyedi", Brush.horizontalGradient(TmRainbow), null, customOpen) { customOpen = true; pushCustom() })
+        },
+        colors
+    )
+    if (customOpen) {
+        Text("Árnyalat", color = colors.secondaryText, fontSize = 11.sp)
+        TmGradSlider(h, { h = it; pushCustom() }, {}, 0f..360f, TmRainbow)
+        Text("Telítettség (balra szürke, jobbra élénk)", color = colors.secondaryText, fontSize = 11.sp)
+        TmGradSlider(s, { s = it; pushCustom() }, {}, 0.1f..1f, listOf(SlipHeaderColor.hsl(h, 0.1f, l), SlipHeaderColor.hsl(h, 1f, l)))
+        Text("Világosság (balra sötét, jobbra világos)", color = colors.secondaryText, fontSize = 11.sp)
+        TmGradSlider(l, { l = it; pushCustom() }, {}, 0.18f..0.55f, listOf(SlipHeaderColor.hsl(h, s, 0.18f), SlipHeaderColor.hsl(h, s, 0.55f)))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 6.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(SlipHeaderColor.safe(SlipHeaderColor.hsl(h, s, l)))
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+        ) { Text("SZELVÉNY #14629", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
     }
 }
