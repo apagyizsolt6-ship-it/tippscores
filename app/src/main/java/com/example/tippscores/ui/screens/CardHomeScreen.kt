@@ -654,6 +654,19 @@ fun CardHomeScreen(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                // gyors kapcsolók: kompakt sorok és sportos téma (Ki → Pálya → Eredményjelző → Ki)
+                SmallChip("▤", CardHomeSettings.compact, pal.selected) { CardHomeSettings.updateCompact(context, !CardHomeSettings.compact) }
+                SmallChip(
+                    when (CardHomeSettings.sport) {
+                        CardHomeSettings.SPORT_PITCH -> "⚽ Pálya"
+                        CardHomeSettings.SPORT_SCOREBOARD -> "⚽ Jelző"
+                        else -> "⚽ Téma"
+                    },
+                    CardHomeSettings.sport != CardHomeSettings.SPORT_OFF,
+                    pal.selected
+                ) {
+                    CardHomeSettings.updateSport(context, (CardHomeSettings.sport + 1) % 3)
+                }
                 when (tab) {
                     0 -> {
                         SmallChip("Nálam", mineFilter, pal.selected) { mineFilter = !mineFilter }

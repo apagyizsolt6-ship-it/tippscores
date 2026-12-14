@@ -703,7 +703,9 @@ fun MatchDetailScreen(
                                 EventTimeline(
                                     events = details?.events.orEmpty(),
                                     homeTeam = match.homeTeam,
-                                    awayTeam = match.awayTeam
+                                    awayTeam = match.awayTeam,
+                                    matchId = match.id,
+                                    isLive = match.isLive
                                 )
                             }
                         }
