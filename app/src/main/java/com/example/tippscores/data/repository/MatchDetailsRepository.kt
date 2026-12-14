@@ -636,6 +636,30 @@ class MatchDetailsRepository(
         }
     }
 
+    /**
+     * A félidő végéig (45. perc, ráadással) esett gólok száma a csapat event_summary.{side}.goals eseményeiből;
+     * null, ha az események nem olvashatók (ilyenkor a félidei állás nem ismert, és a félidős piac nem zárul le magától).
+     */
+    private fun firstHalfGoals(o: JsonObject, side: String): Int? {
+        val sideObj = childObject(childObject(o, "event_summary"), side) ?: return null
+        val el = sideObj.entrySet().firstOrNull { normalize(it.key) == "goals" }?.value ?: return 0
+        val raw: JsonElement? = if (el.isJsonObject) el.asJsonObject.get("event") else el
+        val events = ArrayList<JsonObject>()
+        when {
+            raw == null || raw.isJsonNull -> {}
+            raw.isJsonArray -> raw.asJsonArray.forEach { if (it.isJsonObject) events += it.asJsonObject }
+            raw.isJsonObject -> events += raw.asJsonObject
+            else -> {}
+        }
+        var n = 0
+        for (e in events) {
+            val minute = firstString(e, "minute", "min", "time") ?: return null
+            val m = Regex("^\\s*(\\d{1,3})").find(minute)?.groupValues?.get(1)?.toIntOrNull() ?: return null
+            if (m <= 45) n++
+        }
+        return n
+    }
+
     private fun collectMatchObjects(el: JsonElement?, out: MutableList<JsonObject>) {
         if (el == null || el.isJsonNull) return
         if (el.isJsonArray) {
@@ -710,7 +734,9 @@ class MatchDetailsRepository(
                     awayYellow = if (hy != null && ay != null) ay else null,
                     homeRed = if (hy != null && ay != null) (hr ?: 0) else null,
                     awayRed = if (hy != null && ay != null) (ar ?: 0) else null,
-                    playedOn = dayKey(date)
+                    playedOn = dayKey(date),
+                    htHome = firstHalfGoals(o, "home"),
+                    htAway = firstHalfGoals(o, "away")
                 )
             }
             val sample = when {
