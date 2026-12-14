@@ -65,14 +65,19 @@ private fun sortedLines(a: Set<String>, b: Set<String>): List<String> =
 
 private enum class TmK { RESULT, SPREAD, EURO, TOTALS, BTTS, RES_TOT, RES_BTTS, BTTS_TOT, DC, DNB, ODDEVEN, CORRECT, HTFT, TEAMTOT, CORNERS, CARDS }
 
-private class TmKind(val k: TmK, val half: Boolean, val team: String? = null)
+private class TmKind(val k: TmK, val half: Boolean, val team: String? = null, val second: Boolean = false)
 
 private fun kindOf(rawName: String): TmKind? {
     var n = rawName.lowercase(Locale.ROOT).replace(" and ", " & ").replace(Regex("\\s+"), " ").trim()
     var half = false
-    if (n.endsWith(" ht")) {
+    var second = false
+    if (n.endsWith(" ht") || n.endsWith(" 1h")) {
         half = true
-        n = n.removeSuffix(" ht").trim()
+        n = n.removeSuffix(" ht").removeSuffix(" 1h").trim()
+    } else if (n.endsWith(" 2h")) {
+        half = true
+        second = true
+        n = n.removeSuffix(" 2h").trim()
     }
     val team = when {
         n.contains("home") -> "Hazai"
@@ -98,7 +103,7 @@ private fun kindOf(rawName: String): TmKind? {
         n.contains("team total") || Regex("^(home|away) (team )?total.*").matches(n) || Regex("^total (home|away).*").matches(n) -> TmK.TEAMTOT
         else -> return null
     }
-    return TmKind(k, half, if (k == TmK.TEAMTOT) team else null)
+    return TmKind(k, half, if (k == TmK.TEAMTOT) team else null, second)
 }
 
 private fun huTitle(kind: TmKind, line: String? = null): String {
@@ -124,7 +129,7 @@ private fun huTitle(kind: TmKind, line: String? = null): String {
         TmK.CORNERS -> "Szögletek száma"
         TmK.CARDS -> "Büntetőlapok"
     }
-    return (if (kind.half) "1. félidő · " else "") + base + (line?.let { " $it" } ?: "")
+    return (if (kind.second) "2. félidő · " else if (kind.half) "1. félidő · " else "") + base + (line?.let { " $it" } ?: "")
 }
 
 private fun categoryOf(kind: TmKind?): String = when {
@@ -169,7 +174,7 @@ private fun rank(p: String): Int = when (p) {
 
 /** Egy sor leképezése az app kiértékelhető piacaira; null, ha nem tudjuk biztosan kiértékelni. */
 private fun mapRow(kind: TmKind, line: String?, key: String): TmMapped? {
-    fun pre(p: String) = if (kind.half) "1. félidő: $p" else p
+    fun pre(p: String) = if (kind.second) "2. félidő: $p" else if (kind.half) "1. félidő: $p" else p
     val parts = partKey(key)
     val l = lineD(line)
     fun single(outcome: String, label: String) = TmMapped(BetMarkets.PART_SINGLE, pre(outcome), label)
