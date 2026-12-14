@@ -2,6 +2,15 @@ package com.example.tippscores.ui.components
 
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -42,39 +51,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
-/** Egy piac a Tippmix kártyán: cím, a szelvény piacneve, és a kimenetelek (rövid címke, kimenetel-kód). */
-private class TmMarket(val title: String, val market: String, val outcomes: List<Pair<String, String>>)
-
-private val TM_MARKETS = listOf(
-    TmMarket(
-        "1X2", "Mérkőzés kimenetele (1X2)",
-        listOf("1" to "Hazai", "X" to "Döntetlen", "2" to "Vendég")
-    ),
-    TmMarket("G/G (mindkét csapat szerez gólt)", "Mindkét csapat szerez gólt", listOf("Igen" to "Igen", "Nem" to "Nem")),
-    TmMarket(
-        "2,5 gólos", "Gólok száma (2,5)",
-        listOf("Felett" to "Több mint 2,5", "Alatt" to "Kevesebb mint 2,5")
-    ),
-    TmMarket(
-        "3,5 gólos", "Gólszám 3,5",
-        listOf("Felett" to "Több mint 3,5", "Alatt" to "Kevesebb mint 3,5")
-    ),
-    TmMarket(
-        "G/G + 2,5 gól", BetMarkets.BUILDER,
-        listOf(
-            "Igen+felett" to "Igen + Több mint 2,5", "Igen+alatt" to "Igen + Kevesebb mint 2,5",
-            "Nem+felett" to "Nem + Több mint 2,5", "Nem+alatt" to "Nem + Kevesebb mint 2,5"
-        )
-    ),
-    TmMarket(
-        "G/G + 3,5 gól", BetMarkets.BUILDER,
-        listOf(
-            "Igen+felett" to "Igen + Több mint 3,5", "Igen+alatt" to "Igen + Kevesebb mint 3,5",
-            "Nem+felett" to "Nem + Több mint 3,5", "Nem+alatt" to "Nem + Kevesebb mint 3,5"
-        )
-    )
-)
-
 private fun oddFmt(v: Double): String =
     if (v >= 10.0) String.format(Locale.US, "%.1f", v) else String.format(Locale.US, "%.2f", v)
 
@@ -100,8 +76,9 @@ internal fun addTippmixLeg(context: android.content.Context, match: Match, marke
 }
 
 /**
- * A Tippmix és a TippmixPRO szorzói a meccs részleteiben. Alapból zárt; megnyitáskor tölt (a szerver gyorsítótáraz,
- * így a napi keret nem fogy). Egy szorzóra koppintva a meccs a szelvényre kerül az iroda szorzójával.
+ * A Tippmix és a TippmixPRO szorzói a meccs részleteiben, Tippmix-jegy formában: számozott sorok, két oszlop
+ * (Tippmix és PRO). Alapból zárt; megnyitáskor tölt (a szerver gyorsítótáraz, így a napi keret nem fogy).
+ * Egy szorzóra koppintva a meccs a szelvényre kerül az iroda szorzójával.
  */
 @Composable
 fun TippmixOddsCard(match: Match, onAdded: () -> Unit = {}) {
@@ -112,6 +89,9 @@ fun TippmixOddsCard(match: Match, onAdded: () -> Unit = {}) {
     var reload by remember { mutableStateOf(0) }
     var loading by remember { mutableStateOf(false) }
     var state by remember { mutableStateOf<TippmixOdds?>(TippmixOddsService.cached(match.id)) }
+    var category by remember { mutableStateOf("Mind") }
+    var draftVersion by remember { mutableStateOf(0) }
+    val draft = remember(draftVersion, match.id) { SlipStore(context).draft() }
 
     LaunchedEffect(open, reload) {
         if (open && TippmixOddsService.available(context)) {
@@ -121,136 +101,236 @@ fun TippmixOddsCard(match: Match, onAdded: () -> Unit = {}) {
         }
     }
 
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            color = colors.cardBackground,
+            border = BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
+        ) {
+            Column(modifier = Modifier.padding(14.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().clickable { open = !open },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "🎫 Tippmix szorzók",
+                        modifier = Modifier.weight(1f),
+                        color = colors.primaryText,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp
+                    )
+                    Text(if (open) "▾" else "▸", color = accent, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                }
+                if (open) {
+                    Spacer(Modifier.height(8.dp))
+                    val s = state
+                    when {
+                        !TippmixOddsService.available(context) ->
+                            TmNote("Állítsd be a családi szervert (cím + családi kód) a beállításokban.", colors.secondaryText)
+                        loading && s == null -> TmNote("Szorzók töltése…", colors.secondaryText)
+                        s == null -> TmNote("Szorzók töltése…", colors.secondaryText)
+                        s.status == "notfound" -> TmNote("Ehhez a meccshez nincs Tippmix adat.", colors.secondaryText)
+                        s.status == "pending" || s.status == "budget" ->
+                            TmNote(
+                                "A szerver most nem töltött le adatot" + (if (s.message.isNotBlank()) " (${s.message})" else " (várakozás vagy napi keret)") +
+                                    ". Zárd be és nyisd meg újra a panelt egy perc múlva.",
+                                colors.secondaryText
+                            )
+                        s.status == "error" && s.message.contains("kvóta", ignoreCase = true) ->
+                            TmNote(
+                                "A szerver szorzókerete most elfogyott (óránként / naponta korlátos). A már letöltött szorzók megmaradnak, " +
+                                    "később újra próbálkozhatsz.",
+                                colors.secondaryText
+                            )
+                        s.status == "error" -> TmNote("Nem sikerült a lekérés: " + s.message, colors.secondaryText)
+                        !s.hasAny -> {
+                            TmNote("A Tippmix nem adott szorzót ehhez a meccshez.", colors.secondaryText)
+                            if (s.event.isNotBlank()) TmNote("Párosított esemény: " + s.event, colors.secondaryText)
+                            val shownNames = listOf("PRO" to s.pro, "Tippmix" to s.tippmix)
+                                .filter { (_, b) -> b != null && b.names.isNotEmpty() }
+                                .joinToString(" · ") { (n, b) -> n + ": " + b!!.names.take(8).joinToString(", ") }
+                            if (shownNames.isNotBlank()) TmNote("Piacok: $shownNames", colors.secondaryText)
+                        }
+                        else -> Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                if (s.ageSec > 0) "Szerver: " + (s.ageSec / 60) + " perce frissült" else "Most frissült",
+                                modifier = Modifier.weight(1f),
+                                color = colors.secondaryText,
+                                fontSize = 10.sp
+                            )
+                            TextButton(onClick = { reload++ }) { Text("Újratöltés", fontSize = 11.sp) }
+                        }
+                    }
+                }
+            }
+        }
+
+        val s = state
+        if (open && s != null && s.status == "ok" && s.hasAny) {
+            val tickets = remember(s) { buildTippmixTickets(s.tippmix, s.pro) }
+            val cats = listOf("Mind", TM_CAT_RESULT, TM_CAT_GOALS, TM_CAT_COMBO, TM_CAT_OTHER).filter { c ->
+                c == "Mind" || tickets.any { it.category == c }
+            }
+            val sel = if (category in cats) category else "Mind"
+            // A „Mind” a fő piacokat mutatja; az egyéb piacok (sok) csak a saját szűrőjükben, hogy a lista gyors maradjon
+            val shown = remember(tickets, sel) {
+                if (sel == "Mind") tickets.filter { it.category != TM_CAT_OTHER } else tickets.filter { it.category == sel }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                cats.forEach { c ->
+                    val on = c == sel
+                    val n = if (c == "Mind") tickets.count { it.category != TM_CAT_OTHER } else tickets.count { it.category == c }
+                    Surface(
+                        modifier = Modifier.heightIn(min = 44.dp).clickable { category = c },
+                        shape = RoundedCornerShape(22.dp),
+                        color = if (on) accent else colors.cardBackground,
+                        border = BorderStroke(0.8.dp, if (on) accent else colors.divider.copy(alpha = 0.7f))
+                    ) {
+                        Box(modifier = Modifier.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                            Text(
+                                "$c  $n",
+                                color = if (on) Color.White else colors.primaryText,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.sp,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+            if (shown.isEmpty()) TmNote("Ebben a csoportban nincs piac ennél a meccsnél.", colors.secondaryText)
+            shown.forEach { t ->
+                TmTicketCard(t, match, draft, colors, accent) { row, bookName, odd ->
+                    val market = row.market
+                    val outcome = row.outcome
+                    if (market == null || outcome == null) {
+                        Toast.makeText(
+                            context,
+                            "Ezt a piacot az app még nem tudja automatikusan kiértékelni, ezért csak megtekinthető.",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    } else {
+                        val added = addTippmixLeg(context, match, market, outcome, odd)
+                        Toast.makeText(
+                            context,
+                            if (added) "Szelvényre került ($bookName ${oddFmt(odd)}): " +
+                                TeamNames.display(match.homeTeam) + " – " + TeamNames.display(match.awayTeam)
+                            else "Nem fér a szelvényre",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        if (added) {
+                            draftVersion++
+                            onAdded()
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TmNote(text: String, color: Color) {
+    Text(text, color = color, fontSize = 12.sp)
+}
+
+/** Egy Tippmix-jegy: fejléc (cím + címke), oszlopfejek (Tippmix / PRO), számozott sorok két szorzó-gombbal. */
+@Composable
+private fun TmTicketCard(
+    t: TmTicket,
+    match: Match,
+    draft: List<SlipLeg>,
+    colors: com.example.tippscores.ui.theme.AppColorScheme,
+    accent: Color,
+    onPick: (TmTicketRow, String, Double) -> Unit
+) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         color = colors.cardBackground,
         border = BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column {
             Row(
-                modifier = Modifier.fillMaxWidth().clickable { open = !open },
+                modifier = Modifier.fillMaxWidth().background(accent.copy(alpha = 0.18f)).padding(horizontal = 14.dp, vertical = 11.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    "🎫 Tippmix szorzók",
+                    t.title,
                     modifier = Modifier.weight(1f),
                     color = colors.primaryText,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp
+                    fontSize = 14.sp
                 )
-                Text(if (open) "▾" else "▸", color = accent, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.width(8.dp))
+                Text(t.tag, color = colors.secondaryText, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
             }
-            if (open) {
-
-            Spacer(Modifier.height(8.dp))
-            val s = state
-            when {
-                !TippmixOddsService.available(context) ->
-                    Note("Állítsd be a családi szervert (cím + családi kód) a beállításokban.", colors.secondaryText)
-                loading && s == null -> Note("Szorzók töltése…", colors.secondaryText)
-                s == null -> Note("Szorzók töltése…", colors.secondaryText)
-                s.status == "notfound" -> Note("Ehhez a meccshez nincs Tippmix adat.", colors.secondaryText)
-                s.status == "pending" || s.status == "budget" ->
-                    Note(
-                        "A szerver most nem töltött le adatot" + (if (s.message.isNotBlank()) " (${s.message})" else " (várakozás vagy napi keret)") +
-                            ". Zárd be és nyisd meg újra a panelt egy perc múlva.",
-                        colors.secondaryText
+            Row(modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 8.dp)) {
+                Spacer(Modifier.weight(1f))
+                Text("TIPPMIX", modifier = Modifier.width(66.dp), textAlign = TextAlign.Center, color = colors.secondaryText, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
+                Spacer(Modifier.width(6.dp))
+                Text("PRO", modifier = Modifier.width(66.dp), textAlign = TextAlign.Center, color = colors.secondaryText, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
+            }
+            t.rows.forEachIndexed { i, row ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        String.format(Locale.US, "%02d", i + 1),
+                        modifier = Modifier.width(28.dp),
+                        color = colors.secondaryText,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp
                     )
-                s.status == "error" && s.message.contains("kvóta", ignoreCase = true) ->
-                    Note(
-                        "A szerver szorzókerete most elfogyott (óránként / naponta korlátos). A már letöltött szorzók megmaradnak, " +
-                            "később újra próbálkozhatsz.",
-                        colors.secondaryText
+                    Text(
+                        row.label,
+                        modifier = Modifier.weight(1f),
+                        color = colors.primaryText,
+                        fontSize = 14.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
-                s.status == "error" -> Note("Nem sikerült a lekérés: " + s.message, colors.secondaryText)
-                !s.hasAny -> {
-                    Note("A Tippmix nem adott szorzót ehhez a meccshez.", colors.secondaryText)
-                    if (s.event.isNotBlank()) Note("Párosított esemény: " + s.event, colors.secondaryText)
-                    val shownNames = listOf("PRO" to s.pro, "Tippmix" to s.tippmix)
-                        .filter { (_, b) -> b != null && b.names.isNotEmpty() }
-                        .joinToString(" · ") { (n, b) -> n + ": " + b!!.names.take(8).joinToString(", ") }
-                    if (shownNames.isNotBlank()) Note("Piacok: $shownNames", colors.secondaryText)
-                }
-                else -> {
-                    var shown = 0
-                    TM_MARKETS.forEach { m ->
-                        val rows = listOf("PRO" to s.pro, "Tippmix" to s.tippmix).filter { (_, b) ->
-                            b != null && m.outcomes.any { (_, code) -> b.valueFor(m.market, code) != null }
-                        }
-                        if (rows.isEmpty()) return@forEach
-                        shown++
-                        Text(m.title, color = colors.primaryText, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                        Spacer(Modifier.height(4.dp))
-                        rows.forEach { (bookName, book) ->
-                            BookRow(bookName, book!!, m, colors, accent) { outcome, odd ->
-                                val added = addTippmixLeg(context, match, m.market, outcome, odd)
-                                Toast.makeText(
-                                    context,
-                                    if (added) "Szelvényre került ($bookName ${oddFmt(odd)}): " +
-                                        TeamNames.display(match.homeTeam) + " – " + TeamNames.display(match.awayTeam)
-                                    else "Nem fér a szelvényre",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                                if (added) onAdded()
-                            }
-                            Spacer(Modifier.height(4.dp))
-                        }
-                        Spacer(Modifier.height(6.dp))
+                    val selected = row.market != null && draft.any {
+                        it.matchId == match.id && it.market == row.market && it.outcome == row.outcome
                     }
-                    if (shown == 0) Note("Nincs a kártyán megjeleníthető piac ennél a meccsnél.", colors.secondaryText)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            if (s.ageSec > 0) "Szerver: " + (s.ageSec / 60) + " perce frissült" else "Most frissült",
-                            modifier = Modifier.weight(1f),
-                            color = colors.secondaryText,
-                            fontSize = 10.sp
-                        )
-                        TextButton(onClick = { reload++ }) { Text("Újratöltés", fontSize = 11.sp) }
-                    }
+                    TmOddCell(row.tippmix, selected, colors, accent) { v -> onPick(row, "Tippmix", v) }
+                    Spacer(Modifier.width(6.dp))
+                    TmOddCell(row.pro, false, colors, accent) { v -> onPick(row, "PRO", v) }
                 }
             }
-            }
-}
+            Spacer(Modifier.height(6.dp))
+        }
     }
 }
 
 @Composable
-private fun Note(text: String, color: androidx.compose.ui.graphics.Color) {
-    Text(text, color = color, fontSize = 12.sp)
-}
-
-@Composable
-private fun BookRow(
-    name: String,
-    book: TippmixBook,
-    m: TmMarket,
+private fun TmOddCell(
+    value: Double?,
+    selected: Boolean,
     colors: com.example.tippscores.ui.theme.AppColorScheme,
-    accent: androidx.compose.ui.graphics.Color,
-    onPick: (String, Double) -> Unit
+    accent: Color,
+    onClick: (Double) -> Unit
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(name, modifier = Modifier.width(52.dp), color = accent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-        m.outcomes.forEach { (label, code) ->
-            val v = book.valueFor(m.market, code)
-            Surface(
-                modifier = Modifier.weight(1f).then(if (v != null) Modifier.clickable { onPick(code, v) } else Modifier),
-                shape = RoundedCornerShape(10.dp),
-                color = colors.chipBackground
-            ) {
-                Column(
-                    modifier = Modifier.padding(vertical = 6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(label, color = colors.secondaryText, fontSize = 9.sp, maxLines = 1, textAlign = TextAlign.Center)
-                    Text(
-                        if (v != null) oddFmt(v) else "–",
-                        color = if (v != null) colors.primaryText else colors.secondaryText,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp
-                    )
-                }
-            }
+    Surface(
+        modifier = Modifier
+            .width(66.dp)
+            .heightIn(min = 44.dp)
+            .then(if (value != null) Modifier.clickable { onClick(value) } else Modifier),
+        shape = RoundedCornerShape(10.dp),
+        color = if (selected) accent else colors.chipBackground
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                if (value != null) oddFmt(value) else "–",
+                color = if (selected) Color.White else if (value != null) colors.primaryText else colors.secondaryText,
+                fontWeight = FontWeight.Bold,
+                fontSize = 14.sp
+            )
         }
     }
 }
