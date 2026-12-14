@@ -284,8 +284,8 @@ private fun LivePossessionCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(homeTeam, color = colors.primaryText, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                Text(awayTeam, color = colors.primaryText, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Text(com.example.tippscores.data.localization.TeamNames.display(homeTeam), color = colors.primaryText, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Text(com.example.tippscores.data.localization.TeamNames.display(awayTeam), color = colors.primaryText, fontWeight = FontWeight.Bold, fontSize = 13.sp)
             }
 
             Spacer(Modifier.height(8.dp))

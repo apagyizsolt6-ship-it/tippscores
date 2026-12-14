@@ -504,7 +504,7 @@ private fun CoachLine(
     ) {
         Box(Modifier.size(8.dp).clip(CircleShape).background(teamColor))
         Spacer(Modifier.width(6.dp))
-        Text("$teamName – edző: ", color = colors.secondaryText, fontSize = 11.sp)
+        Text("${com.example.tippscores.data.localization.TeamNames.display(teamName)} – edző: ", color = colors.secondaryText, fontSize = 11.sp)
         if (coachId != null) {
             Text(
                 "$coach ›",

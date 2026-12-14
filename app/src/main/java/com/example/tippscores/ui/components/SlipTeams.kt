@@ -78,7 +78,7 @@ private fun TeamRecordRow(stat: TeamStat, colors: AppColorScheme) {
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(stat.team, color = colors.primaryText, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 1)
+            Text(com.example.tippscores.data.localization.TeamNames.display(stat.team), color = colors.primaryText, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 1)
             Text(
                 "${stat.wins}/${stat.legs} láb • ${stat.hitRatePercent.roundToInt()}% találat",
                 color = colors.secondaryText,

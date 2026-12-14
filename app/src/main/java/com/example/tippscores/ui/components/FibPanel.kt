@@ -543,7 +543,7 @@ fun FibPanel(
                     ) {
                         Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("${m.homeTeam} – ${m.awayTeam}", color = colors.primaryText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                Text("${com.example.tippscores.data.localization.TeamNames.display(m.homeTeam)} – ${com.example.tippscores.data.localization.TeamNames.display(m.awayTeam)}", color = colors.primaryText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                                 Text(
                                     "${m.leagueName} · ${m.status} · nyerve: " + (if (net >= 0) "+" else "−") + FibSeries.money(Math.abs(net)),
                                     color = colors.secondaryText, fontSize = 10.sp, maxLines = 1
