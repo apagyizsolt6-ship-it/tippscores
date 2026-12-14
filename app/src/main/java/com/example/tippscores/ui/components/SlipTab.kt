@@ -114,6 +114,8 @@ fun SlipTab(
     var historySearch by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     var historyGroupMode by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
     var openGroupsRaw by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    // Az Élő / Hamarosan csoportok összecsukása (alapból mind nyitva)
+    var collapsedGroupsRaw by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     var tagFilter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     var deletedSlip by remember { mutableStateOf<Slip?>(null) }
     var celebrateSlip by remember { mutableStateOf<Slip?>(null) }
@@ -305,6 +307,7 @@ fun SlipTab(
     // Az előzmények időszakok szerint csoportosítva (a lista időrendben fordított, így a csoportok összefüggőek)
     val settledGroups = settledShown.sortedByDescending { it.createdAt }.groupBy { historyGroupLabel(it.createdAt, historyGroupMode) }
     val openGroups = openGroupsRaw.split("|").filter { it.isNotEmpty() }.toSet()
+    val collapsedGroups = collapsedGroupsRaw.split("|").filter { it.isNotEmpty() }.toSet()
 
     val expandedIds = remember(expandedRaw) { expandedRaw.split(",").filter { it.isNotEmpty() }.toSet() }
     val openedIds = remember(foldedRaw) { foldedRaw.split(",").filter { it.isNotEmpty() }.toSet() }
@@ -1136,10 +1139,15 @@ fun SlipTab(
                         count = groupSlips.size,
                         right = "kint " + com.example.tippscores.domain.FibSeries.money(groupSlips.sumOf { it.stake.toDouble() }),
                         dot = groupColor,
-                        colors = colors
+                        colors = colors,
+                        collapsed = groupName in collapsedGroups,
+                        onToggle = {
+                            collapsedGroupsRaw = (if (groupName in collapsedGroups) collapsedGroups - groupName else collapsedGroups + groupName)
+                                .joinToString("|")
+                        }
                     )
                 }
-                items(groupSlips, key = { "open-" + it.id }) { slip ->
+                if (groupName !in collapsedGroups) items(groupSlips, key = { "open-" + it.id }) { slip ->
                 PlacedSlipCard(
                     slip = slip,
                     matches = matches,

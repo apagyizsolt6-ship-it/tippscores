@@ -64,15 +64,22 @@ private fun TopStripCell(label: String, value: String, color: Color, colors: App
 
 /** Csoportfejléc a nyitott szelvények között: színes pont, név, darabszám és a kint lévő összeg. */
 @Composable
-fun SlipGroupHeader(label: String, count: Int, right: String, dot: Color, colors: AppColorScheme) {
+fun SlipGroupHeader(
+    label: String, count: Int, right: String, dot: Color, colors: AppColorScheme,
+    collapsed: Boolean = false, onToggle: (() -> Unit)? = null
+) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+            .then(if (onToggle != null) Modifier.clickable { onToggle() }.padding(vertical = 6.dp) else Modifier),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(dot))
         Spacer(Modifier.width(8.dp))
         Text("$label · $count", color = colors.primaryText, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
         Text(right, color = colors.secondaryText, fontSize = 12.sp)
+        if (onToggle != null) {
+            Text(if (collapsed) "  ▸" else "  ▾", color = colors.secondaryText, fontSize = 14.sp)
+        }
     }
 }
 
