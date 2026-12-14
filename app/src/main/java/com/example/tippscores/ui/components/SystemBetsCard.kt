@@ -12,7 +12,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -49,10 +53,25 @@ fun SystemBetsCard(
 ) {
     val accent = slipSkinLink(colors, ThemeSettings.accent)
     val types = remember(legs.size) { SystemBets.available(legs.size) }
+    var open by rememberSaveable { mutableStateOf(false) }
 
     SlipSkinPanel(colors, RoundedCornerShape(12.dp), colors.statusChipBackground) {
         Column(modifier = Modifier.padding(12.dp)) {
-            Text("🧮 Rendszerszelvények", color = colors.primaryText, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            Row(
+                modifier = Modifier.fillMaxWidth().clickable { open = !open },
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+            ) {
+                Text(
+                    "🧮 Rendszerszelvények",
+                    modifier = Modifier.weight(1f),
+                    color = colors.primaryText, fontWeight = FontWeight.Bold, fontSize = 13.sp
+                )
+                if (!open && selected != null) {
+                    Text("✓ $selected  ", color = SysGood, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                }
+                Text(if (open) "▾" else "▸", color = accent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            }
+            if (!open) return@Column
             Text(
                 "Nem kell minden tippnek bejönnie: a tét egyenlően oszlik el a kombinációk között, és már " +
                     "néhány nyerő láb is fizethet. Egy típust kiválasztva a szelvény rendszerként kerül rögzítésre.",
