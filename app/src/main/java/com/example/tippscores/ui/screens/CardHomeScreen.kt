@@ -1231,7 +1231,7 @@ private fun CardMatchRow(
         }
         Column(modifier = Modifier.fillMaxWidth().sportStripe(stripeColor).goalPulseFrame(goalPulse.asState()).combinedClickable(onClick = onClick, onLongClick = { menu = true })) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 9.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = if (CardHomeSettings.compact) 4.dp else 9.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.width(52.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1333,7 +1333,7 @@ private fun CardMatchRow(
                 Text(
                     txt,
                     modifier = Modifier
-                        .padding(start = 62.dp, end = 10.dp, bottom = 8.dp)
+                        .padding(start = 62.dp, end = 10.dp, bottom = if (CardHomeSettings.compact) 5.dp else 8.dp)
                         .background(bg, RoundedCornerShape(8.dp))
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                     color = fg,
@@ -1390,7 +1390,7 @@ private fun CardOddsChips(
             Column(
                 modifier = Modifier
                     .width(46.dp)
-                    .height(44.dp)
+                    .height(if (CardHomeSettings.compact) 36.dp else 44.dp)
                     .background(if (sel) pal.selected else pal.tint, com.example.tippscores.ui.theme.SportStyle.shape(RoundedCornerShape(10.dp)))
                     .combinedClickable(onClick = { onPick(index) }, onLongClick = { onOpen(index) }),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -1436,7 +1436,7 @@ private fun TeamLine(name: String, logo: String?, teamId: String?, country: Stri
             name,
             modifier = Modifier.weight(1f, fill = false),
             color = colors.primaryText,
-            fontSize = 14.sp,
+            fontSize = if (CardHomeSettings.compact) 13.sp else 14.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -1623,7 +1623,7 @@ private fun CardMarketChips(
             Column(
                 modifier = Modifier
                     .width(46.dp)
-                    .height(44.dp)
+                    .height(if (CardHomeSettings.compact) 36.dp else 44.dp)
                     .background(if (sel) pal.selected else pal.tint, com.example.tippscores.ui.theme.SportStyle.shape(RoundedCornerShape(10.dp)))
                     .combinedClickable(onClick = { onPick(index) }, onLongClick = onOpen),
                 horizontalAlignment = Alignment.CenterHorizontally,
