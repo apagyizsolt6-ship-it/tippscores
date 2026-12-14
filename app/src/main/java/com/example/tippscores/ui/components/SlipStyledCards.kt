@@ -82,7 +82,8 @@ fun SlipStyledCard(
 ) {
     val open = slip.status == SlipStatus.OPEN && !slip.isCashedOut
     val single = slip.legs.size == 1
-    val shortId = "#" + slip.id.takeLast(5).uppercase()
+    // Ha a szelvénynek van saját neve, az jelenik meg az azonosító helyén
+    val shortId = slip.name?.takeIf { it.isNotBlank() } ?: ("#" + slip.id.takeLast(5).uppercase())
     // Állapot: Élő (halvány narancs; ha jól áll, zöld) · Nyert (zöld) · Vesztett (piros) · Vár (türkiz)
     val liveNow = open && next.liveCount > 0
     val stateLabel = when {
@@ -107,7 +108,7 @@ fun SlipStyledCard(
     } else {
         "Kombi · ${slip.legs.size} tipp · @${odd2(slip.combinedOdd)}"
     }
-    val tag = slip.tags.firstOrNull()?.let { "#$it" } ?: slip.name ?: shortId
+    val tag = slip.name?.takeIf { it.isNotBlank() } ?: slip.tags.firstOrNull()?.let { "#$it" } ?: shortId
     val sub = if (single && firstLeg != null) {
         firstLeg.market.substringBefore(" (").ifBlank { firstLeg.market } + " · " + firstLeg.outcome + " · @" + odd2(firstLeg.odd)
     } else {

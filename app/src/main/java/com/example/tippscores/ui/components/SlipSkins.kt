@@ -349,7 +349,7 @@ private fun SkReceipt(d: SkData, detail: @Composable (Modifier) -> Unit) {
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     SkText("TIPPSCORES", c.primaryText, 12, FontWeight.Bold, true, letter = 4f)
-                    SkText("SZELVÉNY ${d.shortId}", c.secondaryText, 11, mono = true, modifier = Modifier.padding(top = 3.dp))
+                    SkText(skSlipLabel(d), c.secondaryText, 11, mono = true, modifier = Modifier.padding(top = 3.dp))
                     Box(modifier = Modifier.padding(top = 10.dp).border(2.dp, d.mood).padding(horizontal = 18.dp, vertical = 5.dp)) {
                         SkText(d.stateLabel, d.mood, 14, FontWeight.Bold, true, letter = 4f)
                     }
@@ -421,7 +421,7 @@ private fun SkLotto(d: SkData, detail: @Composable (Modifier) -> Unit) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 SkText(
-                    "SZELVÉNY ${d.shortId}" + (d.slip.tags.firstOrNull()?.let { " · #$it" } ?: ""),
+                    skSlipLabel(d) + (d.slip.tags.firstOrNull()?.let { " · #$it" } ?: ""),
                     Color.White, 12, FontWeight.Bold, letter = 1f, modifier = Modifier.weight(1f), maxLines = 1
                 )
                 Box(modifier = Modifier.background(d.mood).padding(horizontal = 9.dp, vertical = 3.dp)) {
@@ -538,7 +538,7 @@ private fun SkPremium(d: SkData, detail: @Composable (Modifier) -> Unit) {
                     }
                     Row(modifier = Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
-                            SkText("Szelvény ${d.shortId} · ${d.heroLabel.lowercase()}", Color.White.copy(alpha = 0.88f), 12, maxLines = 1)
+                            SkText((if (d.slip.name.isNullOrBlank()) "Szelvény ${d.shortId}" else d.shortId) + " · ${d.heroLabel.lowercase()}", Color.White.copy(alpha = 0.88f), 12, maxLines = 1)
                             SkText(d.heroValue, Color.White, 32, FontWeight.ExtraBold, maxLines = 1)
                             SkText(d.heroSub, Color.White.copy(alpha = 0.88f), 12, maxLines = 1)
                         }
@@ -1289,3 +1289,8 @@ fun SkinSummaryBlock(slip: Slip, matches: List<Match>, now: SlipNowResult, next:
         )
     }
 }
+
+
+/** A jegyfej szelvénycíme: saját név, ha van, különben "SZELVÉNY #azonosító". */
+private fun skSlipLabel(d: SkData): String =
+    if (d.slip.name.isNullOrBlank()) "SZELVÉNY ${d.shortId}" else d.shortId
