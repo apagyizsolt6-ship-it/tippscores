@@ -3,6 +3,8 @@ package com.example.tippscores.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,6 +23,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
@@ -28,6 +31,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -105,14 +113,65 @@ private fun TmGradSlider(value: Float, onChange: (Float) -> Unit, onDone: () -> 
     }
 }
 
+/**
+ * Gyors színátmenetes csúszka: az értéket csak a rajzolási fázis olvassa, ezért húzás közben egyáltalán nincs
+ * újrakompozíció (se itt, se a környezetében); az érték elengedéskor kerül tovább ([onDone]).
+ */
+@Composable
+private fun TmFastSlider(value: MutableState<Float>, range: ClosedFloatingPointRange<Float>, stops: () -> List<Color>, onDone: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(36.dp)
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val pad = 14.dp.toPx()
+                    fun upd(x: Float) {
+                        val f = ((x - pad) / (size.width - 2f * pad)).coerceIn(0f, 1f)
+                        value.value = range.start + f * (range.endInclusive - range.start)
+                    }
+                    val down = awaitFirstDown()
+                    upd(down.position.x)
+                    down.consume()
+                    do {
+                        val ev = awaitPointerEvent()
+                        ev.changes.forEach {
+                            if (it.pressed) {
+                                upd(it.position.x)
+                                it.consume()
+                            }
+                        }
+                    } while (ev.changes.any { it.pressed })
+                    onDone()
+                }
+            }
+            .drawBehind {
+                val pad = 14.dp.toPx()
+                val trackH = 14.dp.toPx()
+                val cy = size.height / 2f
+                val w = size.width - 2f * pad
+                drawRoundRect(
+                    brush = Brush.horizontalGradient(stops(), startX = pad, endX = pad + w),
+                    topLeft = Offset(pad, cy - trackH / 2f),
+                    size = Size(w, trackH),
+                    cornerRadius = CornerRadius(trackH / 2f)
+                )
+                val f = ((value.value - range.start) / (range.endInclusive - range.start)).coerceIn(0f, 1f)
+                val cx = pad + f * w
+                drawCircle(Color.Black.copy(alpha = 0.25f), radius = 14.dp.toPx(), center = Offset(cx, cy + 1.dp.toPx()))
+                drawCircle(Color.White, radius = 13.dp.toPx(), center = Offset(cx, cy))
+            }
+    )
+}
+
 /** A minta fejlécsáv a globális ablak alján. */
 @Composable
-private fun TmPreviewBar(color: Color?, label: String) {
+private fun TmPreviewBar(color: () -> Color, label: String) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
-            .background(color ?: Color(0xFF0F172A))
+            .drawBehind { drawRect(color()) }
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -128,22 +187,22 @@ private fun TmPreviewBar(color: Color?, label: String) {
 @Composable
 private fun TmCustomSliders(colors: AppColorScheme) {
     val ctx = LocalContext.current
-    var dh by remember { mutableStateOf(SlipHeaderColor.hue) }
-    var ds by remember { mutableStateOf(SlipHeaderColor.sat) }
-    var dl by remember { mutableStateOf(SlipHeaderColor.lig) }
+    val dh = remember { mutableStateOf(SlipHeaderColor.hue) }
+    val ds = remember { mutableStateOf(SlipHeaderColor.sat) }
+    val dl = remember { mutableStateOf(SlipHeaderColor.lig) }
     fun commitDrag() {
-        SlipHeaderColor.preview(dh, ds, dl)
+        SlipHeaderColor.preview(dh.value, ds.value, dl.value)
         SlipHeaderColor.commit(ctx)
     }
     Spacer(Modifier.height(10.dp))
     Text("Árnyalat", color = colors.secondaryText, fontSize = 11.sp)
-    TmGradSlider(dh, { dh = it }, { commitDrag() }, 0f..360f, TmRainbow)
+    TmFastSlider(dh, 0f..360f, { TmRainbow }, { commitDrag() })
     Text("Telítettség (balra szürke, jobbra élénk)", color = colors.secondaryText, fontSize = 11.sp)
-    TmGradSlider(ds, { ds = it }, { commitDrag() }, 0.1f..1f, listOf(SlipHeaderColor.hsl(dh, 0.1f, dl), SlipHeaderColor.hsl(dh, 1f, dl)))
+    TmFastSlider(ds, 0.1f..1f, { listOf(SlipHeaderColor.hsl(dh.value, 0.1f, dl.value), SlipHeaderColor.hsl(dh.value, 1f, dl.value)) }, { commitDrag() })
     Text("Világosság (balra sötét, jobbra világos)", color = colors.secondaryText, fontSize = 11.sp)
-    TmGradSlider(dl, { dl = it }, { commitDrag() }, 0.18f..0.55f, listOf(SlipHeaderColor.hsl(dh, ds, 0.18f), SlipHeaderColor.hsl(dh, ds, 0.55f)))
+    TmFastSlider(dl, 0.18f..0.55f, { listOf(SlipHeaderColor.hsl(dh.value, ds.value, 0.18f), SlipHeaderColor.hsl(dh.value, ds.value, 0.55f)) }, { commitDrag() })
     Spacer(Modifier.height(10.dp))
-    TmPreviewBar(SlipHeaderColor.safe(SlipHeaderColor.hsl(dh, ds, dl)), "VÁR")
+    TmPreviewBar({ SlipHeaderColor.safe(SlipHeaderColor.hsl(dh.value, ds.value, dl.value)) }, "VÁR")
 }
 
 @Composable
@@ -183,10 +242,8 @@ private fun TmHeaderColorBody(colors: AppColorScheme) {
             TmCustomSliders(colors)
         } else {
             Spacer(Modifier.height(10.dp))
-            TmPreviewBar(
-                SlipHeaderColor.resolve(null, Color(0xFF0F766E)),
-                if (mode == SlipHeaderColor.MODE_STYLE) "minta (sötét)" else "VÁR"
-            )
+            val sample = SlipHeaderColor.resolve(null, Color(0xFF0F766E)) ?: Color(0xFF0F172A)
+            TmPreviewBar({ sample }, if (mode == SlipHeaderColor.MODE_STYLE) "minta (sötét)" else "VÁR")
         }
     }
 }
