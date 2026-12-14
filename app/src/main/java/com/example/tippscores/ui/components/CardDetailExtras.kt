@@ -239,15 +239,28 @@ fun CardGroupedOdds(match: Match, odds: OddsInfo?, loading: Boolean, onOpenSlip:
             .mapValues { (_, list) -> MarketOrder.sort(list) { it.title } }
     }
 
+    // Ahol van Tippmix szorzó, ott a StatPal piaci szorzók (átlag + piaccsoportok) csak zavarnának: elrejtjük őket.
+    // Amíg a Tippmix még tölt, szintén rejtve marad, hogy ne villanjon fel és tűnjön el.
+    val tmAvailable = remember { TippmixOddsService.available(context) }
+    var tmState by remember(match.id) { mutableStateOf(TippmixOddsService.cached(match.id)) }
+    LaunchedEffect(match.id) {
+        if (tmAvailable && tmState == null) {
+            tmState = withContext(Dispatchers.IO) { TippmixOddsService.get(context, match, force = false) }
+        }
+    }
+    val hideStatpal = tmAvailable && (tmState == null || tmState?.hasAny == true)
+
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         CardOddsGroup("Népszerű · 1X2", "3 sor", startOpen = true) {
-            PopularBody(match, odds) { slipVersion++ }
+            PopularBody(match, odds, showAverage = !hideStatpal) { slipVersion++ }
         }
 
         // A Tippmix / PRO részletes kártya (gólvonalak, G/G) rögtön a Népszerű alatt
         TippmixOddsCard(match = match, onAdded = { slipVersion++ })
 
-        if (loading) {
+        if (hideStatpal) {
+            // StatPal piacok rejtve
+        } else if (loading) {
             Text("Szorzók betöltése…", color = colors.secondaryText, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp, top = 2.dp))
         } else if (odds == null || odds.markets.isEmpty()) {
             Text(
@@ -259,7 +272,7 @@ fun CardGroupedOdds(match: Match, odds: OddsInfo?, loading: Boolean, onOpenSlip:
         }
 
         MARKET_SECTIONS.forEach { section ->
-            val list = grouped[section].orEmpty()
+            val list = if (hideStatpal) emptyList() else grouped[section].orEmpty()
             if (list.isEmpty()) return@forEach
             CardOddsGroup(
                 title = section,
@@ -286,17 +299,17 @@ fun CardGroupedOdds(match: Match, odds: OddsInfo?, loading: Boolean, onOpenSlip:
         }
 
         // Szöglet / büntetőlap: ha a szolgáltató nem ad piacot, kézi szorzóval
-        if (grouped["Szögletek"].isNullOrEmpty()) {
+        if (hideStatpal || grouped["Szögletek"].isNullOrEmpty()) {
             CardOddsGroup("Szögletek · kézi szorzó", "✍", startOpen = false, onHeaderClick = { manualOpen = true })
         }
-        if (grouped["Büntetőlapok"].isNullOrEmpty()) {
+        if (hideStatpal || grouped["Büntetőlapok"].isNullOrEmpty()) {
             CardOddsGroup("Büntetőlapok · kézi szorzó", "✍", startOpen = false, onHeaderClick = { manualOpen = true })
         }
     }
 }
 
 @Composable
-private fun PopularBody(match: Match, odds: OddsInfo?, onAdded: () -> Unit) {
+private fun PopularBody(match: Match, odds: OddsInfo?, showAverage: Boolean = true, onAdded: () -> Unit) {
     val context = LocalContext.current
     val colors = LocalAppColors.current
     val pal = CardHomeSettings.palette
@@ -324,7 +337,7 @@ private fun PopularBody(match: Match, odds: OddsInfo?, onAdded: () -> Unit) {
         }
     }
     Spacer(Modifier.height(4.dp))
-    PopularRow("Piaci átlag", avg, colors.primaryText, null)
+    if (showAverage) PopularRow("Piaci átlag", avg, colors.primaryText, null)
     val moveCtx = LocalContext.current
     val moves: List<Pair<Double, Double>?> = remember(match.id) {
         val pts = com.example.tippscores.data.local.OddsHistoryStore.points(moveCtx, match.id)
