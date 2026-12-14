@@ -1,6 +1,8 @@
 package com.example.tippscores.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -64,11 +66,28 @@ private class TimelineItem(
 fun EventTimeline(
     events: List<MatchEvent>,
     homeTeam: String,
-    awayTeam: String
+    awayTeam: String,
+    matchId: String = "",
+    isLive: Boolean = false
 ) {
     val colors = LocalAppColors.current
+    val context = androidx.compose.ui.platform.LocalContext.current
 
     var filter by remember { mutableIntStateOf(0) }
+    // élő meccsnél alapból a legfrissebb esemény van felül
+    var newestFirst by remember { mutableStateOf(isLive) }
+
+    // a nyitott szelvényeid ehhez a meccshez tartozó lábai: gólnál megmutatjuk, mit jelent a szelvényedre
+    val myLegs = remember(matchId) {
+        if (matchId.isBlank()) emptyList()
+        else runCatching {
+            com.example.tippscores.data.local.SlipStore(context).slips()
+                .filter { it.status == com.example.tippscores.data.local.SlipStatus.OPEN }
+                .flatMap { it.legs }
+                .filter { it.matchId == matchId && !it.voided }
+                .distinctBy { it.market + "|" + it.outcome }
+        }.getOrDefault(emptyList())
+    }
 
     val items = remember(events, homeTeam, awayTeam) { buildItems(events, homeTeam, awayTeam) }
 
@@ -98,6 +117,7 @@ fun EventTimeline(
     }
 
     val visible = items.filter { matchesFilter(it.kind, filter) }
+    val impact = remember(items, myLegs) { legImpact(items, myLegs) }
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -146,7 +166,10 @@ fun EventTimeline(
 
             Spacer(Modifier.height(10.dp))
 
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
                 listOf("Mind", "Gólok", "Lapok", "Cserék").forEachIndexed { index, label ->
                     FilterChip(
                         selected = filter == index,
@@ -154,6 +177,11 @@ fun EventTimeline(
                         label = { Text(label, fontSize = 11.sp) }
                     )
                 }
+                FilterChip(
+                    selected = newestFirst,
+                    onClick = { newestFirst = !newestFirst },
+                    label = { Text("↑ Új elöl", fontSize = 11.sp) }
+                )
             }
 
             items.lastOrNull()?.let { last ->
@@ -180,9 +208,9 @@ fun EventTimeline(
 
             var lastPeriod = 1
 
-            visible.forEach { item ->
+            (if (newestFirst) visible.asReversed() else visible).forEach { item ->
                 val period = periodOf(item.event.minute)
-                if (period > lastPeriod) {
+                if (!newestFirst && period > lastPeriod) {
                     PeriodMarker(if (period == 2) "Félidő" else "Hosszabbítás", colors)
                     lastPeriod = period
                 }
@@ -194,6 +222,16 @@ fun EventTimeline(
                     fresh = fresh,
                     colors = colors
                 )
+                impact[item.key]?.forEach { (text, good) ->
+                    Text(
+                        text,
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                        textAlign = TextAlign.Center,
+                        color = if (good) Color(0xFF15803D) else Color(0xFFB42318),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
         }
     }
@@ -340,8 +378,8 @@ private fun EventCard(
         horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start,
         modifier = Modifier
             .clip(RoundedCornerShape(10.dp))
-            .background(accent.copy(alpha = if (fresh) 0.28f else 0.10f))
-            .padding(horizontal = 10.dp, vertical = 7.dp)
+            .background(accent.copy(alpha = if (fresh) 0.28f else if (item.kind == Kind.GOAL || item.kind == Kind.OWN_GOAL) 0.20f else 0.08f))
+            .padding(horizontal = 10.dp, vertical = if (item.kind == Kind.GOAL || item.kind == Kind.OWN_GOAL) 9.dp else 7.dp)
     ) {
         if (fresh) {
             Text(
@@ -355,8 +393,8 @@ private fun EventCard(
         Text(
             text = if (alignEnd) "${event.player} $icon" else "$icon ${event.player}",
             color = colors.primaryText,
-            fontWeight = FontWeight.Bold,
-            fontSize = 13.sp,
+            fontWeight = if (item.kind == Kind.GOAL || item.kind == Kind.OWN_GOAL) FontWeight.ExtraBold else FontWeight.Bold,
+            fontSize = if (item.kind == Kind.GOAL || item.kind == Kind.OWN_GOAL) 14.sp else 13.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -381,6 +419,36 @@ private fun EventCard(
 // ================================================================
 // FELDOLGOZÁS
 // ================================================================
+
+/**
+ * Gólonként: a nyitott szelvényed mely lábai változtak (nyerésre / vesztésre álló, bejött / elbukott).
+ * Kulcs: az esemény kulcsa; érték: (felirat, jó-e a szelvénynek).
+ */
+private fun legImpact(
+    items: List<TimelineItem>,
+    legs: List<com.example.tippscores.data.local.SlipLeg>
+): Map<String, List<Pair<String, Boolean>>> {
+    if (legs.isEmpty()) return emptyMap()
+    val out = HashMap<String, List<Pair<String, Boolean>>>()
+    var bh = 0
+    var ba = 0
+    items.forEach { item ->
+        val sc = item.scoreAfter ?: return@forEach
+        val lines = ArrayList<Pair<String, Boolean>>()
+        legs.forEach { leg ->
+            val before = com.example.tippscores.domain.SlipLive.state(leg.market, leg.outcome, bh, ba, false)
+            val after = com.example.tippscores.domain.SlipLive.state(leg.market, leg.outcome, sc.first, sc.second, false)
+            if (after != null && after != before) {
+                val good = after == com.example.tippscores.domain.LegLive.WON || after == com.example.tippscores.domain.LegLive.WINNING
+                lines.add("Szelvényed: ${leg.outcome} → ${after.label}" to good)
+            }
+        }
+        if (lines.isNotEmpty()) out[item.key] = lines
+        bh = sc.first
+        ba = sc.second
+    }
+    return out
+}
 
 private fun buildItems(
     events: List<MatchEvent>,
