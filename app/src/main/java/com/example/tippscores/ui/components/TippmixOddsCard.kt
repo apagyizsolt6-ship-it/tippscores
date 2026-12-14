@@ -91,6 +91,7 @@ fun TippmixOddsCard(match: Match, onAdded: () -> Unit = {}) {
     var state by remember { mutableStateOf<TippmixOdds?>(TippmixOddsService.cached(match.id)) }
     var category by remember { mutableStateOf("Mind") }
     var draftVersion by remember { mutableStateOf(0) }
+    var opened by remember(match.id) { mutableStateOf(setOf<String>()) }
     val draft = remember(draftVersion, match.id) { SlipStore(context).draft() }
 
     LaunchedEffect(open, reload) {
@@ -169,13 +170,13 @@ fun TippmixOddsCard(match: Match, onAdded: () -> Unit = {}) {
         val s = state
         if (open && s != null && s.status == "ok" && s.hasAny) {
             val tickets = remember(s) { buildTippmixTickets(s.tippmix, s.pro) }
-            val cats = listOf("Mind", TM_CAT_RESULT, TM_CAT_GOALS, TM_CAT_COMBO, TM_CAT_OTHER).filter { c ->
+            val cats = listOf("Mind", TM_CAT_RESULT, TM_CAT_GOALS, TM_CAT_COMBO, TM_CAT_HCP, TM_CAT_HALF, TM_CAT_OTHER).filter { c ->
                 c == "Mind" || tickets.any { it.category == c }
             }
             val sel = if (category in cats) category else "Mind"
-            // A „Mind” a fő piacokat mutatja; az egyéb piacok (sok) csak a saját szűrőjükben, hogy a lista gyors maradjon
+            // A fejlécek zártak, a sorok csak nyitáskor készülnek el, így a hosszú lista is gyors marad
             val shown = remember(tickets, sel) {
-                if (sel == "Mind") tickets.filter { it.category != TM_CAT_OTHER } else tickets.filter { it.category == sel }
+                if (sel == "Mind") tickets else tickets.filter { it.category == sel }
             }
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -183,7 +184,7 @@ fun TippmixOddsCard(match: Match, onAdded: () -> Unit = {}) {
             ) {
                 cats.forEach { c ->
                     val on = c == sel
-                    val n = if (c == "Mind") tickets.count { it.category != TM_CAT_OTHER } else tickets.count { it.category == c }
+                    val n = if (c == "Mind") tickets.size else tickets.count { it.category == c }
                     Surface(
                         modifier = Modifier.heightIn(min = 44.dp).clickable { category = c },
                         shape = RoundedCornerShape(22.dp),
@@ -203,14 +204,47 @@ fun TippmixOddsCard(match: Match, onAdded: () -> Unit = {}) {
                 }
             }
             if (shown.isEmpty()) TmNote("Ebben a csoportban nincs piac ennél a meccsnél.", colors.secondaryText)
+            else {
+                val allOpen = shown.all { it.key in opened }
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "${shown.size} piac · koppints a fejlécre a nyitáshoz",
+                        modifier = Modifier.weight(1f),
+                        color = colors.secondaryText,
+                        fontSize = 11.sp
+                    )
+                    Surface(
+                        modifier = Modifier.heightIn(min = 44.dp).clickable {
+                            opened = if (allOpen) opened - shown.map { it.key }.toSet() else opened + shown.map { it.key }
+                        },
+                        shape = RoundedCornerShape(22.dp),
+                        color = colors.cardBackground,
+                        border = BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.7f))
+                    ) {
+                        Box(modifier = Modifier.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+                            Text(
+                                if (allOpen) "▴▴ Mind zár" else "▾▾ Mind nyit",
+                                color = accent,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
             shown.forEach { t ->
-                TmTicketCard(t, match, draft, colors, accent) { row, bookName, odd ->
+                TmTicketCard(
+                    t, match, draft, colors, accent,
+                    expanded = t.key in opened,
+                    onToggle = { opened = if (t.key in opened) opened - t.key else opened + t.key }
+                ) { row, bookName, odd ->
                     val market = row.market
                     val outcome = row.outcome
                     if (market == null || outcome == null) {
                         Toast.makeText(
                             context,
-                            "Ezt a piacot az app még nem tudja automatikusan kiértékelni, ezért csak megtekinthető.",
+                            "Ezt a piacot az app még nem tudja automatikusan kiértékelni, ezért szelvényre nem tehető.",
                             Toast.LENGTH_SHORT
                         ).show()
                     } else {
@@ -246,6 +280,8 @@ private fun TmTicketCard(
     draft: List<SlipLeg>,
     colors: com.example.tippscores.ui.theme.AppColorScheme,
     accent: Color,
+    expanded: Boolean,
+    onToggle: () -> Unit,
     onPick: (TmTicketRow, String, Double) -> Unit
 ) {
     Surface(
@@ -256,7 +292,12 @@ private fun TmTicketCard(
     ) {
         Column {
             Row(
-                modifier = Modifier.fillMaxWidth().background(accent.copy(alpha = 0.18f)).padding(horizontal = 14.dp, vertical = 11.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onToggle() }
+                    .background(accent.copy(alpha = 0.18f))
+                    .heightIn(min = 48.dp)
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
@@ -268,7 +309,10 @@ private fun TmTicketCard(
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(t.tag, color = colors.secondaryText, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.width(8.dp))
+                Text(if (expanded) "▾" else "▸", color = accent, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             }
+            if (!expanded) return@Column
             Row(modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 8.dp)) {
                 Spacer(Modifier.weight(1f))
                 Text("TIPPMIX", modifier = Modifier.width(66.dp), textAlign = TextAlign.Center, color = colors.secondaryText, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
