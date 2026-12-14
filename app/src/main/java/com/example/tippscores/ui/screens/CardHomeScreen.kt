@@ -112,6 +112,7 @@ import com.example.tippscores.ui.components.MatchQuickMenu
 import com.example.tippscores.ui.components.RowActions
 import com.example.tippscores.ui.components.RowExtras
 import com.example.tippscores.ui.theme.CardHomeSettings
+import com.example.tippscores.ui.theme.sportStripe
 import com.example.tippscores.ui.theme.glassGlint
 import com.example.tippscores.ui.theme.LightAppColors
 import com.example.tippscores.ui.theme.LocalAppColors
@@ -617,17 +618,18 @@ fun CardHomeScreen(
                     val on = tab == i
                     Surface(
                         modifier = Modifier.weight(1f).clickable { tab = i },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = com.example.tippscores.ui.theme.SportStyle.shape(RoundedCornerShape(12.dp)),
                         color = if (on) pal.selected else pal.card,
                         shadowElevation = 1.dp
                     ) {
                         Text(
-                            label,
+                            com.example.tippscores.ui.theme.SportStyle.caps(label),
                             modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
                             textAlign = TextAlign.Center,
                             color = if (on) pal.onSelected else pal.text,
                             fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = com.example.tippscores.ui.theme.SportStyle.weight(FontWeight.SemiBold),
+                            fontStyle = com.example.tippscores.ui.theme.SportStyle.fontStyle(),
                             maxLines = 1
                         )
                     }
@@ -916,7 +918,7 @@ private fun QuickSlipBar(
 private fun SmallChip(label: String, on: Boolean, activeColor: Color, onClick: () -> Unit) {
     Surface(
         modifier = Modifier.clickable(onClick = onClick),
-        shape = RoundedCornerShape(999.dp),
+        shape = com.example.tippscores.ui.theme.SportStyle.shape(RoundedCornerShape(999.dp)),
         color = if (on) activeColor else CardHomeSettings.palette.card,
         shadowElevation = 1.dp
     ) {
@@ -985,7 +987,13 @@ private fun CardHeader(
     Column(modifier = Modifier.fillMaxWidth().background(dark).padding(start = 14.dp, end = 8.dp, top = 12.dp, bottom = 12.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("Foci", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+                Text(
+                    com.example.tippscores.ui.theme.SportStyle.caps("Foci"),
+                    color = Color.White,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontStyle = com.example.tippscores.ui.theme.SportStyle.fontStyle()
+                )
                 Text(
                     dateText + if (!lastUpdated.isNullOrBlank()) " · $lastUpdated" else "",
                     color = Color.White.copy(alpha = 0.8f),
@@ -1017,19 +1025,28 @@ private fun CardHeader(
                     else -> "V"
                 }
                 val on = off == selectedOffset
+                val sport = com.example.tippscores.ui.theme.SportStyle.on
+                val spal = CardHomeSettings.palette
+                // sportos témánál a kijelölt nap az oldalháttér színével „nyílik” a lista felé
+                val chipBg = if (on) (if (sport) spal.page else accent) else Color.White.copy(alpha = 0.12f)
+                val chipFg = if (on && sport) spal.text else Color.White
                 Column(
                     modifier = Modifier
                         .width(50.dp)
-                        .background(if (on) accent else Color.White.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
+                        .background(chipBg, com.example.tippscores.ui.theme.SportStyle.shape(RoundedCornerShape(12.dp)))
                         .clickable { onDateSelected(off) }
                         .padding(vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text(letter, color = Color.White.copy(alpha = 0.85f), fontSize = 11.sp)
-                    Text(day.get(Calendar.DAY_OF_MONTH).toString(), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text(letter, color = chipFg.copy(alpha = 0.85f), fontSize = 11.sp)
+                    Text(
+                        day.get(Calendar.DAY_OF_MONTH).toString(), color = chipFg, fontSize = 17.sp,
+                        fontWeight = com.example.tippscores.ui.theme.SportStyle.weight(FontWeight.Bold),
+                        fontStyle = com.example.tippscores.ui.theme.SportStyle.fontStyle()
+                    )
                     Text(
                         if (off == 0) "MA" else off.toString(),
-                        color = Color.White.copy(alpha = 0.75f),
+                        color = chipFg.copy(alpha = 0.75f),
                         fontSize = 10.sp
                     )
                 }
@@ -1206,7 +1223,13 @@ private fun CardMatchRow(
         onLeft = { actions.onTogglePin(m) }
     ) {
     Box {
-        Column(modifier = Modifier.fillMaxWidth().goalPulseFrame(goalPulse.asState()).combinedClickable(onClick = onClick, onLongClick = { menu = true })) {
+        val sportPal = CardHomeSettings.palette
+        val stripeColor = when {
+            m.isLive -> Color(0xFF22C55E)
+            finished -> sportPal.sub
+            else -> sportPal.mid
+        }
+        Column(modifier = Modifier.fillMaxWidth().sportStripe(stripeColor).goalPulseFrame(goalPulse.asState()).combinedClickable(onClick = onClick, onLongClick = { menu = true })) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -1368,7 +1391,7 @@ private fun CardOddsChips(
                 modifier = Modifier
                     .width(46.dp)
                     .height(44.dp)
-                    .background(if (sel) pal.selected else pal.tint, RoundedCornerShape(10.dp))
+                    .background(if (sel) pal.selected else pal.tint, com.example.tippscores.ui.theme.SportStyle.shape(RoundedCornerShape(10.dp)))
                     .combinedClickable(onClick = { onPick(index) }, onLongClick = { onOpen(index) }),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
@@ -1601,7 +1624,7 @@ private fun CardMarketChips(
                 modifier = Modifier
                     .width(46.dp)
                     .height(44.dp)
-                    .background(if (sel) pal.selected else pal.tint, RoundedCornerShape(10.dp))
+                    .background(if (sel) pal.selected else pal.tint, com.example.tippscores.ui.theme.SportStyle.shape(RoundedCornerShape(10.dp)))
                     .combinedClickable(onClick = { onPick(index) }, onLongClick = onOpen),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
