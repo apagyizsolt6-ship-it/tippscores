@@ -209,17 +209,18 @@ private fun Modifier.skDashed(color: Color): Modifier = drawBehind {
 }
 
 @Composable
-private fun SkBar(p: Float, fill: Color, track: Color, h: Int, cells: Int = 0) {
+private fun SkBar(p: Float, fill: Color, track: Color, h: Int, cells: Int = 0, round: Boolean = false) {
+    val sh: Shape = if (round) RoundedCornerShape(50) else RectangleShape
     if (cells > 0) {
         val on = Math.round(p * cells)
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             for (i in 0 until cells) {
-                Box(modifier = Modifier.weight(1f).height(h.dp).background(if (i < on) fill else track))
+                Box(modifier = Modifier.weight(1f).height(h.dp).background(if (i < on) fill else track, sh))
             }
         }
     } else {
-        Box(modifier = Modifier.fillMaxWidth().height(h.dp).background(track)) {
-            Box(modifier = Modifier.fillMaxWidth(p.coerceIn(0.02f, 1f)).height(h.dp).background(fill))
+        Box(modifier = Modifier.fillMaxWidth().height(h.dp).background(track, sh)) {
+            Box(modifier = Modifier.fillMaxWidth(p.coerceIn(0.02f, 1f)).height(h.dp).background(fill, sh))
         }
     }
 }
@@ -419,7 +420,7 @@ private fun SkLotto(d: SkData, detail: @Composable (Modifier) -> Unit) {
     val c = d.colors
     val hc = skHc(d)
     Surface(
-        modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(3.dp), color = c.cardBackground,
+        modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = c.cardBackground,
         border = BorderStroke(2.dp, c.primaryText), shadowElevation = 2.dp
     ) {
         Column(modifier = Modifier.animateContentSize()) {
@@ -432,7 +433,7 @@ private fun SkLotto(d: SkData, detail: @Composable (Modifier) -> Unit) {
                     skSlipLabel(d) + (d.slip.tags.firstOrNull()?.let { " · #$it" } ?: ""),
                     Color.White, 12, FontWeight.Bold, letter = 1f, modifier = Modifier.weight(1f), maxLines = 1
                 )
-                Box(modifier = Modifier.background(if (hc != null) Color.White.copy(alpha = 0.22f) else d.mood).padding(horizontal = 9.dp, vertical = 3.dp)) {
+                Box(modifier = Modifier.background(if (hc != null) Color.White.copy(alpha = 0.22f) else d.mood, RoundedCornerShape(8.dp)).padding(horizontal = 9.dp, vertical = 3.dp)) {
                     SkText(d.stateLabel, Color.White, 11, FontWeight.ExtraBold, letter = 1f, maxLines = 1)
                 }
                 SkText(if (d.folded) "  ▾" else "  ▴", Color.White, 12)
@@ -460,7 +461,7 @@ private fun SkLotto(d: SkData, detail: @Composable (Modifier) -> Unit) {
                     ) {
                         val bc = skKindColor(l.kind, c.secondaryText)
                         Box(
-                            modifier = Modifier.size(26.dp).border(2.dp, if (l.kind == 0) c.secondaryText else bc),
+                            modifier = Modifier.size(26.dp).border(2.dp, if (l.kind == 0) c.secondaryText else bc, RoundedCornerShape(8.dp)),
                             contentAlignment = Alignment.Center
                         ) {
                             SkText(if (l.kind == 0) "${l.no}" else skMark(l.kind), bc, 13, FontWeight.ExtraBold)
@@ -487,7 +488,7 @@ private fun SkLotto(d: SkData, detail: @Composable (Modifier) -> Unit) {
                             SkText("${Math.round(p * 100)}%", c.primaryText, 11, FontWeight.ExtraBold)
                         }
                         Spacer(Modifier.height(5.dp))
-                        SkBar(p, c.primaryText, c.divider, 11, cells = 10)
+                        SkBar(p, c.primaryText, c.divider, 11, cells = 10, round = true)
                     }
                 }
                 Row(
@@ -866,7 +867,7 @@ fun SlipBuilderSurface(colors: AppColorScheme, content: @Composable () -> Unit) 
     when (st) {
         4 -> Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(6.dp), color = colors.cardBackground, shadowElevation = 4.dp, content = content)
         5 -> Surface(
-            modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(3.dp), color = colors.cardBackground,
+            modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = colors.cardBackground,
             border = BorderStroke(2.dp, colors.primaryText), shadowElevation = 2.dp, content = content
         )
         6 -> Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), color = colors.cardBackground, shadowElevation = 5.dp, content = content)
@@ -900,7 +901,7 @@ fun SlipBuilderTitle(title: String, right: String, colors: AppColorScheme) {
         }
         5 -> Row(modifier = rowMod.background(SkNavy).padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             SkText("KÉSZÜLŐ SZELVÉNY", Color.White, 12, FontWeight.Bold, letter = 1f, modifier = Modifier.weight(1f))
-            Box(modifier = Modifier.background(Color(0xFF475569)).padding(horizontal = 9.dp, vertical = 3.dp)) {
+            Box(modifier = Modifier.background(Color(0xFF475569), RoundedCornerShape(8.dp)).padding(horizontal = 9.dp, vertical = 3.dp)) {
                 SkText(right, Color.White, 11, FontWeight.ExtraBold, maxLines = 1)
             }
         }
@@ -952,7 +953,7 @@ fun SlipBuilderLegRow(
         verticalAlignment = Alignment.Top
     ) {
         when (st) {
-            5 -> Box(modifier = Modifier.padding(top = 2.dp).size(26.dp).border(2.dp, ink), contentAlignment = Alignment.Center) {
+            5 -> Box(modifier = Modifier.padding(top = 2.dp).size(26.dp).border(2.dp, ink, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
                 SkText("$index", ink, 13, FontWeight.ExtraBold)
             }
             6, 9 -> Box(modifier = Modifier.padding(top = 2.dp).size(28.dp).background(SkTeal.copy(alpha = 0.16f), CircleShape), contentAlignment = Alignment.Center) {
@@ -985,7 +986,7 @@ fun SlipSkinLevelTag(style: Int, level: Int, color: Color, modifier: Modifier = 
         4 -> Box(modifier = modifier.border(1.5.dp, color).padding(horizontal = 6.dp, vertical = 2.dp)) {
             SkText(t, color, 10, FontWeight.Bold, true, letter = 1f, maxLines = 1)
         }
-        5 -> Box(modifier = modifier.background(SkNavy).padding(horizontal = 7.dp, vertical = 3.dp)) {
+        5 -> Box(modifier = modifier.background(SkNavy, RoundedCornerShape(6.dp)).padding(horizontal = 7.dp, vertical = 3.dp)) {
             SkText(t, Color.White, 10, FontWeight.ExtraBold, letter = 1f, maxLines = 1)
         }
         6 -> Box(modifier = modifier.background(Brush.linearGradient(listOf(SkTeal, SkBlue)), RoundedCornerShape(50)).padding(horizontal = 9.dp, vertical = 3.dp)) {
@@ -1015,7 +1016,8 @@ fun slipSkinLink(colors: AppColorScheme, classic: Color): Color = when (SlipCard
 @Composable
 fun slipSkinFieldShape(): Shape = when (SlipCardStyle.style) {
     4 -> RoundedCornerShape(2.dp)
-    5, 8 -> RectangleShape
+    5 -> RoundedCornerShape(12.dp)
+    8 -> RectangleShape
     6, 9 -> RoundedCornerShape(14.dp)
     7 -> RoundedCornerShape(6.dp)
     else -> OutlinedTextFieldDefaults.shape
@@ -1049,7 +1051,8 @@ fun SlipSkinStakeChips(amounts: List<Int>, stake: Int, colors: AppColorScheme, o
     }
     val shape: Shape = when (st) {
         4 -> RoundedCornerShape(2.dp)
-        5, 8 -> RectangleShape
+        5 -> RoundedCornerShape(12.dp)
+        8 -> RectangleShape
         6, 9 -> RoundedCornerShape(12.dp)
         else -> RoundedCornerShape(4.dp)
     }
@@ -1083,7 +1086,8 @@ fun SlipSkinActions(label: String, enabled: Boolean, colors: AppColorScheme, onC
     val upper = st == 4 || st == 5 || st == 7
     val shape: Shape = when (st) {
         4 -> RoundedCornerShape(2.dp)
-        5, 8 -> RectangleShape
+        5 -> RoundedCornerShape(14.dp)
+        8 -> RectangleShape
         6, 9 -> RoundedCornerShape(16.dp)
         else -> RoundedCornerShape(6.dp)
     }
@@ -1147,7 +1151,7 @@ fun SlipSkinPanel(
             border = classicBorder ?: BorderStroke(1.5.dp, colors.secondaryText), content = content
         )
         5 -> Surface(
-            modifier = modifier, shape = RectangleShape, color = colors.cardBackground,
+            modifier = modifier, shape = RoundedCornerShape(14.dp), color = colors.cardBackground,
             border = classicBorder ?: BorderStroke(2.dp, colors.primaryText), content = content
         )
         6, 9 -> Surface(
@@ -1169,7 +1173,8 @@ fun SlipSkinPanel(
 @Composable
 fun slipSkinDialogShape(): Shape = when (SlipCardStyle.style) {
     4 -> RoundedCornerShape(4.dp)
-    5, 8 -> RectangleShape
+    5 -> RoundedCornerShape(20.dp)
+    8 -> RectangleShape
     6, 9 -> RoundedCornerShape(24.dp)
     7 -> RoundedCornerShape(8.dp)
     else -> AlertDialogDefaults.shape
@@ -1185,7 +1190,8 @@ fun skinOn(): Boolean = SlipCardStyle.style >= SlipSkins.FIRST
 /** Az új stílusok kis sugarú alakja (a klasszikus stílusoknál a megadott alak). */
 fun skinShape(classic: Shape): Shape = when (SlipCardStyle.style) {
     4 -> RoundedCornerShape(2.dp)
-    5, 8 -> RectangleShape
+    5 -> RoundedCornerShape(12.dp)
+    8 -> RectangleShape
     6, 9 -> RoundedCornerShape(14.dp)
     7 -> RoundedCornerShape(6.dp)
     else -> classic
@@ -1218,7 +1224,8 @@ fun skinHeroBrush(classic: Brush): Brush = when (SlipCardStyle.style) {
 
 fun skinHeroShape(classic: Shape): Shape = when (SlipCardStyle.style) {
     4 -> RoundedCornerShape(6.dp)
-    5, 8 -> RectangleShape
+    5 -> RoundedCornerShape(14.dp)
+    8 -> RectangleShape
     6 -> RoundedCornerShape(22.dp)
     7 -> RoundedCornerShape(8.dp)
     9 -> RoundedCornerShape(20.dp)
