@@ -38,6 +38,10 @@ object CardHomeSettings {
     const val CUSTOM_INDEX = 12
     const val AUTO_INDEX = 13
 
+    const val SPORT_OFF = 0
+    const val SPORT_PITCH = 1
+    const val SPORT_SCOREBOARD = 2
+
     private const val PREFS = "tippscores_card_home"
 
     private fun c(hex: Long) = Color(hex)
@@ -60,6 +64,12 @@ object CardHomeSettings {
 
     var style by mutableIntStateOf(STYLE_CLASSIC)
         private set
+
+    /** Sportos téma: 0 = ki, 1 = Pálya, 2 = Eredményjelző (világos / sötét az app témája szerint). */
+    var sport by mutableIntStateOf(SPORT_OFF)
+        private set
+
+    val sportOn: Boolean get() = isCard && sport != SPORT_OFF
 
     var colorIndex by mutableIntStateOf(0)
         private set
@@ -138,12 +148,11 @@ object CardHomeSettings {
     fun paletteFor(isDark: Boolean): CardPalette {
         val key = (if (colorIndex in PALETTES.indices) colorIndex
         else if (colorIndex == AUTO_INDEX) 2000 + autoHue.toInt()
-        else 10_000_000 + customHue.toInt() * 10201 + Math.round(customSat * 100) * 101 + Math.round(customVal * 100)).toLong() * 4L + (if (isDark) 1 else 0) + (if (glassOn) 2 else 0)
+        else 10_000_000 + customHue.toInt() * 10201 + Math.round(customSat * 100) * 101 + Math.round(customVal * 100)).toLong() * 4L + (if (isDark) 1 else 0) + (if (glassOn) 2 else 0) + (if (sportOn) sport else 0) * 100_000_000_000L
         val keyFull = key * 101L + Math.round(glassAlpha * 100)
         val hit = cachePal
         if (hit != null && keyFull == cacheKey) return hit
-        val base = baseFor()
-        val solid = if (isDark) darkOf(base) else base
+        val solid = if (sportOn) sportPalette(isDark) else baseFor().let { if (isDark) darkOf(it) else it }
         val out = if (glassOn) glassOf(solid, isDark) else solid
         cacheKey = keyFull
         cachePal = out
@@ -177,6 +186,29 @@ object CardHomeSettings {
             text = p.text,
             sub = p.sub
         )
+    }
+
+    private val PITCH_LIGHT = CardPalette("Pálya", c(0xFF0B3D1E), c(0xFF15803D), c(0xFFB45309), c(0xFFE3F1E7), c(0xFFEEF7F0), c(0xFF0B3D1E), Color.White, Color.White, c(0xFF0B3D1E), c(0xFF4B7A5B))
+    private val PITCH_DARK = CardPalette("Pálya", c(0xFF062915), c(0xFF146B34), c(0xFFFFD60A), c(0xFF145C30), c(0xFF0B3D1E), c(0xFFFFD60A), c(0xFF0B3D1E), c(0xFF0F4A25), Color.White, c(0xFF9FD3AE))
+    private val SCORE_LIGHT = CardPalette("Eredményjelző", c(0xFF0A0A0F), c(0xFF24242F), c(0xFF3F6212), c(0xFFF0F0F2), c(0xFFF4F4F5), c(0xFFD4FF00), c(0xFF0A0A0F), Color.White, c(0xFF0A0A0F), c(0xFF71717A))
+    private val SCORE_DARK = CardPalette("Eredményjelző", c(0xFF111118), c(0xFF24242F), c(0xFFD4FF00), c(0xFF24242F), c(0xFF0A0A0F), c(0xFFD4FF00), c(0xFF0A0A0F), c(0xFF17171F), c(0xFFF4F4F5), c(0xFF8B8B99))
+
+    private fun sportPalette(isDark: Boolean): CardPalette = when {
+        sport == SPORT_PITCH && isDark -> PITCH_DARK
+        sport == SPORT_PITCH -> PITCH_LIGHT
+        isDark -> SCORE_DARK
+        else -> SCORE_LIGHT
+    }
+
+    /**
+     * A sportos téma „töltő” kiemelőszíne (gombok, aktív jelölők): fehér szöveggel is olvasható.
+     * A színkészlet neonos kiemelője csak kitöltésre jó, szövegnek nem.
+     */
+    fun sportAccent(): Color = when {
+        sport == SPORT_PITCH && dark -> Color(0xFF1F9D4D)
+        sport == SPORT_PITCH -> Color(0xFF0B3D1E)
+        dark -> Color(0xFF65A30D)
+        else -> Color(0xFF0A0A0F)
     }
 
     private fun baseFor(): CardPalette {
@@ -226,6 +258,7 @@ object CardHomeSettings {
         if (loaded) return
         val p = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         style = p.getInt("style", STYLE_CLASSIC)
+        sport = p.getInt("sport", SPORT_OFF)
         colorIndex = p.getInt("color", 0)
         customHue = p.getFloat("hue", 262f)
         customSat = p.getFloat("sat", 0.70f)
@@ -251,6 +284,11 @@ object CardHomeSettings {
     fun updateStyle(context: Context, value: Int) {
         style = value
         save(context) { putInt("style", value) }
+    }
+
+    fun updateSport(context: Context, value: Int) {
+        sport = value
+        save(context) { putInt("sport", value) }
     }
 
     fun updateColor(context: Context, value: Int) {
