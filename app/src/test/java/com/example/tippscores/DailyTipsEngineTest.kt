@@ -4,6 +4,7 @@ import com.example.tippscores.domain.AdvisorGroup
 import com.example.tippscores.domain.AdvisorPick
 import com.example.tippscores.domain.DailyTipsEngine
 import com.example.tippscores.domain.DtLevel
+import com.example.tippscores.domain.DtTuner
 import com.example.tippscores.domain.DtLogged
 import com.example.tippscores.domain.DtTrack
 import com.example.tippscores.domain.LeagueTier
@@ -193,5 +194,52 @@ class DailyTipsEngineTest {
         // egységtét: +1,0 és -1,0 = 0
         assertEquals(0.0, t.yieldPercent!!, 1e-9)
         assertTrue(t.verdict.contains("Kevés"))
+    }
+
+    @Test
+    fun tunerRaisesThresholdForUnderperformingGroup() {
+        val list = (1..25).map { logged(0.65, it <= 12, 0.0, it) }
+        val tuning = DtTuner.of(list)
+        assertEquals(0.10, tuning.bump["OU25"]!!, 1e-9)
+        assertEquals(1, tuning.notes.size)
+    }
+
+    @Test
+    fun tunerLeavesSmallOrHealthySamplesAlone() {
+        val small = (1..10).map { logged(0.65, false, 0.0, it) }
+        assertTrue(DtTuner.of(small).bump.isEmpty())
+        val healthy = (1..30).map { logged(0.65, it <= 20, 0.0, it) }
+        assertTrue(DtTuner.of(healthy).bump.isEmpty())
+    }
+
+    @Test
+    fun bumpRaisesTheProbabilityThreshold() {
+        val p = pick("m1", 0.72)
+        assertEquals(1, DailyTipsEngine.build(listOf(p), DtLevel.SAFE, ids("m1"), { null }).tips.size)
+        assertTrue(DailyTipsEngine.build(listOf(p), DtLevel.SAFE, ids("m1"), { null }, bump = { 0.05 }).tips.isEmpty())
+    }
+
+    @Test
+    fun bucketsNeedAtLeastFiveSettledTips() {
+        val few = (1..4).map { logged(0.65, true, 0.0, it) }
+        assertTrue(DtTuner.buckets(few).isEmpty())
+        val enough = (1..6).map { logged(0.65, it <= 4, 0.0, it) }
+        val b = DtTuner.buckets(enough).single()
+        assertEquals(6, b.n)
+        assertEquals(4 * 100.0 / 6, b.hitPercent, 1e-9)
+    }
+
+    @Test
+    fun closingLineValueIsMeasuredOnlyWithRealSecondMeasurement() {
+        val hour = 3_600_000L
+        val list = listOf(
+            logged(0.6, null, 2.0, 1).copy(closeOdd = 1.8, closeAt = 1_000L + hour),
+            logged(0.6, null, 2.0, 2).copy(closeOdd = 2.2, closeAt = 1_000L + hour),
+            logged(0.6, null, 2.0, 3).copy(closeOdd = 1.5, closeAt = 1_000L + 60_000L)
+        )
+        val t = DtTrack.of(list)
+        assertEquals(2, t.clvCount)
+        assertEquals(1, t.clvBeat)
+        assertEquals(((2.0 / 1.8 - 1.0) + (2.0 / 2.2 - 1.0)) / 2.0 * 100.0, t.clvAvgPercent!!, 1e-9)
     }
 }
