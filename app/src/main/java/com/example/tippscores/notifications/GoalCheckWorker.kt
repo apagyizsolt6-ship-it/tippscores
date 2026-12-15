@@ -44,6 +44,17 @@ class GoalCheckWorker(
                 e.printStackTrace()
             }
 
+            // Napi tippek: új tipp értesítés a kiválasztott szinten (saját hibakezeléssel)
+            try {
+                com.example.tippscores.data.local.ApiCallBreakdown.tag("Háttér: Napi tippek") {
+                    DailyTipsNotifier.run(applicationContext)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+
             // Fibonacci-emlékeztető (naponta egyszer, saját hibakezeléssel)
             try {
                 FibReminder.run(applicationContext)
