@@ -2,6 +2,7 @@ package com.example.tippscores.data.local
 
 import android.content.Context
 import com.example.tippscores.data.model.Match
+import com.example.tippscores.domain.AdvisorPick
 import com.example.tippscores.domain.AdvisorSettle
 import com.example.tippscores.domain.DtLevel
 import com.example.tippscores.domain.DtLogged
@@ -56,7 +57,12 @@ class DailyTipLogStore(context: Context) {
      * Az új tippek naplózása (csak a még nem látottak; az első esély és szorzó marad).
      * @return a most először naplózott tippek
      */
-    fun logShown(level: DtLevel, tips: List<DtTip>, now: Long = System.currentTimeMillis()): List<DtTip> {
+    fun logShown(
+        level: DtLevel,
+        tips: List<DtTip>,
+        now: Long = System.currentTimeMillis(),
+        oddKeyOf: (AdvisorPick) -> String? = { null }
+    ): List<DtTip> {
         if (tips.isEmpty()) return emptyList()
         val map = LinkedHashMap<String, DtLogged>()
         all().forEach { map[it.key] = it }
@@ -68,7 +74,8 @@ class DailyTipLogStore(context: Context) {
             map[k] = DtLogged(
                 key = k, level = level.name, matchId = p.matchId, league = p.leagueLabel,
                 home = p.home, away = p.away, group = p.group.key, label = p.label,
-                prob = p.prob, quality = p.quality, odd = t.odd ?: 0.0, valued = t.valued, createdAt = now
+                prob = p.prob, quality = p.quality, odd = t.odd ?: 0.0, valued = t.valued, createdAt = now,
+                oddKey = if (t.odd != null) oddKeyOf(p) else null
             )
             added += t
         }
@@ -77,13 +84,16 @@ class DailyTipLogStore(context: Context) {
     }
 
     /** A lejátszott meccsek alapján kiértékeli a nyitott tippeket. @return igaz, ha változott valami */
-    fun settle(matches: List<Match>): Boolean {
+    fun settle(matches: List<Match>): Boolean = settleNew(matches).isNotEmpty()
+
+    /** Mint a [settle], de visszaadja a most lezárt tippeket (az eredmény-értesítéshez). */
+    fun settleNew(matches: List<Match>): List<DtLogged> {
         val current = all()
-        if (current.none { !it.isSettled }) return false
+        if (current.none { !it.isSettled }) return emptyList()
         val finished = matches.filter { ListFilter.isFinished(it) && it.homeScore != null && it.awayScore != null }
             .associateBy { it.id }
-        if (finished.isEmpty()) return false
-        var changed = false
+        if (finished.isEmpty()) return emptyList()
+        val newly = ArrayList<DtLogged>()
         val updated = current.map { e ->
             if (e.isSettled) return@map e
             val m = finished[e.matchId] ?: return@map e
@@ -92,9 +102,34 @@ class DailyTipLogStore(context: Context) {
             val rec = TeamStatPriors.recordFor(e.matchId)
             val result = AdvisorSettle.evaluate(pickKey, m.homeScore!!, m.awayScore!!, rec)
             if (result == null) e else {
-                changed = true
-                e.copy(result = result)
+                val done = e.copy(result = result)
+                newly += done
+                done
             }
+        }
+        if (newly.isNotEmpty()) save(updated)
+        return newly
+    }
+
+    /**
+     * A még el nem kezdődött meccsek nyitott, szorzós tippjeinek zárószorzó-követése: a legutóbbi mért szorzót
+     * eltárolja. A kezdés után már nem módosul, így a „záró” a kezdéshez legközelebbi mérés.
+     * @return igaz, ha változott valami
+     */
+    fun updateClosing(
+        upcomingIds: Set<String>,
+        latest: (matchId: String, oddKey: String) -> Double?,
+        now: Long = System.currentTimeMillis()
+    ): Boolean {
+        val current = all()
+        var changed = false
+        val updated = current.map { e ->
+            val k = e.oddKey
+            if (e.isSettled || k == null || e.odd <= 1.0 || e.matchId !in upcomingIds) return@map e
+            val l = latest(e.matchId, k)
+            if (l == null || l <= 1.0 || l == e.closeOdd) return@map e
+            changed = true
+            e.copy(closeOdd = l, closeAt = now)
         }
         if (changed) save(updated)
         return changed
