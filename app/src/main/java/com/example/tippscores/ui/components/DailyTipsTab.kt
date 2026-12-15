@@ -327,7 +327,7 @@ fun DailyTipsTab(
         item(key = "foot") {
             Text(
                 "A lista statisztikai becslés, nem garancia. A Tippmix árrése a szorzókban benne van; " +
-                    "a „Csak esély” tippnél nincs mért szorzó, ott értéket nem állítunk. Csak annyit játssz, amennyit megengedhetsz magadnak.",
+                    "a „Csak esély” tippnél nincs mért szorzó, ott értéket nem állítunk. Az „eltér a piactól” jelzés azt mutatja, hogy a modell sokkal jobbnak látja a tippet a piacnál: ilyenkor óvatosan. Csak annyit játssz, amennyit megengedhetsz magadnak.",
                 color = colors.tertiaryText,
                 fontSize = 10.sp,
                 lineHeight = 14.sp,
@@ -516,6 +516,8 @@ private fun DtTipCard(tip: DtTip, isNew: Boolean, open: Boolean, onToggle: () ->
                     Text(dtPct(p.prob), color = colors.primaryText, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                     if (tip.odd != null) {
                         Text("szorzó " + dtOdd(tip.odd), color = colors.secondaryText, fontSize = 11.sp)
+                    } else if (tip.estOdd != null) {
+                        Text("≈ " + dtOdd(tip.estOdd) + " becsült", color = colors.tertiaryText, fontSize = 11.sp)
                     }
                 }
             }
@@ -527,6 +529,7 @@ private fun DtTipCard(tip: DtTip, isNew: Boolean, open: Boolean, onToggle: () ->
                     } else {
                         DtPill("Csak esély", colors.secondaryText, colors.chipBackground)
                     }
+                    if (tip.suspicious) DtPill("eltér a piactól", DtWarn, DtWarn.copy(alpha = 0.14f))
                     DtPill(p.tier.label, tierColor, tierColor.copy(alpha = 0.14f))
                     DtPill(p.group.label, colors.secondaryText, colors.chipBackground)
                     if (isNew) DtPill("új", DtBad, DtBad.copy(alpha = 0.14f))
@@ -546,6 +549,24 @@ private fun DtTipCard(tip: DtTip, isNew: Boolean, open: Boolean, onToggle: () ->
                     color = colors.primaryText,
                     fontSize = 11.sp
                 )
+                if (tip.marketProb != null) {
+                    Text(
+                        "A piac szerint: " + dtPct(tip.marketProb) + ", a modell szerint: " + dtPct(p.prob) +
+                            (if (tip.ev != null) ". A hozam a kettő átlagából számolt" +
+                                (if (tip.rawEv != null) " (csak a modellel: " + dtSigned(tip.rawEv) + ")" else "") else ""),
+                        color = if (tip.suspicious) DtWarn else colors.secondaryText,
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp
+                    )
+                }
+                if (tip.estOdd != null) {
+                    Text(
+                        "A szorzó becsült (az 1X2 szorzókból), mért kétesély-szorzó nincs: értéket nem állítunk.",
+                        color = colors.secondaryText,
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp
+                    )
+                }
                 p.reasons.take(4).forEach { r ->
                     Text("• $r", color = colors.secondaryText, fontSize = 11.sp, lineHeight = 15.sp)
                 }
