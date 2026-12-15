@@ -77,7 +77,12 @@ data class DtCombo(val legs: List<DtTip>) {
     val fairOdd: Double get() = 1.0 / prob.coerceIn(0.001, 1.0)
 }
 
-data class DtResult(val tips: List<DtTip>, val combo: DtCombo?)
+data class DtResult(
+    val tips: List<DtTip>,
+    val combo: DtCombo?,
+    /** Az önhangolás megjegyzései (mely piacon szigorodott a küszöb és miért). */
+    val notes: List<String> = emptyList()
+)
 
 object DailyTipsEngine {
 
@@ -100,6 +105,7 @@ object DailyTipsEngine {
      * @param groupFactor mért megbízhatósági szorzó piaconként (1,0 = nem módosít)
      * @param estimatedOddOf becsült szorzó, ha mért nincs (pl. kétesély az 1X2-ből); nem számít értékesnek
      * @param marketProbOf a piac árrés nélküli esélye a mért szorzókból (a hozam a modell és a piac átlagából számolódik)
+     * @param bump az önhangolás: ennyivel szigorúbb az esélyküszöb az ígéret alatt teljesítő piacon
      */
     fun build(
         picks: List<AdvisorPick>,
@@ -109,7 +115,8 @@ object DailyTipsEngine {
         kept: Set<String> = emptySet(),
         groupFactor: (AdvisorGroup) -> Double = { 1.0 },
         estimatedOddOf: (AdvisorPick) -> Double? = { null },
-        marketProbOf: (AdvisorPick) -> Double? = { null }
+        marketProbOf: (AdvisorPick) -> Double? = { null },
+        bump: (AdvisorGroup) -> Double = { 0.0 }
     ): DtResult {
         val candidates = ArrayList<DtTip>()
         for (p in picks) {
@@ -117,7 +124,7 @@ object DailyTipsEngine {
             val isKept = p.fullKey in kept
             val measured = oddOf(p)
             val estimated = if (measured == null) estimatedOddOf(p) else null
-            val tip = evaluate(p, level, measured, estimated, marketProbOf(p), isKept, groupFactor(p.group)) ?: continue
+            val tip = evaluate(p, level, measured, estimated, marketProbOf(p), isKept, groupFactor(p.group), bump(p.group)) ?: continue
             candidates += tip
         }
 
@@ -144,13 +151,14 @@ object DailyTipsEngine {
         compareByDescending<DtTip> { it.score }.thenBy { it.key }
 
     private fun evaluate(
-        p: AdvisorPick, level: DtLevel, odd: Double?, est: Double?, marketProb: Double?, kept: Boolean, factor: Double
+        p: AdvisorPick, level: DtLevel, odd: Double?, est: Double?, marketProb: Double?, kept: Boolean, factor: Double,
+        bump: Double
     ): DtTip? {
         val pm = if (kept) KEEP_PROB_MARGIN else 0.0
         val om = if (kept) KEEP_ODD_MARGIN else 0.0
         val em = if (kept) KEEP_EV_MARGIN else 0.0
 
-        if (p.prob < level.minProb - pm || p.prob >= level.maxProb + pm) return null
+        if (p.prob < level.minProb + bump - pm || p.prob >= level.maxProb + pm) return null
         if (p.quality < level.minQuality) return null
         if (p.leagueTier == LeagueTier.MINOR && !level.allowMinor) return null
         val isCount = p.group == AdvisorGroup.CORNERS || p.group == AdvisorGroup.CARDS
@@ -211,7 +219,13 @@ data class DtLogged(
     val odd: Double,
     val valued: Boolean,
     val createdAt: Long,
-    val result: Boolean? = null
+    val result: Boolean? = null,
+    /** A szorzónapló kulcsa („piac|kimenetel”), amin a tipp szorzója követhető; null, ha nincs. */
+    val oddKey: String? = null,
+    /** A kezdéshez legközelebb mért szorzó ugyanezen a piacon; 0 = nincs második mérés. */
+    val closeOdd: Double = 0.0,
+    /** A zárószorzó mérésének ideje. */
+    val closeAt: Long = 0L
 ) {
     val isSettled: Boolean get() = result != null
 }
@@ -224,7 +238,13 @@ data class DtTrack(
     /** Hány lezárt tippnél volt szorzó (a hozam ezekből számolódik). */
     val oddsCount: Int,
     /** Hozam a feltett tétre (százalék), egységtéttel; null, ha nincs szorzós tipp. */
-    val yieldPercent: Double?
+    val yieldPercent: Double?,
+    /** Zárószorzó-követés: hány tippnél van kiajánláskori és a kezdéshez közeli szorzó is. */
+    val clvCount: Int = 0,
+    /** Ezek közül hánynál volt a kiajánláskori szorzó jobb (nagyobb) a zárónál. */
+    val clvBeat: Int = 0,
+    /** A kiajánláskori és a záró szorzó átlagos eltérése százalékban (pozitív = jobb árat kaptál). */
+    val clvAvgPercent: Double? = null
 ) {
     val hitPercent: Double get() = if (settled == 0) 0.0 else hits * 100.0 / settled
 
@@ -240,7 +260,28 @@ data class DtTrack(
             }
         }
 
+    /** A zárószorzó-követés egy mondatban; null, ha még nincs elég mérés. */
+    val clvText: String?
+        get() {
+            val avg = clvAvgPercent ?: return null
+            if (clvCount < 5) return null
+            val share = clvBeat * 100.0 / clvCount
+            val meaning = when {
+                clvCount < 15 -> "kevés mérés, még nem mérvadó"
+                avg > 1.0 -> "a piac a tippek felé mozdult: a modell a piac előtt jár"
+                avg < -1.0 -> "a piac a tippek ellen mozdult: a szorzó a kiajánlás után romlott"
+                else -> "a szorzó nem mozdult érdemben"
+            }
+            return String.format(
+                Locale.US, "Zárószorzó-követés: a tippek %.0f%%-ánál jobb volt a kiajánláskori szorzó a zárónál (átlag %+.1f%%, %d tipp): %s",
+                share, avg, clvCount, meaning
+            )
+        }
+
     companion object {
+        /** A kiajánlás és a záró mérés között legalább ennyinek kell eltelnie, hogy ne zajt mérjünk. */
+        const val CLV_MIN_GAP_MS = 30L * 60 * 1000
+
         fun of(entries: List<DtLogged>): DtTrack {
             val settled = entries.filter { it.isSettled }
             var staked = 0.0
@@ -253,13 +294,81 @@ data class DtTrack(
                     profit += if (e.result == true) e.odd - 1.0 else -1.0
                 }
             }
+            var clvCount = 0
+            var clvBeat = 0
+            var clvSum = 0.0
+            entries.forEach { e ->
+                if (e.odd > 1.0 && e.closeOdd > 1.0 && e.closeAt - e.createdAt >= CLV_MIN_GAP_MS) {
+                    val c = e.odd / e.closeOdd - 1.0
+                    clvCount++
+                    clvSum += c
+                    if (c > 0.0) clvBeat++
+                }
+            }
             return DtTrack(
                 settled = settled.size,
                 hits = settled.count { it.result == true },
                 avgProb = if (settled.isEmpty()) 0.0 else settled.map { it.prob }.average(),
                 oddsCount = oddsCount,
-                yieldPercent = if (staked > 0.0) profit / staked * 100.0 else null
+                yieldPercent = if (staked > 0.0) profit / staked * 100.0 else null,
+                clvCount = clvCount,
+                clvBeat = clvBeat,
+                clvAvgPercent = if (clvCount > 0) clvSum / clvCount * 100.0 else null
             )
         }
+    }
+}
+
+/** Egy esélysáv mért teljesítménye. */
+data class DtBucket(val label: String, val n: Int, val hitPercent: Double, val promisedPercent: Double)
+
+/** Az önhangolás eredménye: piaconkénti küszöbemelés és a magyarázó megjegyzések. */
+data class DtTuning(val bump: Map<String, Double>, val notes: List<String>)
+
+object DtTuner {
+    private const val MIN_N = 20
+
+    /** Piaconként (minden szintet együtt nézve): ha az ígéret alatt teljesít, szigorúbb küszöb. */
+    fun of(entries: List<DtLogged>): DtTuning {
+        val bump = HashMap<String, Double>()
+        val notes = ArrayList<String>()
+        val byGroup = entries.filter { it.isSettled }.groupBy { it.group }
+        for ((g, list) in byGroup) {
+            if (list.size < MIN_N) continue
+            val hit = list.count { it.result == true }.toDouble() / list.size
+            val promised = list.map { it.prob }.average()
+            val gap = hit - promised
+            val b = when {
+                gap <= -0.15 -> 0.10
+                gap <= -0.08 -> 0.05
+                else -> 0.0
+            }
+            if (b <= 0.0) continue
+            bump[g] = b
+            val name = AdvisorGroup.values().firstOrNull { it.key == g }?.label ?: g
+            notes += String.format(
+                Locale.US, "%s: az ígéret alatt teljesít (találat %.0f%%, ígért %.0f%%, %d tipp), az esélyküszöb +%.0f pont",
+                name, hit * 100.0, promised * 100.0, list.size, b * 100.0
+            )
+        }
+        return DtTuning(bump, notes)
+    }
+
+    /** Esélysávonkénti találati arány az ígérthez mérve (csak a legalább 5 lezárt tippes sávok). */
+    fun buckets(entries: List<DtLogged>): List<DtBucket> {
+        val edges = listOf(0.40 to 0.50, 0.50 to 0.60, 0.60 to 0.70, 0.70 to 1.01)
+        val settled = entries.filter { it.isSettled }
+        val out = ArrayList<DtBucket>()
+        for ((lo, hi) in edges) {
+            val list = settled.filter { it.prob >= lo && it.prob < hi }
+            if (list.size < 5) continue
+            val label = if (hi > 1.0) "70% fölött" else String.format(Locale.US, "%.0f–%.0f%%", lo * 100.0, hi * 100.0)
+            out += DtBucket(
+                label, list.size,
+                list.count { it.result == true } * 100.0 / list.size,
+                list.map { it.prob }.average() * 100.0
+            )
+        }
+        return out
     }
 }
