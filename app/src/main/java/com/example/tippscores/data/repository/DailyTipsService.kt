@@ -11,6 +11,8 @@ import com.example.tippscores.domain.BetMarkets
 import com.example.tippscores.domain.DailyTipsEngine
 import com.example.tippscores.domain.DtLevel
 import com.example.tippscores.domain.DtResult
+import com.example.tippscores.domain.DtTuner
+import com.example.tippscores.domain.DtTuning
 
 /**
  * A Napi tippek összerakása az alkalmazásban tárolt adatokból: az Esélyes motor tippjei, a mért szorzók
@@ -37,6 +39,19 @@ object DailyTipsService {
         val o = p.slipOutcome
         return if (m != null && o != null) m to o else null
     }
+
+    /** A tipp szorzójának kulcsa a szorzónaplóban („piac|kimenetel”); null, ha nincs ilyen piac. */
+    fun oddKey(p: AdvisorPick): String? = marketOf(p)?.let { OddsHistoryStore.key(it.first, it.second) }
+
+    /** Egy meccs egy piaci kimenetelének legutóbb mért szorzója; null, ha nincs. */
+    fun latestOdd(context: Context, matchId: String, oddKey: String): Double? =
+        try {
+            OddsHistoryStore.points(context, matchId).asReversed()
+                .firstNotNullOfOrNull { it.odds[oddKey] }
+                ?.takeIf { it > 1.0 }
+        } catch (_: Exception) {
+            null
+        }
 
     private fun latestWith(history: List<OddsPoint>, key: String): OddsPoint? =
         history.asReversed().firstOrNull { (it.odds[key] ?: 0.0) > 1.0 }
@@ -123,7 +138,14 @@ object DailyTipsService {
         } catch (_: Exception) {
             emptyMap()
         }
-        return DailyTipsEngine.build(
+        // Önhangolás: az elmúlt 45 nap lezárt napi tippjeiből, piaconként (minden szinttel együtt)
+        val tuning = try {
+            val from = System.currentTimeMillis() - 45L * 24 * 60 * 60 * 1000
+            DtTuner.of(DailyTipLogStore(app).all().filter { it.createdAt >= from })
+        } catch (_: Exception) {
+            DtTuning(emptyMap(), emptyList())
+        }
+        val built = DailyTipsEngine.build(
             picks = picks,
             level = level,
             upcomingIds = upcomingIds,
@@ -131,7 +153,9 @@ object DailyTipsService {
             kept = kept,
             groupFactor = { g -> factors[g.key] ?: 1.0 },
             estimatedOddOf = estimatedOddOf,
-            marketProbOf = marketProbOf
+            marketProbOf = marketProbOf,
+            bump = { g -> tuning.bump[g.key] ?: 0.0 }
         )
+        return built.copy(notes = tuning.notes)
     }
 }
