@@ -153,11 +153,12 @@ private fun TipsSection(
 ) {
     val colors = LocalAppColors.current
     var modeRaw by rememberSaveable { mutableIntStateOf(0) }
-    // A belső módok: 0 = értékes, 1 = saját tippjáték, 2 = esélyes (a kijelzett sorrend más)
+    // A belső módok: 0 = értékes, 1 = saját tippjáték, 2 = esélyes, 3 = napi tippek (a kijelzett sorrend más)
     val allModes = listOf(
         Triple(0, "💎 Értékes", com.example.tippscores.data.local.UiLayout.TIPS_MODE_VALUE),
+        Triple(3, "⭐ Napi", com.example.tippscores.data.local.UiLayout.TIPS_MODE_DAILY),
         Triple(2, "🎯 Esélyes", com.example.tippscores.data.local.UiLayout.TIPS_MODE_ADV),
-        Triple(1, "📝 Saját tippjáték", com.example.tippscores.data.local.UiLayout.TIPS_MODE_OWN)
+        Triple(1, "📝 Saját", com.example.tippscores.data.local.UiLayout.TIPS_MODE_OWN)
     ).filter { com.example.tippscores.data.local.UiLayout.visible(it.third) }
     // Ha a kiválasztott mód el van rejtve, az első látható mód jelenik meg
     val mode = if (allModes.any { it.first == modeRaw }) modeRaw else allModes.firstOrNull()?.first ?: modeRaw
@@ -180,6 +181,15 @@ private fun TipsSection(
                 com.example.tippscores.ui.components.DayScoped(day) { dayMatches, dayOffset ->
                     ValueTipsTab(
                         matches = dayMatches,
+                        slipVersion = slipVersion,
+                        onSlipChanged = onSlipChanged
+                    )
+                }
+            } else if (m == 3) {
+                com.example.tippscores.ui.components.DayScoped(day) { dayMatches, dayOffset ->
+                    com.example.tippscores.ui.components.DailyTipsTab(
+                        matches = dayMatches,
+                        dayOffset = dayOffset,
                         slipVersion = slipVersion,
                         onSlipChanged = onSlipChanged
                     )
