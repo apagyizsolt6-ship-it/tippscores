@@ -48,12 +48,17 @@ import com.example.tippscores.data.local.DailyTipLogStore
 import com.example.tippscores.data.localization.TeamNames
 import com.example.tippscores.data.model.Match
 import com.example.tippscores.data.repository.AdvisorService
+import com.example.tippscores.data.repository.DailyOddsRefresher
 import com.example.tippscores.data.repository.DailyTipsService
+import com.example.tippscores.domain.AdvisorSettle
+import com.example.tippscores.domain.DtBucket
 import com.example.tippscores.domain.DtCombo
 import com.example.tippscores.domain.DtLevel
+import com.example.tippscores.domain.DtLogged
 import com.example.tippscores.domain.DtResult
 import com.example.tippscores.domain.DtTip
 import com.example.tippscores.domain.DtTrack
+import com.example.tippscores.domain.DtTuner
 import com.example.tippscores.domain.ListFilter
 import com.example.tippscores.domain.QualityTier
 import com.example.tippscores.notifications.OddsAlertChecker
@@ -82,7 +87,33 @@ private fun dtSigned(v: Double): String =
     (if (v >= 0) "+" else "") + String.format(Locale.US, "%.0f%%", v * 100.0)
 
 /** A fül egy képe: a lista, az „új” tippek kulcsai és a szint mért teljesítménye. */
-private class DtView(val result: DtResult, val newKeys: Set<String>, val track: DtTrack)
+private class DtView(
+    val result: DtResult,
+    val newKeys: Set<String>,
+    val track: DtTrack,
+    val buckets: List<DtBucket>,
+    /** A mai napon kiajánlott, de már elkezdődött meccsek tippjei (élő állapothoz és eredményhez). */
+    val started: List<DtLogged>
+)
+
+/** A még el nem kezdődött meccsek azonosítói (a mai napon a kezdési idő is számít). */
+private fun dtUpcomingIds(matches: List<Match>, dayOffset: Int): Set<String> {
+    val cal = Calendar.getInstance()
+    return matches.filter {
+        ListFilter.isUpcoming(it) && run {
+            val mins = ListFilter.minutesToStart(it, cal, dayOffset == 0)
+            mins == null || mins > 0
+        }
+    }.map { it.id }.toSet()
+}
+
+private fun dtStartOfToday(): Long =
+    Calendar.getInstance().apply {
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }.timeInMillis
 
 /**
  * Napi tippek: a nap összes meccsének összes piacából három kockázati szinten szűrt, folyamatosan frissülő lista.
@@ -136,7 +167,14 @@ fun DailyTipsTab(
         if (matches.isEmpty()) return@LaunchedEffect
         loading = true
         try {
-            result = AdvisorService.run(context, matches, force = false)
+            val r = AdvisorService.run(context, matches, force = false)
+            result = r
+            tick++
+            // A jelöltek szorzóinak mérése (bajnokságonként egy kérés): ettől több tipp kap mért szorzót
+            val measured = withContext(Dispatchers.IO) {
+                DailyOddsRefresher.run(context, r.picks, dtUpcomingIds(matches, dayOffset))
+            }
+            if (measured > 0) tick++
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -149,18 +187,14 @@ fun DailyTipsTab(
     LaunchedEffect(result, levelIndex, tick, matches) {
         val r = result ?: return@LaunchedEffect
         val out = withContext(Dispatchers.Default) {
-            val cal = Calendar.getInstance()
-            val ids = matches.filter {
-                ListFilter.isUpcoming(it) && run {
-                    val mins = ListFilter.minutesToStart(it, cal, dayOffset == 0)
-                    mins == null || mins > 0
-                }
-            }.map { it.id }.toSet()
+            val ids = dtUpcomingIds(matches, dayOffset)
             val res = DailyTipsService.compute(context, r.picks, ids, level)
             val store = DailyTipLogStore(context)
             val now = System.currentTimeMillis()
             val firstBefore = store.firstToday(level, now)
-            store.logShown(level, res.tips, now)
+            store.logShown(level, res.tips, now) { DailyTipsService.oddKey(it) }
+            // Zárószorzó-követés: a kezdés előtti legutóbbi mért szorzó eltárolása
+            store.updateClosing(ids, { id, k -> DailyTipsService.latestOdd(context, id, k) }, now)
             store.settle(matches)
             // „Új”: a nap első kiajánlása után megjelent, legfeljebb 3 órája látott tipp
             val first = if (firstBefore > 0L) firstBefore else now
@@ -168,7 +202,12 @@ fun DailyTipsTab(
                 .filter { it.createdAt > first + 5 * 60_000L && now - it.createdAt < 3 * 3_600_000L }
                 .map { it.key.substringAfter('|') }
                 .toSet()
-            DtView(res, fresh, DtTrack.of(store.recent(level, 30, now)))
+            val levelEntries = store.recent(level, 30, now)
+            val dayStart = dtStartOfToday()
+            val started = if (dayOffset != 0) emptyList<DtLogged>() else
+                levelEntries.filter { it.createdAt >= dayStart && it.matchId !in ids }
+                    .sortedWith(compareBy<DtLogged> { it.isSettled }.thenByDescending { it.prob })
+            DtView(res, fresh, DtTrack.of(levelEntries), DtTuner.buckets(levelEntries), started)
         }
         view = out
         updatedAt = System.currentTimeMillis()
@@ -217,7 +256,7 @@ fun DailyTipsTab(
         }
 
         item(key = "track") {
-            DtTrackCard(v?.track)
+            DtTrackCard(v?.track, v?.buckets.orEmpty(), v?.result?.notes.orEmpty())
         }
 
         val combo = v?.result?.combo
@@ -290,6 +329,13 @@ fun DailyTipsTab(
                         }
                     }
                 )
+            }
+        }
+
+        val started = v?.started.orEmpty()
+        if (started.isNotEmpty()) {
+            item(key = "started") {
+                DtStartedCard(started, matches)
             }
         }
 
@@ -381,7 +427,7 @@ private fun DtMetric(value: String, label: String, tint: Color, modifier: Modifi
 }
 
 @Composable
-private fun DtTrackCard(track: DtTrack?) {
+private fun DtTrackCard(track: DtTrack?, buckets: List<DtBucket>, notes: List<String>) {
     val colors = LocalAppColors.current
     DtCard {
         Text("Eredménykövetés, utolsó 30 nap", color = colors.secondaryText, fontSize = 11.sp)
@@ -419,7 +465,93 @@ private fun DtTrackCard(track: DtTrack?) {
                     fontSize = 11.sp
                 )
             }
+            if (buckets.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Text("Esélysávonként (találat / ígért)", color = colors.secondaryText, fontSize = 11.sp)
+                buckets.forEach { b ->
+                    val off = b.hitPercent - b.promisedPercent
+                    val c = when {
+                        b.n < 15 -> colors.primaryText
+                        off < -8.0 -> DtBad
+                        off < -4.0 -> DtWarn
+                        else -> colors.primaryText
+                    }
+                    Row(modifier = Modifier.fillMaxWidth().padding(top = 2.dp)) {
+                        Text(b.label, color = colors.primaryText, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                        Text(
+                            String.format(Locale.US, "%.0f%% / %.0f%%", b.hitPercent, b.promisedPercent) + "  (" + b.n + " db)",
+                            color = c,
+                            fontSize = 11.sp
+                        )
+                    }
+                }
+            }
         }
+        val clv = track?.clvText
+        if (clv != null) {
+            Spacer(Modifier.height(8.dp))
+            Text(clv, color = colors.secondaryText, fontSize = 11.sp, lineHeight = 15.sp)
+        }
+        notes.forEach { n ->
+            Spacer(Modifier.height(6.dp))
+            Text("Önhangolás: $n", color = DtWarn, fontSize = 11.sp, lineHeight = 15.sp)
+        }
+    }
+}
+
+@Composable
+private fun DtStartedCard(entries: List<DtLogged>, matches: List<Match>) {
+    val colors = LocalAppColors.current
+    val byId = remember(matches) { matches.associateBy { it.id } }
+    DtCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Már elkezdődött", color = colors.primaryText, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            val won = entries.count { it.result == true }
+            val lost = entries.count { it.result == false }
+            Text(
+                (if (won > 0) "$won bejött" else "") + (if (won > 0 && lost > 0) " • " else "") + (if (lost > 0) "$lost elbukott" else ""),
+                color = colors.secondaryText,
+                fontSize = 11.sp
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        entries.forEach { e ->
+            val m = byId[e.matchId]
+            val h = m?.homeScore
+            val a = m?.awayScore
+            val pickKey = e.key.split('|', limit = 3).getOrNull(2)
+            val nowState: Boolean? =
+                if (h != null && a != null && pickKey != null) AdvisorSettle.evaluate(pickKey, h, a, null) else null
+            val (stateText, stateColor) = when {
+                e.result == true -> "✓ bejött" to DtGood
+                e.result == false -> "✗ elbukott" to DtBad
+                m != null && ListFilter.isFinished(m) -> "kiértékelés alatt" to colors.secondaryText
+                nowState == true -> "most áll" to DtGood
+                nowState == false -> "most nem áll" to DtWarn
+                else -> "folyamatban" to colors.secondaryText
+            }
+            Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(e.label, color = colors.primaryText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text(
+                        TeamNames.display(e.home) + " – " + TeamNames.display(e.away) +
+                            (if (h != null && a != null) "  $h–$a" else "") +
+                            (if (m != null && m.isLive && e.result == null) "  " + m.status else ""),
+                        color = colors.secondaryText,
+                        fontSize = 11.sp,
+                        maxLines = 1
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                DtPill(stateText, stateColor, stateColor.copy(alpha = 0.14f))
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "A „most áll” az aktuális állás szerinti helyzet, a meccs végéig változhat.",
+            color = colors.tertiaryText,
+            fontSize = 10.sp
+        )
     }
 }
 
