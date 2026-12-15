@@ -148,6 +148,7 @@ object UiLayout {
     const val ROW_FORECAST = "row_forecast"
     const val TIPS_MODE_VALUE = "tips_mode_value"
     const val TIPS_MODE_ADV = "tips_mode_adv"
+    const val TIPS_MODE_DAILY = "tips_mode_daily"
     const val TIPS_MODE_OWN = "tips_mode_own"
     const val TIPS_V_INFO = "tips_v_info"
     const val TIPS_V_CONFIG = "tips_v_config"
@@ -224,6 +225,7 @@ object UiLayout {
         ), scope = "live"),
         UiGroup("💎 Tippek fül", listOf(
             UiItem(TIPS_MODE_VALUE, "„Értékes” gomb"),
+            UiItem(TIPS_MODE_DAILY, "„Napi” gomb"),
             UiItem(TIPS_MODE_ADV, "„Esélyes” gomb"),
             UiItem(TIPS_MODE_OWN, "„Saját tippjáték” gomb"),
             UiItem(TIPS_V_INFO, "Értékes: leírás és Keresés újra"),

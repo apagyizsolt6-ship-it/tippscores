@@ -206,6 +206,21 @@ class ApiPreferences(context: Context) {
         get() = prefs.getBoolean("advisor_morning_notify", false)
         set(value) = prefs.edit().putBoolean("advisor_morning_notify", value).apply()
 
+    /** Értesítés a Napi tippek fül új tippjeiről (a kiválasztott szinten). */
+    var dailyTipsNotify: Boolean
+        get() = prefs.getBoolean("daily_tips_notify", false)
+        set(value) = prefs.edit().putBoolean("daily_tips_notify", value).apply()
+
+    /** A Napi tippek kiválasztott szintje (0 = biztonságos, 1 = kiegyensúlyozott, 2 = merész). */
+    var dailyTipsLevel: Int
+        get() = prefs.getInt("daily_tips_level", 1)
+        set(value) = prefs.edit().putInt("daily_tips_level", value.coerceIn(0, 2)).apply()
+
+    /** A Napi tippek háttér-ellenőrzésének utolsó ideje (ms). */
+    var lastDailyTipsRun: Long
+        get() = prefs.getLong("last_daily_tips_run", 0L)
+        set(value) = prefs.edit().putLong("last_daily_tips_run", value).apply()
+
     /** Az Esélyes reggeli értesítés utolsó napja (éééé-hh-nn). */
     var lastAdvisorNotifyDay: String
         get() = prefs.getString("last_advisor_notify_day", "") ?: ""
