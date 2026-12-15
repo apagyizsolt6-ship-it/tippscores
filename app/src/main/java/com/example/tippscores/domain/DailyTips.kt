@@ -27,11 +27,15 @@ enum class DtLevel(
     BALANCED("Kiegyensúlyozott", "⚖️", 0.55, 0.70, 45, 1.50, 2.50, 0.0, true, false, 10),
     BOLD("Merész", "🔥", 0.40, 0.58, 35, 2.20, 5.00, 0.05, true, true, 10);
 
+    /** A merész szinten csak mért szorzójú tipp szerepel: szorzó nélkül nincs mit „merésznek” nevezni. */
+    val needsOdds: Boolean get() = this == BOLD
+
     /** A szint szabályai egy sorban, a felületre. */
     val rule: String
         get() = "Legalább " + pct(minProb) + " esély • szorzó " + odd(minOdd) + "–" + odd(maxOdd) +
             (if (minEv > 0.0) " • legalább +" + pct(minEv) + " várható hozam" else " • pozitív várható hozam") +
-            (if (!allowCounts) " • csak jó adat" else "")
+            (if (!allowCounts) " • csak jó adat" else "") +
+            (if (needsOdds) " • csak mért szorzóval" else "")
 
     companion object {
         fun of(index: Int): DtLevel = values().getOrElse(index) { BALANCED }
@@ -47,9 +51,17 @@ data class DtTip(
     val level: DtLevel,
     /** A legutóbb mért piaci szorzó; null = nincs mérés (csak esély). */
     val odd: Double?,
-    /** Várható hozam egy egységre: esély × szorzó − 1; null, ha nincs szorzó. */
+    /** Várható hozam egy egységre mért szorzónál: a modell és a piac esélyének átlagával, szorzó nélkül null. */
     val ev: Double?,
-    val score: Double
+    val score: Double,
+    /** Becsült szorzó (pl. kétesély az 1X2 szorzókból); csak tájékoztató, értéket nem állítunk róla. */
+    val estOdd: Double? = null,
+    /** A piac szorzókból (árrés nélkül) számolt esélye; null, ha nincs mérés. */
+    val marketProb: Double? = null,
+    /** A modell saját esélyével számolt hozam (a piaccal nem korrigálva). */
+    val rawEv: Double? = null,
+    /** A modell sokkal jobbnak látja a piacnál: óvatosan kezelendő. */
+    val suspicious: Boolean = false
 ) {
     /** Értékes: van mért szorzó, a sávban van, és a várható hozam eléri a szint küszöbét. */
     val valued: Boolean get() = odd != null && ev != null && ev >= level.minEv
@@ -76,12 +88,18 @@ object DailyTipsEngine {
     private const val MAX_PER_LEAGUE = 3
     private const val COMBO_SIZE = 3
 
+    /** Ennyi (vagy nagyobb) modell-hozam, illetve ekkora esély-eltérés a piactól már gyanús. */
+    private const val SUSPICIOUS_EV = 0.30
+    private const val SUSPICIOUS_GAP = 0.15
+
     /**
      * @param picks az Esélyes motor tippjei (meccsenként több piacon)
      * @param upcomingIds a még nem kezdődött meccsek azonosítói (a többi tipp kiesik)
      * @param oddOf a tipp piacának legutóbb mért szorzója (null, ha nincs mérés)
      * @param kept a ma már megjelent tippek kulcsai ezen a szinten (a szélén nem lépnek ki zajra)
      * @param groupFactor mért megbízhatósági szorzó piaconként (1,0 = nem módosít)
+     * @param estimatedOddOf becsült szorzó, ha mért nincs (pl. kétesély az 1X2-ből); nem számít értékesnek
+     * @param marketProbOf a piac árrés nélküli esélye a mért szorzókból (a hozam a modell és a piac átlagából számolódik)
      */
     fun build(
         picks: List<AdvisorPick>,
@@ -89,13 +107,17 @@ object DailyTipsEngine {
         upcomingIds: Set<String>,
         oddOf: (AdvisorPick) -> Double?,
         kept: Set<String> = emptySet(),
-        groupFactor: (AdvisorGroup) -> Double = { 1.0 }
+        groupFactor: (AdvisorGroup) -> Double = { 1.0 },
+        estimatedOddOf: (AdvisorPick) -> Double? = { null },
+        marketProbOf: (AdvisorPick) -> Double? = { null }
     ): DtResult {
         val candidates = ArrayList<DtTip>()
         for (p in picks) {
             if (p.matchId !in upcomingIds) continue
             val isKept = p.fullKey in kept
-            val tip = evaluate(p, level, oddOf(p), isKept, groupFactor(p.group)) ?: continue
+            val measured = oddOf(p)
+            val estimated = if (measured == null) estimatedOddOf(p) else null
+            val tip = evaluate(p, level, measured, estimated, marketProbOf(p), isKept, groupFactor(p.group)) ?: continue
             candidates += tip
         }
 
@@ -121,7 +143,9 @@ object DailyTipsEngine {
     private val order: Comparator<DtTip> =
         compareByDescending<DtTip> { it.score }.thenBy { it.key }
 
-    private fun evaluate(p: AdvisorPick, level: DtLevel, odd: Double?, kept: Boolean, factor: Double): DtTip? {
+    private fun evaluate(
+        p: AdvisorPick, level: DtLevel, odd: Double?, est: Double?, marketProb: Double?, kept: Boolean, factor: Double
+    ): DtTip? {
         val pm = if (kept) KEEP_PROB_MARGIN else 0.0
         val om = if (kept) KEEP_ODD_MARGIN else 0.0
         val em = if (kept) KEEP_EV_MARGIN else 0.0
@@ -131,21 +155,35 @@ object DailyTipsEngine {
         if (p.leagueTier == LeagueTier.MINOR && !level.allowMinor) return null
         val isCount = p.group == AdvisorGroup.CORNERS || p.group == AdvisorGroup.CARDS
         if (isCount && (!level.allowCounts || p.quality < 55)) return null
+        if (level.needsOdds && odd == null) return null
 
+        // A mért (vagy ennek hiányában becsült) szorzónál: a sávon kívüli vagy értéktelen tipp nem ehhez a szinthez való
+        val useOdd = odd ?: est
         var ev: Double? = null
-        if (odd != null && odd > 1.0) {
-            // Mért szorzónál: a sávon kívüli vagy értéktelen tipp nem ehhez a szinthez való
-            if (odd < level.minOdd - om || odd > level.maxOdd + om) return null
-            val e = p.prob * odd - 1.0
+        var rawEv: Double? = null
+        if (useOdd != null && useOdd > 1.0) {
+            if (useOdd < level.minOdd - om || useOdd > level.maxOdd + om) return null
+            // A hozamot a modell és a piac esélyének átlagából számoljuk: a modell önmagában túlbizakodó lehet
+            val effective = if (marketProb != null) (p.prob + marketProb) / 2.0 else p.prob
+            val e = effective * useOdd - 1.0
             if (e < level.minEv - em) return null
             ev = e
+            rawEv = p.prob * useOdd - 1.0
         }
-        val usedOdd = if (ev != null) odd else null
 
-        val valued = ev != null && ev >= level.minEv
+        val measuredEv = if (odd != null) ev else null
+        val suspicious = odd != null &&
+            ((rawEv ?: 0.0) >= SUSPICIOUS_EV || (marketProb != null && p.prob - marketProb >= SUSPICIOUS_GAP))
+        val valued = odd != null && measuredEv != null && measuredEv >= level.minEv
         val base = p.prob * 10.0 + p.quality / 20.0
-        val score = (if (valued) 100.0 + ev!! * 100.0 + base else base) * factor.coerceIn(0.8, 1.05)
-        return DtTip(p, level, usedOdd, ev, score)
+        var score = if (valued) 100.0 + measuredEv!!.coerceAtMost(0.30) * 100.0 + base else base
+        if (suspicious) score -= 15.0
+        score *= factor.coerceIn(0.8, 1.05)
+        return DtTip(
+            pick = p, level = level, odd = odd, ev = measuredEv, score = score,
+            estOdd = if (odd == null && est != null && est > 1.0) est else null,
+            marketProb = marketProb, rawEv = rawEv, suspicious = suspicious
+        )
     }
 
     /** Napi hármas: a legjobb három tipp (előbb a mért szorzójúak), különböző meccsekről. */
