@@ -210,7 +210,7 @@ class MainActivity : ComponentActivity() {
 
             // A szorzóriasztások ugyanezt a háttérfeladatot használják: addig marad, amíg van riasztás.
             if (com.example.tippscores.data.local.OddsAlertStore(applicationContext).all().isEmpty() &&
-                !apiPreferences.autoPredictionLog && !apiPreferences.valueTipNotify &&
+                !apiPreferences.autoPredictionLog && !apiPreferences.valueTipNotify && !apiPreferences.dailyTipsNotify &&
                 com.example.tippscores.data.local.SlipStore(applicationContext).slips().none {
                     it.status == com.example.tippscores.data.local.SlipStatus.OPEN
                 }
@@ -269,7 +269,7 @@ class MainActivity : ComponentActivity() {
         // A háttérellenőrzésnek futnia kell, ha van aktív szorzóriasztás, vagy be van kapcsolva
         // az automatikus jóslat-naplózás / napi értékes tipp értesítés.
         if (com.example.tippscores.data.local.OddsAlertStore(this).all().isNotEmpty() ||
-            apiPreferences.autoPredictionLog || apiPreferences.valueTipNotify ||
+            apiPreferences.autoPredictionLog || apiPreferences.valueTipNotify || apiPreferences.dailyTipsNotify ||
             com.example.tippscores.data.local.SlipStore(this).slips().any {
                 it.status == com.example.tippscores.data.local.SlipStatus.OPEN
             }
@@ -491,6 +491,8 @@ class MainActivity : ComponentActivity() {
                             .settleFrom(matches)
                         com.example.tippscores.data.local.ValueTipLogStore(applicationContext)
                             .settleFrom(matches)
+                        com.example.tippscores.data.local.DailyTipLogStore(applicationContext)
+                            .settle(matches)
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
                     } catch (_: Exception) {
