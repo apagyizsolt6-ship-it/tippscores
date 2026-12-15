@@ -502,7 +502,7 @@ fun MatchDetailScreen(
             if (cardStyle) {
                 val upcomingNow = !match.isLive && !TipStore.isFinishedStatus(match.status)
                 val order = if (upcomingNow) listOf(6, 4, 5, 8, 3, 2, 7, 9, 0, 1) else listOf(1, 0, 2, 6, 4, 5, 8, 9, 3, 7)
-                val names = listOf("Statisztika", "Események", "Összeállítás", "Előzetes", "Tipp", "Forma / H2H", "Szorzók", "Történetek", "Tabella", "Előrejelzés")
+                val names = listOf("Statisztika", "Események", "Összeállítás", "Előzetes", "Előkészítő", "Forma / H2H", "Szorzók", "Történetek", "Tabella", "Előrejelzés")
                 com.example.tippscores.ui.components.CardDetailTabs(
                     selected = selectedTab,
                     tabs = order.map { it to names[it] },
@@ -515,7 +515,7 @@ fun MatchDetailScreen(
                     contentColor = ThemeSettings.accent,
                     edgePadding = 4.dp
                 ) {
-                    listOf("Statisztika", "Események", "Összeállítás", "Előzetes", "Tipp", "Forma / H2H", "Szorzók", "Történetek", "Tabella", "Előrejelzés").forEachIndexed { index, title ->
+                    listOf("Statisztika", "Események", "Összeállítás", "Előzetes", "Előkészítő", "Forma / H2H", "Szorzók", "Történetek", "Tabella", "Előrejelzés").forEachIndexed { index, title ->
                         Tab(
                             selected = selectedTab == index,
                             onClick = { selectedTab = index },
@@ -786,34 +786,11 @@ fun MatchDetailScreen(
 
                     4 -> {
                         item {
-                            if (tipStore == null) {
-                                EmptyDetailsCard("A tippjáték jelenleg nem érhető el.")
-                            } else {
-                                TipSection(
-                                    match = match,
-                                    tip = currentTip,
-                                    onSave = { predictedHome, predictedAway ->
-                                        tipStore.save(
-                                            Tip(
-                                                matchId = match.id,
-                                                homeTeam = match.homeTeam,
-                                                awayTeam = match.awayTeam,
-                                                league = match.leagueName,
-                                                predictedHome = predictedHome,
-                                                predictedAway = predictedAway,
-                                                createdAt = System.currentTimeMillis()
-                                            )
-                                        )
-                                        tipVersion++
-                                        onTipsChanged()
-                                    },
-                                    onDelete = {
-                                        tipStore.remove(match.id)
-                                        tipVersion++
-                                        onTipsChanged()
-                                    }
-                                )
-                            }
+                            com.example.tippscores.ui.components.MatchPrepSection(
+                                match = match,
+                                details = details,
+                                loading = detailsLoading
+                            )
                         }
                     }
 
