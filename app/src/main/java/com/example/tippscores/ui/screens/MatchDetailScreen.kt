@@ -259,7 +259,7 @@ fun MatchDetailScreen(
     var standings by remember(match?.leagueId) { mutableStateOf<List<StandingRow>?>(null) }
 
     LaunchedEffect(match?.leagueId, selectedTab) {
-        if ((selectedTab == 1 || selectedTab == 8 || selectedTab == 9) && match != null && standings == null) {
+        if ((selectedTab == 1 || selectedTab == 4 || selectedTab == 8 || selectedTab == 9) && match != null && standings == null) {
             standings = if (standingsRepository == null) {
                 emptyList()
             } else {
@@ -789,6 +789,7 @@ fun MatchDetailScreen(
                             com.example.tippscores.ui.components.MatchPrepSection(
                                 match = match,
                                 details = details,
+                                standings = standings,
                                 loading = detailsLoading
                             )
                         }
