@@ -1,0 +1,556 @@
+package com.example.tippscores.ui.components
+
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.tippscores.data.local.ApiPreferences
+import com.example.tippscores.data.local.DailyTipLogStore
+import com.example.tippscores.data.localization.TeamNames
+import com.example.tippscores.data.model.Match
+import com.example.tippscores.data.repository.AdvisorService
+import com.example.tippscores.data.repository.DailyTipsService
+import com.example.tippscores.domain.DtCombo
+import com.example.tippscores.domain.DtLevel
+import com.example.tippscores.domain.DtResult
+import com.example.tippscores.domain.DtTip
+import com.example.tippscores.domain.DtTrack
+import com.example.tippscores.domain.ListFilter
+import com.example.tippscores.domain.QualityTier
+import com.example.tippscores.notifications.OddsAlertChecker
+import com.example.tippscores.ui.theme.LocalAppColors
+import com.example.tippscores.ui.theme.ThemeSettings
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+private val DtGood = Color(0xFF16A34A)
+private val DtWarn = Color(0xFFD97706)
+private val DtBad = Color(0xFFDC2626)
+private val DtInfo = Color(0xFF2563EB)
+
+private val DtTimeRegex = Regex("^\\d{1,2}:\\d{2}$")
+
+private fun dtPct(v: Double): String = String.format(Locale.US, "%.0f%%", v * 100.0)
+private fun dtOdd(v: Double): String = String.format(Locale.US, "%.2f", v).replace('.', ',')
+
+private fun dtSigned(v: Double): String =
+    (if (v >= 0) "+" else "") + String.format(Locale.US, "%.0f%%", v * 100.0)
+
+/** A fül egy képe: a lista, az „új” tippek kulcsai és a szint mért teljesítménye. */
+private class DtView(val result: DtResult, val newKeys: Set<String>, val track: DtTrack)
+
+/**
+ * Napi tippek: a nap összes meccsének összes piacából három kockázati szinten szűrt, folyamatosan frissülő lista.
+ * Az „Értékes” tipphez mért piaci szorzó és várható hozam tartozik; a „Csak esély” tippnél nincs szorzó, értéket
+ * nem állítunk róla. A lista nyugodtan frissül: a megjelent tipp csak akkor tűnik el, ha a meccs elkezdődött,
+ * vagy a szorzó/esély egyértelműen kilépett a szint sávjából.
+ */
+@Composable
+fun DailyTipsTab(
+    matches: List<Match>,
+    dayOffset: Int,
+    slipVersion: Int,
+    onSlipChanged: () -> Unit
+) {
+    val colors = LocalAppColors.current
+    val context = LocalContext.current
+    val prefs = remember { ApiPreferences(context.applicationContext) }
+
+    var levelIndex by rememberSaveable { mutableIntStateOf(prefs.dailyTipsLevel) }
+    val level = DtLevel.of(levelIndex)
+
+    var result by remember { mutableStateOf(AdvisorService.lastResult) }
+    var loading by remember { mutableStateOf(false) }
+    var reload by remember { mutableIntStateOf(0) }
+    var tick by remember { mutableIntStateOf(0) }
+    var updatedAt by remember { mutableLongStateOf(0L) }
+    var view by remember { mutableStateOf<DtView?>(null) }
+    var notifyOn by remember { mutableStateOf(prefs.dailyTipsNotify) }
+    var expanded by remember { mutableStateOf(setOf<String>()) }
+
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    // Csak a még nem kezdődött meccsek azonosítói: az élő frissítés ne indítsa újra a számítást
+    val cacheKey = remember(matches) {
+        matches.filter { !it.leagueId.isNullOrBlank() && ListFilter.isUpcoming(it) }
+            .map { it.id }.sorted().joinToString(",")
+    }
+
+    // Folyamatos frissítés: percenként újraszűrjük a tárolt adatokból (szorzók, kezdési idők), 10 percenként a motort
+    LaunchedEffect(Unit) {
+        var n = 0
+        while (true) {
+            delay(60_000L)
+            n++
+            tick++
+            if (n % 10 == 0) reload++
+        }
+    }
+
+    LaunchedEffect(cacheKey, reload) {
+        if (matches.isEmpty()) return@LaunchedEffect
+        loading = true
+        try {
+            result = AdvisorService.run(context, matches, force = false)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        } finally {
+            loading = false
+        }
+        tick++
+    }
+
+    LaunchedEffect(result, levelIndex, tick, matches) {
+        val r = result ?: return@LaunchedEffect
+        val out = withContext(Dispatchers.Default) {
+            val cal = Calendar.getInstance()
+            val ids = matches.filter {
+                ListFilter.isUpcoming(it) && run {
+                    val mins = ListFilter.minutesToStart(it, cal, dayOffset == 0)
+                    mins == null || mins > 0
+                }
+            }.map { it.id }.toSet()
+            val res = DailyTipsService.compute(context, r.picks, ids, level)
+            val store = DailyTipLogStore(context)
+            val now = System.currentTimeMillis()
+            val firstBefore = store.firstToday(level, now)
+            store.logShown(level, res.tips, now)
+            store.settle(matches)
+            // „Új”: a nap első kiajánlása után megjelent, legfeljebb 3 órája látott tipp
+            val first = if (firstBefore > 0L) firstBefore else now
+            val fresh = store.recent(level, 1, now)
+                .filter { it.createdAt > first + 5 * 60_000L && now - it.createdAt < 3 * 3_600_000L }
+                .map { it.key.substringAfter('|') }
+                .toSet()
+            DtView(res, fresh, DtTrack.of(store.recent(level, 30, now)))
+        }
+        view = out
+        updatedAt = System.currentTimeMillis()
+    }
+
+    val v = view
+    val tips: List<DtTip> = v?.result?.tips ?: emptyList()
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item(key = "head") {
+            DtCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Napi tippek",
+                        color = colors.primaryText,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 17.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (loading) {
+                        CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    Text(
+                        if (updatedAt > 0L) "frissítve " + SimpleDateFormat("HH:mm", Locale.US).format(Date(updatedAt)) else "betöltés…",
+                        color = colors.tertiaryText,
+                        fontSize = 11.sp
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                PremiumSegmentedTabs(
+                    titles = DtLevel.values().map { it.label },
+                    selected = levelIndex,
+                    onSelect = {
+                        levelIndex = it
+                        prefs.dailyTipsLevel = it
+                    }
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(level.icon + " " + level.rule, color = colors.secondaryText, fontSize = 11.sp, lineHeight = 15.sp)
+            }
+        }
+
+        item(key = "track") {
+            DtTrackCard(v?.track)
+        }
+
+        val combo = v?.result?.combo
+        if (combo != null) {
+            item(key = "combo") {
+                DtComboCard(combo) {
+                    val odds = combo.legs.map { it.odd }
+                    if (odds.all { it != null }) {
+                        combo.legs.forEachIndexed { i, t -> advAddLeg(context, t.pick, odds[i]!!) }
+                        onSlipChanged()
+                        android.widget.Toast.makeText(context, "A napi hármas a szelvényvázlatra került", android.widget.Toast.LENGTH_SHORT).show()
+                    } else {
+                        android.widget.Toast.makeText(context, "Nincs mért szorzó mindhárom lábhoz, ezért nem tehető szelvényre", android.widget.Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
+
+        item(key = "listhead") {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
+                Text("Mai ajánlások", color = colors.primaryText, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                Text(tips.size.toString() + " tipp", color = colors.tertiaryText, fontSize = 11.sp)
+            }
+        }
+
+        if (v == null) {
+            item(key = "wait") {
+                DtCard {
+                    Text(
+                        if (matches.isEmpty()) "Nincs meccs a kiválasztott napon." else "A tippek számítása folyamatban: a tabellákat bajnokságonként töltjük le.",
+                        color = colors.secondaryText,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+        } else if (tips.isEmpty()) {
+            item(key = "empty") {
+                DtCard {
+                    Text("Ezen a szinten most nincs megfelelő tipp.", color = colors.primaryText, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "A szint szigorú: csak az kerül a listára, ami a sávjába esik. Próbáld a másik szintet, vagy várj: a lista " +
+                            "a szorzók mérésével és újabb meccsekkel bővül. Mért Tippmix szorzó a Meccsek és az Értékes fül lekérdezéseiből gyűlik.",
+                        color = colors.secondaryText,
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp
+                    )
+                }
+            }
+        } else {
+            items(tips, key = { it.key }) { tip ->
+                val open = tip.key in expanded
+                DtTipCard(
+                    tip = tip,
+                    isNew = tip.key in (v.newKeys),
+                    open = open,
+                    onToggle = { expanded = if (open) expanded - tip.key else expanded + tip.key },
+                    onSlip = {
+                        val odd = tip.odd
+                        if (odd != null) {
+                            advAddLeg(context, tip.pick, odd)
+                            onSlipChanged()
+                            android.widget.Toast.makeText(
+                                context,
+                                "Szelvényvázlatra került @ " + dtOdd(odd),
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                        } else {
+                            android.widget.Toast.makeText(context, "Ehhez a tipphez nincs mért szorzó", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                )
+            }
+        }
+
+        item(key = "notify") {
+            DtCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Értesítés új tippről", color = colors.primaryText, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        Text(
+                            "A kiválasztott szint új tippjeiről, napközben (9 és 21 óra között), legfeljebb másfél óránként.",
+                            color = colors.secondaryText,
+                            fontSize = 11.sp,
+                            lineHeight = 15.sp
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Switch(
+                        checked = notifyOn,
+                        onCheckedChange = {
+                            notifyOn = it
+                            prefs.dailyTipsNotify = it
+                            if (it) {
+                                prefs.dailyTipsLevel = levelIndex
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                }
+                                OddsAlertChecker.ensureScheduled(context)
+                            }
+                        }
+                    )
+                }
+            }
+        }
+
+        item(key = "foot") {
+            Text(
+                "A lista statisztikai becslés, nem garancia. A Tippmix árrése a szorzókban benne van; " +
+                    "a „Csak esély” tippnél nincs mért szorzó, ott értéket nem állítunk. Csak annyit játssz, amennyit megengedhetsz magadnak.",
+                color = colors.tertiaryText,
+                fontSize = 10.sp,
+                lineHeight = 14.sp,
+                modifier = Modifier.padding(horizontal = 6.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun DtCard(content: @Composable () -> Unit) {
+    val colors = LocalAppColors.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(colors.cardBackground)
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun DtPill(text: String, fg: Color, bg: Color) {
+    Text(
+        text,
+        color = fg,
+        fontSize = 10.sp,
+        fontWeight = FontWeight.SemiBold,
+        maxLines = 1,
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(bg)
+            .padding(horizontal = 7.dp, vertical = 2.dp)
+    )
+}
+
+@Composable
+private fun DtMetric(value: String, label: String, tint: Color, modifier: Modifier = Modifier) {
+    val colors = LocalAppColors.current
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(colors.chipBackground)
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+    ) {
+        Text(value, color = tint, fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1)
+        Text(label, color = colors.secondaryText, fontSize = 10.sp, maxLines = 1)
+    }
+}
+
+@Composable
+private fun DtTrackCard(track: DtTrack?) {
+    val colors = LocalAppColors.current
+    DtCard {
+        Text("Eredménykövetés, utolsó 30 nap", color = colors.secondaryText, fontSize = 11.sp)
+        Spacer(Modifier.height(8.dp))
+        if (track == null || track.settled == 0) {
+            Text(
+                "Még nincs lezárt tipp ezen a szinten. Minden megjelent tippet automatikusan kiértékelünk, ahogy a meccsek véget érnek; " +
+                    "ebből látszik majd, tényleg annyi jön-e be, amennyit ígérünk.",
+                color = colors.secondaryText,
+                fontSize = 11.sp,
+                lineHeight = 15.sp
+            )
+        } else {
+            val gap = track.hitPercent - track.avgProb * 100.0
+            val tint = when {
+                track.settled < 20 -> colors.primaryText
+                gap < -8.0 -> DtBad
+                gap < -4.0 -> DtWarn
+                else -> DtGood
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                DtMetric(String.format(Locale.US, "%.0f%%", track.hitPercent), "találati arány", tint, Modifier.weight(1f))
+                DtMetric(dtPct(track.avgProb), "ígért esély", colors.primaryText, Modifier.weight(1f))
+                DtMetric(track.settled.toString(), "kiértékelt tipp", colors.primaryText, Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(track.verdict, color = tint, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            val y = track.yieldPercent
+            if (y != null && track.oddsCount >= 5) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "Mért szorzós tippek hozama egységtéttel: " + (if (y >= 0) "+" else "") + String.format(Locale.US, "%.1f", y) +
+                        "% (" + track.oddsCount + " tipp)",
+                    color = colors.secondaryText,
+                    fontSize = 11.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DtComboCard(combo: DtCombo, onSlip: () -> Unit) {
+    val colors = LocalAppColors.current
+    DtCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Napi hármas", color = colors.primaryText, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            Text("együttes esély ", color = colors.secondaryText, fontSize = 11.sp)
+            Text(dtPct(combo.prob), color = colors.primaryText, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        }
+        Spacer(Modifier.height(6.dp))
+        combo.legs.forEach { t ->
+            val p = t.pick
+            Row(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        TeamNames.display(p.home) + " – " + TeamNames.display(p.away),
+                        color = colors.primaryText,
+                        fontSize = 12.sp,
+                        maxLines = 1
+                    )
+                    Text(p.label, color = colors.secondaryText, fontSize = 11.sp, maxLines = 1)
+                }
+                Text(
+                    if (t.odd != null) dtOdd(t.odd) else "–",
+                    color = colors.primaryText,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val odd = combo.odd
+            Text(
+                if (odd != null) "Eredő szorzó " + dtOdd(odd) else "Reális eredő szorzó " + dtOdd(combo.fairOdd) + " (nem minden lábhoz van mért szorzó)",
+                color = colors.secondaryText,
+                fontSize = 11.sp,
+                modifier = Modifier.weight(1f)
+            )
+            if (odd != null) {
+                Spacer(Modifier.width(8.dp))
+                DtActionButton("Mind a szelvényre", onSlip)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DtActionButton(text: String, onClick: () -> Unit) {
+    val accent = ThemeSettings.accent
+    Text(
+        text,
+        color = accent,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.SemiBold,
+        maxLines = 1,
+        textAlign = TextAlign.Center,
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(accent.copy(alpha = 0.14f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+    )
+}
+
+@Composable
+private fun DtTipCard(tip: DtTip, isNew: Boolean, open: Boolean, onToggle: () -> Unit, onSlip: () -> Unit) {
+    val colors = LocalAppColors.current
+    val p = tip.pick
+    val time = p.status.trim().takeIf { DtTimeRegex.matches(it) }
+    val tierColor = when (p.tier) {
+        QualityTier.GOOD -> DtGood
+        QualityTier.MEDIUM -> DtWarn
+        QualityTier.WEAK -> colors.tertiaryText
+    }
+    DtCard {
+        Column(modifier = Modifier.clickable(onClick = onToggle).animateContentSize()) {
+            Row(verticalAlignment = Alignment.Top) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(p.label, color = colors.primaryText, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 2)
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        (if (time != null) "$time • " else "") + TeamNames.display(p.home) + " – " + TeamNames.display(p.away),
+                        color = colors.secondaryText,
+                        fontSize = 11.sp,
+                        maxLines = 1
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(dtPct(p.prob), color = colors.primaryText, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    if (tip.odd != null) {
+                        Text("szorzó " + dtOdd(tip.odd), color = colors.secondaryText, fontSize = 11.sp)
+                    }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.weight(1f)) {
+                    if (tip.valued && tip.ev != null) {
+                        DtPill("Értékes " + dtSigned(tip.ev), DtGood, DtGood.copy(alpha = 0.14f))
+                    } else {
+                        DtPill("Csak esély", colors.secondaryText, colors.chipBackground)
+                    }
+                    DtPill(p.tier.label, tierColor, tierColor.copy(alpha = 0.14f))
+                    DtPill(p.group.label, colors.secondaryText, colors.chipBackground)
+                    if (isNew) DtPill("új", DtBad, DtBad.copy(alpha = 0.14f))
+                }
+                if (tip.odd != null) {
+                    Spacer(Modifier.width(6.dp))
+                    DtActionButton("Szelvényre", onSlip)
+                }
+            }
+            if (open) {
+                Spacer(Modifier.height(8.dp))
+                Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(colors.divider))
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Reális szorzó a modell szerint: " + dtOdd(p.fairOdds) +
+                        (if (tip.odd != null) ", a piacon: " + dtOdd(tip.odd) else ", mért szorzó nincs"),
+                    color = colors.primaryText,
+                    fontSize = 11.sp
+                )
+                p.reasons.take(4).forEach { r ->
+                    Text("• $r", color = colors.secondaryText, fontSize = 11.sp, lineHeight = 15.sp)
+                }
+                if (p.detail != null) Text(p.detail, color = colors.secondaryText, fontSize = 11.sp)
+            }
+        }
+    }
+}
