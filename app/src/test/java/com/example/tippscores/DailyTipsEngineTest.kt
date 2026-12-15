@@ -141,6 +141,37 @@ class DailyTipsEngineTest {
         assertEquals(a, b)
     }
 
+    @Test
+    fun boldLevelNeedsMeasuredOdds() {
+        val p = pick("m1", 0.45)
+        assertTrue(DailyTipsEngine.build(listOf(p), DtLevel.BOLD, ids("m1"), { null }).tips.isEmpty())
+        val withOdds = DailyTipsEngine.build(listOf(p), DtLevel.BOLD, ids("m1"), { 2.80 })
+        assertEquals(1, withOdds.tips.size)
+        assertTrue(withOdds.tips[0].valued)
+    }
+
+    @Test
+    fun yieldUsesAverageOfModelAndMarket() {
+        // modell 0,44, piac 0,24, szorzó 4,10: átlag 0,34 -> 0,34 * 4,1 - 1 = 0,394; csak a modellel 0,804
+        val p = pick("m1", 0.44)
+        val tip = DailyTipsEngine.build(listOf(p), DtLevel.BOLD, ids("m1"), { 4.10 }, marketProbOf = { 0.24 }).tips.single()
+        assertEquals(0.34 * 4.10 - 1.0, tip.ev!!, 1e-9)
+        assertEquals(0.44 * 4.10 - 1.0, tip.rawEv!!, 1e-9)
+        assertTrue(tip.suspicious)
+    }
+
+    @Test
+    fun estimatedOddIsNotValuedButFiltersByBand() {
+        val p = pick("m1", 0.80, group = AdvisorGroup.DOUBLE, key = "DC:1X")
+        val ok = DailyTipsEngine.build(listOf(p), DtLevel.SAFE, ids("m1"), { null }, estimatedOddOf = { 1.40 }).tips.single()
+        assertFalse(ok.valued)
+        assertNull(ok.odd)
+        assertNull(ok.ev)
+        assertEquals(1.40, ok.estOdd!!, 1e-9)
+        val tooShort = DailyTipsEngine.build(listOf(p), DtLevel.SAFE, ids("m1"), { null }, estimatedOddOf = { 1.10 })
+        assertTrue(tooShort.tips.isEmpty())
+    }
+
     private fun logged(prob: Double, won: Boolean?, odd: Double = 0.0, i: Int = 0) = DtLogged(
         key = "BALANCED|m$i|OU25:O", level = "BALANCED", matchId = "m$i", league = "L", home = "A", away = "B",
         group = "OU25", label = "tipp", prob = prob, quality = 70, odd = odd, valued = odd > 0.0,
