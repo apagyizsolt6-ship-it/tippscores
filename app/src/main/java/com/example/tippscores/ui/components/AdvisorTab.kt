@@ -1056,7 +1056,7 @@ private fun CountDataCard(
 
 
 /** A tipp piacának legutóbb mért szorzója a szorzónaplóból (null, ha a meccs ezen a piacon még nem volt mérve). */
-private fun advAutoOdd(context: android.content.Context, p: AdvisorPick): Double? {
+internal fun advAutoOdd(context: android.content.Context, p: AdvisorPick): Double? {
     val market = p.slipMarket ?: return null
     val outcome = p.slipOutcome ?: return null
     val key = com.example.tippscores.data.local.OddsHistoryStore.key(market, outcome)
@@ -1069,7 +1069,7 @@ private fun advAutoOdd(context: android.content.Context, p: AdvisorPick): Double
     }
 }
 
-private fun advAddLeg(context: android.content.Context, p: AdvisorPick, odd: Double) {
+internal fun advAddLeg(context: android.content.Context, p: AdvisorPick, odd: Double) {
     SlipStore(context).addToDraft(
         SlipLeg(
             matchId = p.matchId,
