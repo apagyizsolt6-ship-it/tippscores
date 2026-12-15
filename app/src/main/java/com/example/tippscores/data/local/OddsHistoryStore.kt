@@ -106,6 +106,12 @@ object OddsHistoryStore {
                 out[key(market.title, outcome.label)] = outcome.best
             }
         }
+        // A kétesélyes és a gólvonal-piacok is (ha a lekérdezés hozta őket): a Napi tippek ezekből is mér
+        odds.extraMarkets.orEmpty().forEach { market ->
+            market.outcomes.forEach { outcome ->
+                out[key(market.title, outcome.label)] = outcome.best
+            }
+        }
         return out
     }
 
