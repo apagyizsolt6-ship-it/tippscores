@@ -398,6 +398,11 @@ class SlipStore(context: Context) {
                 if (leg.won != null) return@map leg
 
                 val match = com.example.tippscores.domain.LegMatch.find(leg, matches) ?: return@map leg
+                // Elhalasztott vagy törölt meccs: a láb érvénytelen (1,00 szorzó, nyertnek számít); visszavonható
+                if (isCalledOff(match.status)) {
+                    changed = true
+                    return@map leg.copy(voided = true, won = true, originalOdd = leg.odd, odd = 1.0)
+                }
                 val home = match.homeScore
                 val away = match.awayScore
                 if (!TipStore.isFinishedStatus(match.status) || home == null || away == null) {
@@ -452,6 +457,13 @@ class SlipStore(context: Context) {
     }
 
     companion object {
+        private val CALLED_OFF = setOf(
+            "ELHALASZTVA", "TÖRÖLVE", "POSTP", "POSTP.", "POSTPONED", "CANCELLED", "CANCELED", "CANC"
+        )
+
+        /** Elhalasztott vagy törölt meccs állapota (a nyers és a magyarra fordított szöveget is ismeri). */
+        fun isCalledOff(status: String?): Boolean = status?.trim()?.uppercase() in CALLED_OFF
+
         private const val PREFS = "tippscores_slips"
         private const val KEY_DRAFT = "draft"
         private const val KEY_DRAFT_NAME = "draft_name"
