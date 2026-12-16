@@ -66,7 +66,7 @@ object BackupManager {
     )
 
     /** Az API-kulcs és a gépfüggő állapotok kimaradnak. */
-    private val EXCLUDED_KEYS = setOf("statpal_key", "last_auto_scan_at", "last_value_notify_day")
+    private val EXCLUDED_KEYS = setOf("statpal_key", "oddsapiio_key", "last_auto_scan_at", "last_value_notify_day")
 
     private const val VERSION = 1
 
