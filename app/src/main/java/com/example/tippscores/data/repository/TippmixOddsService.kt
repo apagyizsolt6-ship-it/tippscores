@@ -103,10 +103,18 @@ object TippmixOddsService {
     private const val LOCAL_TTL_MS = 60 * 60 * 1000L
     private val cache = ConcurrentHashMap<String, Pair<Long, TippmixOdds>>()
 
-    /** A szerver be van állítva (cím + családi kód)? */
+    /** Elérhető a Tippmix-szorzó: van helyi odds-api.io kulcs a telefonon, vagy be van állítva a családi szerver. */
     fun available(context: Context): Boolean {
-        val p = PushPrefs(context.applicationContext)
-        return p.baseUrl().isNotEmpty() && p.familyCode.isNotBlank()
+        return TippmixLocal.hasKey(context) || PushPrefs(context.applicationContext).configured
+    }
+
+    /** A telefon saját kulcsával közvetlenül kérdezünk (a szerver nélkül); ha van kulcs, ez az elsődleges. */
+    private fun useLocal(context: Context): Boolean = TippmixLocal.hasKey(context)
+
+    private fun query(id: String, home: String, away: String): TmQuery {
+        val hhmm = kickoff[id]
+        val tz = java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60000
+        return TmQuery(id, home, away, hhmm, if (hhmm != null) tz else 0)
     }
 
     fun cached(matchId: String): TippmixOdds? = cache[matchId]?.second
@@ -135,9 +143,28 @@ object TippmixOddsService {
         cache[match.id]?.let { (at, v) ->
             if (!force && now - at < LOCAL_TTL_MS && v.status in setOf("ok", "empty", "notfound")) return v
         }
+        if (useLocal(context)) {
+            val out = try {
+                TippmixLocal.lookup(context, listOf(query(match.id, match.homeTeam, match.awayTeam)))[match.id]
+                    ?: TippmixOdds("error", message = "Üres válasz")
+            } catch (e: Exception) {
+                AppLog.warn("TippmixOddsService", e)
+                TippmixOdds("error", message = "Hiba a szorzók lekérésekor")
+            }
+            if (out.status in setOf("ok", "empty", "notfound")) {
+                cache[match.id] = now to out
+                return out
+            }
+            cache[match.id]?.second?.takeIf { it.status == "ok" }?.let { return it }
+            return out
+        }
         val prefs = PushPrefs(context.applicationContext)
         if (prefs.baseUrl().isEmpty() || prefs.familyCode.isBlank()) {
-            return TippmixOdds("error", message = "A családi szerver nincs beállítva.")
+            return TippmixOdds(
+                "error",
+                message = if (prefs.isDown) "A családi szerver most nem érhető el, pár perc múlva újra próbáljuk."
+                else "A családi szerver nincs beállítva."
+            )
         }
         val body = JSONObject().put(
             "matches",
@@ -161,6 +188,10 @@ object TippmixOddsService {
             if (!transient || attempt == 3) break
             Thread.sleep(4000L * (attempt + 1))
         }
+        // Tartós kiesés (még az újrapróbálások után is hiba): pár percig nem terheljük a szervert és nem várunk rá
+        if (out.status == "error" && Regex("502|503|504|timeout|Nem érem el", RegexOption.IGNORE_CASE).containsMatchIn(out.message)) {
+            prefs.markDown()
+        }
         if (out.status in setOf("ok", "empty", "notfound")) {
             cache[match.id] = now to out
             return out
@@ -181,14 +212,29 @@ object TippmixOddsService {
 
     /** Mint a [getMany], de (azonosító, hazai, vendég) hármasokból (pl. szelvény lábaiból), Match nélkül. */
     fun getManyRaw(context: Context, matches: List<Triple<String, String, String>>): Map<String, TippmixOdds> {
+        if (matches.isEmpty()) return emptyMap()
+        if (useLocal(context)) {
+            return try {
+                val res = TippmixLocal.lookup(context, matches.map { (id, home, away) -> query(id, home, away) })
+                val now = System.currentTimeMillis()
+                res.forEach { (id, v) -> if (v.status in setOf("ok", "empty", "notfound")) cache[id] = now to v }
+                res
+            } catch (e: Exception) {
+                AppLog.warn("TippmixOddsService", e)
+                mapOf(matches.first().first to TippmixOdds("error", message = "Hiba a szorzók lekérésekor"))
+            }
+        }
         val prefs = PushPrefs(context.applicationContext)
-        if (matches.isEmpty() || prefs.baseUrl().isEmpty() || prefs.familyCode.isBlank()) return emptyMap()
+        if (prefs.baseUrl().isEmpty() || prefs.familyCode.isBlank()) return emptyMap()
         val arr = JSONArray()
         matches.forEach { (id, home, away) ->
             arr.put(entry(id, home, away))
         }
         val res = PushServerClient.postSlow(prefs.baseUrl(), "/v1/tippmix", prefs.familyCode, JSONObject().put("matches", arr))
-        if (!res.ok) return mapOf(matches.first().first to TippmixOdds("error", message = res.message))
+        if (!res.ok) {
+            if (Regex("502|503|504|timeout|Nem érem el", RegexOption.IGNORE_CASE).containsMatchIn(res.message)) prefs.markDown()
+            return mapOf(matches.first().first to TippmixOdds("error", message = res.message))
+        }
         val out = HashMap<String, TippmixOdds>()
         try {
             val results = JSONObject(res.body).getJSONObject("results")
