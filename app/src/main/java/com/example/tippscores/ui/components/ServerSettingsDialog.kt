@@ -16,6 +16,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,6 +31,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.tippscores.data.local.ApiPreferences
+import com.example.tippscores.data.repository.TippmixLocal
 import com.example.tippscores.push.PushPrefs
 import com.example.tippscores.push.PushSync
 import kotlinx.coroutines.Dispatchers
@@ -46,6 +49,7 @@ fun ServerSettingsDialog(onDismiss: () -> Unit) {
     val prefs = remember { PushPrefs(context) }
     val scope = rememberCoroutineScope()
 
+    var paused by remember { mutableStateOf(prefs.paused) }
     var enabled by remember { mutableStateOf(prefs.enabled) }
     var url by remember { mutableStateOf(prefs.serverUrl) }
     var code by remember { mutableStateOf(prefs.familyCode) }
@@ -53,10 +57,18 @@ fun ServerSettingsDialog(onDismiss: () -> Unit) {
     var showCode by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf(prefs.lastStatus) }
     var busy by remember { mutableStateOf(false) }
+    val apiPrefs = remember { ApiPreferences(context) }
+    var oddsKey by remember { mutableStateOf(apiPrefs.oddsApiIoKey) }
+    var showOddsKey by remember { mutableStateOf(false) }
+    var oddsStatus by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) { oddsStatus = withContext(Dispatchers.IO) { TippmixLocal.statusText(context) } }
 
     fun persist() {
+        apiPrefs.oddsApiIoKey = oddsKey
         prefs.serverUrl = url
         prefs.familyCode = code
+        prefs.paused = paused
+        prefs.clearDown()
         prefs.enabled = enabled
         prefs.useProxy = useProxy
     }
@@ -82,6 +94,40 @@ fun ServerSettingsDialog(onDismiss: () -> Unit) {
                         "A szerver címét és a családi kódot attól kapod, aki a szervert üzemelteti.",
                     fontSize = 12.sp
                 )
+                Spacer(Modifier.height(10.dp))
+                Text("🎯 Tippmix-szorzók (odds-api.io)", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text(
+                    "Ha ide beírod az odds-api.io kulcsodat, a Tippmix / TippmixPRO szorzókat a telefon közvetlenül kéri le, " +
+                        "a szerver nélkül. A kulcs csak ezen a telefonon marad (nem kerül a kódba vagy a mentésbe). " +
+                        "A kérések óránként 85-re, naponta 450-re korlátozottak, a meccsek 10-esével, gyorsítótárral mennek.",
+                    fontSize = 11.sp
+                )
+                Spacer(Modifier.height(4.dp))
+                OutlinedTextField(
+                    value = oddsKey,
+                    onValueChange = { oddsKey = it.trim(); oddsStatus = "" },
+                    label = { Text("odds-api.io kulcs") },
+                    singleLine = true,
+                    visualTransformation = if (showOddsKey) VisualTransformation.None else PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                TextButton(onClick = { showOddsKey = !showOddsKey }) {
+                    Text(if (showOddsKey) "🙈 Kulcs elrejtése" else "👁 Kulcs megjelenítése")
+                }
+                if (oddsStatus.isNotBlank()) Text(oddsStatus, fontSize = 11.sp)
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("⏸ Szerver szünetel", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text(
+                            "Bekapcsolva semmi nem megy a szerveren át: az adatok, a Tippmix-szorzók és az élő meccsek " +
+                                "közvetlenül a StatPal-tól jönnek (a szerver címe és kódja megmarad). " +
+                                "Kapcsold ki, ha a szerver újra működik.",
+                            fontSize = 11.sp
+                        )
+                    }
+                    Switch(checked = paused, onCheckedChange = { paused = it })
+                }
                 Spacer(Modifier.height(10.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
