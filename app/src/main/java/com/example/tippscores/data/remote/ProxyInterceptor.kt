@@ -5,6 +5,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
 import okhttp3.Response
 import java.io.IOException
+import java.util.concurrent.TimeUnit
 
 /**
  * Ha a családi szerver be van állítva, a StatPal adatlekéréseket (GET, /api/v2/soccer/...)
@@ -49,9 +50,13 @@ class ProxyInterceptor : Interceptor {
             .header("X-Family-Code", prefs.familyCode)
             .build()
 
+        // Rövid időkorlát: a leállt vagy alvó szerver ne tartsa fel az adatlekérést
         val response = try {
-            chain.proceed(proxied)
+            chain.withConnectTimeout(4, TimeUnit.SECONDS)
+                .withReadTimeout(20, TimeUnit.SECONDS)
+                .proceed(proxied)
         } catch (e: IOException) {
+            prefs.markDown()
             return chain.proceed(request)
         }
 
@@ -61,6 +66,8 @@ class ProxyInterceptor : Interceptor {
             return response.newBuilder().header("X-Proxy", "1").build()
         }
         response.close()
+        // Nem proxy-válasz vagy 5xx: a szerver most nem használható, pár percig nem próbálkozunk vele
+        prefs.markDown()
         return chain.proceed(request)
     }
 
