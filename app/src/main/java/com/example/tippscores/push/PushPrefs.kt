@@ -15,6 +15,15 @@ class PushPrefs(context: Context) {
         get() = prefs.getBoolean("use_proxy", true)
         set(v) = prefs.edit().putBoolean("use_proxy", v).apply()
 
+    /**
+     * A családi szerver szünetel: semmi nem megy át rajta (adatlekérés, Tippmix-szorzó, push), minden közvetlenül
+     * a StatPal-hoz megy. Alapból igaz (átmenetileg kivonva): a szerver címe és kódja szünetelésnél is megmarad,
+     * a beállító ablakban egy kapcsolóval lehet ki- és bekapcsolni.
+     */
+    var paused: Boolean
+        get() = prefs.getBoolean("paused", true)
+        set(v) = prefs.edit().putBoolean("paused", v).apply()
+
     var serverUrl: String
         get() = prefs.getString("server_url", "") ?: ""
         set(v) = prefs.edit().putString("server_url", v.trim()).apply()
@@ -36,8 +45,26 @@ class PushPrefs(context: Context) {
         get() = prefs.getLong("last_sync_at", 0L)
         set(v) = prefs.edit().putLong("last_sync_at", v).apply()
 
-    /** A szerver alapcíme: ha nincs séma, https-t kap; a záró perjel lekerül. */
+    /** A szerver alapcíme: ha nincs séma, https-t kap; a záró perjel lekerül. Szünetelő szervernél üres. */
+    /** A szerver nemrég nem válaszolt: egy ideig nem próbálkozunk vele, így nem lassítja az appot. */
+    val isDown: Boolean
+        get() = System.currentTimeMillis() < prefs.getLong("down_until", 0L)
+
+    /** Jelzi, hogy a szerver nem érhető el: [ms] ideig minden közvetlenül a StatPal-hoz megy. */
+    fun markDown(ms: Long = DOWN_MS) {
+        prefs.edit().putLong("down_until", System.currentTimeMillis() + ms).apply()
+    }
+
+    fun clearDown() {
+        prefs.edit().remove("down_until").apply()
+    }
+
+    /** Be van állítva (cím + kód) és nem szünetel; az átmeneti kiesést ([isDown]) nem nézi. */
+    val configured: Boolean
+        get() = !paused && serverUrl.isNotBlank() && familyCode.isNotBlank()
+
     fun baseUrl(): String {
+        if (paused || isDown) return ""
         var u = serverUrl.trim().trimEnd('/')
         if (u.isEmpty()) return ""
         if (!u.startsWith("http://") && !u.startsWith("https://")) u = "https://$u"
@@ -47,4 +74,8 @@ class PushPrefs(context: Context) {
     /** Be van kapcsolva, és megvan a cím és a családi kód. */
     val ready: Boolean
         get() = enabled && baseUrl().isNotEmpty() && familyCode.isNotBlank()
+
+    private companion object {
+        const val DOWN_MS = 5 * 60 * 1000L
+    }
 }
