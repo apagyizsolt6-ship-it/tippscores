@@ -45,11 +45,17 @@ object SlipLiveTracker {
 
         val scores = HashMap<String, Score>()
         val names = HashMap<String, Pair<String, String>>()
+        val postponed = HashSet<String>()
 
         fun absorb(items: List<StatpalMatchItem>) {
             items.forEach { m ->
                 val id = m.mainId?.takeIf { it.isNotBlank() } ?: return@forEach
                 if (id !in wanted) return@forEach
+                if (SlipStore.isCalledOff(m.status)) {
+                    postponed += id
+                    names[id] = (m.home?.name.orEmpty()) to (m.away?.name.orEmpty())
+                    return@forEach
+                }
                 val h = m.home?.goals?.toIntOrNull() ?: return@forEach
                 val a = m.away?.goals?.toIntOrNull() ?: return@forEach
                 val status = m.status?.trim()?.uppercase().orEmpty()
@@ -80,6 +86,26 @@ object SlipLiveTracker {
         }
 
         val notifyOn = prefs.slipNotify
+
+        // Elhalasztott vagy törölt meccs: a láb érvénytelen (1,00 szorzó, nyertnek számít), egyszer értesít
+        if (postponed.isNotEmpty()) {
+            open.forEach { slip ->
+                slip.legs.filter { it.won == null && it.matchId in postponed }.forEach { leg ->
+                    store.setLegVoid(slip.id, leg.matchId, true)
+                    val k = "void:${slip.id}:${leg.matchId}"
+                    if (notifyOn && k !in notified) {
+                        notified.add(k)
+                        val n = names[leg.matchId]
+                        NotificationHelper.showReminderNotification(
+                            appContext, 9600 + (k.hashCode() and 0xFFFF),
+                            "↩ Elhalasztott meccs a szelvényeden",
+                            "${n?.first ?: leg.homeTeam} – ${n?.second ?: leg.awayTeam}\n" +
+                                "A láb 1,00 szorzóval nyertnek számít. A szelvényen visszavonható."
+                        )
+                    }
+                }
+            }
+        }
 
         // Végleges láb-állapotok értesítése
         if (notifyOn) {
