@@ -138,12 +138,13 @@ class MatchRepository(
                 )
             }
 
-            matchDao.replaceAll(
-                sortedEntities
-            )
-
             // A napi hírfolyam szünetben / napváltáskor kihagyhat egy még futó meccset:
-            // az élő hírfolyamból pótoljuk a hiányzó, valóban élő meccseket.
+            // az élő hírfolyamból pótoljuk a hiányzó, valóban élő meccseket, és ami egyik forrásban
+            // sincs, de az előbb még élő volt, azt (legfeljebb 40 percig) megtartjuk. Mindez a csere ELŐTT,
+            // memóriában készül el, és egyetlen tranzakcióban kerül be: a lista egy pillanatra sem veszít el
+            // élő meccset (korábban a csere után külön írás pótolta, és közben „kiesett" a meccs).
+            val finalList = ArrayList<MatchEntity>(sortedEntities)
+
             if (safeOffset == 0) {
                 try {
                     val liveResponse =
@@ -169,9 +170,7 @@ class MatchRepository(
                                 !TipStore.isFinishedStatus(it.status)
                         }
 
-                    if (extra.isNotEmpty()) {
-                        matchDao.insertMatches(extra)
-                    }
+                    finalList.addAll(extra)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -179,10 +178,11 @@ class MatchRepository(
                     // A pótlás hibája nem akaszthatja meg a napi lista betöltését.
                 }
 
-                val present = matchDao.getAllMatchesSnapshot().map { it.id }.toHashSet()
-                val keep = retainMissingLive(previousById, present)
-                if (keep.isNotEmpty()) matchDao.insertMatches(keep)
+                val present = finalList.map { it.id }.toHashSet()
+                finalList.addAll(retainMissingLive(previousById, present))
             }
+
+            matchDao.replaceAll(finalList)
 
         } catch (e: HttpException) {
 
@@ -307,12 +307,15 @@ class MatchRepository(
             )
         }
 
+        var previousById0: Map<String, MatchEntity> = emptyMap()
+
         try {
 
             val previousById =
                 snapshotPreviousMatches()
+            previousById0 = previousById
 
-            matchDao.clearMatches()
+            // A listát nem töröljük előre: a hálózati várakozás alatt sem üresedik ki (a csere atomi).
 
             // ------------------------------------------------
             // StatPal LIVE
@@ -332,24 +335,17 @@ class MatchRepository(
                     teamLogos = emptyMap()
                 )
 
-            if (entities.isNotEmpty()) {
-
-                matchDao.insertMatches(
-                    entities
-                )
-            }
-
             val keep = retainMissingLive(
                 previousById,
                 entities.map { it.id }.toHashSet()
             )
-            if (keep.isNotEmpty()) matchDao.insertMatches(keep)
+            matchDao.replaceAll(entities + keep)
 
         } catch (e: HttpException) {
 
             e.printStackTrace()
 
-            matchDao.clearMatches()
+            if (previousById0.isEmpty()) matchDao.clearMatches()
 
             throw Exception(
                 "Statpal API hiba (${e.code()}): " +
@@ -370,7 +366,7 @@ class MatchRepository(
 
             e.printStackTrace()
 
-            matchDao.clearMatches()
+            if (previousById0.isEmpty()) matchDao.clearMatches()
 
             throw Exception(
                 "Nincs internetkapcsolat, vagy a szerver nem elérhető: ${e.message}"
@@ -380,7 +376,7 @@ class MatchRepository(
 
             e.printStackTrace()
 
-            matchDao.clearMatches()
+            if (previousById0.isEmpty()) matchDao.clearMatches()
 
             throw e
         }
