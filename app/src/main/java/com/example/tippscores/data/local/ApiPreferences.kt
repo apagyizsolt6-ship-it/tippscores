@@ -15,6 +15,14 @@ class ApiPreferences(context: Context) {
         get() = prefs.getString("statpal_key", "") ?: ""
         set(value) = prefs.edit().putString("statpal_key", value).apply()
 
+    /**
+     * Az odds-api.io kulcs (Tippmix / TippmixPRO szorzók közvetlenül a telefonról). Csak ezen a telefonon,
+     * a SharedPreferences-ben tárolódik: a kódba, a GitHubra és a biztonsági mentésbe nem kerül.
+     */
+    var oddsApiIoKey: String
+        get() = prefs.getString("oddsapiio_key", "") ?: ""
+        set(value) = prefs.edit().putString("oddsapiio_key", value.trim()).apply()
+
     // ========================================================
     // KEDVENC MECCSEK (a csillag a mérkőzéssoron)
     //
