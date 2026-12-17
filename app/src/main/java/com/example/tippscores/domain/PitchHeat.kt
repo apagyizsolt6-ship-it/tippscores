@@ -105,16 +105,27 @@ object PitchHeat {
     // Várható végső szám
     // ------------------------------------------------------------------
 
+    /** Ettől az eséllyel „jó úton” áll egy tipp. */
+    const val GOOD = 0.6
+
     /** [low]–[high]: a végső szám valószínű sávja; [chance]: a tipp becsült esélye (null, ha nincs tipp). */
     data class Forecast(val low: Int, val high: Int, val chance: Double?) {
         val range: String get() = if (low == high) "$low" else "$low–$high"
 
         val verdict: String? get() = when {
             chance == null -> null
-            chance >= 0.6 -> "jó úton"
+            chance >= GOOD -> "jó úton"
             chance >= 0.35 -> "szoros"
             else -> "nehéz"
         }
+    }
+
+    /** Várható darabszám egy teljes meccsre: az általános átlag és az eddigi tempó keveréke. */
+    fun fullMean(value: Int, count: LivePitch.Count, minute: Int): Double {
+        val min = minute.coerceIn(0, 90)
+        val w = if (count.usesPace) minOf(min, 60) / 90.0 else 0.0
+        val pace = if (min >= 10) value * 90.0 / min else count.prior
+        return (1 - w) * count.prior + w * pace
     }
 
     /**
@@ -124,9 +135,7 @@ object PitchHeat {
     fun forecast(value: Int, count: LivePitch.Count, minute: Int?, over: Int? = null, atMost: Int? = null): Forecast? {
         if (minute == null || minute < 1 || minute > 95) return null
         val min = minute.coerceAtMost(90)
-        val w = if (count.usesPace) minOf(min, 60) / 90.0 else 0.0
-        val pace = if (min >= 10) value * 90.0 / min else count.prior
-        val mean = (((1 - w) * count.prior + w * pace) * maxOf(90 - min, 2) / 90.0).coerceAtLeast(0.05)
+        val mean = (fullMean(value, count, min) * maxOf(90 - min, 2) / 90.0).coerceAtLeast(0.05)
         fun more(n: Int) = if (n <= 0) 1.0 else CountModel.over(mean, n - 0.5, count.dispersion)
         // A legvalószínűbb sáv: alul és felül kb. 20-20% marad ki
         var low = 0

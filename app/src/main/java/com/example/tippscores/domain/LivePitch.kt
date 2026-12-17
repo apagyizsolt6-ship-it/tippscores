@@ -156,9 +156,33 @@ object LivePitch {
             minute = if (firstHalf) minute?.coerceAtMost(45) else minute,
             events = events(match, JsonX.text(home, "name"), JsonX.text(away, "name"), hg, ag),
             pressure = pressure,
-            homeShare = share
+            homeShare = share,
+            market = market(match)
         )
     }
+
+    /** A "Fulltime Result" piac esélyei; felfüggesztett vagy hiányos piacnál null. */
+    private fun market(match: JsonObject): List<Float>? {
+        val m = JsonX.objects(match.get("odds")).firstOrNull {
+            JsonX.text(it, "market_name").orEmpty().trim().lowercase() in RESULT_MARKETS && JsonX.text(it, "suspended") != "1"
+        } ?: return null
+        val odds = arrayOfNulls<Double>(3)
+        val lines = JsonX.objects(m.get("lines"))
+        if (lines.size != 3) return null
+        lines.forEachIndexed { i, l ->
+            val slot = when (JsonX.text(l, "name").orEmpty().trim().lowercase()) {
+                "home", "1" -> 0
+                "draw", "x" -> 1
+                "away", "2" -> 2
+                else -> i
+            }
+            if (JsonX.text(l, "suspended") != "1") odds[slot] = JsonX.toDouble(JsonX.text(l, "odd"))?.takeIf { it > 1.0 }
+        }
+        val all = odds.filterNotNull()
+        return if (all.size == 3) OddsMath.devigPower(all).map { it.toFloat() } else null
+    }
+
+    private val RESULT_MARKETS = setOf("fulltime result", "full time result", "match result", "match winner", "1x2")
 
     /** "67:15" → 4035 */
     fun clockToSeconds(raw: String?): Int? {

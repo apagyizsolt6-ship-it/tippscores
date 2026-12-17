@@ -91,6 +91,12 @@ class TvMatch(seed: Int = 7) {
 
     /** A labda elért-e már a legutóbbi adat helyére. */
     private var delivered = true
+    /** Rúgások és elszalasztott lövések száma; a hang ebből tudja, mikor szóljon. */
+    var kicks = 0
+        private set
+    var misses = 0
+        private set
+
     private var shot = false
     private var shotDone = false
     private var tackleIn = 2f
@@ -123,6 +129,7 @@ class TvMatch(seed: Int = 7) {
     }
 
     private fun send(x: Float, y: Float, pace: Float, high: Float) {
+        kicks++
         flying = true
         fromX = ballX
         fromY = ballY
@@ -211,6 +218,7 @@ class TvMatch(seed: Int = 7) {
                 hold = 0.25f + random.nextFloat() * 0.65f
             }
             target = null
+            if (shot) misses++
         }
     }
 
