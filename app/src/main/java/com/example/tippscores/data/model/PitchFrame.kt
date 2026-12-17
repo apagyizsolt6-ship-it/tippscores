@@ -1,0 +1,39 @@
+package com.example.tippscores.data.model
+
+import com.example.tippscores.domain.MatchStatRecord
+
+/** Mi történik éppen a pályán (a StatPal state_name mezőjéből). */
+enum class PitchPhase {
+    POSSESSION, ATTACK, DANGER, SHOT, GOAL, CORNER, FREE_KICK, PENALTY, THROW_IN, GOAL_KICK, CARD, PAUSE, OTHER
+}
+
+/** Egy kétoldalas élő adat (hazai – vendég). */
+data class PitchStat(val label: String, val home: Int, val away: Int)
+
+/** Egy élő pillanat a pályanézethez (StatPal odds/live, match_info + stats). */
+data class PitchFrame(
+    /** Meccsóra, pl. "67:15"; ha nincs, a perc ("67'"). */
+    val clock: String,
+    val homeGoals: Int,
+    val awayGoals: Int,
+    val phase: PitchPhase,
+    /** true = hazai, false = vendég, null = semleges (pl. szünet). */
+    val homeSide: Boolean?,
+    /** Magyar felirat, pl. "Veszélyes támadás". */
+    val title: String,
+    /** A labda helye 0–1 között: x = 0 a hazai kapu, x = 1 a vendég kapu. Null, ha a szolgáltató most nem adja. */
+    val ballX: Float? = null,
+    val ballY: Float? = null,
+    /** A csapatok színe (ARGB), már egymástól és a fűtől is jól elváló változatban. */
+    val homeColor: Int,
+    val awayColor: Int,
+    val stats: List<PitchStat> = emptyList(),
+    /** Élő szöglet- és lapszám a szelvényhez; null, ha a meccshez nincs ilyen adat. */
+    val record: MatchStatRecord? = null,
+    /** Az adat időbélyege (ms); a frissülés ütemének méréséhez. */
+    val updatedTs: Long = 0L,
+    val finished: Boolean = false
+)
+
+/** frame = null, error = null: ehhez a meccshez nincs élő pályaadat. */
+data class PitchResult(val frame: PitchFrame?, val error: String? = null)
