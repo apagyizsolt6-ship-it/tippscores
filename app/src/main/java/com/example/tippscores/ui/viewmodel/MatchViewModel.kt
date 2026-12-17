@@ -431,6 +431,7 @@ class MatchViewModel(
 
     /** Gyanús állás-csökkenés megerősítésre vár (kezdéskor a feed néha ingadozik): meccs → új állás. */
     private val pendingCancel = HashMap<String, Pair<Int, Int>>()
+    private val glitchSince = HashMap<String, Long>()
 
     /** Mióta látjuk az adott meccs jelenlegi (alap) állását: a pár másodpercig látott „gól” feed-ingadozás, nem valódi gól. */
     private val scoreSince = HashMap<String, Pair<Pair<Int, Int>, Long>>()
@@ -484,6 +485,15 @@ class MatchViewModel(
                 val homeCancelled = cur.first < prev.first
                 val awayCancelled = cur.second < prev.second
                 val cancelled = (homeCancelled || awayCancelled) && !homeGoal && !awayGoal
+                // Egyszerre több gól eltűnése adathiba: nem jelezzük, és egy ideig a régi állás marad az alap
+                if (cancelled && com.example.tippscores.domain.ScoreGuard.isGlitch(prev.first, prev.second, cur.first, cur.second)) {
+                    val now = System.currentTimeMillis()
+                    val since = glitchSince.getOrPut(m.id) { now }
+                    if (now - since < com.example.tippscores.domain.ScoreGuard.GLITCH_HOLD_MS) hold[m.id] = prev
+                    pendingCancel.remove(m.id)
+                    return@forEach
+                }
+                glitchSince.remove(m.id)
                 if (cancelled) {
                     // Ha a magasabb állás csak rövid ideig látszott (kezdéskor a feed ingadozik), az nem volt valódi gól:
                     // az új állást csendben elfogadjuk, nincs „Gól visszavonva” jelzés.
