@@ -8,6 +8,8 @@ import com.example.tippscores.data.local.FollowedPlayer
 import com.example.tippscores.data.remote.NetworkModule
 import com.example.tippscores.data.remote.StatpalMatchItem
 import com.example.tippscores.data.util.JsonX
+import com.example.tippscores.domain.MatchIds
+import com.example.tippscores.domain.ScoreGuard
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -39,6 +41,14 @@ object GoalChecker {
 
             val response = NetworkModule.statpalApi.getLiveMatches(statpalKey)
             val leagues = response.data?.leagues.orEmpty()
+
+            // Közös azonosítójú meccsek szétválasztása, hogy ne a másik meccs góljáról szóljon az értesítés
+            MatchIds.learn(
+                leagues.flatMap { l -> l.matches.orEmpty() }.mapNotNull { m ->
+                    m.mainId?.takeIf { it.isNotBlank() }
+                        ?.let { MatchIds.Row(it, m.home?.name.orEmpty(), m.away?.name.orEmpty()) }
+                }
+            )
 
             // Szögletre / lapra szóló nyitott tippek mérföldkövei (bejött / elbukott / már csak 1 kell)
             CountAlerts.check(
@@ -185,9 +195,8 @@ object GoalChecker {
                     stateEditor.putString("status:$localId", statusNow)
                     seenStatusKeys.add("status:$localId")
 
-                    val previous = previousScores[localId]?.split("-")
-                    val prevHome = previous?.getOrNull(0)?.toIntOrNull()
-                    val prevAway = previous?.getOrNull(1)?.toIntOrNull()
+                    // A kezdés előtti "-1--1" ismeretlen állás, nem 1 gól
+                    val (prevHome, prevAway) = ScoreGuard.parse(previousScores[localId])
 
                     var suppressCancelEvents = false
                     val homeGoal =
@@ -259,7 +268,22 @@ object GoalChecker {
                     // korábban is futott, és a csökkent állás a következő ellenőrzésnél is ugyanaz.
                     val pendingKey = "cpend:$localId"
                     seenStatusKeys.add(pendingKey)
-                    if (homeCancelled || awayCancelled) {
+                    val glitchKey = "glitch:$localId"
+                    seenStatusKeys.add(glitchKey)
+                    val glitch = (homeCancelled || awayCancelled) &&
+                        ScoreGuard.isGlitch(prevHome, prevAway, homeScore, awayScore)
+                    if (!glitch) stateEditor.remove(glitchKey)
+                    if (glitch) {
+                        // Több gól egyszerre tűnt el: adathiba, nem szólunk. Egy ideig a régi állás az alap,
+                        // utána csendben elfogadjuk az újat.
+                        val since = state.getString(glitchKey, null)?.toLongOrNull() ?: nowMs
+                        stateEditor.putString(glitchKey, since.toString())
+                        stateEditor.remove(pendingKey)
+                        homeCancelled = false
+                        awayCancelled = false
+                        suppressCancelEvents = true
+                        if (nowMs - since < ScoreGuard.GLITCH_HOLD_MS) newScores[localId] = "$prevHome-$prevAway"
+                    } else if (homeCancelled || awayCancelled) {
                         val nowText = "${homeScore ?: -1}-${awayScore ?: -1}"
                         val confirmed = statusBefore != null && state.getString(pendingKey, null) == nowText
                         if (confirmed) {
@@ -694,6 +718,7 @@ object GoalChecker {
 
     private fun localMatchId(match: StatpalMatchItem): String {
         return match.mainId?.takeIf { it.isNotBlank() }
+            ?.let { MatchIds.idFor(it, match.home?.name.orEmpty(), match.away?.name.orEmpty()) }
             ?: listOf(
                 match.date.orEmpty(),
                 match.time.orEmpty(),
