@@ -23,7 +23,7 @@ object PressureStore {
 
     private const val PREFS = "tippscores_pressure"
     private const val KEY = "samples"
-    private const val MAX_MATCHES = 8
+    private const val MAX_MATCHES = 16
     private const val MAX_SAMPLES = 240
 
     private val gson = Gson()
