@@ -543,6 +543,7 @@ class MainActivity : ComponentActivity() {
                         currentTeamName != null -> "team"
                         currentMatchId != null -> "match"
                         currentLeagueId != null -> "league"
+                        com.example.tippscores.ui.screens.LivePitchesRequest.open -> "pitches"
                         showTips -> "tips"
                         showCalendar -> "calendar"
                         else -> "list"
@@ -579,6 +580,7 @@ class MainActivity : ComponentActivity() {
                                 calendarMatch = null
                             }
                             "league" -> selectedLeagueId = null
+                            "pitches" -> com.example.tippscores.ui.screens.LivePitchesRequest.open = false
                             "calendar" -> showCalendar = false
                             "tips" -> showTips = false
                         }
@@ -781,6 +783,21 @@ class MainActivity : ComponentActivity() {
 
                     }
 
+                    if (com.example.tippscores.ui.screens.LivePitchesRequest.open) {
+
+                        com.example.tippscores.ui.screens.LivePitchesScreen(
+                            matches = matches,
+                            active = screenKey == "pitches",
+                            fetch = { m -> previewRepository.fetchPitch(m) },
+                            onOpenMatch = { m ->
+                                selectedMatchId = m.id
+                                viewModel.openMatchDetails(m)
+                            },
+                            onBack = { com.example.tippscores.ui.screens.LivePitchesRequest.open = false }
+                        )
+
+                    }
+
                     if (currentLeagueId != null) {
 
                         // Kiemelés: ugyanaz a kulcs és szabály, mint a meccslistában (ország|bajnokság)
@@ -870,6 +887,7 @@ class MainActivity : ComponentActivity() {
                                 selectedLeagueId = null
                                 showTips = false
                                 showCalendar = false
+                                com.example.tippscores.ui.screens.LivePitchesRequest.open = false
                                 com.example.tippscores.ui.screens.TabRequest.pending =
                                     com.example.tippscores.ui.screens.MainSection.SLIP
                             },
