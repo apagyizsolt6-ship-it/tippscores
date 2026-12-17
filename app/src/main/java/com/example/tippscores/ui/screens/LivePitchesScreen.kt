@@ -26,6 +26,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -51,23 +52,28 @@ import com.example.tippscores.data.local.Slip
 import com.example.tippscores.data.local.SlipStore
 import com.example.tippscores.data.localization.TeamNames
 import com.example.tippscores.data.model.Match
+import com.example.tippscores.data.model.PitchFrame
 import com.example.tippscores.data.model.PitchResult
 import com.example.tippscores.domain.LiveCountsCache
 import com.example.tippscores.domain.LivePitch
+import com.example.tippscores.domain.PitchHeat
+import com.example.tippscores.ui.components.HeatBars
 import com.example.tippscores.ui.components.LivePitchCard
-import com.example.tippscores.ui.components.PitchBoard
+import com.example.tippscores.ui.components.PitchLane
+import com.example.tippscores.ui.components.PitchStage
 import com.example.tippscores.ui.components.PitchWatch
+import com.example.tippscores.ui.components.Stage
 import com.example.tippscores.ui.components.clockText
 import com.example.tippscores.ui.components.trackTone
-import com.example.tippscores.ui.theme.AppColorScheme
 import com.example.tippscores.ui.theme.CardHomeSettings
 import com.example.tippscores.ui.theme.LocalAppColors
 import com.example.tippscores.ui.theme.SportStyle
+import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.math.abs
 
 /** Az "Élő pályák" képernyő megnyitása az Élő fülről; a MainActivity jeleníti meg. */
 object LivePitchesRequest {
@@ -84,7 +90,6 @@ object LivePitchesRequest {
 }
 
 private val AlertColor = Color(0xFFFFD91A)
-private val AlertBorder = Color(0xFFE08600)
 
 @Composable
 private fun chosenMatches(matches: List<Match>, all: Boolean): List<Match> {
@@ -134,8 +139,8 @@ fun LivePitchesButton(matches: List<Match>, all: Boolean) {
 }
 
 /**
- * Több élő meccs egyszerre: kis pályák egymás alatt; koppintásra az egyik nagyban, ahonnan húzással vagy a felső
- * sávval lehet a többire váltani. Amíg látszik, minden itt lévő meccs frissül.
+ * Több élő meccs egyszerre: felül a legforróbb térhatású pályával, alatta a többi keskeny sorban; koppintásra az
+ * egyik nagyban, ahonnan húzással vagy a felső sávval lehet a többire váltani. Amíg látszik, minden itt lévő meccs frissül.
  */
 @Composable
 fun LivePitchesScreen(
@@ -146,7 +151,6 @@ fun LivePitchesScreen(
     onOpenMatch: (Match) -> Unit,
     onBack: () -> Unit
 ) {
-    val colors = LocalAppColors.current
     val context = LocalContext.current
     val chosen = chosenMatches(matches, LivePitchesRequest.all)
 
@@ -167,90 +171,311 @@ fun LivePitchesScreen(
     val current = shown.firstOrNull { it.id == selected }
     BackHandler(enabled = active) { if (current != null) selected = null else onBack() }
 
-    // Surface: a koppintás nem megy át az alatta élő meccslistára
-    Surface(modifier = Modifier.fillMaxSize(), color = pageColor(colors)) {
-    Column(modifier = Modifier.fillMaxSize()) {
-        Column(modifier = Modifier.fillMaxWidth().background(CardHomeSettings.palette.dark)) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(end = 14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier.size(52.dp).clickable { if (current != null) selected = null else onBack() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("←", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                }
-                Text(
-                    SportStyle.caps(if (current != null) title(current) else "Élő pályák"),
-                    modifier = Modifier.weight(1f),
-                    color = Color.White,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontStyle = SportStyle.fontStyle(),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (current == null) {
-                    Text("${shown.size} meccs", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                }
+    // Sorrend: a legforróbb elöl. Az elején hamar beáll, utána ritkán változik, hogy ne koppints mellé;
+    // amíg egy meccs nagyban van nyitva, a lapozás sorrendje nem változik.
+    var order by remember { mutableStateOf<List<String>>(emptyList()) }
+    val listOpen = active && current == null
+    LaunchedEffect(ids, listOpen) {
+        if (listOpen) {
+            var round = 0
+            while (true) {
+                val known = order.filter { it in ids } + ids.filter { it !in order }
+                val heats = HashMap<String, PitchHeat.Heat>()
+                known.forEach { id -> watches[id]?.heat?.let { heats[id] = it } }
+                order = PitchHeat.order(known, heats)
+                round++
+                delay(if (round < 6) 1_500L else 30_000L)
             }
-            if (current != null && shown.size > 1) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    shown.forEach { m ->
-                        SwitchChip(m, watches[m.id], on = m.id == current.id) { selected = m.id }
-                    }
-                }
-            }
-            Spacer(Modifier.fillMaxWidth().height(3.dp).background(CardHomeSettings.palette.accent))
-        }
-
-        if (current == null) {
-            Column(
-                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                if (shown.isEmpty()) {
-                    Text(
-                        "Most nincs követhető élő meccs.",
-                        modifier = Modifier.fillMaxWidth().padding(top = 40.dp),
-                        color = colors.secondaryText,
-                        fontSize = 14.sp,
-                        textAlign = TextAlign.Center
-                    )
-                }
-                shown.forEach { m ->
-                    key(m.id) {
-                        watches[m.id]?.let { SmallPitch(m, it, colors) { selected = m.id } }
-                    }
-                }
-            }
-        } else {
-            BigPitch(
-                shown, current, watches[current.id], colors,
-                onSelect = { selected = it.id },
-                onOpenMatch = { onOpenMatch(current) }
-            )
         }
     }
+    val sorted = order.mapNotNull { id -> shown.firstOrNull { it.id == id } } + shown.filter { it.id !in order }
+
+    // Surface: a koppintás nem megy át az alatta élő meccslistára
+    CompositionLocalProvider(LocalAppColors provides Stage.colors) {
+        Surface(modifier = Modifier.fillMaxSize(), color = Stage.Back) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                if (current == null) {
+                    ListHeader(sorted.size, onBack)
+                    PitchList(sorted, watches) { selected = it.id }
+                } else {
+                    BigHeader(sorted, current, watches, onBack = { selected = null }) { selected = it.id }
+                    BigPitch(
+                        sorted, current, watches[current.id],
+                        onSelect = { selected = it.id },
+                        onOpenMatch = { onOpenMatch(current) }
+                    )
+                }
+            }
+        }
     }
 }
 
-@Composable
-private fun pageColor(colors: AppColorScheme): Color =
-    if (CardHomeSettings.isCard) CardHomeSettings.palette.page else colors.screenBackground
-
-private fun title(m: Match) = TeamNames.display(m.homeTeam) + " – " + TeamNames.display(m.awayTeam)
+private fun home(m: Match) = TeamNames.display(m.homeTeam)
+private fun away(m: Match) = TeamNames.display(m.awayTeam)
 
 private fun score(m: Match, watch: PitchWatch?): String {
     val f = watch?.result?.frame
     return if (f != null) "${f.homeGoals} : ${f.awayGoals}" else "${m.homeScore ?: 0} : ${m.awayScore ?: 0}"
+}
+
+@Composable
+private fun clock(m: Match, frame: PitchFrame?): String = when {
+    frame == null -> m.status
+    LivePitch.isSummary(frame) -> frame.title
+    else -> clockText(frame)
+}
+
+@Composable
+private fun BackArrow(onClick: () -> Unit) {
+    Box(modifier = Modifier.size(52.dp).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Text("←", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun ListHeader(count: Int, onBack: () -> Unit) {
+    Row(modifier = Modifier.fillMaxWidth().padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        BackArrow(onBack)
+        Text(
+            "Élő pályák",
+            modifier = Modifier.weight(1f),
+            color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold,
+            fontStyle = SportStyle.fontStyle(), maxLines = 1
+        )
+        Text(
+            if (count > 1) "$count meccs, a legforróbb elöl" else "$count meccs",
+            color = Stage.Soft, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun PitchList(shown: List<Match>, watches: Map<String, PitchWatch>, onOpen: (Match) -> Unit) {
+    // Az első, amelyikhez van pályaadat, nagyban; a többi keskeny sorban
+    val hero = shown.firstOrNull { watches[it.id]?.result?.frame != null }
+    Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        if (shown.isEmpty()) {
+            Text(
+                "Most nincs követhető élő meccs.",
+                modifier = Modifier.fillMaxWidth().padding(top = 40.dp),
+                color = Stage.Soft, fontSize = 14.sp, textAlign = TextAlign.Center
+            )
+        }
+        if (hero != null) {
+            key(hero.id) {
+                watches[hero.id]?.let { HeroPitch(hero, it) { onOpen(hero) } }
+            }
+        }
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            shown.filter { it.id != hero?.id }.forEach { m ->
+                key(m.id) {
+                    watches[m.id]?.let { MatchRow(m, it) { onOpen(m) } }
+                }
+            }
+        }
+    }
+}
+
+/** A legforróbb meccs térhatású pályával. */
+@Composable
+private fun HeroPitch(m: Match, watch: PitchWatch, onClick: () -> Unit) {
+    val frame = watch.result?.frame
+    if (frame != null) {
+        Column(modifier = Modifier.fillMaxWidth().background(Stage.Hero).clickable(onClick = onClick)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    clock(m, frame), modifier = Modifier.width(54.dp),
+                    color = Stage.Amber, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1
+                )
+                Text(
+                    home(m) + " – " + away(m),
+                    modifier = Modifier.weight(1f),
+                    color = Stage.Ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    score(m, watch), modifier = Modifier.padding(start = 10.dp),
+                    color = Stage.Ink, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1
+                )
+            }
+            PitchStage(frame, home(m), away(m), note = watch.alert)
+            val text = PitchHeat.insight(watch.heat, frame, home(m), away(m))
+            val level = watch.heat?.level ?: 0
+            if (text != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (level > 0) {
+                        HeatBars(level, 34.dp, 22.dp)
+                        Spacer(Modifier.width(12.dp))
+                    }
+                    Text(text, modifier = Modifier.weight(1f), color = Stage.Ink, fontSize = 13.sp)
+                }
+            }
+            val brief = brief(m, watch, frame)
+            if (brief != null) {
+                Text(
+                    brief.label + ": " + brief.status,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+                    color = trackTone(brief, Stage.colors), fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+private fun brief(m: Match, watch: PitchWatch, frame: PitchFrame): LivePitch.Track? {
+    val record = LivePitch.merge(frame.record, LiveCountsCache.get(m.id))
+    return LivePitch.brief(LivePitch.tracks(watch.slips, m.id, frame.homeGoals, frame.awayGoals, record))
+}
+
+/** Egy meccs keskeny sorban; szünetben és adat nélkül csak a fejléce látszik. */
+@Composable
+private fun MatchRow(m: Match, watch: PitchWatch, onClick: () -> Unit) {
+    val result = watch.result
+    val frame = result?.frame
+    val alert = watch.alert
+    val quiet = frame == null || PitchHeat.paused(frame)
+    Surface(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        shape = RoundedCornerShape(12.dp),
+        color = if (quiet) Stage.RowQuiet else Stage.Row,
+        border = if (alert != null) BorderStroke(2.dp, AlertColor) else null
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = if (quiet) 11.dp else 8.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    clock(m, frame), modifier = Modifier.width(52.dp),
+                    color = Stage.Amber, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1
+                )
+                Text(
+                    home(m) + " – " + away(m),
+                    modifier = Modifier.weight(1f),
+                    color = if (quiet) Stage.Soft else Stage.Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+                val level = watch.heat?.level ?: 0
+                if (!quiet && level > 0) {
+                    Spacer(Modifier.width(8.dp))
+                    HeatBars(level, 24.dp, 14.dp)
+                }
+                Text(
+                    score(m, watch), modifier = Modifier.padding(start = 10.dp),
+                    color = Stage.Ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1
+                )
+            }
+            if (frame == null) {
+                Text(
+                    when {
+                        result == null -> "Betöltés…"
+                        result.error != null -> result.error.orEmpty()
+                        else -> "Nincs élő pályaadat"
+                    },
+                    modifier = Modifier.padding(start = 52.dp),
+                    color = Stage.Soft, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+            } else {
+                val brief = brief(m, watch, frame)
+                if (!quiet) {
+                    Spacer(Modifier.height(4.dp))
+                    PitchLane(frame)
+                }
+                if (!quiet || alert != null || brief != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            alert ?: if (quiet) "" else PitchHeat.caption(frame, home(m), away(m)),
+                            modifier = Modifier.weight(1f),
+                            color = if (alert != null) AlertColor else Stage.Soft,
+                            fontSize = 12.sp, fontWeight = if (alert != null) FontWeight.ExtraBold else FontWeight.SemiBold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
+                        if (brief != null) {
+                            Text(
+                                brief.label + ": " + brief.status,
+                                modifier = Modifier.padding(start = 8.dp),
+                                color = trackTone(brief, Stage.colors),
+                                fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1
+                            )
+                        } else if (m.isFavorite) {
+                            Text("★", color = Stage.Amber, fontSize = 14.sp)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A nagy nézet fejléce: óra, váltógombok, eredmény. */
+@Composable
+private fun BigHeader(
+    shown: List<Match>, current: Match, watches: Map<String, PitchWatch>, onBack: () -> Unit, onSelect: (Match) -> Unit
+) {
+    val watch = watches[current.id]
+    val frame = watch?.result?.frame
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(modifier = Modifier.fillMaxWidth().padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            BackArrow(onBack)
+            Text(
+                clock(current, frame), modifier = Modifier.weight(1f),
+                color = Stage.Amber, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1
+            )
+            if (shown.size > 1) {
+                Text(
+                    "${shown.indexOfFirst { it.id == current.id } + 1}/${shown.size}",
+                    color = Stage.Soft, fontSize = 13.sp, fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+        if (shown.size > 1) {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                    .padding(start = 12.dp, end = 12.dp, bottom = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                shown.forEach { m -> SwitchChip(m, watches[m.id], on = m.id == current.id) { onSelect(m) } }
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TeamSide(home(current), frame?.homeColor, TextAlign.Start, Modifier.weight(1f))
+            Text(
+                score(current, watch), modifier = Modifier.padding(horizontal = 12.dp),
+                color = Color.White, fontSize = 36.sp, fontWeight = FontWeight.ExtraBold,
+                fontStyle = SportStyle.fontStyle(), maxLines = 1
+            )
+            TeamSide(away(current), frame?.awayColor, TextAlign.End, Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun TeamSide(name: String, color: Int?, align: TextAlign, modifier: Modifier) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = if (align == TextAlign.End) Alignment.End else Alignment.Start
+    ) {
+        Text(
+            name, color = Stage.Ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold,
+            textAlign = align, maxLines = 2, overflow = TextOverflow.Ellipsis
+        )
+        if (color != null) {
+            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.width(40.dp).height(4.dp).clip(CircleShape).background(Color(LivePitch.onCard(color, true))))
+        }
+    }
 }
 
 /** Váltógomb a nagy nézet tetején; gólnál, szögletnél egy ideig sárga. */
@@ -282,91 +507,10 @@ private fun SwitchChip(m: Match, watch: PitchWatch?, on: Boolean, onClick: () ->
 }
 
 @Composable
-private fun SmallPitch(m: Match, watch: PitchWatch, colors: AppColorScheme, onClick: () -> Unit) {
-    val result = watch.result
-    val frame = result?.frame
-    val alert = watch.alert
-    Surface(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
-        color = colors.cardBackground,
-        border = if (alert != null) BorderStroke(2.dp, AlertBorder) else BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
-    ) {
-        Column(modifier = Modifier.padding(8.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, bottom = 5.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    if (frame != null) clockText(frame) else m.status,
-                    modifier = Modifier.width(50.dp),
-                    color = if (colors.isDark) Color(0xFFFBBF24) else Color(0xFFB45309),
-                    fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1
-                )
-                Text(
-                    title(m),
-                    modifier = Modifier.weight(1f),
-                    color = colors.primaryText,
-                    fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis
-                )
-                Text(score(m, watch), color = colors.primaryText, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
-            }
-
-            if (frame == null) {
-                Text(
-                    when {
-                        result == null -> "Élő pálya betöltése…"
-                        result.error != null -> result.error
-                        else -> "Ehhez a meccshez most nincs élő pályaadat."
-                    },
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp),
-                    color = colors.secondaryText, fontSize = 12.sp, textAlign = TextAlign.Center
-                )
-            } else {
-                Box(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))) {
-                    PitchBoard(frame, 3.6f) {}
-                }
-                val record = LivePitch.merge(frame.record, LiveCountsCache.get(m.id))
-                val tracks = LivePitch.tracks(watch.slips, m.id, frame.homeGoals, frame.awayGoals, record)
-                val brief = LivePitch.brief(tracks)
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, top = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    val team = when (frame.homeSide) {
-                        true -> Color(LivePitch.onCard(frame.homeColor, colors.isDark))
-                        false -> Color(LivePitch.onCard(frame.awayColor, colors.isDark))
-                        null -> colors.divider
-                    }
-                    Spacer(Modifier.size(9.dp).clip(CircleShape).background(team))
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        alert ?: frame.title,
-                        modifier = Modifier.weight(1f),
-                        color = colors.primaryText, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis
-                    )
-                    if (brief != null) {
-                        Text(
-                            brief.label + ": " + brief.status,
-                            color = trackTone(brief, colors), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1
-                        )
-                    } else if (m.isFavorite) {
-                        Text("★", color = Color(0xFFD97706), fontSize = 14.sp)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun BigPitch(
     shown: List<Match>,
     current: Match,
     watch: PitchWatch?,
-    colors: AppColorScheme,
     onSelect: (Match) -> Unit,
     onOpenMatch: () -> Unit
 ) {
@@ -409,18 +553,18 @@ private fun BigPitch(
                 }
             }
             .verticalScroll(rememberScrollState())
-            .padding(12.dp)
+            .padding(bottom = 12.dp)
     ) {
         Box(modifier = Modifier.fillMaxWidth().graphicsLayer { translationX = slide.value }) {
             key(current.id) {
-                if (watch != null) LivePitchCard(current, watch)
+                if (watch != null) LivePitchCard(current, watch, stage = true)
             }
         }
         if (shown.size > 1) {
             Text(
-                "Húzd oldalra a következő meccshez (${shown.indexOfFirst { it.id == current.id } + 1}/${shown.size})",
+                "Húzd oldalra a következő meccshez",
                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                color = colors.secondaryText, fontSize = 12.sp, textAlign = TextAlign.Center
+                color = Stage.Soft, fontSize = 12.sp, textAlign = TextAlign.Center
             )
         }
         Text(
@@ -431,7 +575,7 @@ private fun BigPitch(
                 .clip(RoundedCornerShape(10.dp))
                 .clickable(onClick = onOpenMatch)
                 .padding(horizontal = 20.dp, vertical = 14.dp),
-            color = colors.primaryText, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold
+            color = Stage.Ink, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold
         )
     }
 }
