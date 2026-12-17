@@ -369,6 +369,13 @@ class PreviewRepository(
         )
     }
 
+    /** Csak az időjárás (az élő "Közvetítés" képhez). */
+    suspend fun fetchWeather(matchId: String): WeatherInfo? {
+        val key = statpalKeyProvider().trim()
+        if (key.isEmpty() || matchId.isBlank()) return null
+        return parseWeather(firstJson(key, listOf("$BASE/weather-forecast?match_id=$matchId")))
+    }
+
     /**
      * Csak a meccs előtti szorzók (a szorzóriasztásokhoz): egyetlen kérés
      * bajnokságonként, a többi előzetes-adat lekérése nélkül.
