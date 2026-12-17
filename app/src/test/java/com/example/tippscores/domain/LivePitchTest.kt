@@ -241,6 +241,7 @@ class LivePitchTest {
         assertEquals(listOf("3", "2"), LivePitch.choose(list, listOf(openSlip("3")), all = false).map { it.id })
         assertEquals(listOf("3", "2", "1"), LivePitch.choose(list, listOf(openSlip("3")), all = true).map { it.id })
         assertTrue(LivePitch.choose(listOf(match("1")), emptyList(), all = false).isEmpty())
+        assertEquals(listOf("2", "3", "1"), LivePitch.choose(listOf(match("1"), match("2"), match("3")), emptyList(), all = true, noData = setOf("1")).map { it.id })
         assertEquals(6, LivePitch.choose((1..9).map { match("$it") }, emptyList(), all = true).size)
     }
 
