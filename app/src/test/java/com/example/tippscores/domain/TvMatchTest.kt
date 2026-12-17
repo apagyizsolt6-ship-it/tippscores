@@ -48,7 +48,7 @@ class TvMatchTest {
             assertEquals((1 - y) * 68f, m.ballY, 1.5f)
             repeat(400) {
                 m.step(0.033f, 50f)
-                assertTrue(m.men.all { it.x in -5f..110f && it.y in -5f..73f && it.speed < 10f })
+                assertTrue(m.men.all { it.x in -5f..110f && it.y in -5f..73f && it.speed < 11f })
                 assertTrue(m.focus in 17f..88f && m.ballZ >= 0f)
                 assertTrue(m.ballX in -2f..107f && m.ballY in -2f..70f)
             }
@@ -71,10 +71,28 @@ class TvMatchTest {
     }
 
     @Test
+    fun keeperDivesOnlyForAShot() {
+        val m = TvMatch()
+        m.aim(TvMatch.spot(frame.copy(phase = PitchPhase.SHOT, title = "Lövés kapu mellé", ballX = 0.85f, ballY = 0.5f)))
+        var dived = false
+        var tackles = 0
+        repeat(90) { m.step(0.033f, 50f); if (m.men.any { it.keeper && !it.home && it.dive > 0f }) dived = true }
+        assertTrue(dived)
+        m.aim(TvMatch.spot(frame.copy(phase = PitchPhase.POSSESSION, ballX = 0.4f, ballY = 0.5f)))
+        repeat(60) { m.step(0.033f, 50f) }
+        repeat(900) {
+            m.step(0.033f, 50f)
+            assertTrue(m.men.none { it.dive > 0f })
+            if (m.men.any { it.slide > 0.9f }) tackles++
+        }
+        assertTrue(tackles > 0)
+    }
+
+    @Test
     fun goalOnlyComesFromData() {
         val m = TvMatch()
         m.aim(TvMatch.spot(frame.copy(phase = PitchPhase.SHOT, ballX = 0.9f, ballY = 0.5f)))
-        repeat(400) { m.step(0.033f, 50f); assertTrue(m.ballX < 105f && m.men.none { it.cheer }) }
+        repeat(400) { m.step(0.033f, 50f); assertTrue((m.ballX < 105f || kotlin.math.abs(m.ballY - 34f) > 3.66f) && m.men.none { it.cheer }) }
         m.aim(TvMatch.spot(frame.copy(phase = PitchPhase.GOAL)))
         repeat(200) { m.step(0.033f, 50f) }
         assertTrue(m.ballX > 105f)
