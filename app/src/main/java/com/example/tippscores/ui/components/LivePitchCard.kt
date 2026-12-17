@@ -1,6 +1,8 @@
 package com.example.tippscores.ui.components
 
 import android.content.Context
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -31,6 +33,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -110,7 +113,7 @@ class PitchWatch(private val match: Match) {
     var heat by mutableStateOf<PitchHeat.Heat?>(null)
         private set
 
-    /** "Gól!" vagy "Szöglet", amíg friss; a több meccses képernyő ezzel hívja fel a figyelmet. */
+    /** "Gól!", "Gól visszavonva" vagy "Szöglet", amíg friss; a több meccses képernyő ezzel hívja fel a figyelmet. */
     var alert by mutableStateOf<String?>(null)
         private set
     private var alertUntil = 0L
@@ -185,16 +188,12 @@ class PitchWatch(private val match: Match) {
     private fun watchEvents(frame: PitchFrame) {
         val goals = frame.homeGoals + frame.awayGoals
         val corners = frame.record?.corners ?: -1
-        val news = when {
-            lastGoals in 0 until goals -> "Gól!"
-            lastCorners in 0 until corners -> "Szöglet"
-            else -> null
-        }
+        val news = LivePitch.news(lastGoals, goals, lastCorners, corners)
         lastGoals = goals
         if (corners >= 0) lastCorners = corners
         if (news != null) {
             alert = news
-            alertUntil = System.currentTimeMillis() + ALERT_MS
+            alertUntil = System.currentTimeMillis() + if (news == LivePitch.GOAL_CANCELLED) 2 * ALERT_MS else ALERT_MS
         }
     }
 }
@@ -233,7 +232,10 @@ fun LivePitchCard(match: Match, watch: PitchWatch, stage: Boolean = false) {
             } else {
                 val home = TeamNames.display(match.homeTeam)
                 val away = TeamNames.display(match.awayTeam)
-                PitchView(frame, home, away, failures >= 3, pills = !stage)
+                PitchView(
+                    frame, home, away, failures >= 3, pills = !stage,
+                    note = watch.alert.takeIf { it == LivePitch.GOAL_CANCELLED }
+                )
                 Column(modifier = if (stage) Modifier.padding(horizontal = 12.dp) else Modifier) {
                 PitchHeat.insight(watch.heat, frame, home, away)?.let { text ->
                     Row(
@@ -378,10 +380,10 @@ fun LivePitchCard(match: Match, watch: PitchWatch, stage: Boolean = false) {
 
 /** [pills]: óra és állás a pálya sarkaiban; a több meccses képernyőn ezek a fejlécben vannak. */
 @Composable
-private fun PitchView(frame: PitchFrame, home: String, away: String, offline: Boolean, pills: Boolean) {
+private fun PitchView(frame: PitchFrame, home: String, away: String, offline: Boolean, pills: Boolean, note: String?) {
     val summary = LivePitch.isSummary(frame)
     Box(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(if (pills) 12.dp else 0.dp))) {
-        PitchStage(frame, home, away) {
+        PitchStage(frame, home, away, note) {
             if (pills) {
                 MatchClock(frame, Modifier.align(Alignment.TopStart).padding(6.dp))
                 Pill("${frame.homeGoals} : ${frame.awayGoals}", Modifier.align(Alignment.TopEnd).padding(6.dp))
@@ -402,11 +404,17 @@ private fun PitchView(frame: PitchFrame, home: String, away: String, offline: Bo
                 }
             }
             if (frame.phase == PitchPhase.GOAL) {
+                val pop = remember { Animatable(0.2f) }
+                LaunchedEffect(Unit) {
+                    pop.animateTo(1.25f, tween(260))
+                    pop.animateTo(1f, tween(180))
+                }
                 val strip = Color(if (frame.homeSide == false) frame.awayColor else frame.homeColor)
                 Text(
                     "GÓL!",
                     modifier = Modifier
                         .align(Alignment.Center)
+                        .graphicsLayer { scaleX = pop.value; scaleY = pop.value }
                         .clip(RoundedCornerShape(10.dp))
                         .background(strip)
                         .padding(horizontal = 20.dp, vertical = 4.dp),
@@ -572,7 +580,7 @@ private fun MomentumChart(
             drawLine(colors.divider, Offset(x(45), 0f), Offset(x(45), size.height), 1.dp.toPx())
             bars.forEach { b ->
                 val h = kotlin.math.abs(b.value) * reach
-                val c = (if (b.value >= 0f) homeColor else awayColor).copy(alpha = if (b.average) 0.35f else 1f)
+                val c = (if (b.value >= 0f) homeColor else awayColor).copy(alpha = if (b.average) (if (colors.isDark) 0.5f else 0.35f) else 1f)
                 val w = (x(b.end) - x(b.start) - 1.5.dp.toPx()).coerceAtLeast(1f)
                 drawRect(c, Offset(x(b.start), if (b.value >= 0f) mid - h else mid), Size(w, h))
             }

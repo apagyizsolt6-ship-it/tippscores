@@ -35,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -51,6 +52,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.tippscores.data.model.PitchFrame
+import com.example.tippscores.data.model.PitchPhase
 import com.example.tippscores.domain.LivePitch
 import com.example.tippscores.domain.PitchHeat
 import com.example.tippscores.ui.theme.DarkAppColors
@@ -147,8 +149,15 @@ internal fun PitchBoard(frame: PitchFrame, overlay: @Composable BoxScope.() -> U
             known = false
         }
     }
+    // Gól: hullámok indulnak a kaputól
+    val scored = frame.phase == PitchPhase.GOAL
+    val burst = remember { Animatable(0f) }
+    LaunchedEffect(scored) {
+        burst.snapTo(0f)
+        if (scored) burst.animateTo(1f, tween(2400))
+    }
     val ballAlpha by animateFloatAsState(if (hasBall && known) 1f else 0f, tween(300), label = "ballAlpha")
-    val arrows by animateFloatAsState(if (paints && !hasBall) 1f else 0f, tween(400), label = "pitchArrows")
+    val arrows by animateFloatAsState(if (paints && !hasBall && !scored) 1f else 0f, tween(400), label = "pitchArrows")
     val advance by animateFloatAsState(LivePitch.advance(play), tween(1100), label = "pitchAdvance")
     val pulse = rememberInfiniteTransition(label = "pitchPulse").animateFloat(
         initialValue = 0f,
@@ -158,7 +167,7 @@ internal fun PitchBoard(frame: PitchFrame, overlay: @Composable BoxScope.() -> U
     )
     val share = if (LivePitch.isSummary(frame)) frame.homeShare else null
 
-    Box(modifier = Modifier.fillMaxWidth().aspectRatio(2.05f).background(Stage.Hero)) {
+    Box(modifier = Modifier.fillMaxWidth().aspectRatio(2.05f).clipToBounds().background(Stage.Hero)) {
         // Az álló pálya külön rétegen: a labda mozgása nem rajzoltatja újra
         Canvas(modifier = Modifier.fillMaxSize().graphicsLayer { }) { drawField() }
         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -173,6 +182,21 @@ internal fun PitchBoard(frame: PitchFrame, overlay: @Composable BoxScope.() -> U
                 val cut = share.coerceIn(0.03f, 0.97f)
                 drawPath(quad(0f, cut, 0.83f, 0.93f), Color(frame.homeColor))
                 drawPath(quad(cut, 1f, 0.83f, 0.93f), Color(frame.awayColor))
+            }
+
+            if (burst.value > 0f && burst.value < 1f && homeSide != null) {
+                val c = at(if (homeSide) 1f else 0f, 0.5f)
+                for (i in 0 until 4) {
+                    val t = burst.value * 1.6f - i * 0.2f
+                    if (t > 0f && t < 1f) {
+                        val rx = size.width * 0.6f * t
+                        val ry = rx * 0.42f
+                        drawOval(
+                            (if (i % 2 == 0) Color.White else team).copy(alpha = 1f - t),
+                            Offset(c.x - rx, c.y - ry), Size(2 * rx, 2 * ry), style = Stroke(5.dp.toPx())
+                        )
+                    }
+                }
             }
 
             if (arrows > 0.01f && homeSide != null) {
