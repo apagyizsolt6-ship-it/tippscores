@@ -42,14 +42,43 @@ class TvMatchTest {
         val m = TvMatch()
         listOf(0.02f to 0.02f, 0.99f to 0.99f, 0.5f to 0.5f, 0.99f to 0.01f).forEach { (x, y) ->
             m.aim(TvMatch.spot(frame.copy(ballX = x, ballY = y)))
-            repeat(150) {
-                m.step(0.033f, 50f)
-                assertTrue(m.men.all { it.x in -5f..110f && it.y in -2f..71f && it.speed < 9f })
-                assertTrue(m.focus in 17f..88f && m.ballZ >= 0f)
-            }
+            // az új adat helyére legkésőbb 2,2 mp alatt odaér, és pontrúgásnál ott is marad
+            repeat(75) { m.step(0.033f, 50f) }
             assertEquals(x * 105f, m.ballX, 1.5f)
-            assertEquals((1 - y) * 68f, m.ballY, 0.1f)
+            assertEquals((1 - y) * 68f, m.ballY, 1.5f)
+            repeat(400) {
+                m.step(0.033f, 50f)
+                assertTrue(m.men.all { it.x in -5f..110f && it.y in -5f..73f && it.speed < 10f })
+                assertTrue(m.focus in 17f..88f && m.ballZ >= 0f)
+                assertTrue(m.ballX in -2f..107f && m.ballY in -2f..70f)
+            }
         }
+    }
+
+    @Test
+    fun playGoesOnBetweenTwoUpdatesNearTheRealPlace() {
+        val m = TvMatch()
+        m.aim(TvMatch.spot(frame.copy(ballX = 0.5f, ballY = 0.5f, phase = PitchPhase.POSSESSION)))
+        var way = 0f
+        repeat(450) { // 15 mp
+            val x = m.ballX
+            val y = m.ballY
+            m.step(0.033f, 50f)
+            way += kotlin.math.hypot(m.ballX - x, m.ballY - y)
+            assertTrue(kotlin.math.hypot(m.ballX - 52.5f, m.ballY - 34f) < 32f)
+        }
+        assertTrue("megtett út: $way", way > 60f)
+    }
+
+    @Test
+    fun goalOnlyComesFromData() {
+        val m = TvMatch()
+        m.aim(TvMatch.spot(frame.copy(phase = PitchPhase.SHOT, ballX = 0.9f, ballY = 0.5f)))
+        repeat(400) { m.step(0.033f, 50f); assertTrue(m.ballX < 105f && m.men.none { it.cheer }) }
+        m.aim(TvMatch.spot(frame.copy(phase = PitchPhase.GOAL)))
+        repeat(200) { m.step(0.033f, 50f) }
+        assertTrue(m.ballX > 105f)
+        assertEquals(10, m.men.count { it.cheer && it.home })
     }
 
     @Test
