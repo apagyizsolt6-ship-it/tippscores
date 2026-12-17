@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Surface
@@ -416,19 +415,18 @@ private fun MatchRow(m: Match, watch: PitchWatch, onClick: () -> Unit) {
     }
 }
 
-/** A nagy nézet fejléce: óra, váltógombok, eredmény. */
+/** A nagy nézet fejléce a váltógombokkal; az óra és az állás a stadion eredményjelzőjén van. */
 @Composable
 private fun BigHeader(
     shown: List<Match>, current: Match, watches: Map<String, PitchWatch>, onBack: () -> Unit, onSelect: (Match) -> Unit
 ) {
-    val watch = watches[current.id]
-    val frame = watch?.result?.frame
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(modifier = Modifier.fillMaxWidth().padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             BackArrow(onBack)
             Text(
-                clock(current, frame), modifier = Modifier.weight(1f),
-                color = Stage.Amber, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1
+                home(current) + " – " + away(current), modifier = Modifier.weight(1f),
+                color = Stage.Ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis
             )
             if (shown.size > 1) {
                 Text(
@@ -445,35 +443,6 @@ private fun BigHeader(
             ) {
                 shown.forEach { m -> SwitchChip(m, watches[m.id], on = m.id == current.id) { onSelect(m) } }
             }
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            TeamSide(home(current), frame?.homeColor, TextAlign.Start, Modifier.weight(1f))
-            Text(
-                score(current, watch), modifier = Modifier.padding(horizontal = 12.dp),
-                color = Color.White, fontSize = 36.sp, fontWeight = FontWeight.ExtraBold,
-                fontStyle = SportStyle.fontStyle(), maxLines = 1
-            )
-            TeamSide(away(current), frame?.awayColor, TextAlign.End, Modifier.weight(1f))
-        }
-    }
-}
-
-@Composable
-private fun TeamSide(name: String, color: Int?, align: TextAlign, modifier: Modifier) {
-    Column(
-        modifier = modifier,
-        horizontalAlignment = if (align == TextAlign.End) Alignment.End else Alignment.Start
-    ) {
-        Text(
-            name, color = Stage.Ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold,
-            textAlign = align, maxLines = 2, overflow = TextOverflow.Ellipsis
-        )
-        if (color != null) {
-            Spacer(Modifier.height(4.dp))
-            Spacer(Modifier.width(40.dp).height(4.dp).clip(CircleShape).background(Color(LivePitch.onCard(color, true))))
         }
     }
 }
