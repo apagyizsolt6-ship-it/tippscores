@@ -91,7 +91,7 @@ object LivePitchesRequest {
 private val AlertColor = Color(0xFFFFD91A)
 
 @Composable
-private fun chosenMatches(matches: List<Match>, all: Boolean): List<Match> {
+private fun chosenMatches(matches: List<Match>, all: Boolean, noData: Set<String> = emptySet()): List<Match> {
     val context = LocalContext.current
     val slips by produceState(initialValue = emptyList<Slip>(), matches) {
         value = try {
@@ -102,7 +102,7 @@ private fun chosenMatches(matches: List<Match>, all: Boolean): List<Match> {
             emptyList()
         }
     }
-    return remember(matches, slips, all) { LivePitch.choose(matches, slips, all) }
+    return remember(matches, slips, all, noData) { LivePitch.choose(matches, slips, all, noData) }
 }
 
 /** Gomb az Élő fül tetején; csak akkor látszik, ha van mit követni. */
@@ -151,7 +151,9 @@ fun LivePitchesScreen(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
-    val chosen = chosenMatches(matches, LivePitchesRequest.all)
+    // Amelyik meccshez többszöri próbára sincs pályaadat, átadja a helyét a következő élő meccsnek
+    var noData by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val chosen = chosenMatches(matches, LivePitchesRequest.all, noData)
 
     var ids by remember { mutableStateOf<List<String>>(emptyList()) }
     LaunchedEffect(chosen, matches) { ids = LivePitch.keep(ids, chosen, matches) }
@@ -163,6 +165,8 @@ fun LivePitchesScreen(
             val watch = watches.getOrPut(m.id) { PitchWatch(m) }
             // Eltolt indulás, hogy a lekérések ne egyszerre menjenek ki
             LaunchedEffect(watch, active) { if (active) watch.run(context, fetch, i * 500L) }
+            val empty = watch.failures >= 3 && watch.result?.frame == null && watch.result?.error == null
+            LaunchedEffect(empty) { if (empty) noData = noData + m.id }
         }
     }
 
