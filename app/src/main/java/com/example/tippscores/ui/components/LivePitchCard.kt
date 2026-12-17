@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.tippscores.data.local.PressureSample
 import com.example.tippscores.data.local.PressureStore
+import com.example.tippscores.data.local.SignalStore
 import com.example.tippscores.data.local.Slip
 import com.example.tippscores.data.local.SlipStore
 import com.example.tippscores.data.localization.TeamNames
@@ -50,10 +51,13 @@ import com.example.tippscores.data.model.PitchEventKind
 import com.example.tippscores.data.model.PitchFrame
 import com.example.tippscores.data.model.PitchResult
 import com.example.tippscores.data.model.PitchStat
+import com.example.tippscores.domain.BallMap
 import com.example.tippscores.domain.BetMarkets
 import com.example.tippscores.domain.LiveCountsCache
+import com.example.tippscores.domain.LiveInsight
 import com.example.tippscores.domain.LivePitch
 import com.example.tippscores.domain.PitchHeat
+import com.example.tippscores.domain.SignalCheck
 import com.example.tippscores.notifications.AppForeground
 import com.example.tippscores.ui.theme.AppColorScheme
 import com.example.tippscores.ui.theme.LightAppColors
@@ -109,6 +113,14 @@ class PitchWatch(private val match: Match) {
 
     /** Mennyire forró most a meccs; null, amíg nincs adat. */
     var heat by mutableStateOf<PitchHeat.Heat?>(null)
+        private set
+
+    /** Hol járt eddig a labda. */
+    var ball by mutableStateOf(BallMap())
+        private set
+
+    /** Az önellenőrzés naplója (az összes meccsé). */
+    var signals by mutableStateOf<Map<String, Int>>(emptyMap())
         private set
 
     /** "Gól!", "Gól visszavonva" vagy "Szöglet", amíg friss; a több meccses képernyő ezzel hívja fel a figyelmet. */
@@ -170,6 +182,13 @@ class PitchWatch(private val match: Match) {
                     result = fresh
                     watchEvents(frame)
                     heat = PitchHeat.track(pressureKey, frame)
+                    ball = BallMap.track(pressureKey, frame)
+                    val counts = LivePitch.merge(frame.record, LiveCountsCache.get(match.id))
+                    val good = SignalCheck.signals(
+                        slips, match.id, frame.homeGoals, frame.awayGoals, counts, if (frame.finished) null else frame.minute
+                    )
+                    val open = slips
+                    signals = withContext(Dispatchers.IO) { SignalStore.update(context, good, open) }
                     val minute = frame.minute
                     if (minute != null && minute > 0 && frame.pressure.isNotEmpty() &&
                         (samples.isEmpty() || frame.updatedTs != stamps.lastOrNull())
@@ -257,48 +276,29 @@ fun LivePitchCard(match: Match, watch: PitchWatch, stage: Boolean = false) {
                 val config = LocalConfiguration.current
                 val turned = config.orientation == Configuration.ORIENTATION_LANDSCAPE && config.smallestScreenWidthDp < 600
                 LaunchedEffect(turned) { if (turned) FullStadium.show(match, watch, forced = false, owner = owner) }
+                var analysis by remember(match.id) { mutableStateOf(false) }
+                LiveTabs(
+                    analysis, colors,
+                    if (stage) Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp) else Modifier.padding(bottom = 8.dp)
+                ) { analysis = it }
+                if (analysis) {
+                    Column(modifier = if (stage) Modifier.padding(horizontal = 12.dp) else Modifier) {
+                        AnalysisTab(watch, frame, home, away, colors)
+                    }
+                } else {
                 Box(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(if (stage) 0.dp else 12.dp))) {
                     LiveScene(match, watch, frame) {
-                        FullScreenButton(Modifier.align(if (PitchStyle.broadcast) Alignment.BottomEnd else Alignment.TopEnd)) {
+                        FullScreenButton(Modifier.align(Alignment.TopEnd).padding(top = if (PitchStyle.broadcast) 74.dp else 0.dp)) {
                             FullStadium.show(match, watch, forced = true, owner = owner)
                         }
                     }
                 }
                 val side = if (stage) Modifier.padding(horizontal = 16.dp) else Modifier.padding(horizontal = 4.dp)
-                SceneFooter(
-                    LocalContext.current, frame, colors.primaryText, colors.secondaryText,
-                    if (stage) Stage.Row else colors.chipBackground, side
-                )
-                if (samples.isNotEmpty()) {
-                    Text(
-                        "A lelátó azt mutatja, ki nyomott: balra a kezdés, jobbra a vége. Halvány: megnyitás előtti átlag.",
-                        modifier = Modifier.padding(start = if (stage) 16.dp else 4.dp, end = if (stage) 16.dp else 4.dp, top = 8.dp),
-                        color = colors.secondaryText,
-                        fontSize = 11.sp
-                    )
-                }
+                SceneNote(frame, colors.secondaryText, side)
                 Column(modifier = if (stage) Modifier.padding(horizontal = 12.dp) else Modifier) {
-                PitchHeat.insight(watch.heat, frame, home, away)?.let { text ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        val level = watch.heat?.level ?: 0
-                        if (level > 0) {
-                            HeatBars(level, 30.dp, 19.dp, colors.divider)
-                            Spacer(Modifier.width(10.dp))
-                        }
-                        Text(text, color = colors.primaryText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-                if (frame.stats.isNotEmpty()) {
-                    Spacer(Modifier.height(8.dp))
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        frame.stats.forEach { PitchStatCell(it, colors, Modifier.weight(1f)) }
-                    }
-                }
-
                 val record = LivePitch.merge(frame.record, LiveCountsCache.get(match.id))
+                ChancePanel(frame, home, away, colors, Modifier.padding(start = 4.dp, end = 4.dp, top = 12.dp))
+                NextPanel(LiveInsight.next(frame, record), colors, Modifier.padding(start = 4.dp, end = 4.dp, top = 12.dp))
                 val tracks = LivePitch.tracks(slips, match.id, frame.homeGoals, frame.awayGoals, record)
                 val panel = if (stage) PanelColors else colors
                 val minute = if (frame.finished) null else frame.minute
@@ -331,7 +331,10 @@ fun LivePitchCard(match: Match, watch: PitchWatch, stage: Boolean = false) {
                                     fontWeight = FontWeight.Bold
                                 )
                             }
-                            tracks.take(MAX_TRACKS).forEach { TrackRow(it, PitchHeat.forecast(it, minute), panel) }
+                            tracks.take(MAX_TRACKS).forEach { t ->
+                                val chance = PitchHeat.forecast(t, minute)?.chance
+                                if (chance != null) ChanceTrack(t, chance, minute, panel) else TrackRow(t, null, panel)
+                            }
                             if (tracks.size > MAX_TRACKS) {
                                 Text(
                                     "és még ${tracks.size - MAX_TRACKS} tipp a Szelvény fülön",
@@ -360,12 +363,19 @@ fun LivePitchCard(match: Match, watch: PitchWatch, stage: Boolean = false) {
                         }
                         if (cornerForecast != null || tracks.take(MAX_TRACKS).any { PitchHeat.forecast(it, minute) != null }) {
                             Text(
-                                "A várható szám becslés, nem biztos adat.",
+                                "Az esélyek és a várható számok becslések, nem biztos adatok.",
                                 modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 6.dp),
                                 color = panel.secondaryText,
                                 fontSize = 11.sp
                             )
                         }
+                    }
+                }
+
+                if (frame.stats.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        frame.stats.forEach { PitchStatCell(it, colors, Modifier.weight(1f)) }
                     }
                 }
 
@@ -392,6 +402,8 @@ fun LivePitchCard(match: Match, watch: PitchWatch, stage: Boolean = false) {
                     }
                 }
 
+                SceneSwitch(LocalContext.current, colors.primaryText, if (stage) Stage.Row else colors.chipBackground)
+
                 rhythm?.let {
                     Text(
                         "Új adat kb. $it mp-enként",
@@ -400,6 +412,7 @@ fun LivePitchCard(match: Match, watch: PitchWatch, stage: Boolean = false) {
                         fontSize = 10.sp,
                         textAlign = TextAlign.End
                     )
+                }
                 }
                 }
             }

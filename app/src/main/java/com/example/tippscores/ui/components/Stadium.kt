@@ -449,7 +449,12 @@ fun FullStadiumScreen(activity: Activity) {
                     val record = LivePitch.merge(frame.record, LiveCountsCache.get(item.match.id))
                     val tracks = LivePitch.tracks(item.watch.slips, item.match.id, frame.homeGoals, frame.awayGoals, record)
                     val brief = LivePitch.brief(tracks)
-                    if (brief != null) {
+                    if (PitchStyle.broadcast) {
+                        SidePanel(
+                            item.watch, frame, TeamNames.display(item.match.homeTeam), TeamNames.display(item.match.awayTeam),
+                            item.match.id, Modifier.align(Alignment.TopEnd).padding(top = 36.dp, end = 10.dp)
+                        )
+                    } else if (brief != null) {
                         val open = tracks.firstOrNull { it.state == brief.state && it.status == brief.status }
                         val range = open?.let { PitchHeat.forecast(it, if (frame.finished) null else frame.minute) }?.range
                         Text(
