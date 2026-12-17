@@ -10,6 +10,19 @@ enum class PitchPhase {
 /** Egy kétoldalas élő adat (hazai – vendég). */
 data class PitchStat(val label: String, val home: Int, val away: Int)
 
+enum class PitchEventKind { GOAL, CORNER, YELLOW, RED }
+
+/** Egy meccsesemény a pálya alatti listához és a nyomásgrafikon jelöléseihez. */
+data class PitchEvent(
+    /** Ahogy kiírjuk, pl. "45+2'". */
+    val clock: String,
+    val minute: Int,
+    val kind: PitchEventKind,
+    val home: Boolean,
+    /** pl. "Gól, 2 : 1", "4. szöglet" */
+    val label: String
+)
+
 /** Egy élő pillanat a pályanézethez (StatPal odds/live, match_info + stats). */
 data class PitchFrame(
     /** Meccsóra, pl. "67:15"; ha nincs, a perc ("67'"). */
@@ -32,7 +45,17 @@ data class PitchFrame(
     val record: MatchStatRecord? = null,
     /** Az adat időbélyege (ms); a frissülés ütemének méréséhez. */
     val updatedTs: Long = 0L,
-    val finished: Boolean = false
+    val finished: Boolean = false,
+    /** A meccsóra másodpercben a válasz pillanatában; null, ha nincs másodperces óra. */
+    val clockSeconds: Int? = null,
+    /** Megy-e az óra (szünetben, félbeszakításnál nem). */
+    val ticking: Boolean = false,
+    val minute: Int? = null,
+    val events: List<PitchEvent> = emptyList(),
+    /** A nyomásgrafikon forrása: összesített támadó mutatók. */
+    val pressure: List<MatchStatistic> = emptyList(),
+    /** A hazai csapat részesedése a veszélyes támadásokból (0–1); null, ha nincs adat. */
+    val homeShare: Float? = null
 )
 
 /** frame = null, error = null: ehhez a meccshez nincs élő pályaadat. */
