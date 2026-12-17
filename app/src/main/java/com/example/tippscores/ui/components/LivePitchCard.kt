@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,6 +28,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,10 +49,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.tippscores.data.local.PressureSample
+import com.example.tippscores.data.local.PressureStore
 import com.example.tippscores.data.local.Slip
 import com.example.tippscores.data.local.SlipStore
 import com.example.tippscores.data.localization.TeamNames
 import com.example.tippscores.data.model.Match
+import com.example.tippscores.data.model.PitchEvent
+import com.example.tippscores.data.model.PitchEventKind
 import com.example.tippscores.data.model.PitchFrame
 import com.example.tippscores.data.model.PitchPhase
 import com.example.tippscores.data.model.PitchResult
@@ -67,12 +73,17 @@ import kotlinx.coroutines.withContext
 
 private const val POLL_MS = 5_000L
 private const val MAX_TRACKS = 8
+private const val MAX_EVENTS = 4
+private const val MAX_GOALS = 8
+
+/** Ennyi ideig megy tovább magától az óra, ha nem jön új adat. */
+private const val MAX_TICK_S = 90
 private val BallRing = Color(0xFFFFE14D)
 
 /**
  * "Pálya" fül: az élő meccs egy kompakt kártyán. Felül a pálya (a támadó csapat színe mutatja, meddig jutottak,
- * a labda csak akkor látszik, ha a StatPal friss helyet ad), alatta egy sor statisztika és a nyitott
- * szelvények erre a meccsre szóló tippjei. Amíg a fül látható és az app előtérben van, 5 mp-enként frissül.
+ * a labda csak akkor látszik, ha a StatPal friss helyet ad), alatta egy sor statisztika, a nyitott szelvények
+ * erre a meccsre szóló tippjei, a nyomásgrafikon és az utolsó események. Szünetben az első félidő összképe látszik. Amíg a fül látható és az app előtérben van, 5 mp-enként frissül.
  */
 @Composable
 fun LivePitchCard(match: Match, fetch: suspend (Match) -> PitchResult) {
@@ -83,6 +94,9 @@ fun LivePitchCard(match: Match, fetch: suspend (Match) -> PitchResult) {
     var slips by remember(match.id) { mutableStateOf<List<Slip>>(emptyList()) }
     var rhythm by remember(match.id) { mutableStateOf<Int?>(null) }
     var failures by remember(match.id) { mutableStateOf(0) }
+    var samples by remember(match.id) { mutableStateOf<List<PressureSample>>(emptyList()) }
+    // A main_id két meccsnél is lehet azonos, ezért a hazai csapat neve is a kulcs része
+    val pressureKey = "pitch:${match.id}:${match.homeTeam}"
 
     LaunchedEffect(match.id) {
         val stamps = ArrayList<Long>()
@@ -108,6 +122,14 @@ fun LivePitchCard(match: Match, fetch: suspend (Match) -> PitchResult) {
                 if (frame != null) {
                     failures = 0
                     result = fresh
+                    val minute = frame.minute
+                    if (minute != null && minute > 0 && frame.pressure.isNotEmpty() &&
+                        (samples.isEmpty() || frame.updatedTs != stamps.lastOrNull())
+                    ) {
+                        samples = withContext(Dispatchers.IO) {
+                            PressureStore.record(context, pressureKey, minute, frame.pressure).toList()
+                        }
+                    }
                     if (frame.updatedTs > 0L) {
                         stamps += frame.updatedTs
                         if (stamps.size > 40) stamps.removeAt(0)
@@ -192,6 +214,37 @@ fun LivePitchCard(match: Match, fetch: suspend (Match) -> PitchResult) {
                     }
                 }
 
+                val bars = remember(samples) { LivePitch.momentum(samples) }
+                val homeColor = Color(LivePitch.onCard(frame.homeColor, colors.isDark))
+                val awayColor = Color(LivePitch.onCard(frame.awayColor, colors.isDark))
+                val goals = frame.events.filter { it.kind == PitchEventKind.GOAL }
+                if (bars.isNotEmpty() || goals.isNotEmpty()) {
+                    Spacer(Modifier.height(10.dp))
+                    MomentumChart(
+                        bars, goals, homeColor, awayColor,
+                        TeamNames.display(match.homeTeam), TeamNames.display(match.awayTeam), colors
+                    )
+                }
+
+                val summary = LivePitch.isSummary(frame)
+                val shown = if (summary) goals.takeLast(MAX_GOALS) else frame.events.takeLast(MAX_EVENTS).asReversed()
+                if (shown.isNotEmpty()) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        if (summary) "Gólok" else "Utolsó események",
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                        color = colors.primaryText,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    shown.forEach {
+                        EventRow(
+                            it, if (it.home) homeColor else awayColor,
+                            TeamNames.display(if (it.home) match.homeTeam else match.awayTeam), colors
+                        )
+                    }
+                }
+
                 rhythm?.let {
                     Text(
                         "Új adat kb. $it mp-enként",
@@ -212,8 +265,15 @@ fun LivePitchCard(match: Match, fetch: suspend (Match) -> PitchResult) {
 
 @Composable
 private fun PitchView(frame: PitchFrame, home: String, away: String, offline: Boolean) {
-    val homeSide = frame.homeSide
-    val advance = LivePitch.advance(frame)
+    val summary = LivePitch.isSummary(frame)
+    val paints = LivePitch.paints(frame)
+    // Cserénél, lapnál a festés az utolsó játékhelyzet helyén halványul el, nem ugrik félpályára
+    var lastPlay by remember { mutableStateOf(frame) }
+    SideEffect { if (paints) lastPlay = frame }
+    val play = if (paints) frame else lastPlay
+
+    val homeSide = play.homeSide
+    val advance = LivePitch.advance(play)
 
     val team = when (homeSide) {
         true -> Color(frame.homeColor)
@@ -231,7 +291,7 @@ private fun PitchView(frame: PitchFrame, home: String, away: String, offline: Bo
     )
     val strength by animateFloatAsState(
         when {
-            homeSide == null -> 0f
+            !paints -> 0f
             frame.phase == PitchPhase.POSSESSION || frame.phase == PitchPhase.GOAL_KICK -> 0.38f
             frame.phase == PitchPhase.ATTACK || frame.phase == PitchPhase.THROW_IN -> 0.52f
             else -> 0.72f
@@ -251,7 +311,12 @@ private fun PitchView(frame: PitchFrame, home: String, away: String, offline: Bo
     val ballY by animateFloatAsState(lastBall.y, tween(1100), label = "ballY")
     val ballAlpha by animateFloatAsState(if (hasBall) 1f else 0f, tween(300), label = "ballAlpha")
 
-    val strip = if (homeSide == null) Color(0xFF0A1838) else team
+    val stripSide = frame.homeSide
+    val strip = when (stripSide) {
+        true -> Color(frame.homeColor)
+        false -> Color(frame.awayColor)
+        null -> Color(0xFF0A1838)
+    }
     val onStrip = if (strip.luminance() > 0.45f) Color(0xFF0A1838) else Color.White
 
     Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))) {
@@ -262,13 +327,30 @@ private fun PitchView(frame: PitchFrame, home: String, away: String, offline: Bo
                 wave = { wave },
                 strength = { strength },
                 ball = { Offset(ballX, ballY) },
-                ballAlpha = { ballAlpha }
+                ballAlpha = { ballAlpha },
+                split = if (summary) frame.homeShare else null,
+                homeColor = Color(frame.homeColor),
+                awayColor = Color(frame.awayColor)
             )
-            Pill(frame.clock, Modifier.align(Alignment.TopStart).padding(6.dp))
+            MatchClock(frame, Modifier.align(Alignment.TopStart).padding(6.dp))
             Pill(
                 if (offline) "Nincs kapcsolat" else "${frame.homeGoals} : ${frame.awayGoals}",
                 Modifier.align(Alignment.TopEnd).padding(6.dp)
             )
+            val share = frame.homeShare
+            if (summary && share != null) {
+                val percent = Math.round(share * 100f)
+                Row(
+                    modifier = Modifier.align(Alignment.Center).fillMaxWidth().padding(horizontal = 30.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Pill("$percent%", Modifier, 22)
+                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        Pill("Veszélyes támadások", Modifier, 11)
+                    }
+                    Pill("${100 - percent}%", Modifier, 22)
+                }
+            }
             if (frame.phase == PitchPhase.GOAL) {
                 Text(
                     "GÓL!",
@@ -297,10 +379,10 @@ private fun PitchView(frame: PitchFrame, home: String, away: String, offline: Bo
             )
             Spacer(Modifier.width(8.dp))
             Text(
-                when (homeSide) {
+                when (stripSide) {
                     true -> home
                     false -> away
-                    null -> ""
+                    null -> if (summary) "$home – $away" else ""
                 },
                 modifier = Modifier.weight(1f),
                 color = onStrip,
@@ -314,8 +396,25 @@ private fun PitchView(frame: PitchFrame, home: String, away: String, offline: Bo
     }
 }
 
+/** A meccsóra: két adat között magától megy tovább (legfeljebb [MAX_TICK_S] másodpercig). */
 @Composable
-private fun Pill(text: String, modifier: Modifier) {
+private fun MatchClock(frame: PitchFrame, modifier: Modifier) {
+    val base = frame.clockSeconds
+    var passed by remember(base, frame.ticking) { mutableStateOf(0) }
+    LaunchedEffect(base, frame.ticking) {
+        if (base != null && frame.ticking) {
+            val start = System.currentTimeMillis()
+            while (passed < MAX_TICK_S) {
+                delay(1_000L)
+                passed = ((System.currentTimeMillis() - start) / 1000L).toInt()
+            }
+        }
+    }
+    Pill(if (base != null) LivePitch.formatClock(base + passed) else frame.clock, modifier)
+}
+
+@Composable
+private fun Pill(text: String, modifier: Modifier, textSize: Int = 12) {
     if (text.isNotBlank()) {
         Text(
             text,
@@ -324,7 +423,7 @@ private fun Pill(text: String, modifier: Modifier) {
                 .background(Color(0xD90A1838))
                 .padding(horizontal = 8.dp, vertical = 2.dp),
             color = Color.White,
-            fontSize = 12.sp,
+            fontSize = textSize.sp,
             fontWeight = FontWeight.ExtraBold
         )
     }
@@ -338,7 +437,10 @@ private fun PitchCanvas(
     wave: () -> Color,
     strength: () -> Float,
     ball: () -> Offset,
-    ballAlpha: () -> Float
+    ballAlpha: () -> Float,
+    split: Float?,
+    homeColor: Color,
+    awayColor: Color
 ) {
     val pulse = rememberInfiniteTransition(label = "ballPulse").animateFloat(
         initialValue = 0f,
@@ -369,6 +471,14 @@ private fun PitchCanvas(
         )
         for (i in 0 until 10 step 2) {
             drawRect(Color.White.copy(alpha = 0.05f), Offset(px(i / 10f), my), Size(pw / 10f, ph))
+        }
+
+        // Szünetben: a két csapat részesedése a veszélyes támadásokból
+        if (split != null) {
+            val x = px(split.coerceIn(0.04f, 0.96f))
+            drawRect(homeColor.copy(alpha = 0.62f), Offset(mx, my), Size(x - mx, ph))
+            drawRect(awayColor.copy(alpha = 0.62f), Offset(x, my), Size(mx + pw - x, ph))
+            drawLine(Color.White, Offset(x, my), Offset(x, my + ph), 2.dp.toPx())
         }
 
         // A támadás hulláma
@@ -492,6 +602,83 @@ private fun TrackRow(track: LivePitch.Track, colors: AppColorScheme) {
             Spacer(Modifier.height(4.dp))
             SegmentBar(value, target, tone, colors.divider)
         }
+    }
+}
+
+/** Nyomásgrafikon: felfelé a hazai, lefelé a vendég fölénye; a gólokat pötty jelzi. */
+@Composable
+private fun MomentumChart(
+    bars: List<LivePitch.Bar>,
+    goals: List<PitchEvent>,
+    homeColor: Color,
+    awayColor: Color,
+    home: String,
+    away: String,
+    colors: AppColorScheme
+) {
+    val maxMinute = maxOf(90, bars.lastOrNull()?.end ?: 0, goals.lastOrNull()?.minute ?: 0)
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+        Text("Nyomás", color = colors.primaryText, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+        Text("▲ $home", color = colors.secondaryText, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Canvas(modifier = Modifier.fillMaxWidth().height(64.dp)) {
+            val dot = 4.dp.toPx()
+            val mid = size.height / 2f
+            // A szélső sáv a gólpöttyöké
+            val reach = mid - 2.5f * dot
+            fun x(m: Int) = m / maxMinute.toFloat() * size.width
+            drawLine(colors.divider, Offset(x(45), 0f), Offset(x(45), size.height), 1.dp.toPx())
+            bars.forEach { b ->
+                val h = kotlin.math.abs(b.value) * reach
+                val c = (if (b.value >= 0f) homeColor else awayColor).copy(alpha = if (b.average) 0.35f else 1f)
+                val w = (x(b.end) - x(b.start) - 1.5.dp.toPx()).coerceAtLeast(1f)
+                drawRect(c, Offset(x(b.start), if (b.value >= 0f) mid - h else mid), Size(w, h))
+            }
+            drawLine(colors.secondaryText, Offset(0f, mid), Offset(size.width, mid), 1.dp.toPx())
+            goals.forEach { g ->
+                val c = Offset(x(g.minute).coerceIn(dot, size.width - dot), if (g.home) dot else size.height - dot)
+                drawCircle(colors.primaryText, dot, c)
+                drawCircle(if (g.home) homeColor else awayColor, dot * 0.6f, c)
+            }
+        }
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "▼ $away",
+                modifier = Modifier.weight(1f),
+                color = colors.secondaryText, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+            if (bars.any { it.average }) {
+                Text("halvány: megnyitás előtti átlag", color = colors.secondaryText, fontSize = 10.sp, maxLines = 1)
+            }
+        }
+    }
+}
+
+@Composable
+private fun EventRow(event: PitchEvent, teamColor: Color, team: String, colors: AppColorScheme) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            event.clock,
+            modifier = Modifier.width(46.dp),
+            color = colors.secondaryText, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1
+        )
+        Spacer(Modifier.size(9.dp).clip(CircleShape).background(teamColor))
+        Spacer(Modifier.width(8.dp))
+        Text(
+            event.label,
+            color = colors.primaryText,
+            fontSize = 12.sp,
+            fontWeight = if (event.kind == PitchEventKind.GOAL) FontWeight.ExtraBold else FontWeight.SemiBold,
+            maxLines = 1
+        )
+        Text(
+            team,
+            modifier = Modifier.weight(1f).padding(start = 8.dp),
+            color = colors.secondaryText, fontSize = 12.sp, textAlign = TextAlign.End,
+            maxLines = 1, overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
