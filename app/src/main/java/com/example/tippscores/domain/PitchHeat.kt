@@ -2,6 +2,7 @@ package com.example.tippscores.domain
 
 import com.example.tippscores.data.model.PitchFrame
 import com.example.tippscores.data.model.PitchPhase
+import kotlin.math.abs
 import kotlin.math.ceil
 
 /** Az élő pályák "okos" része: forróság, sorrend és a várható végső szám (tiszta logika, Android nélkül tesztelhető). */
@@ -146,6 +147,19 @@ object PitchHeat {
 
     /** A sáv hossza: a várható vég és a vonal is kényelmesen elférjen. */
     fun scale(high: Int, line: Float?): Float = ceil(maxOf(high.toFloat(), line ?: 0f) * 1.15f) + 1f
+
+    // ------------------------------------------------------------------
+    // Lelátó
+    // ------------------------------------------------------------------
+
+    /** Egy oszlop a lelátón (3 perc): [rows] megtelt sor, pozitív = hazai, negatív = vendég nyomás. */
+    data class StandColumn(val rows: Int, val average: Boolean)
+
+    /** A nyomásgrafikon oszlopai székekre váltva; a legkisebb fölény is legalább egy sor. */
+    fun stand(bars: List<LivePitch.Bar>, rows: Int): List<StandColumn> = bars.map { b ->
+        val n = if (abs(b.value) < 0.03f) 0 else ceil(abs(b.value) * rows).toInt().coerceIn(1, rows)
+        StandColumn(if (b.value < 0f) -n else n, b.average)
+    }
 
     // ------------------------------------------------------------------
     // Térhatású pálya
