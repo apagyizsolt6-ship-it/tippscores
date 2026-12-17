@@ -1,0 +1,171 @@
+package com.example.tippscores.domain
+
+import com.example.tippscores.data.local.Slip
+import com.example.tippscores.data.local.SlipLeg
+import com.example.tippscores.data.model.PitchPhase
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Valódi StatPal odds/live pillanatkép (2026.12.17., 8 élő meccs) alapján. */
+class LivePitchTest {
+
+    private val root: JsonObject = JsonParser.parseString(
+        javaClass.classLoader!!.getResource("live_pitch_sample.json")!!.readText()
+    ).asJsonObject
+
+    private fun frame(home: String, homeId: String? = null, r: JsonObject = root) =
+        LivePitch.pick(LivePitch.candidates(r), homeId, null, home, "?")?.let { LivePitch.parse(r, it, "x") }
+
+    @Test
+    fun readsEveryLiveMatch() {
+        val rows = LivePitch.candidates(root)
+        assertEquals(8, rows.size)
+        rows.forEach { assertNotNull(LivePitch.parse(root, it, "x")) }
+    }
+
+    @Test
+    fun homeCornerPutsBallInTheAwayCorner() {
+        val f = frame("Persibo Bojonegoro")!!
+        assertEquals(PitchPhase.CORNER, f.phase)
+        assertEquals("Szöglet", f.title)
+        assertEquals(true, f.homeSide)
+        assertEquals(0.99f, f.ballX!!, 1e-4f)
+        assertEquals(0.94f, LivePitch.advance(f), 1e-4f)
+        assertEquals("15:32", f.clock)
+        assertEquals(1, f.record!!.corners)
+    }
+
+    @Test
+    fun awayDangerousAttackReachesHomeHalf() {
+        val f = frame("Kasem Bundit University")!!
+        assertEquals(PitchPhase.DANGER, f.phase)
+        assertEquals(false, f.homeSide)
+        assertEquals(0.79f, LivePitch.advance(f), 1e-4f)
+        assertEquals(2, f.record!!.cards)
+    }
+
+    @Test
+    fun missingBallIsNull() {
+        val f = frame("Persinab Nabire")!!
+        assertNull(f.ballX)
+        assertEquals("Támadás", f.title)
+        assertEquals(0.64f, LivePitch.advance(f), 1e-4f)
+    }
+
+    @Test
+    fun staleBallIsHidden() {
+        val old = root.deepCopy()
+        old.addProperty("updated_ts", root.get("updated_ts").asLong + 60_000L)
+        assertNull(frame("Persibo Bojonegoro", r = old)!!.ballX)
+    }
+
+    @Test
+    fun goalStateAndScore() {
+        val f = frame("PSN Ngada")!!
+        assertEquals(PitchPhase.GOAL, f.phase)
+        assertEquals(0, f.homeGoals)
+        assertEquals(2, f.awayGoals)
+    }
+
+    @Test
+    fun sharedMainIdIsResolvedByTeam() {
+        val same = LivePitch.candidates(root)
+            .filter { it.getAsJsonObject("match_info").get("main_id").asString == "2026121790893" }
+        assertEquals(2, same.size)
+        val m = LivePitch.pick(same, "2377281", "2377278", "Persinab Nabire", "Persipani Paniai")!!
+        assertEquals("Persinab Nabire vs Persipani Paniai", m.getAsJsonObject("match_info").get("name").asString)
+        assertNull(LivePitch.pick(same.take(1), "1", "2", "Más", "Csapat"))
+    }
+
+    @Test
+    fun zeroCornersLateInTheHalfMeansNoData() {
+        val f = frame("Yala FC")!!
+        assertNull(f.record!!.corners)
+        assertEquals(1, f.record!!.cards)
+        assertTrue(f.stats.none { it.label == "Szöglet" })
+    }
+
+    @Test
+    fun kitColorsStayReadable() {
+        // Zöld mez a fűvön nem látszana; két hasonló mez közül a vendégé változik
+        val (green, _) = LivePitch.kitColors("#4BD43B", "#0A0A0A")
+        assertNotEquals(0xFF4BD43B.toInt(), green)
+        val (h, a) = LivePitch.kitColors("#C40010", "#D6003D")
+        assertEquals(0xFFC40010.toInt(), h)
+        assertNotEquals(0xFFD6003D.toInt(), a)
+        val (w, s) = LivePitch.kitColors(null, "")
+        assertNotEquals(w, s)
+    }
+
+    @Test
+    fun stateNames() {
+        assertEquals("Közvetlen szabadrúgás", LivePitch.describe("Home Team Direct Free Kick").second)
+        assertEquals("Közvetett szabadrúgás", LivePitch.describe("Home Team Indirect Free Kick").second)
+        assertEquals(PitchPhase.GOAL_KICK, LivePitch.describe("Away Team Goal Kick").first)
+        assertEquals("Labdabirtoklás", LivePitch.describe("Home Team In Possession").second)
+        assertEquals("Hosszabbítás percei", LivePitch.describe("Injury Time").second)
+        assertEquals("Something New", LivePitch.describe("Home Team Something New").second)
+    }
+
+    private fun rec(c: Int, y: Int, r: Int = 0) = MatchStatRecord(
+        matchId = "m", homeId = "", homeName = "", awayId = "", awayName = "",
+        homeCorners = c, awayCorners = 0, homeYellow = y, awayYellow = 0, homeRed = r, awayRed = 0
+    )
+
+    private fun track(part: String, h: Int, a: Int, r: MatchStatRecord? = null) =
+        LivePitch.part(part, h, a, r, "Alfa", "Béta")
+
+    @Test
+    fun overAndUnderTracks() {
+        assertEquals("8, még 2 kell", track("Szöglet: Több mint 9,5", 0, 0, rec(8, 0)).status)
+        assertEquals(LivePitch.TrackState.WON, track("Szöglet: Több mint 9,5", 0, 0, rec(10, 0)).state)
+        // Tippmix-szabály: sárga + piros = 3 pont
+        assertEquals("3, még 2 kell", track("Lap: Több mint 4,5", 0, 0, rec(0, 1, 1)).status)
+        assertEquals("Lappont több mint 4,5", track("Lap: Több mint 4,5", 0, 0, rec(0, 1)).label)
+        assertEquals("3, még 1 belefér", track("Lap: Kevesebb mint 4,5", 0, 0, rec(0, 3)).status)
+        assertEquals("4, több nem fér bele", track("Lap: Kevesebb mint 4,5", 0, 0, rec(0, 4)).status)
+        assertEquals(LivePitch.TrackState.LOST, track("Lap: Kevesebb mint 4,5", 0, 0, rec(0, 5)).state)
+        assertEquals(LivePitch.TrackState.UNKNOWN, track("Szöglet: Több mint 9,5", 0, 0, null).state)
+    }
+
+    @Test
+    fun goalTracks() {
+        assertEquals("3, még 1 kell", track("Több mint 3,5", 2, 1).status)
+        assertEquals("1, még 1 kell", track("Igen", 1, 0).status)
+        assertEquals(LivePitch.TrackState.WON, track("Igen", 1, 1).state)
+        assertEquals(LivePitch.TrackState.LOST, track("Nem", 1, 1).state)
+        assertEquals("most nyer", track("Hazai", 1, 0).status)
+        assertEquals("2, még 1 kell", track("Vendég gól: Több mint 2,5", 0, 2).status)
+    }
+
+    @Test
+    fun builderLegGivesOneRowPerPart() {
+        val leg = SlipLeg(
+            matchId = "m", homeTeam = "Alfa", awayTeam = "Béta", market = BetMarkets.BUILDER,
+            outcome = "Igen + Több mint 3,5", odd = 3.0, modelProb = 0.3, marketProb = 0.3
+        )
+        val slip = Slip(id = "1", createdAt = 0L, stake = 1000, legs = listOf(leg))
+        val rows = LivePitch.tracks(listOf(slip, slip.copy(id = "2")), "m", 1, 1, null)
+        assertEquals(listOf("Mindkét csapat szerez gólt", "Gól több mint 3,5"), rows.map { it.label })
+        assertTrue(LivePitch.tracks(listOf(slip), "masik", 1, 1, null).isEmpty())
+    }
+
+    @Test
+    fun mergeNeverDecreases() {
+        val m = LivePitch.merge(rec(4, 1), rec(6, 0))!!
+        assertEquals(6, m.corners)
+        assertEquals(1, m.cards)
+    }
+
+    @Test
+    fun rhythmIsTheMedianGap() {
+        assertNull(LivePitch.rhythmSeconds(listOf(0L, 5_000L)))
+        assertEquals(5, LivePitch.rhythmSeconds(listOf(0L, 5_000L, 5_000L, 10_000L, 15_000L, 40_000L)))
+    }
+}
