@@ -17,6 +17,7 @@ import com.example.tippscores.data.model.ScheduleEntry
 import com.example.tippscores.data.remote.NetworkModule
 import com.example.tippscores.data.remote.StatpalLeagueItem
 import com.example.tippscores.data.remote.StatpalMatchItem
+import com.example.tippscores.domain.MatchIds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -1135,35 +1136,20 @@ class MatchRepository(
             }
         }
 
-        return dedupeIds(result)
+        return dedupeIds(result, previousById)
     }
 
     /**
      * A feedben előfordulhat, hogy két különböző meccs ugyanazt az azonosítót kapja; az adatbázis egy azonosítóhoz
      * egy sort tárol, így az egyik eltűnne a listából (és a szelvény másik meccs állását mutatná).
-     * Ilyenkor a későbbi meccs egyedi azonosítót kap. Ugyanaz a meccs kétszer: egyszer marad.
+     * Ilyenkor a másik meccs tartósan egyedi azonosítót kap ([MatchIds]). Ugyanaz a meccs kétszer: egyszer marad.
      */
-    private fun dedupeIds(list: List<MatchEntity>): List<MatchEntity> {
-        val seen = HashMap<String, MatchEntity>()
-        val out = ArrayList<MatchEntity>(list.size)
-        for (e in list) {
-            val first = seen[e.id]
-            if (first == null) {
-                seen[e.id] = e
-                out.add(e)
-            } else if (first.homeTeam == e.homeTeam && first.awayTeam == e.awayTeam) {
-                // ugyanaz a meccs többször: marad az első
-            } else {
-                val uid = uniqueIdFor(e)
-                AppLog.warn("AzonosítóÜtközés", LiveDropout("${first.homeTeam} – ${first.awayTeam} és ${e.homeTeam} – ${e.awayTeam} ugyanazt az azonosítót kapta"))
-                if (seen[uid] == null) {
-                    val fixed = e.copy(id = uid)
-                    seen[uid] = fixed
-                    out.add(fixed)
-                }
-            }
-        }
-        return out
+    private fun dedupeIds(list: List<MatchEntity>, previousById: Map<String, MatchEntity>): List<MatchEntity> {
+        MatchIds.learn(list.map { MatchIds.Row(it.id, it.homeTeam, it.awayTeam) }) { id ->
+            previousById[id]?.let { MatchIds.Row(id, it.homeTeam, it.awayTeam) }
+        }.forEach { AppLog.warn("AzonosítóÜtközés", LiveDropout("$it ugyanazt az azonosítót kapta")) }
+        val seen = HashSet<String>()
+        return list.map { it.copy(id = MatchIds.idFor(it.id, it.homeTeam, it.awayTeam)) }.filter { seen.add(it.id) }
     }
 
     private fun uniqueIdFor(e: MatchEntity): String =

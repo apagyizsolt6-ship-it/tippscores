@@ -116,15 +116,19 @@ class PreviewRepository(
         if (key.isEmpty() || match.id.isBlank()) return PitchResult(null, "Hiányzik a StatPal API-kulcs.")
 
         return try {
-            val root = com.example.tippscores.data.local.ApiCallBreakdown.tag("Élő pálya") {
-                NetworkModule.statpalMatchDetailsApi.getDetails(
-                    url = "$BASE/odds/live?match_id=${match.id}",
-                    accessKey = key
-                )
+            suspend fun load(query: String) = com.example.tippscores.data.local.ApiCallBreakdown.tag("Élő pálya") {
+                NetworkModule.statpalMatchDetailsApi.getDetails(url = "$BASE/odds/live$query", accessKey = key)
             }
-            val row = LivePitch.pick(
-                LivePitch.candidates(root), match.homeTeamId, match.awayTeamId, match.homeTeam, match.awayTeam
+            fun find(r: JsonObject) = LivePitch.pick(
+                LivePitch.candidates(r), match.homeTeamId, match.awayTeamId, match.homeTeam, match.awayTeam
             )
+            var root = load("?match_id=${com.example.tippscores.domain.MatchIds.feedId(match.id)}")
+            var row = find(root)
+            // Két meccs közös azonosítójánál a StatPal a másikat is adhatja: ilyenkor a teljes élő listából keressük ki
+            if (row == null && LivePitch.candidates(root).isNotEmpty()) {
+                root = load("")
+                row = find(root)
+            }
             PitchResult(row?.let { LivePitch.parse(root, it, match.id) })
         } catch (e: CancellationException) {
             throw e
