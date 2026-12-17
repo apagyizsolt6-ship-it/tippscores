@@ -260,6 +260,21 @@ class MainActivity : ComponentActivity() {
 
         StatpalImages.keyProvider = { apiPreferences.statpalApiKey }
 
+        // Az élő "Közvetítés" képhez: időjárás és felállás, meccsenként egyszer
+        com.example.tippscores.ui.components.PitchStyle.load(this)
+        com.example.tippscores.ui.components.TvExtras.source = { m ->
+            // Közös azonosítójú meccsnél a másik meccs adatát is kaphatnánk, ezért ott nem kérdezünk
+            if (m.id.contains("~")) {
+                com.example.tippscores.ui.components.TvExtras.Extra(null, null, null)
+            } else {
+                val weather = previewRepository.fetchWeather(m.id)
+                val lineups = detailsRepository.fetchLineupPair(m.id, m.homeTeam, m.awayTeam)
+                com.example.tippscores.ui.components.TvExtras.Extra(
+                    weather, lineups?.first?.formation, lineups?.second?.formation
+                )
+            }
+        }
+
         com.example.tippscores.data.repository.ValueScanService.configure(
             standingsRepository = standingsRepository,
             previewRepository = previewRepository,
