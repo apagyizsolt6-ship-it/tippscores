@@ -262,6 +262,7 @@ class MainActivity : ComponentActivity() {
 
         // Az élő "Közvetítés" képhez: időjárás és felállás, meccsenként egyszer
         com.example.tippscores.ui.components.PitchStyle.load(this)
+        com.example.tippscores.ui.components.CrowdSoundSetting.load(this)
         com.example.tippscores.ui.components.TvExtras.source = { m ->
             // Közös azonosítójú meccsnél a másik meccs adatát is kaphatnánk, ezért ott nem kérdezünk
             if (m.id.contains("~")) {
