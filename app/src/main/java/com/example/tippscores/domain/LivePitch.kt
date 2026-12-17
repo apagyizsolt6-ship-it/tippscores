@@ -3,6 +3,10 @@ package com.example.tippscores.domain
 import com.example.tippscores.data.local.Slip
 import com.example.tippscores.data.local.SlipLeg
 import com.example.tippscores.data.local.SlipStatus
+import com.example.tippscores.data.local.PressureSample
+import com.example.tippscores.data.model.MatchStatistic
+import com.example.tippscores.data.model.PitchEvent
+import com.example.tippscores.data.model.PitchEventKind
 import com.example.tippscores.data.model.PitchFrame
 import com.example.tippscores.data.model.PitchPhase
 import com.example.tippscores.data.model.PitchStat
@@ -16,6 +20,9 @@ object LivePitch {
 
     private const val BLUE = 0xFF1F5BFF.toInt()
     private const val RED = 0xFFE0263C.toInt()
+
+    /** A fekete / nagyon sötét mez helyett: a sötét festéstől a pálya elsötétültnek látszana. */
+    private const val SILVER = 0xFFDDE5EF.toInt()
 
     /** A labda helye csak friss adatból látszik: ennél régebbi meccsadatnál inkább elrejtjük. */
     private const val BALL_MAX_AGE_MS = 30_000L
@@ -104,6 +111,27 @@ object LivePitch {
         if (on != null && off != null) stats += PitchStat("Lövés", on.first + off.first, on.second + off.second)
         table["dangerousattacks"]?.let { stats += PitchStat("Veszélyes", it.first, it.second) }
 
+        val dangerous = table["dangerousattacks"]
+        val share = dangerous?.takeIf { it.first + it.second > 0 }
+            ?.let { it.first.toFloat() / (it.first + it.second) }
+        fun stat(label: String, v: Pair<Int, Int>?) = v?.let { MatchStatistic(label, it.first.toString(), it.second.toString()) }
+        val pressure = listOfNotNull(
+            if (on != null && off != null) stat("Lövések", on.first + off.first to on.second + off.second) else null,
+            stat("Kaput eltaláló lövések", on),
+            stat("Szögletek", table["corner"]),
+            stat("Veszélyes támadások", dangerous),
+            stat("Támadások", table["attacks"])
+        )
+
+        // A meccsóra a meccs saját időbélyegéhez tartozik: a válaszig eltelt időt hozzáadjuk
+        val stopped = JsonX.text(status, "stopped") == "1"
+        val ended = JsonX.text(status, "finished") == "1"
+        val ticking = phase != PitchPhase.PAUSE && !stopped && !ended
+        val lag = if (rootTs > 0L && matchTs > 0L) ((rootTs - matchTs) / 1000L).coerceIn(0L, 120L).toInt() else 0
+        val clockSeconds = clockToSeconds(JsonX.text(info, "seconds"))?.let { if (ticking) it + lag else it }
+
+        val firstHalf = JsonX.text(info, "period").orEmpty().startsWith("1st", true)
+
         val (hCol, aCol) = kitColors(JsonX.text(home, "kit_color"), JsonX.text(away, "kit_color"))
 
         return PitchFrame(
@@ -120,8 +148,121 @@ object LivePitch {
             stats = stats,
             record = record,
             updatedTs = if (matchTs > 0L) matchTs else rootTs,
-            finished = JsonX.text(status, "finished") == "1"
+            finished = ended,
+            clockSeconds = clockSeconds,
+            ticking = ticking,
+            // Az első félidő ráadása ne csússzon át a második félidő perceibe
+            minute = if (firstHalf) minute?.coerceAtMost(45) else minute,
+            events = events(match, JsonX.text(home, "name"), JsonX.text(away, "name"), hg, ag),
+            pressure = pressure,
+            homeShare = share
         )
+    }
+
+    /** "67:15" → 4035 */
+    fun clockToSeconds(raw: String?): Int? {
+        val p = raw?.split(":") ?: return null
+        if (p.size != 2) return null
+        val m = p[0].trim().toIntOrNull() ?: return null
+        val s = p[1].trim().toIntOrNull() ?: return null
+        return m * 60 + s
+    }
+
+    fun formatClock(seconds: Int): String =
+        (seconds / 60).toString() + ":" + (seconds % 60).toString().padStart(2, '0')
+
+    // pl. "14' - 1st Goal - (Yala FC)"; a többi sor (időszakok, "Race to 3 Corners") nem esemény
+    private val EVENT_RE = Regex(
+        "^(\\d{1,3})(?:\\+(\\d{1,2}))?' - (\\d{1,2})(?:st|nd|rd|th) (Goal|Corner|Yellow Card|Red Card) - \\((.+)\\)$",
+        RegexOption.IGNORE_CASE
+    )
+
+    /** Az események időrendben (gól, szöglet, lap). */
+    private fun events(match: JsonObject, home: String?, away: String?, hg: Int, ag: Int): List<PitchEvent> {
+        class Raw(val min: Int, val extra: Int, val n: Int, val kind: PitchEventKind, val home: Boolean)
+
+        val raws = JsonX.objects(match.get("match_events")).mapNotNull { o ->
+            val m = EVENT_RE.matchEntire(JsonX.text(o, "event").orEmpty()) ?: return@mapNotNull null
+            val side = when {
+                sameName(m.groupValues[5], home.orEmpty()) -> true
+                sameName(m.groupValues[5], away.orEmpty()) -> false
+                else -> return@mapNotNull null
+            }
+            val kind = when (m.groupValues[4].lowercase()) {
+                "goal" -> PitchEventKind.GOAL
+                "corner" -> PitchEventKind.CORNER
+                "red card" -> PitchEventKind.RED
+                else -> PitchEventKind.YELLOW
+            }
+            Raw(m.groupValues[1].toInt(), m.groupValues[2].toIntOrNull() ?: 0, m.groupValues[3].toInt(), kind, side)
+        }.sortedWith(compareBy({ it.min }, { it.extra }, { it.n }))
+
+        // Az állást csak akkor írjuk a gólok mellé, ha a lista hiánytalan
+        val goals = raws.filter { it.kind == PitchEventKind.GOAL }
+        val complete = goals.count { it.home } == hg && goals.count { !it.home } == ag
+        var h = 0
+        var a = 0
+        return raws.map { r ->
+            val label = when (r.kind) {
+                PitchEventKind.GOAL -> {
+                    if (r.home) h++ else a++
+                    if (complete) "Gól, $h : $a" else "Gól"
+                }
+                PitchEventKind.CORNER -> "${r.n}. szöglet"
+                PitchEventKind.YELLOW -> "Sárga lap"
+                PitchEventKind.RED -> "Piros lap"
+            }
+            PitchEvent("${r.min}${if (r.extra > 0) "+${r.extra}" else ""}'", r.min, r.kind, r.home, label)
+        }
+    }
+
+    /** Szünetben és a meccs végén a pálya az addigi összképet mutatja. */
+    fun isSummary(frame: PitchFrame): Boolean =
+        frame.phase == PitchPhase.PAUSE && (frame.title == "Szünet" || frame.title == "Vége")
+
+    /** Játékhelyzet-e: cserénél, lapnál, lesnél a pálya nem festődik be, csak a sáv írja ki. */
+    fun paints(frame: PitchFrame): Boolean =
+        frame.homeSide != null && frame.phase != PitchPhase.OTHER &&
+            frame.phase != PitchPhase.CARD && frame.phase != PitchPhase.PAUSE
+
+    // ------------------------------------------------------------------
+    // Nyomásgrafikon
+    // ------------------------------------------------------------------
+
+    /** Egy oszlop: [value] -1..1 (pozitív = hazai fölény). [average]: a megnyitás előtti, csak átlagból ismert rész. */
+    data class Bar(val start: Int, val end: Int, val value: Float, val average: Boolean)
+
+    /**
+     * Az összesített mutatók mintáiból [step] perces oszlopok. Két minta között egyenletesen oszlik el a
+     * nyomás; az első minta előtti rész ezért lapos átlag.
+     */
+    fun momentum(samples: List<PressureSample>, step: Int = 3): List<Bar> {
+        val points = samples.filter { it.minute > 0 }.groupBy { it.minute }.map { it.value.last() }.sortedBy { it.minute }
+        if (points.isEmpty()) return emptyList()
+        val all = listOf(PressureSample(0, 0f, 0f)) + points
+        val first = points.first().minute
+        val last = points.last().minute
+
+        fun at(t: Int): Pair<Float, Float> {
+            val i = all.indexOfLast { it.minute <= t }
+            val p = all[i]
+            val q = all.getOrNull(i + 1) ?: return p.home to p.away
+            val f = (t - p.minute).toFloat() / (q.minute - p.minute)
+            return (p.home + (q.home - p.home) * f) to (p.away + (q.away - p.away) * f)
+        }
+
+        val raw = ArrayList<Triple<Int, Int, Float>>()
+        var t = 0
+        while (t < last) {
+            val e = minOf(t + step, last)
+            val x = at(t)
+            val y = at(e)
+            val net = maxOf(0f, y.first - x.first) - maxOf(0f, y.second - x.second)
+            raw += Triple(t, e, net * step / (e - t))
+            t = e
+        }
+        val scale = maxOf(1.5f, raw.maxOf { abs(it.third) })
+        return raw.map { Bar(it.first, it.second, (it.third / scale).coerceIn(-1f, 1f), it.second <= first) }
     }
 
     /**
@@ -231,10 +372,24 @@ object LivePitch {
         raw?.split(",")?.firstOrNull()?.trim()?.removePrefix("#")
             ?.takeIf { it.length == 6 }?.toIntOrNull(16)?.let { it or (0xFF shl 24) }
 
-    /** A mezszínek (a lista első eleme); ha zöldes vagy a két csapaté túl hasonló, jól elváló kék / piros lép a helyére. */
+    private fun dark(c: Int): Boolean = rgb(c).max() < 80
+
+    private fun light(c: Int): Boolean = rgb(c).min() > 190
+
+    /** A csapatszín a kártya hátterén (a grafikonhoz, listához): fehér kártyán a fehér mez szürkéskék lesz. */
+    fun onCard(color: Int, darkMode: Boolean): Int {
+        if (!darkMode) return if (light(color)) 0xFF7C8DA6.toInt() else color
+        if (rgb(color).max() >= 150) return color
+        // Sötét kártyán a mély színek 45%-kal világosabbak
+        val (r, g, b) = rgb(color).map { (it + (255 - it) * 0.45).toInt() }
+        return (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+    }
+
+    /** A mezszínek (a lista első eleme); fekete helyett ezüst; ha zöldes vagy a két csapaté túl hasonló, jól elváló kék / piros lép a helyére. */
     fun kitColors(homeRaw: String?, awayRaw: String?): Pair<Int, Int> {
-        val h = hex(homeRaw)?.takeUnless { greenish(it) } ?: BLUE
-        val a = hex(awayRaw)?.takeUnless { greenish(it) } ?: RED
+        fun clean(raw: String?) = hex(raw)?.takeUnless { greenish(it) }?.let { if (dark(it)) SILVER else it }
+        val h = clean(homeRaw) ?: BLUE
+        val a = clean(awayRaw) ?: RED
         if (distance(h, a) >= 110.0) return h to a
         return h to (if (distance(h, RED) > distance(h, BLUE)) RED else BLUE)
     }
