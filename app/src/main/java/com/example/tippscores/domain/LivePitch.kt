@@ -221,6 +221,16 @@ object LivePitch {
     fun isSummary(frame: PitchFrame): Boolean =
         frame.phase == PitchPhase.PAUSE && (frame.title == "Szünet" || frame.title == "Vége")
 
+    /** Mi változott két adat között: gól, visszavont gól vagy szöglet ([goals], [corners]: -1 = még nem ismert). */
+    fun news(lastGoals: Int, goals: Int, lastCorners: Int, corners: Int): String? = when {
+        lastGoals in 0 until goals -> "Gól!"
+        goals in 0 until lastGoals -> GOAL_CANCELLED
+        lastCorners in 0 until corners -> "Szöglet"
+        else -> null
+    }
+
+    const val GOAL_CANCELLED = "Gól visszavonva"
+
     /** Játékhelyzet-e: cserénél, lapnál, lesnél a pálya nem festődik be, csak a sáv írja ki. */
     fun paints(frame: PitchFrame): Boolean =
         frame.homeSide != null && frame.phase != PitchPhase.OTHER &&
@@ -387,10 +397,14 @@ object LivePitch {
     /** A csapatszín a kártya hátterén (a grafikonhoz, listához): fehér kártyán a fehér mez szürkéskék lesz. */
     fun onCard(color: Int, darkMode: Boolean): Int {
         if (!darkMode) return if (light(color)) 0xFF7C8DA6.toInt() else color
-        if (rgb(color).max() >= 150) return color
-        // Sötét kártyán a mély színek 45%-kal világosabbak
-        val (r, g, b) = rgb(color).map { (it + (255 - it) * 0.45).toInt() }
-        return (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+        // Sötét kártyán a mély színek (pl. sötétkék) annyit világosodnak, hogy elváljanak a háttértől
+        var mix = 0.0
+        var c = rgb(color).toList()
+        while (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2] < 115 && mix < 0.8) {
+            mix += 0.05
+            c = rgb(color).map { (it + (255 - it) * mix).toInt() }
+        }
+        return (0xFF shl 24) or (c[0] shl 16) or (c[1] shl 8) or c[2]
     }
 
     /** A mezszínek (a lista első eleme); fekete helyett ezüst; ha zöldes vagy a két csapaté túl hasonló, jól elváló kék / piros lép a helyére. */
