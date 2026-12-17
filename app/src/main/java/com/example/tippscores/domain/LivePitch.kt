@@ -418,8 +418,25 @@ object LivePitch {
         val state: TrackState,
         val value: Int? = null,
         val target: Int? = null,
-        val under: Boolean = false
+        val under: Boolean = false,
+        /** Ha a végső szám becsülhető (szöglet, lappont, gól): mihez viszonyítunk. */
+        val count: Count? = null
     )
+
+    /** Egy számolható mutató meccsenkénti átlaga és szórása a becsléshez. */
+    data class Count(val prior: Double, val dispersion: Double, val usesPace: Boolean)
+
+    /** Szöglet / lap átlaga; [unit]: 'T' = a meccs, 'H' = hazai, 'A' = vendég csapat. */
+    fun countOf(kind: String, unit: Char): Count? {
+        val corner = kind == BetMarkets.CORNER
+        val d = BetMarkets.Counts.DEFAULT
+        val e = (if (corner) d.corners else d.cards) ?: return null
+        val prior = when (unit) { 'T' -> e.total; 'H' -> e.home; else -> e.away }
+        return Count(prior, if (corner) CountModel.CORNER_DISPERSION else CountModel.CARD_DISPERSION, true)
+    }
+
+    private fun goalsOf(unit: Char): Count =
+        Count(when (unit) { 'T' -> 2.7; 'H' -> 1.5; else -> 1.2 }, 1.0, false)
 
     private val GOALS_RE = Regex("^(Hazai gól: |Vendég gól: )?(Több|Kevesebb) mint (\\d{1,2}),5$")
 
@@ -459,7 +476,8 @@ object LivePitch {
 
         BetMarkets.countOverLine(p)?.let { (over, line) ->
             val v = BetMarkets.countValue(p, rec) ?: return Track(label, "nincs élő adat", TrackState.UNKNOWN)
-            return counted(label, v, over, line.toInt())
+            val count = BetMarkets.countKindUnit(p)?.let { (kind, unit) -> countOf(kind, unit) }
+            return counted(label, v, over, line.toInt(), count)
         }
         GOALS_RE.matchEntire(p)?.let { g ->
             val v = when (g.groupValues[1]) {
@@ -467,7 +485,8 @@ object LivePitch {
                 "Vendég gól: " -> a
                 else -> h + a
             }
-            return counted(label, v, g.groupValues[2] == "Több", g.groupValues[3].toInt())
+            val unit = when (g.groupValues[1]) { "Hazai gól: " -> 'H'; "Vendég gól: " -> 'A'; else -> 'T' }
+            return counted(label, v, g.groupValues[2] == "Több", g.groupValues[3].toInt(), goalsOf(unit))
         }
         when (p) {
             "Igen" -> return counted(label, (if (h > 0) 1 else 0) + (if (a > 0) 1 else 0), true, 1)
@@ -485,16 +504,16 @@ object LivePitch {
     }
 
     /** [whole]: a vonal egész része (9,5 → 9). */
-    private fun counted(label: String, v: Int, over: Boolean, whole: Int): Track =
+    private fun counted(label: String, v: Int, over: Boolean, whole: Int, count: Count? = null): Track =
         if (over) {
             val need = whole + 1
             if (v >= need) Track(label, "Bejött", TrackState.WON, need, need)
-            else Track(label, "$v, még ${need - v} kell", TrackState.OPEN, v, need)
+            else Track(label, "$v, még ${need - v} kell", TrackState.OPEN, v, need, count = count)
         } else {
             when {
                 v > whole -> Track(label, "Elbukott", TrackState.LOST, whole, whole, under = true)
-                v == whole -> Track(label, "$v, több nem fér bele", TrackState.OPEN, v, whole, under = true)
-                else -> Track(label, "$v, még ${whole - v} belefér", TrackState.OPEN, v, whole, under = true)
+                v == whole -> Track(label, "$v, több nem fér bele", TrackState.OPEN, v, whole, under = true, count = count)
+                else -> Track(label, "$v, még ${whole - v} belefér", TrackState.OPEN, v, whole, under = true, count = count)
             }
         }
 
