@@ -52,7 +52,7 @@ internal class TvRenderer(private val w: Float, private val h: Float, private va
     private val text = Paint().apply { isAntiAlias = true; typeface = Typeface.DEFAULT_BOLD }
     private val path = Path()
     private val noise = FloatArray(4096) { rnd(it) }
-    private val order = ArrayList<TvMatch.Man>(22)
+    private val order = ArrayList<TvMatch.Man>(23)
 
     // Nézők színenként: 3 ruhaszín, 2-2 csapatárnyalat, 2 arcszín
     private val pack = Array(9) { FloatArray(1200) }
@@ -61,6 +61,10 @@ internal class TvRenderer(private val w: Float, private val h: Float, private va
     private var glowShader: Shader? = null
     private var edgeShader: Shader? = null
     private var shaderSky: TvSky? = null
+    private val lampShader = RadialGradient(
+        0f, 0f, 46f * dp, intArrayOf(argb(0.8f, 0xFFFFEC), argb(0.24f, 0xFFFFE1), argb(0.07f, 0xFFFFE1), argb(0f, 0xFFFFE1)),
+        floatArrayOf(0f, 0.22f, 0.55f, 1f), Shader.TileMode.CLAMP
+    )
 
     private fun rnd(i: Int): Float {
         val s = sin(i * 127.1 + 11.7) * 43758.5453
@@ -85,7 +89,10 @@ internal class TvRenderer(private val w: Float, private val h: Float, private va
             TvSky.SNOW -> 0xFF9DB0A4.toInt(); TvSky.DAY -> 0xFF3F8C40.toInt(); else -> 0xFF1B5A30.toInt()
         })
         stand(c, m, look)
-        if (lamps) lamps(c, m)
+        if (lamps) {
+            flashes(c, m)
+            lamps(c, m)
+        }
         grass(c, look.sky)
         lines(c, look.sky)
         cam.at(0f, 76f)
@@ -210,18 +217,36 @@ internal class TvRenderer(private val w: Float, private val h: Float, private va
         }
     }
 
+    /** Villanó telefonok és fényképezők a nézőtéren; gólnál sokkal több. */
+    private fun flashes(c: Canvas, m: TvMatch) {
+        val many = if (m.men.any { it.cheer }) 40 else 7
+        for (i in 0 until many) {
+            val cycle = m.time / 0.9f + n(i * 17)
+            val k = cycle % 1f
+            if (k > 0.22f) continue
+            val turn = cycle.toInt()
+            val row = n(i * 5 + turn * 31) * 25f
+            cam.at(m.focus + (n(i * 3 + turn * 19) - 0.5f) * view * 1.5f, 77f + row * 0.8f, 2f + row * 0.6f)
+            val a = 1f - k / 0.22f
+            fill.color = argb(a * 0.25f, 0xFFFFFF)
+            c.drawCircle(cam.x, cam.y, 5f * dp, fill)
+            fill.color = argb(a, 0xFFFFFF)
+            c.drawCircle(cam.x, cam.y, 1.5f * dp, fill)
+        }
+    }
+
     private fun lamps(c: Canvas, m: TvMatch) {
         val r = 46f * dp
         var x = -10f
         while (x < 120f) {
             cam.at(x, 84f, 26f)
             if (cam.x > -r && cam.x < w + r) {
-                soft.shader = null
-                // Fényudvar néhány egymásra rajzolt körrel (színátmenet helyett, hogy ne kelljen képkockánként újat létrehozni)
-                for (i in 1..7) {
-                    soft.color = argb(0.035f + 0.012f * i, 0xFFFFE6)
-                    c.drawCircle(cam.x, cam.y, r * (1f - i * 0.13f), soft)
-                }
+                soft.color = 0xFF000000.toInt()
+                soft.shader = lampShader
+                c.save()
+                c.translate(cam.x, cam.y)
+                c.drawRect(-r, -r, r, r, soft)
+                c.restore()
                 fill.color = 0xFFFFFFF2.toInt()
                 c.drawRect(cam.x - 9f * dp, cam.y - 2.5f * dp, cam.x + 9f * dp, cam.y + 2.5f * dp, fill)
             }
@@ -370,6 +395,7 @@ internal class TvRenderer(private val w: Float, private val h: Float, private va
         if (look.empty) return
         order.clear()
         order.addAll(m.men)
+        order.add(m.referee)
         order.sortByDescending { it.y }
         var ballDone = false
         for (p in order) {
@@ -377,7 +403,7 @@ internal class TvRenderer(private val w: Float, private val h: Float, private va
                 ball(c, m, look)
                 ballDone = true
             }
-            man(c, p, look)
+            man(c, p, look, p === m.referee, m.time)
         }
         if (!ballDone) ball(c, m, look)
     }
@@ -423,31 +449,40 @@ internal class TvRenderer(private val w: Float, private val h: Float, private va
         c.drawLine(x0, y0, x1, y1, line)
     }
 
-    private fun man(c: Canvas, p: TvMatch.Man, look: TvLook) {
+    private fun man(c: Canvas, p: TvMatch.Man, look: TvLook, referee: Boolean, time: Float) {
         cam.at(p.x, p.y)
         val x = cam.x
-        val y = cam.y
+        val ground = cam.y
         val s = cam.scale
         if (x < -30f * dp || x > w + 30f * dp) return
-        shadow(c, x, y, s, look.sky)
+        shadow(c, x, ground, s, look.sky)
         val u = s * 1.62f
-        val shirt = if (p.keeper) (if (p.home) keeperHome(look) else keeperAway(look)) else if (p.home) look.home else look.away
-        val shorts = if (bright(shirt)) 0xFF1C2430.toInt() else 0xFFF3F6F4.toInt()
+        // Gólörömnél ugrálnak, a kezük a magasban
+        val y = ground - if (p.cheer && p.speed < 2.5f) abs(sin(time * 7f + p.index)) * u * 0.45f else 0f
+        val shirt = if (referee) 0xFF15191C.toInt() else if (p.keeper) (if (p.home) keeperHome(look) else keeperAway(look)) else if (p.home) look.home else look.away
+        val shorts = if (referee || bright(shirt)) 0xFF1C2430.toInt() else 0xFFF3F6F4.toInt()
         val skin = SKIN[(p.index + (if (p.home) 0 else 3)) % 4]
         val run = min(1f, p.speed / 5f)
         val swing = sin(p.stride) * run
         val lean = p.dir * run * 0.22f * u
         for (k in LEGS) {
             val lift = max(0f, swing * k) * u * 0.12f
-            val kneeX = x + swing * k * u * 0.25f
+            // Rúgás: az egyik láb előrelendül
+            val boot = if (k > 0f) p.kick * p.dir * u * 0.5f else 0f
+            val kneeX = x + swing * k * u * 0.25f + boot * 0.5f
             val kneeY = y - u * 0.42f - lift
-            val footX = x + swing * k * u * 0.42f + k * u * 0.06f
+            val footX = x + swing * k * u * 0.42f + k * u * 0.06f + boot
             stick(c, skin, u * 0.19f, x + lean * 0.2f + k * u * 0.06f, y - u * 0.82f, kneeX, kneeY)
             stick(c, shirt, u * 0.18f, kneeX + (footX - kneeX) * 0.25f, kneeY + u * 0.1f, footX, y - lift)
         }
         stick(c, shorts, u * 0.44f, x + lean * 0.15f, y - u * 0.78f, x + lean * 0.4f, y - u * 0.88f)
         for (k in LEGS) {
             val shoulder = x + lean + k * u * 0.22f
+            if (p.cheer) {
+                stick(c, skin, u * 0.13f, shoulder, y - u * 1.38f, shoulder + k * u * 0.16f, y - u * 1.7f)
+                stick(c, skin, u * 0.13f, shoulder + k * u * 0.16f, y - u * 1.7f, shoulder + k * u * 0.1f, y - u * 2.05f)
+                continue
+            }
             val elbow = x + lean + k * u * 0.32f - swing * k * u * 0.16f
             stick(c, skin, u * 0.13f, shoulder, y - u * 1.38f, elbow, y - u * 1.08f)
             stick(c, skin, u * 0.13f, elbow, y - u * 1.08f, x + lean + k * u * 0.2f - swing * k * u * 0.36f, y - u * 0.94f)
@@ -523,7 +558,7 @@ internal class TvRenderer(private val w: Float, private val h: Float, private va
     }
 
     private companion object {
-        val NIGHT_CROWD = intArrayOf(0xFF1B2E22.toInt(), 0xFF27392E.toInt(), 0xFF32483A.toInt())
+        val NIGHT_CROWD = intArrayOf(0xFF22382B.toInt(), 0xFF34483E.toInt(), 0xFF4A5A55.toInt())
         val DAY_CROWD = intArrayOf(0xFF5D6B66.toInt(), 0xFF78857F.toInt(), 0xFF8F9A92.toInt())
         val RAIN_CROWD = intArrayOf(0xFF1C2A2C.toInt(), 0xFF2A3A3D.toInt(), 0xFF38494C.toInt())
         val SNOW_CROWD = intArrayOf(0xFF2B3944.toInt(), 0xFF3C4B57.toInt(), 0xFF4D5D69.toInt())

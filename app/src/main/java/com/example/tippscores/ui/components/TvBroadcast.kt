@@ -276,8 +276,8 @@ private fun BugText(text: String, color: Color, modifier: Modifier) {
 internal fun SceneFooter(context: Context, frame: PitchFrame, ink: Color, soft: Color, box: Color, modifier: Modifier) {
     if (PitchStyle.broadcast && !LivePitch.isSummary(frame)) {
         Text(
-            if (TvMatch.spot(frame).estimated) "A labda helye most becslés a helyzetből. A játékosok mozgása szemléltetés."
-            else "A labda helye valódi adat. A játékosok mozgása szemléltetés.",
+            if (TvMatch.spot(frame).estimated) "A labda helye most becslés a helyzetből. A passzok és a játékosok mozgása szemléltetés."
+            else "A labda minden új adatnál a valódi helyére kerül. Közben a passzok és a játékosok mozgása szemléltetés.",
             modifier = modifier.padding(top = 8.dp), color = soft, fontSize = 11.sp
         )
     }
