@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.example.tippscores.data.local.AppLog
+import com.example.tippscores.domain.CrowdClips
 import com.example.tippscores.domain.CrowdSynth
 import com.example.tippscores.notifications.AppForeground
 import kotlin.concurrent.thread
@@ -31,8 +32,13 @@ object CrowdSoundSetting {
 }
 
 /** A [CrowdSynth] lejátszása saját szálon, amíg a kép látszik. A médiahangerőt használja, más zenét nem állít le. */
-internal class CrowdPlayer {
-    val synth = CrowdSynth()
+internal class CrowdPlayer(context: Context) {
+    private val app = context.applicationContext
+
+    /** A felvételek kibontása a lejátszó szálon történik; addig csend van. */
+    @Volatile
+    var synth: CrowdSynth? = null
+        private set
 
     // Minden indítás új jelet kap: a korábbi szál ebből látja, hogy már nem rá van szükség
     @Volatile
@@ -45,8 +51,9 @@ internal class CrowdPlayer {
         thread(name = "stadionhang", isDaemon = true) {
             var track: AudioTrack? = null
             try {
+                val synth = synth ?: CrowdSynth(clips(app)).also { synth = it }
                 val least = AudioTrack.getMinBufferSize(
-                    CrowdSynth.RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT
+                    CrowdSynth.RATE, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT
                 )
                 val made = AudioTrack.Builder()
                     .setAudioAttributes(
@@ -55,13 +62,13 @@ internal class CrowdPlayer {
                     )
                     .setAudioFormat(
                         AudioFormat.Builder().setSampleRate(CrowdSynth.RATE)
-                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build()
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build()
                     )
-                    .setBufferSizeInBytes(maxOf(least, 4 * BLOCK))
+                    .setBufferSizeInBytes(maxOf(least, 8 * BLOCK))
                     .setTransferMode(AudioTrack.MODE_STREAM)
                     .build()
                 track = made
-                val block = ShortArray(BLOCK)
+                val block = ShortArray(2 * BLOCK)
                 made.play()
                 var quiet = false
                 while (turn === mine) {
@@ -72,7 +79,7 @@ internal class CrowdPlayer {
                         }
                         synth.fill(block)
                         // A write megvárja, amíg van hely: ez adja a lejátszás ütemét
-                        if (made.write(block, 0, BLOCK) < 0) break
+                        if (made.write(block, 0, block.size) < 0) break
                     } else {
                         // Háttérben néma
                         if (!quiet) {
@@ -101,5 +108,13 @@ internal class CrowdPlayer {
 
     private companion object {
         const val BLOCK = 1024
+
+        @Volatile
+        private var made: CrowdClips? = null
+
+        /** Az összes meccs ugyanazt az egyszer kibontott hangkészletet használja. */
+        @Synchronized
+        fun clips(app: Context): CrowdClips =
+            made ?: app.assets.open("stadion.bin").use { CrowdClips.read(it.readBytes()) }.also { made = it }
     }
 }

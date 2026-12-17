@@ -49,6 +49,7 @@ import com.example.tippscores.data.model.Match
 import com.example.tippscores.data.model.PitchEvent
 import com.example.tippscores.data.model.PitchEventKind
 import com.example.tippscores.data.model.PitchFrame
+import com.example.tippscores.data.model.PitchPhase
 import com.example.tippscores.data.model.PitchResult
 import com.example.tippscores.data.model.PitchStat
 import com.example.tippscores.domain.BallMap
@@ -58,6 +59,7 @@ import com.example.tippscores.domain.LiveInsight
 import com.example.tippscores.domain.LivePitch
 import com.example.tippscores.domain.PitchHeat
 import com.example.tippscores.domain.SignalCheck
+import com.example.tippscores.domain.TvMatch
 import com.example.tippscores.notifications.AppForeground
 import com.example.tippscores.ui.theme.AppColorScheme
 import com.example.tippscores.ui.theme.LightAppColors
@@ -130,6 +132,11 @@ class PitchWatch(private val match: Match) {
     /** Ki lőtte a legutóbbi gólt (true = hazai); a stadion ünnepléséhez. */
     var goalSide by mutableStateOf<Boolean?>(null)
         private set
+
+    /** Hol volt a labda a legutóbbi gól előtt (0–1), ha az adat megadta; a visszajátszás innen indítja a lövést. */
+    var shotFrom: Pair<Float, Float>? = null
+        private set
+    private var lastDanger: Triple<Boolean, Float, Float>? = null
     private var alertUntil = 0L
     private var lastHome = -1
 
@@ -227,7 +234,21 @@ class PitchWatch(private val match: Match) {
         val goals = frame.homeGoals + frame.awayGoals
         val corners = frame.record?.corners ?: -1
         val news = LivePitch.news(lastGoals, goals, lastCorners, corners)
-        if (news == "Gól!") goalSide = frame.homeGoals > lastHome
+        if (news == "Gól!") {
+            val home = frame.homeGoals > lastHome
+            goalSide = home
+            shotFrom = lastDanger?.takeIf { it.first == home }?.let { it.second to it.third }
+        }
+        val x = frame.ballX
+        val y = frame.ballY
+        val side = frame.homeSide
+        lastDanger = when {
+            x != null && y != null && side != null && TvMatch.spot(frame).close && frame.phase != PitchPhase.CORNER ->
+                Triple(side, x, y)
+            // Új támadásnál a korábbi hely már nem számít
+            frame.phase == PitchPhase.POSSESSION || frame.phase == PitchPhase.GOAL_KICK -> null
+            else -> lastDanger
+        }
         lastGoals = goals
         lastHome = frame.homeGoals
         if (corners >= 0) lastCorners = corners
@@ -288,17 +309,20 @@ fun LivePitchCard(match: Match, watch: PitchWatch, stage: Boolean = false) {
                 } else {
                 Box(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(if (stage) 0.dp else 12.dp))) {
                     LiveScene(match, watch, frame) {
-                        FullScreenButton(Modifier.align(Alignment.TopEnd).padding(top = if (PitchStyle.broadcast) 74.dp else 0.dp)) {
+                        FullScreenButton(Modifier.align(Alignment.TopEnd).padding(top = if (PitchStyle.broadcast) 122.dp else 0.dp)) {
                             FullStadium.show(match, watch, forced = true, owner = owner)
                         }
                     }
                 }
                 val side = if (stage) Modifier.padding(horizontal = 16.dp) else Modifier.padding(horizontal = 4.dp)
                 SceneNote(frame, colors.secondaryText, side)
+                ShowButtons(match, watch, frame, colors, if (stage) Modifier.padding(horizontal = 12.dp) else Modifier)
+                // A meccs elején egyszer magától lejátszódik a nyitó, ha megvan a két kezdőcsapat
+                LaunchedEffect(match.id) { MatchShow.welcome(match, watch, owner) }
                 Column(modifier = if (stage) Modifier.padding(horizontal = 12.dp) else Modifier) {
                 val record = LivePitch.merge(frame.record, LiveCountsCache.get(match.id))
-                ChancePanel(frame, home, away, colors, Modifier.padding(start = 4.dp, end = 4.dp, top = 12.dp))
-                NextPanel(LiveInsight.next(frame, record), colors, Modifier.padding(start = 4.dp, end = 4.dp, top = 12.dp))
+                BigChances(frame, home, away, colors, Modifier.padding(start = 2.dp, end = 2.dp, top = 14.dp))
+                NextTiles(LiveInsight.next(frame, record), colors, Modifier.padding(start = 2.dp, end = 2.dp, top = 14.dp))
                 val tracks = LivePitch.tracks(slips, match.id, frame.homeGoals, frame.awayGoals, record)
                 val panel = if (stage) PanelColors else colors
                 val minute = if (frame.finished) null else frame.minute
@@ -401,6 +425,8 @@ fun LivePitchCard(match: Match, watch: PitchWatch, stage: Boolean = false) {
                         )
                     }
                 }
+
+                StoryRibbon(watch.samples, frame, Modifier.padding(top = 14.dp))
 
                 SceneSwitch(LocalContext.current, colors.primaryText, if (stage) Stage.Row else colors.chipBackground)
 

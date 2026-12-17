@@ -69,6 +69,12 @@ internal class TvRenderer(private val w: Float, private val h: Float, private va
     private var glowShader: Shader? = null
     private var edgeShader: Shader? = null
     private var shaderSky: TvSky? = null
+    private val mistShader = LinearGradient(
+        0f, h * 0.1f, 0f, h * 0.95f, argb(0.62f, 0xC9D3CF), argb(0.06f, 0xC9D3CF), Shader.TileMode.CLAMP
+    )
+    private val puffShader = RadialGradient(
+        0f, 0f, PUFF * dp, intArrayOf(argb(0.2f, 0xD5DEDA), argb(0f, 0xD5DEDA)), null, Shader.TileMode.CLAMP
+    )
     private val lampShader = RadialGradient(
         0f, 0f, 46f * dp, intArrayOf(argb(0.8f, 0xFFFFEC), argb(0.24f, 0xFFFFE1), argb(0.07f, 0xFFFFE1), argb(0f, 0xFFFFE1)),
         floatArrayOf(0f, 0.22f, 0.55f, 1f), Shader.TileMode.CLAMP
@@ -111,6 +117,7 @@ internal class TvRenderer(private val w: Float, private val h: Float, private va
         flags(c, m)
         goal(c, 0f, -1f)
         goal(c, TvMatch.LENGTH, 1f)
+        if (look.sky == TvSky.FOG) mist(c, m)
         people(c, m, look)
         weather(c, m, look.sky)
         if (look.party != null) confetti(c, m, if (look.party) look.homeCrowd else look.awayCrowd)
@@ -127,9 +134,10 @@ internal class TvRenderer(private val w: Float, private val h: Float, private va
             TvSky.DAY -> 0xFF6FB2E8.toInt() to 0xFFCFE6F5.toInt()
             TvSky.RAIN -> 0xFF0A1216.toInt() to 0xFF1B2A2E.toInt()
             TvSky.SNOW -> 0xFF1A2430.toInt() to 0xFF3A4856.toInt()
+            TvSky.FOG -> 0xFF26302E.toInt() to 0xFF46524E.toInt()
         }
         skyShader = LinearGradient(0f, 0f, 0f, h * 0.4f, top, low, Shader.TileMode.CLAMP)
-        val light = when (sky) { TvSky.NIGHT -> 0.16f; TvSky.DAY -> 0f; TvSky.RAIN -> 0.2f; TvSky.SNOW -> 0.1f }
+        val light = when (sky) { TvSky.NIGHT -> 0.16f; TvSky.DAY -> 0f; TvSky.RAIN -> 0.2f; TvSky.SNOW -> 0.1f; TvSky.FOG -> 0.12f }
         glowShader = RadialGradient(
             w / 2f, h * 0.66f, w * 0.75f,
             intArrayOf(argb(light, 0xFFFFE1), argb(if (sky == TvSky.DAY) 0.08f else 0.42f, 0x000C04)), null, Shader.TileMode.CLAMP
@@ -170,7 +178,7 @@ internal class TvRenderer(private val w: Float, private val h: Float, private va
         fill.color = if (look.sky == TvSky.DAY) 0xFF48544F.toInt() else 0xFF0E1C15.toInt()
         c.drawRect(0f, cam.y, w, bottom, fill)
         val clothes = when (look.sky) {
-            TvSky.NIGHT -> NIGHT_CROWD; TvSky.DAY -> DAY_CROWD; TvSky.RAIN -> RAIN_CROWD; TvSky.SNOW -> SNOW_CROWD
+            TvSky.NIGHT -> NIGHT_CROWD; TvSky.DAY -> DAY_CROWD; TvSky.RAIN -> RAIN_CROWD; TvSky.SNOW -> SNOW_CROWD; TvSky.FOG -> RAIN_CROWD
         }
         val step = 0.95f
         val half = view * 0.95f
@@ -268,6 +276,7 @@ internal class TvRenderer(private val w: Float, private val h: Float, private va
             TvSky.DAY -> 0xFF57AE50.toInt() to 0xFF489A45.toInt()
             TvSky.RAIN -> 0xFF236F45.toInt() to 0xFF1C5A3A.toInt()
             TvSky.SNOW -> 0xFFB9CBBE.toInt() to 0xFFA3BAAB.toInt()
+            TvSky.FOG -> 0xFF2F7F4A.toInt() to 0xFF286D3F.toInt()
         }
         for (i in 0 until 20) ground(c, i * 5.25f, 68f, (i + 1) * 5.25f + 0.03f, 0f, if (i % 2 == 0) a else b)
         for (j in 0 until 7 step 2) ground(c, 0f, (j + 1) * 9.71f, 105f, j * 9.71f, argb(0.045f, 0xFFFFFF))
@@ -676,6 +685,24 @@ internal class TvRenderer(private val w: Float, private val h: Float, private va
         }
     }
 
+    /** Köd: a távoli rész fehérbe vész, közelebb csak lassan úszó foltok vannak. A játékosok előtte maradnak. */
+    private fun mist(c: Canvas, m: TvMatch) {
+        soft.color = 0xFF000000.toInt()
+        soft.shader = mistShader
+        c.drawRect(0f, 0f, w, h, soft)
+        soft.shader = puffShader
+        for (i in 0 until 7) {
+            val wide = view * 1.6f
+            val x = ((n(i * 3) * wide + m.time * (0.8f + n(i) * 1.2f)) % wide) - wide / 2
+            cam.at(m.focus + x, 6f + n(i * 7) * 66f, 1.5f)
+            c.save()
+            c.translate(cam.x, cam.y)
+            c.scale(1f, 0.42f)
+            c.drawRect(-PUFF * dp, -PUFF * dp, PUFF * dp, PUFF * dp, soft)
+            c.restore()
+        }
+    }
+
     private fun confetti(c: Canvas, m: TvMatch, team: Int) {
         for (i in 0 until 60) {
             val t = (m.time / 3.6f + n(i * 7)) % 1f
@@ -690,6 +717,7 @@ internal class TvRenderer(private val w: Float, private val h: Float, private va
     }
 
     private companion object {
+        const val PUFF = 110f
         val NIGHT_CROWD = intArrayOf(0xFF22382B.toInt(), 0xFF34483E.toInt(), 0xFF4A5A55.toInt())
         val DAY_CROWD = intArrayOf(0xFF5D6B66.toInt(), 0xFF78857F.toInt(), 0xFF8F9A92.toInt())
         val RAIN_CROWD = intArrayOf(0xFF1C2A2C.toInt(), 0xFF2A3A3D.toInt(), 0xFF38494C.toInt())

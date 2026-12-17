@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -35,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -44,10 +46,12 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.tippscores.data.localization.TeamNames
 import com.example.tippscores.data.model.Match
+import com.example.tippscores.data.model.MatchEvent
 import com.example.tippscores.data.model.PitchFrame
 import com.example.tippscores.data.model.PitchPhase
 import com.example.tippscores.data.model.WeatherInfo
@@ -87,11 +91,18 @@ object PitchStyle {
 object TvExtras {
     class Extra(
         val weather: WeatherInfo?, val home: String?, val away: String?,
-        val homeNumbers: List<String> = emptyList(), val awayNumbers: List<String> = emptyList()
-    )
+        val homeNumbers: List<String> = emptyList(), val awayNumbers: List<String> = emptyList(),
+        val homeNames: List<String> = emptyList(), val awayNames: List<String> = emptyList()
+    ) {
+        /** Mindkét kezdőcsapat teljes, így a meccsnyitó be tudja mutatni. */
+        val complete get() = homeNames.size == 11 && awayNames.size == 11
+    }
 
     /** A MainActivity adja meg, honnan jönnek az adatok. */
     var source: (suspend (Match) -> Extra)? = null
+
+    /** A meccs eseményei a gólszerző nevéhez. */
+    var events: (suspend (Match) -> List<MatchEvent>)? = null
 
     private val cache = LinkedHashMap<String, Extra>()
 
@@ -173,27 +184,28 @@ internal fun TvBroadcast(
         )
     )
 
-    val view = if (fill) 84f else 50f
-    // Amíg a teljes képernyős nézet van nyitva, az alatta lévő kép áll
-    val running = fill || FullStadium.item == null
+    val view = if (fill) 84f else 46f
+    // Amíg a teljes képernyős nézet vagy egy jelenet van nyitva, az alatta lévő kép áll
+    val running = (fill || FullStadium.item == null) && MatchShow.item == null
     // Stadionhang: a hangulat a helyzetből és a meccs forróságából áll össze
-    val sound = remember(match.id) { CrowdPlayer() }
+    val context = LocalContext.current
+    val sound = remember(match.id) { CrowdPlayer(context) }
     val loud = CrowdSoundSetting.on && running
     val mood = when {
         summary || frame.finished -> 0.05f
         else -> 0.08f * (watch.heat?.level ?: 1) + 0.6f * PitchHeat.danger(frame)
     }
-    SideEffect { sound.synth.mood = mood }
+    val feel by rememberUpdatedState(mood)
     DisposableEffect(sound, loud) {
         if (loud) sound.start()
         onDispose { sound.stop() }
     }
-    LaunchedEffect(sound, party) { if (party != null) sound.synth.goal() }
+    LaunchedEffect(sound, party) { if (party != null) sound.synth?.goal() }
     val stopped = summary || frame.finished
     var wasStopped by remember(match.id) { mutableStateOf(stopped) }
     LaunchedEffect(sound, stopped, frame.phase) {
-        if (stopped && !wasStopped) sound.synth.whistle(1.6f)
-        else if (frame.phase == PitchPhase.CARD || frame.phase == PitchPhase.FREE_KICK) sound.synth.whistle(0.45f)
+        if (stopped && !wasStopped) sound.synth?.whistle(1.6f)
+        else if (frame.phase == PitchPhase.CARD || frame.phase == PitchPhase.FREE_KICK) sound.synth?.whistle(0.45f)
         wasStopped = stopped
     }
 
@@ -217,9 +229,10 @@ internal fun TvBroadcast(
                     last = now
                     val kicks = sim.kicks
                     val misses = sim.misses
+                    sound.synth?.mood = feel
                     sim.step(dt, view)
-                    if (sim.kicks != kicks && !look.empty) sound.synth.kick()
-                    if (sim.misses != misses) sound.synth.miss()
+                    if (sim.kicks != kicks && !look.empty) sound.synth?.kick()
+                    if (sim.misses != misses) sound.synth?.miss()
                     tick = now
                 }
             }
@@ -227,8 +240,9 @@ internal fun TvBroadcast(
     }
 
     val holder = remember { RendererHolder() }
+    Column(modifier = if (fill) Modifier.fillMaxSize() else Modifier.fillMaxWidth()) {
     Box(
-        modifier = (if (fill) Modifier.fillMaxSize() else Modifier.fillMaxWidth().aspectRatio(1.1f))
+        modifier = (if (fill) Modifier.fillMaxSize() else Modifier.fillMaxWidth().aspectRatio(0.96f))
             .background(Stage.Back).clipToBounds()
     ) {
         Canvas(
@@ -237,13 +251,14 @@ internal fun TvBroadcast(
         ) {
             // Az olvasás miatt minden új képkockánál csak a rajzolás fut újra
             if (tick >= 0L) {
-                val renderer = holder.of(size.width, size.height, 1.dp.toPx(), view, if (fill) 0.545f else 0.64f)
+                val renderer = holder.of(size.width, size.height, 1.dp.toPx(), view, if (fill) 0.545f else 0.62f)
                 drawIntoCanvas { renderer.draw(it.nativeCanvas, sim, look) }
             }
         }
-        ScoreBug(match, watch, frame, Modifier.align(Alignment.TopStart).padding(8.dp))
+        if (fill) ScoreBug(match, watch, frame, Modifier.align(Alignment.TopStart).padding(8.dp))
+        else ScoreBar(home, away, watch, frame, Modifier.align(Alignment.TopCenter))
         TvWeather.label(extra?.weather?.temperature, extra?.weather?.condition)?.let {
-            Pill(it, Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 8.dp), 11)
+            Pill(it, Modifier.align(Alignment.TopEnd).padding(top = if (fill) 8.dp else 58.dp, end = 8.dp), 11)
         }
         val share = frame.homeShare
         if (summary && share != null) HalfTimeShare(share, Modifier.align(Alignment.Center))
@@ -263,7 +278,7 @@ internal fun TvBroadcast(
                 color = Color(0xFF0A1838), fontSize = 18.sp, fontWeight = FontWeight.ExtraBold
             )
         }
-        if (party == null && !cancelled) {
+        if (party == null && !cancelled && fill) {
             LowerThird(
                 frame, watch.heat, home, away,
                 Modifier.align(Alignment.BottomStart).padding(start = 10.dp, end = 10.dp, bottom = 12.dp).widthIn(max = 420.dp)
@@ -272,9 +287,12 @@ internal fun TvBroadcast(
         // Fekve a jobb alsó sarokban, a bezárás mellett; állva az időjárás alatt
         SoundButton(
             if (fill) Modifier.align(Alignment.BottomEnd).padding(end = 60.dp, bottom = 8.dp)
-            else Modifier.align(Alignment.TopEnd).padding(top = 32.dp)
+            else Modifier.align(Alignment.TopEnd).padding(top = 80.dp)
         )
         overlay()
+    }
+    // Álló nézetben a felirat a kép alatt van, nem takarja a játékot
+    if (!fill) CaptionPlate(frame, watch.heat, home, away, party, cancelled)
     }
 }
 
@@ -325,6 +343,60 @@ private fun SoundButton(modifier: Modifier) {
     }
 }
 
+/** Széles eredménysáv a kép tetején, a csapatok színeivel. */
+@Composable
+private fun ScoreBar(home: String, away: String, watch: PitchWatch, frame: PitchFrame, modifier: Modifier) {
+    Column(modifier = modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(modifier = Modifier.fillMaxWidth().height(48.dp)) {
+            Row(modifier = Modifier.fillMaxSize()) {
+                TeamHalf(home, Color(frame.homeColor), true, Modifier.weight(1f))
+                TeamHalf(away, Color(frame.awayColor), false, Modifier.weight(1f))
+            }
+            Box(
+                modifier = Modifier.align(Alignment.Center).width(104.dp).height(48.dp).clip(Skewed(11.dp)).background(Color.White),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    "${frame.homeGoals} : ${frame.awayGoals}", color = Color(0xFF0B1A14),
+                    fontSize = 28.sp, fontWeight = FontWeight.Black, maxLines = 1
+                )
+            }
+        }
+        Box(
+            modifier = Modifier.clip(Skewed(6.dp)).background(Color(0xFFFFB020)).padding(horizontal = 16.dp, vertical = 3.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(statusText(watch, frame), color = Color(0xFF0B1A14), fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun TeamHalf(name: String, team: Color, left: Boolean, modifier: Modifier) {
+    val deep = Color(
+        red = team.red * 0.58f, green = team.green * 0.58f, blue = team.blue * 0.58f
+    )
+    // A név alatt az eredeti szín marad, csak a kép széle sötétebb
+    val shades = if (left) listOf(deep, team, team) else listOf(team, team, deep)
+    Box(
+        modifier = modifier.height(48.dp).background(Brush.horizontalGradient(shades))
+            .padding(start = if (left) 10.dp else 56.dp, end = if (left) 56.dp else 10.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            name, color = onTeam(team), fontSize = if (name.length > 13) 13.sp else if (name.length > 9) 16.sp else 19.sp,
+            fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun statusText(watch: PitchWatch, frame: PitchFrame): String = when {
+    watch.failures >= 3 -> "Nincs kapcsolat"
+    LivePitch.isSummary(frame) -> frame.title
+    else -> clockText(frame)
+}
+
 /** Tévés eredményjelző a kép sarkában. */
 @Composable
 private fun ScoreBug(match: Match, watch: PitchWatch, frame: PitchFrame, modifier: Modifier) {
@@ -345,11 +417,7 @@ private fun ScoreBug(match: Match, watch: PitchWatch, frame: PitchFrame, modifie
                 contentAlignment = Alignment.Center
             ) {
                 BugText(
-                    when {
-                        watch.failures >= 3 -> "Nincs kapcsolat"
-                        LivePitch.isSummary(frame) -> frame.title
-                        else -> clockText(frame)
-                    },
+                    statusText(watch, frame),
                     Color(0xFF0B1A14), 13
                 )
             }
@@ -374,6 +442,13 @@ internal fun SceneNote(frame: PitchFrame, soft: Color, modifier: Modifier) {
             else "A labda minden új adatnál a valódi helyére kerül. Közben a passzok és a játékosok mozgása szemléltetés.",
             modifier = modifier.padding(top = 8.dp), color = soft, fontSize = 11.sp
         )
+        // A CC BY engedély feltétele a készítő megnevezése
+        if (CrowdSoundSetting.on) {
+            Text(
+                "Hangok: paulw2k (CC BY 4.0) és blaukreuz (CC0), freesound.org, vágott változat.",
+                modifier = modifier.padding(top = 3.dp), color = soft, fontSize = 11.sp
+            )
+        }
     }
 }
 
