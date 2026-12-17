@@ -11,6 +11,7 @@ import com.example.tippscores.data.model.MatchPreview
 import com.example.tippscores.data.model.OddsInfo
 import com.example.tippscores.data.model.OddsMarket
 import com.example.tippscores.data.model.OddsOutcome
+import com.example.tippscores.data.model.PitchResult
 import com.example.tippscores.data.model.PredictionInfo
 import com.example.tippscores.data.model.Storyline
 import com.example.tippscores.data.model.WeatherInfo
@@ -18,6 +19,7 @@ import com.example.tippscores.data.remote.NetworkModule
 import com.example.tippscores.data.util.JsonX
 import com.example.tippscores.data.util.TtlCache
 import com.example.tippscores.domain.BetMarkets
+import com.example.tippscores.domain.LivePitch
 import com.example.tippscores.domain.OddsMath
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
@@ -102,6 +104,36 @@ class PreviewRepository(
             else LiveOddsResult(null, "A szorzók most nem érhetők el (HTTP ${e.code()}).")
         } catch (e: Exception) {
             LiveOddsResult(null, "A szorzók most nem érhetők el.")
+        }
+    }
+
+    // ------------------------------------------------------------
+    // ÉLŐ PÁLYA  (ugyanaz a végpont: match_info.state_name / ball_pos + stats)
+    // ------------------------------------------------------------
+
+    suspend fun fetchPitch(match: com.example.tippscores.data.model.Match): PitchResult {
+        val key = statpalKeyProvider().trim()
+        if (key.isEmpty() || match.id.isBlank()) return PitchResult(null, "Hiányzik a StatPal API-kulcs.")
+
+        return try {
+            val root = com.example.tippscores.data.local.ApiCallBreakdown.tag("Élő pálya") {
+                NetworkModule.statpalMatchDetailsApi.getDetails(
+                    url = "$BASE/odds/live?match_id=${match.id}",
+                    accessKey = key
+                )
+            }
+            val row = LivePitch.pick(
+                LivePitch.candidates(root), match.homeTeamId, match.awayTeamId, match.homeTeam, match.awayTeam
+            )
+            PitchResult(row?.let { LivePitch.parse(root, it, match.id) })
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: HttpException) {
+            if (e.code() == 404 || e.code() == 400) PitchResult(null)
+            else PitchResult(null, "Az élő pálya most nem érhető el (HTTP ${e.code()}).")
+        } catch (e: Exception) {
+            AppLog.warn("PreviewRepository", e)
+            PitchResult(null, "Az élő pálya most nem érhető el.")
         }
     }
 
