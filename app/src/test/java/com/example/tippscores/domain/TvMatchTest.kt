@@ -103,6 +103,7 @@ class TvMatchTest {
     fun skyFollowsWeatherAndLocalTime() {
         assertEquals(TvSky.RAIN, TvWeather.sky("Light rain", "20:00", 10, 12))
         assertEquals(TvSky.SNOW, TvWeather.sky("Heavy snow showers", "20:00", 10, 12))
+        assertEquals(TvSky.FOG, TvWeather.sky("Mist", "14:00", 10, 12))
         assertEquals(TvSky.DAY, TvWeather.sky("Sunny", "2026-12-17 14:30", 10, 12))
         // 15:30-as kezdés decemberben a második félidőre besötétedik
         assertEquals(TvSky.NIGHT, TvWeather.sky("Clear", "15:30", 60, 12))

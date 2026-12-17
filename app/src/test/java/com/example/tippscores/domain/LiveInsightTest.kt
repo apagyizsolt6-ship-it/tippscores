@@ -48,6 +48,19 @@ class LiveInsightTest {
     }
 
     @Test
+    fun liveOddsCorrectTheModel() {
+        // Döntetlen állás, de a piac szerint a vendég toronymagas esélyes
+        val f = frame.copy(homeGoals = 2, awayGoals = 2, minute = 54, homeShare = 0.255f)
+        val alone = LiveInsight.chances(f)!!
+        val mixed = LiveInsight.chances(f.copy(market = listOf(0.08f, 0.23f, 0.69f)))!!
+        assertTrue("$alone $mixed", mixed.away > alone.away + 0.1f && mixed.draw < alone.draw)
+        assertEquals(1f, mixed.home + mixed.draw + mixed.away, 1e-3f)
+        val goal = LiveInsight.next(f.copy(market = listOf(0.08f, 0.23f, 0.69f)), null)[0]
+        assertEquals(goal.chance, goal.home!! + goal.away!!, 1e-4f)
+        assertTrue(goal.away!! > goal.home!! * 2)
+    }
+
+    @Test
     fun paceText() {
         fun t(p: String) = LivePitch.part(p, 2, 1, rec, "A", "B")
         assertEquals(
