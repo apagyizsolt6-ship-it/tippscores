@@ -718,6 +718,8 @@ fun CardHomeScreen(
                 }
             }
 
+            if (tab == 1) LivePitchesButton(matches, all = !mineOnly)
+
             // összefoglaló sorok
             if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.CARD_SUMMARY) && tab == 1 && liveSum.matches > 0) {
                 val bg by animateColorAsState(if (flash) (if (CardHomeSettings.dark) Color(0xFF5A4A10) else Color(0xFFFFE9A8)) else pal.tint, label = "liveSumBg")

@@ -2102,6 +2102,7 @@ fun MatchListScreen(
                             if (selectedTab == BottomTab.LIVE) {
                                 item(key = "live-overview") {
                                     Column {
+                                        LivePitchesButton(matches, all = true)
                                         com.example.tippscores.data.local.UiLayout.ordered("live").forEach { liveKey ->
                                             androidx.compose.runtime.key(liveKey) {
                                                 when (liveKey) {
