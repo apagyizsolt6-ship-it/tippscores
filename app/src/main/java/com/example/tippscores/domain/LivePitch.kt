@@ -4,6 +4,7 @@ import com.example.tippscores.data.local.Slip
 import com.example.tippscores.data.local.SlipLeg
 import com.example.tippscores.data.local.SlipStatus
 import com.example.tippscores.data.local.PressureSample
+import com.example.tippscores.data.model.Match
 import com.example.tippscores.data.model.MatchStatistic
 import com.example.tippscores.data.model.PitchEvent
 import com.example.tippscores.data.model.PitchEventKind
@@ -258,7 +259,8 @@ object LivePitch {
             val x = at(t)
             val y = at(e)
             val net = maxOf(0f, y.first - x.first) - maxOf(0f, y.second - x.second)
-            raw += Triple(t, e, net * step / (e - t))
+            // A még le nem telt utolsó szakasz nincs felszorozva: az oszlop fokozatosan nő, nem ugrál
+            raw += Triple(t, e, net)
             t = e
         }
         val scale = maxOf(1.5f, raw.maxOf { abs(it.third) })
@@ -375,6 +377,12 @@ object LivePitch {
     private fun dark(c: Int): Boolean = rgb(c).max() < 80
 
     private fun light(c: Int): Boolean = rgb(c).min() > 190
+
+    /** Sárgás szín: áttetszően a füvön zöldesnek látszana, ezért erősebb festést kap. */
+    fun yellowish(c: Int): Boolean {
+        val (r, g, b) = rgb(c).toList()
+        return r > 180 && g > 140 && b < 130
+    }
 
     /** A csapatszín a kártya hátterén (a grafikonhoz, listához): fehér kártyán a fehér mez szürkéskék lesz. */
     fun onCard(color: Int, darkMode: Boolean): Int {
@@ -498,6 +506,68 @@ object LivePitch {
             GOALS_RE.matches(p) && !p.contains("gól:") -> "Gól " + p.lowercase()
             else -> text
         }
+    }
+
+    // ------------------------------------------------------------------
+    // Több élő pálya egyszerre
+    // ------------------------------------------------------------------
+
+    /** Egyszerre ennyi meccset követ az "Élő pályák" képernyő. */
+    const val MAX_PITCHES = 6
+
+    /**
+     * A követett élő meccsek: elöl, amelyekre nyitott szelvény van, majd a csillagosak és a követett csapatoké.
+     * [all] esetén a maradék helyekre a többi élő meccs kerül.
+     */
+    fun choose(matches: List<Match>, slips: List<Slip>, all: Boolean): List<Match> {
+        val legs = slips.filter { it.status == SlipStatus.OPEN }.flatMap { it.legs }.filter { !it.voided }.groupBy { it.matchId }
+        val live = matches.filter { it.isLive }.distinctBy { it.id }
+        fun rank(m: Match) = when {
+            legs[m.id].orEmpty().any { LegMatch.compatible(it, m) } -> 0
+            m.isFavorite -> 1
+            m.isHomeTeamFollowed || m.isAwayTeamFollowed -> 2
+            else -> 3
+        }
+        return live.map { it to rank(it) }.filter { all || it.second < 3 }
+            .sortedBy { it.second }.map { it.first }.take(MAX_PITCHES)
+    }
+
+    /**
+     * A képernyőn lévő meccsek frissítése: a sorrend nem ugrál, az új meccs a végére kerül, és a közben véget ért
+     * meccs ott marad a képernyő bezárásáig.
+     */
+    fun keep(shown: List<String>, chosen: List<Match>, matches: List<Match>): List<String> {
+        val wanted = chosen.map { it.id }
+        val ended = matches.filter { !it.isLive }.map { it.id }.toSet()
+        val stay = shown.filter { it in wanted || it in ended }
+        return (stay + wanted.filter { it !in stay }).take(MAX_PITCHES)
+    }
+
+    private val CODE_SKIP = setOf("fc", "fk", "sc", "ac", "cf", "sk", "bk", "if", "afc", "club")
+
+    /** Rövid csapatkód a váltósávba: "Thanh Hoa" → "THA", "FC Porto" → "POR". */
+    fun code(name: String): String {
+        val words = name.split(" ", "-", ".").filter { it.isNotBlank() }
+        val w = words.firstOrNull { it.length > 2 && it.lowercase() !in CODE_SKIP } ?: words.firstOrNull().orEmpty()
+        return w.take(3).uppercase()
+    }
+
+    /** A legfontosabb tipp egy sorban a kis pálya alá; null, ha nincs tipp erre a meccsre. */
+    fun brief(tracks: List<Track>): Track? {
+        val t = tracks.firstOrNull { it.state == TrackState.OPEN && it.value != null }
+            ?: tracks.firstOrNull { it.state == TrackState.OPEN }
+            ?: tracks.firstOrNull { it.state == TrackState.LOST }
+            ?: tracks.firstOrNull { it.state == TrackState.UNKNOWN }
+            ?: return tracks.firstOrNull()?.copy(
+                label = if (tracks.size > 1) "${tracks.size} tipp" else shortLabel(tracks.first().label)
+            )
+        return t.copy(label = shortLabel(t.label))
+    }
+
+    private fun shortLabel(label: String): String = when {
+        label.startsWith("Mindkét csapat szerez") -> "G/G"
+        else -> label.substringBefore(" több mint").substringBefore(" kevesebb mint")
+            .substringBefore(": Több mint").substringBefore(": Kevesebb mint")
     }
 
     /** Az adat frissülésének üteme másodpercben (az egymás utáni időbélyegek különbségeinek mediánja). */
