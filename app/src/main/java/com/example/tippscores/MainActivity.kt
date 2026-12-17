@@ -273,9 +273,15 @@ class MainActivity : ComponentActivity() {
                 com.example.tippscores.ui.components.TvExtras.Extra(
                     weather, lineups?.first?.formation, lineups?.second?.formation,
                     lineups?.first?.startingPlayers.orEmpty().map { it.number.orEmpty() },
-                    lineups?.second?.startingPlayers.orEmpty().map { it.number.orEmpty() }
+                    lineups?.second?.startingPlayers.orEmpty().map { it.number.orEmpty() },
+                    lineups?.first?.startingPlayers.orEmpty().map { it.name },
+                    lineups?.second?.startingPlayers.orEmpty().map { it.name }
                 )
             }
+        }
+        com.example.tippscores.ui.components.TvExtras.events = { m ->
+            if (m.id.contains("~")) emptyList()
+            else detailsRepository.fetch(m.id, m.homeTeam, m.awayTeam, m.homeTeamId, m.awayTeamId, m.leagueId).events
         }
 
         com.example.tippscores.data.repository.ValueScanService.configure(
@@ -1081,6 +1087,7 @@ class MainActivity : ComponentActivity() {
                         com.example.tippscores.ui.components.FullStadium.screen = screenKey
                     }
                     com.example.tippscores.ui.components.FullStadiumScreen(this@MainActivity)
+                    com.example.tippscores.ui.components.MatchShowScreen(this@MainActivity)
 
                     // Indító animáció: a háttérben közben már tölt a főképernyő
                     val splashPrefs = remember { ApiPreferences(this@MainActivity) }
