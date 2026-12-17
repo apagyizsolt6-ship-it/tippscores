@@ -1,7 +1,9 @@
 package com.example.tippscores.domain
 
+import com.example.tippscores.data.local.PressureSample
 import com.example.tippscores.data.local.Slip
 import com.example.tippscores.data.local.SlipLeg
+import com.example.tippscores.data.model.PitchEventKind
 import com.example.tippscores.data.model.PitchPhase
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
@@ -99,6 +101,8 @@ class LivePitchTest {
         val (h, a) = LivePitch.kitColors("#C40010", "#D6003D")
         assertEquals(0xFFC40010.toInt(), h)
         assertNotEquals(0xFFD6003D.toInt(), a)
+        // Fekete mez: nem sötétíti el a pályát
+        assertEquals(0xFFDDE5EF.toInt(), LivePitch.kitColors("#C40010", "#0A0A0A").second)
         val (w, s) = LivePitch.kitColors(null, "")
         assertNotEquals(w, s)
     }
@@ -161,6 +165,53 @@ class LivePitchTest {
         val m = LivePitch.merge(rec(4, 1), rec(6, 0))!!
         assertEquals(6, m.corners)
         assertEquals(1, m.cards)
+    }
+
+    @Test
+    fun eventsAreOrderedWithRunningScore() {
+        val goals = frame("Yala FC")!!.events.filter { it.kind == PitchEventKind.GOAL }
+        assertEquals(
+            listOf("Gól, 1 : 0", "Gól, 1 : 1", "Gól, 2 : 1", "Gól, 2 : 2", "Gól, 2 : 3"),
+            goals.map { it.label }
+        )
+        val corners = frame("Pasuruan United")!!.events.filter { it.kind == PitchEventKind.CORNER }
+        assertEquals(listOf("1. szöglet", "2. szöglet", "3. szöglet", "4. szöglet"), corners.map { it.label })
+    }
+
+    @Test
+    fun clockIncludesTheAgeOfTheData() {
+        // 15:32 + 10 mp: ennyivel korábbi a meccs időbélyege a válaszénál
+        assertEquals("15:42", LivePitch.formatClock(frame("Persibo Bojonegoro")!!.clockSeconds!!))
+        assertNull(LivePitch.clockToSeconds("46"))
+    }
+
+    @Test
+    fun substitutionDoesNotPaintThePitch() {
+        val f = frame("Persinab Nabire")!!
+        assertTrue(LivePitch.paints(f))
+        val (phase, title) = LivePitch.describe("Home Team Substitution")
+        assertEquals(false, LivePitch.paints(f.copy(phase = phase, title = title)))
+        val (p2, t2) = LivePitch.describe("Half Time")
+        assertTrue(LivePitch.isSummary(f.copy(phase = p2, title = t2)))
+    }
+
+    @Test
+    fun dangerousShare() {
+        assertEquals(18f / 22f, frame("Persibo Bojonegoro")!!.homeShare!!, 1e-4f)
+    }
+
+    @Test
+    fun momentumBars() {
+        assertTrue(LivePitch.momentum(emptyList()).isEmpty())
+        // 30. percben nyitották meg (átlag), utána a vendég támadott
+        val bars = LivePitch.momentum(
+            listOf(PressureSample(30, 10f, 5f), PressureSample(33, 10f, 8f), PressureSample(33, 10f, 9f), PressureSample(36, 11f, 9f))
+        )
+        assertEquals(12, bars.size)
+        assertTrue(bars.take(10).all { it.average && it.value > 0f })
+        assertEquals(-1f, bars[10].value, 1e-4f)
+        assertEquals(false, bars[10].average)
+        assertTrue(bars[11].value > 0f)
     }
 
     @Test
