@@ -12,5 +12,8 @@ object DetailTabRequest {
     /** A "Szorzók" fül sorszáma a meccs részletei fülsorában. */
     const val ODDS = 6
 
+    /** Az élő "Pálya" fül (csak futó meccsnél látszik, a sor elején). */
+    const val PITCH = 10
+
     var pending: Int? by mutableStateOf(null)
 }

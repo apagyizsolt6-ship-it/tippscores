@@ -177,7 +177,7 @@ private fun PinMatchButton(
 }
 
 // Azok a fülek, amelyek maguk töltik / jelzik az állapotukat (nem a meccs-részletek betöltését várják).
-private val SELF_LOADED_TABS = setOf(3, 4, 6, 7, 8, 9)
+private val SELF_LOADED_TABS = setOf(3, 4, 6, 7, 8, 9, DetailTabRequest.PITCH)
 
 private fun detailsDiagnosticsText(): String {
     val t = com.example.tippscores.data.repository.DetailsDiagnostics.text()
@@ -499,23 +499,29 @@ fun MatchDetailScreen(
             }
 
             item {
+            // Az élő pálya csak futó meccsnél fül; ha épp nyitva van a lefújáskor, nem tűnik el
+            val showPitch = previewRepository != null && (match.isLive || selectedTab == DetailTabRequest.PITCH)
             if (cardStyle) {
                 val upcomingNow = !match.isLive && !TipStore.isFinishedStatus(match.status)
-                val order = if (upcomingNow) listOf(6, 4, 5, 8, 3, 2, 7, 9, 0, 1) else listOf(1, 0, 2, 6, 4, 5, 8, 9, 3, 7)
-                val names = listOf("Statisztika", "Események", "Összeállítás", "Előzetes", "Előkészítő", "Forma / H2H", "Szorzók", "Történetek", "Tabella", "Előrejelzés")
+                val base = if (upcomingNow) listOf(6, 4, 5, 8, 3, 2, 7, 9, 0, 1) else listOf(1, 0, 2, 6, 4, 5, 8, 9, 3, 7)
+                val order = if (showPitch) listOf(DetailTabRequest.PITCH) + base else base
+                val names = listOf("Statisztika", "Események", "Összeállítás", "Előzetes", "Előkészítő", "Forma / H2H", "Szorzók", "Történetek", "Tabella", "Előrejelzés", "Pálya")
                 com.example.tippscores.ui.components.CardDetailTabs(
                     selected = selectedTab,
                     tabs = order.map { it to names[it] },
                     onSelect = { selectedTab = it }
                 )
             } else {
+            val titles = listOf("Statisztika", "Események", "Összeállítás", "Előzetes", "Előkészítő", "Forma / H2H", "Szorzók", "Történetek", "Tabella", "Előrejelzés", "Pálya")
+            val tabs = (if (showPitch) listOf(DetailTabRequest.PITCH) else emptyList()) + (0..9)
             ScrollableTabRow(
-                    selectedTabIndex = selectedTab,
+                    selectedTabIndex = tabs.indexOf(selectedTab).coerceAtLeast(0),
                     containerColor = colors.cardBackground,
                     contentColor = ThemeSettings.accent,
                     edgePadding = 4.dp
                 ) {
-                    listOf("Statisztika", "Események", "Összeállítás", "Előzetes", "Előkészítő", "Forma / H2H", "Szorzók", "Történetek", "Tabella", "Előrejelzés").forEachIndexed { index, title ->
+                    tabs.forEach { index ->
+                        val title = titles[index]
                         Tab(
                             selected = selectedTab == index,
                             onClick = { selectedTab = index },
@@ -605,6 +611,17 @@ fun MatchDetailScreen(
                 }
 
                 when (selectedTab) {
+                    DetailTabRequest.PITCH -> {
+                        item(key = "livePitch") {
+                            if (previewRepository != null) {
+                                com.example.tippscores.ui.components.LivePitchCard(
+                                    match = match,
+                                    fetch = { m -> previewRepository.fetchPitch(m) }
+                                )
+                            }
+                        }
+                    }
+
                     0 -> {
                         item {
                             if (details?.statistics.isNullOrEmpty()) {
