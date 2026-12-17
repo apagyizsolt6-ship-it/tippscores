@@ -270,7 +270,9 @@ class MainActivity : ComponentActivity() {
                 val weather = previewRepository.fetchWeather(m.id)
                 val lineups = detailsRepository.fetchLineupPair(m.id, m.homeTeam, m.awayTeam)
                 com.example.tippscores.ui.components.TvExtras.Extra(
-                    weather, lineups?.first?.formation, lineups?.second?.formation
+                    weather, lineups?.first?.formation, lineups?.second?.formation,
+                    lineups?.first?.startingPlayers.orEmpty().map { it.number.orEmpty() },
+                    lineups?.second?.startingPlayers.orEmpty().map { it.number.orEmpty() }
                 )
             }
         }
