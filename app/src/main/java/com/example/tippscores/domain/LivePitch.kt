@@ -224,7 +224,8 @@ object LivePitch {
     /** Mi változott két adat között: gól, visszavont gól vagy szöglet ([goals], [corners]: -1 = még nem ismert). */
     fun news(lastGoals: Int, goals: Int, lastCorners: Int, corners: Int): String? = when {
         lastGoals in 0 until goals -> "Gól!"
-        goals in 0 until lastGoals -> GOAL_CANCELLED
+        // Egyszerre több gól eltűnése adathiba, nem visszavonás
+        goals >= 0 && goals == lastGoals - 1 -> GOAL_CANCELLED
         lastCorners in 0 until corners -> "Szöglet"
         else -> null
     }
@@ -550,16 +551,17 @@ object LivePitch {
 
     /**
      * A követett élő meccsek: elöl, amelyekre nyitott szelvény van, majd a csillagosak és a követett csapatoké.
-     * [all] esetén a maradék helyekre a többi élő meccs kerül.
+     * [all] esetén a maradék helyekre a többi élő meccs kerül; a pályaadat nélküliek ([noData]) csak a végére.
      */
-    fun choose(matches: List<Match>, slips: List<Slip>, all: Boolean): List<Match> {
+    fun choose(matches: List<Match>, slips: List<Slip>, all: Boolean, noData: Set<String> = emptySet()): List<Match> {
         val legs = slips.filter { it.status == SlipStatus.OPEN }.flatMap { it.legs }.filter { !it.voided }.groupBy { it.matchId }
         val live = matches.filter { it.isLive }.distinctBy { it.id }
         fun rank(m: Match) = when {
             legs[m.id].orEmpty().any { LegMatch.compatible(it, m) } -> 0
             m.isFavorite -> 1
             m.isHomeTeamFollowed || m.isAwayTeamFollowed -> 2
-            else -> 3
+            m.id !in noData -> 3
+            else -> 4
         }
         return live.map { it to rank(it) }.filter { all || it.second < 3 }
             .sortedBy { it.second }.map { it.first }.take(MAX_PITCHES)
