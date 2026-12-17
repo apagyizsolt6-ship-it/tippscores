@@ -102,7 +102,12 @@ internal fun HeatBars(level: Int, width: Dp, height: Dp, empty: Color = Stage.Li
  * tizenhatos. Ha a labda helye most nem ismert, nyilak mutatják, merre és meddig jutott a támadás.
  */
 @Composable
-internal fun PitchBoard(frame: PitchFrame, overlay: @Composable BoxScope.() -> Unit) {
+internal fun PitchBoard(
+    frame: PitchFrame,
+    modifier: Modifier = Modifier.fillMaxWidth().aspectRatio(2.05f),
+    back: Color = Stage.Hero,
+    overlay: @Composable BoxScope.() -> Unit
+) {
     val paints = LivePitch.paints(frame)
     // Cserénél, lapnál az utolsó játékhelyzet iránya és színe marad meg, amíg elhalványul
     var lastPlay by remember { mutableStateOf(frame) }
@@ -167,7 +172,7 @@ internal fun PitchBoard(frame: PitchFrame, overlay: @Composable BoxScope.() -> U
     )
     val share = if (LivePitch.isSummary(frame)) frame.homeShare else null
 
-    Box(modifier = Modifier.fillMaxWidth().aspectRatio(2.05f).clipToBounds().background(Stage.Hero)) {
+    Box(modifier = modifier.clipToBounds().background(back)) {
         // Az álló pálya külön rétegen: a labda mozgása nem rajzoltatja újra
         Canvas(modifier = Modifier.fillMaxSize().graphicsLayer { }) { drawField() }
         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -205,11 +210,13 @@ internal fun PitchBoard(frame: PitchFrame, overlay: @Composable BoxScope.() -> U
                 for (i in 0 until 3) {
                     // A nyilak egymás után villannak fel a támadás irányába
                     val lit = 0.45f + 0.55f * (1f - ((pulse.value * 3f - (2 - i) + 3f) % 3f) / 3f)
-                    val x = tip - dir * i * 0.045f
+                    // A nyilak alakja nem torzul a pályával, és a kapu mögé sem lógnak
+                    val nose = at(tip.coerceIn(0.2f, 0.8f), 0.5f)
+                    val x = nose.x - dir * i * 15.dp.toPx()
                     val arrow = Path().apply {
-                        moveTo(at(x - dir * 0.035f, 0.36f))
-                        lineTo(at(x, 0.5f))
-                        lineTo(at(x - dir * 0.035f, 0.64f))
+                        moveTo(x - dir * 12.dp.toPx(), nose.y - 17.dp.toPx())
+                        lineTo(x, nose.y)
+                        lineTo(x - dir * 12.dp.toPx(), nose.y + 17.dp.toPx())
                     }
                     // Világos szegély, hogy minden mezszín elváljon a gyeptől
                     drawPath(arrow, Color.White.copy(alpha = arrows * lit * 0.8f), style = Stroke(8.dp.toPx(), cap = StrokeCap.Round))
@@ -311,7 +318,7 @@ internal fun PitchStage(
         modifier = Modifier.fillMaxWidth().background(Stage.Hero).padding(bottom = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        PitchBoard(frame, overlay)
+        PitchBoard(frame, overlay = overlay)
         Row(
             modifier = Modifier
                 .padding(horizontal = 12.dp)
