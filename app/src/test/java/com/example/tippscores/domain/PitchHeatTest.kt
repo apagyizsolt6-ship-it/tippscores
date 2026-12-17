@@ -93,6 +93,22 @@ class PitchHeatTest {
     }
 
     @Test
+    fun cancelledGoalIsReported() {
+        assertNull(LivePitch.news(-1, 1, -1, 3))
+        assertEquals("Gól!", LivePitch.news(0, 1, 3, 4))
+        assertEquals("Gól visszavonva", LivePitch.news(1, 0, 10, 10))
+        assertEquals("Szöglet", LivePitch.news(1, 1, 3, 4))
+        assertNull(LivePitch.news(1, 1, 4, 4))
+    }
+
+    @Test
+    fun deepBlueIsLighterOnTheDarkStage() {
+        val c = LivePitch.onCard(0xFF0046A8.toInt(), true)
+        assertTrue(((c shr 16) and 255) > 60 && ((c shr 8) and 255) > 110)
+        assertEquals(0xFFFF8000.toInt(), LivePitch.onCard(0xFFFF8000.toInt(), true))
+    }
+
+    @Test
     fun captionAndProjection() {
         assertEquals("Johor: bedobás", PitchHeat.caption(frame, "Persib", "Johor"))
         assertEquals("Szünet", PitchHeat.caption(frame.copy(homeSide = null, title = "Szünet"), "P", "J"))
