@@ -18,10 +18,10 @@ object LiveInsight {
     data class Next(val label: String, val chance: Float, val home: Float? = null, val away: Float? = null)
 
     /**
-     * Várható gólok egy teljes meccsre, csapatonként: általános átlag, amelyet a meccs haladtával a veszélyes támadások
-     * aránya és a kiállítások módosítanak.
+     * Várható gólok egy teljes meccsre, csapatonként, csak a meccs képéből: általános átlag, amelyet a veszélyes
+     * támadások aránya és a kiállítások módosítanak.
      */
-    fun goalRates(frame: PitchFrame): Pair<Double, Double> {
+    private fun playRates(frame: PitchFrame): Pair<Double, Double> {
         val minute = frame.minute ?: 0
         val prior = 1.5 / 2.7
         val w = if (frame.homeShare != null) min(minute, 60) / 60.0 * 0.5 else 0.0
@@ -32,26 +32,64 @@ object LiveInsight {
         return 2.7 * share * red(redHome, redAway) to 2.7 * (1 - share) * red(redAway, redHome)
     }
 
+    private fun odds(frame: PitchFrame, home: Double, away: Double): List<Float> {
+        val (x, y, z) = LiveModel.outcomeProbabilities(frame.homeGoals, frame.awayGoals, home, away)
+        return listOf(x.toFloat(), y.toFloat(), z.toFloat())
+    }
+
+    /**
+     * A hátralévő időre várható gólok. Ha van élő szorzó, abból visszaszámoljuk, mekkora erőkülönbséget lát a piac
+     * (a csapatok erejét az app önmagában nem ismeri), és ez 70%-kal számít.
+     */
+    fun remaining(frame: PitchFrame): Pair<Double, Double> {
+        val minute = (frame.minute ?: 0).coerceIn(0, 95)
+        val (h, a) = playRates(frame)
+        val ownHome = LiveModel.remainingLambda(h, minute)
+        val ownAway = LiveModel.remainingLambda(a, minute)
+        val market = frame.market?.takeIf { it.size == 3 } ?: return ownHome to ownAway
+        var bestHome = ownHome
+        var bestAway = ownAway
+        var best = Double.MAX_VALUE
+        // Egyre finomabb rács a piac esélyeihez legközelebbi gólátlagok körül
+        var span = 1.6
+        repeat(5) {
+            val midHome = bestHome
+            val midAway = bestAway
+            for (i in -4..4) for (k in -4..4) {
+                val x = (midHome + span * i / 4).coerceIn(0.005, 5.0)
+                val y = (midAway + span * k / 4).coerceIn(0.005, 5.0)
+                val p = odds(frame, x, y)
+                var miss = 0.0
+                for (s in 0..2) miss += (p[s] - market[s]).toDouble() * (p[s] - market[s])
+                // Azonos illeszkedésnél a meccs képéhez közelebbi megoldás nyer
+                miss += 0.0004 * ((x - ownHome) * (x - ownHome) + (y - ownAway) * (y - ownAway))
+                if (miss < best) { best = miss; bestHome = x; bestAway = y }
+            }
+            span /= 3
+        }
+        return 0.7 * bestHome + 0.3 * ownHome to 0.7 * bestAway + 0.3 * ownAway
+    }
+
     private fun playable(frame: PitchFrame): Int? = frame.minute?.takeIf { !frame.finished && it in 0..95 }
 
     /** Ki nyer a rendes játékidőben; null a végén és hosszabbításban. */
     fun chances(frame: PitchFrame): Chances? {
-        val minute = playable(frame) ?: return null
-        val (h, a) = goalRates(frame)
-        val (x, y, z) = LiveModel.outcomeProbabilities(
-            frame.homeGoals, frame.awayGoals,
-            LiveModel.remainingLambda(h, minute), LiveModel.remainingLambda(a, minute)
-        )
-        return Chances(x.toFloat(), y.toFloat(), z.toFloat())
+        playable(frame) ?: return null
+        val (h, a) = remaining(frame)
+        val p = odds(frame, h, a)
+        return Chances(p[0], p[1], p[2])
     }
 
     /** Mekkora az esélye, hogy a következő [window] percben gól, szöglet vagy lap jön. */
     fun next(frame: PitchFrame, record: MatchStatRecord?, window: Int = 10): List<Next> {
         val minute = playable(frame) ?: return emptyList()
         val left = min(window, max(93 - minute, 1))
-        val (h, a) = goalRates(frame)
-        fun any(mean: Double) = (1 - exp(-mean)).toFloat()
-        val out = arrayListOf(Next("gól", any((h + a) * left / 90), any(h * left / 90), any(a * left / 90)))
+        val (h, a) = remaining(frame)
+        val part = left / max(90.0 - minute, left.toDouble())
+        val goal = (1 - exp(-(h + a) * part)).toFloat()
+        // A következő gól esélye a két csapat között megosztva, így az összeg pontosan az egész
+        val home = if (h + a > 0) (goal * h / (h + a)).toFloat() else 0f
+        val out = arrayListOf(Next("gól", goal, home, goal - home))
         fun count(label: String, kind: String, value: Int?) {
             val c = LivePitch.countOf(kind, 'T') ?: return
             if (value == null) return

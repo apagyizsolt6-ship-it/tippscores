@@ -532,7 +532,7 @@ class TvCamera(val width: Float, val height: Float, private val view: Float, hor
 }
 
 /** Időjárás és napszak a "Közvetítés" képéhez. */
-enum class TvSky { NIGHT, DAY, RAIN, SNOW }
+enum class TvSky { NIGHT, DAY, RAIN, SNOW, FOG }
 
 object TvWeather {
 
@@ -542,6 +542,7 @@ object TvWeather {
         fun has(vararg w: String) = w.any { c.contains(it) }
         if (has("snow", "sleet", "blizzard", "ice pellets")) return TvSky.SNOW
         if (has("rain", "drizzle", "shower", "thunder", "storm")) return TvSky.RAIN
+        if (has("fog", "mist", "haze")) return TvSky.FOG
         val m = Regex("(\\d{1,2}):(\\d{2})").find(localTime.orEmpty()) ?: return TvSky.NIGHT
         var hour = m.groupValues[1].toInt()
         if (localTime.orEmpty().contains("pm", true) && hour < 12) hour += 12
