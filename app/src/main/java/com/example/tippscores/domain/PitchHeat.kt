@@ -80,6 +80,10 @@ object PitchHeat {
     fun insight(heat: Heat?, frame: PitchFrame, home: String, away: String): String? {
         val total = frame.stats.firstOrNull { it.label == "Veszélyes" } ?: return null
         val recent = heat != null && heat.level > 0 && heat.minutes >= MIN_WINDOW_MIN
+        // Ennyi ideig nulla inkább elakadt adat, mint eseménytelen meccs
+        if (recent && heat!!.minutes >= 8 && heat.home + heat.away == 0) {
+            return "Az utolsó ${heat.minutes} percben nem érkezett új támadási adat."
+        }
         return if (recent) "Utolsó ${heat!!.minutes} perc: $home ${heat.home}, $away ${heat.away} veszélyes támadás."
         else "A meccsen eddig: $home ${total.home}, $away ${total.away} veszélyes támadás."
     }

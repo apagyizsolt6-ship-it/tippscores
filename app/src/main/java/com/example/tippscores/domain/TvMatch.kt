@@ -14,10 +14,10 @@ import kotlin.math.sin
 
 /**
  * A "Közvetítés" nézet mozgása, méterben: x = 0 a hazai kapu, x = 105 a vendég kapu, y = 0 a közeli, y = 68 a távoli
- * oldalvonal. A labda célja valódi adat (vagy a helyzetből becsült), a játékosok mozgása viszont csak szemléltetés
- * a felállás alapján.
+ * oldalvonal. Az új adat pontosan a megadott helyre viszi a labdát (a "horgonyhoz"); két adat között a támadó csapat
+ * e körül passzolgat. A passzok és a játékosok mozgása csak szemléltetés, a felállás alapján.
  */
-class TvMatch {
+class TvMatch(seed: Int = 7) {
 
     class Man(val home: Boolean, val index: Int, var baseX: Float, var baseY: Float) {
         val keeper: Boolean get() = index == 0
@@ -26,11 +26,20 @@ class TvMatch {
         var speed = 0f
         var dir = if (home) 1f else -1f
         var stride = index.toFloat()
+
+        /** 1 → 0: a rúgás lendülete. */
+        var kick = 0f
+        var cheer = false
+        internal var vx = 0f
+        internal var vy = 0f
         internal var placed = false
     }
 
     val men: List<Man> = (shape(null).mapIndexed { i, p -> Man(true, i, p.first, p.second) } +
         shape(null).mapIndexed { i, p -> Man(false, i, p.first, p.second) })
+
+    /** A játékvezető (a csapatoktól független, mindig a labda közelében). */
+    val referee = Man(true, 1, 0f, 0f)
 
     var ballX = LENGTH / 2
         private set
@@ -47,36 +56,75 @@ class TvMatch {
     var time = 0f
         private set
 
-    private var fromX = ballX
-    private var fromY = ballY
-    private var toX = ballX
-    private var toY = ballY
-    private var since = 99f
-    private var travel = 1f
+    private val random = java.util.Random(seed.toLong())
+    private var spot = Spot(LENGTH / 2, WIDTH / 2, null, false, true)
     private var attackHome = true
-    private var close = false
     private var started = false
+
+    // Repülő labda
+    private var flying = false
+    private var fromX = 0f
+    private var fromY = 0f
+    private var toX = 0f
+    private var toY = 0f
+    private var since = 0f
+    private var travel = 1f
+    private var lift = 0f
+
+    // Labdás játékos
+    private var owner: Man? = null
+    private var target: Man? = null
+    private var hold = 1f
+
+    /** A labda elért-e már a legutóbbi adat helyére. */
+    private var delivered = true
+    private var shot = false
+    private var shotDone = false
 
     fun formation(home: Boolean, text: String?) {
         val spots = shape(text)
         men.filter { it.home == home }.forEach { it.baseX = spots[it.index].first; it.baseY = spots[it.index].second }
     }
 
-    /** Új adat: hová tart a labda, és ki támad. */
-    fun aim(spot: Spot) {
-        if (spot.home != null) attackHome = spot.home
-        close = spot.close
+    /** Új adat: hol a labda, ki támad, és mi a helyzet. */
+    fun aim(next: Spot) {
+        if (next == spot && started) return
+        spot = next
+        if (next.home != null) attackHome = next.home
+        shot = false
+        shotDone = false
         if (!started) {
             started = true
-            fromX = spot.x; fromY = spot.y; toX = spot.x; toY = spot.y
-            ballX = spot.x; ballY = spot.y
+            ballX = next.x
+            ballY = next.y
             focus = wantedFocus(50f)
-        } else if (abs(spot.x - toX) > 0.2f || abs(spot.y - toY) > 0.2f) {
-            fromX = ballX; fromY = ballY
-            toX = spot.x; toY = spot.y
-            since = 0f
-            travel = (hypot(toX - fromX, toY - fromY) / 20f).coerceIn(0.8f, 2.8f)
+            hold = stop(next.phase)
+        } else {
+            delivered = false
+            send(next.x, next.y, 27f, if (next.phase == PitchPhase.GOAL) 0.4f else 1f)
         }
+        owner = null
+        target = null
+    }
+
+    private fun send(x: Float, y: Float, pace: Float, high: Float) {
+        flying = true
+        fromX = ballX
+        fromY = ballY
+        toX = x
+        toY = y
+        since = 0f
+        val way = hypot(toX - fromX, toY - fromY)
+        travel = (way / pace).coerceIn(0.25f, 2.2f)
+        lift = if (way > 20f) way * 0.12f * high else 0f
+    }
+
+    /** Pontrúgásnál, bedobásnál a labda egy ideig áll. */
+    private fun stop(phase: PitchPhase): Float = when (phase) {
+        PitchPhase.CORNER, PitchPhase.FREE_KICK, PitchPhase.PENALTY -> 2.6f
+        PitchPhase.THROW_IN, PitchPhase.GOAL_KICK -> 1.8f
+        PitchPhase.SHOT -> 0.35f
+        else -> 0.5f
     }
 
     private fun wantedFocus(view: Float): Float {
@@ -87,22 +135,94 @@ class TvMatch {
     /** [view]: hány méter széles részt mutat a kép (a kamera mozgásához). */
     fun step(dt: Float, view: Float) {
         time += dt
+        val goal = spot.phase == PitchPhase.GOAL
+        if (flying) fly(dt) else if (!goal) play(dt)
+
+        val near = if (goal) null else owner ?: target ?: nearest(attackHome)
+        val marker = if (goal) null else nearest(!attackHome)
+        men.forEach { move(it, it === near, it === marker, goal, dt) }
+        spread()
+        ref(dt)
+
+        focus += (wantedFocus(view) - focus) * min(1f, dt / 0.55f)
+        val wanted = when {
+            goal || spot.phase == PitchPhase.SHOT || spot.phase == PitchPhase.PENALTY -> 1.3f
+            spot.close -> 1.2f
+            else -> 1f
+        }
+        zoom += (wanted - zoom) * min(1f, dt / 0.7f)
+    }
+
+    private fun fly(dt: Float) {
         since += dt
         val f = min(1f, since / travel)
-        val g = 1f - (1f - f).pow(2.2f)
-        val way = hypot(toX - fromX, toY - fromY)
-        // Megérkezés után a labdás játékos kicsit vezeti a labdát
-        val carry = if (f >= 1f) sin(time * 1.1f) * 1.3f else 0f
-        ballX = (fromX + (toX - fromX) * g + carry).coerceIn(-1f, LENGTH + 1f)
+        val g = 1f - (1f - f).pow(1.5f)
+        ballX = fromX + (toX - fromX) * g
         ballY = fromY + (toY - fromY) * g
-        ballZ = if (way > 18f && f < 1f) max(0f, sin(PI.toFloat() * g)) * way * 0.13f else 0f
+        ballZ = if (lift > 0f && f < 1f) max(0f, sin(PI.toFloat() * g)) * lift else 0f
+        if (f >= 1f) {
+            flying = false
+            ballZ = 0f
+            if (!delivered) {
+                delivered = true
+                hold = stop(spot.phase)
+                owner = null
+            } else {
+                owner = target
+                hold = 0.35f + random.nextFloat() * 0.9f
+            }
+            target = null
+        }
+    }
 
-        val owner = nearest(attackHome)
-        val marker = nearest(!attackHome)
-        men.forEach { move(it, it === owner, it === marker, dt) }
+    private fun play(dt: Float) {
+        hold -= dt
+        // A lövés után rövid szünet, majd új adatig folytatódik a játék
+        if (shot && hold < -1.5f) shot = false
+        val man = owner ?: nearest(attackHome)
+        val dead = owner == null && hold > 0f
+        if (!dead && man != null && !shot) {
+            if (owner == null) owner = man
+            // Labdavezetés: a labda kicsit a játékos előtt pattog
+            val gap = 0.7f + 0.35f * abs(sin(man.stride * 0.5f))
+            val px = man.x + man.dir * gap
+            val py = man.y - 0.25f
+            val pull = min(1f, dt * 9f)
+            ballX += (px - ballX) * pull
+            ballY += (py - ballY) * pull
+        }
+        if (hold <= 0f && man != null && !shot) decide(man)
+    }
 
-        focus += (wantedFocus(view) - focus) * min(1f, dt / 0.9f)
-        zoom += ((if (close) 1.16f else 1f) - zoom) * min(1f, dt / 1.1f)
+    private fun decide(man: Man) {
+        val goalX = if (attackHome) LENGTH else 0f
+        man.kick = 1f
+        if (!shotDone && (spot.phase == PitchPhase.SHOT || spot.phase == PitchPhase.PENALTY)) {
+            shotDone = true
+            // Lövés: a kapu mellé vagy a kapushoz; gólt csak valódi adat rajzolhat
+            shot = true
+            val side = if (random.nextBoolean()) 1f else -1f
+            owner = null
+            send(goalX + if (attackHome) -0.6f else 0.6f, 34f + side * (2f + random.nextFloat() * 4f), 30f, 0.5f)
+            return
+        }
+        // Társ a horgony körül, kényelmes passztávolságra
+        val mates = men.filter { m ->
+            m.home == attackHome && m !== man && !m.keeper &&
+                hypot(m.x - man.x, m.y - man.y) in 5f..26f && hypot(m.x - spot.x, m.y - spot.y) < REACH
+        }
+        if (mates.isEmpty()) {
+            hold = 0.5f + random.nextFloat() * 0.6f
+            return
+        }
+        val mate = mates[random.nextInt(mates.size)]
+        target = mate
+        owner = null
+        val lead = 0.5f
+        send(
+            (mate.x + mate.vx * lead).coerceIn(1f, LENGTH - 1f), (mate.y + mate.vy * lead).coerceIn(1f, WIDTH - 1f),
+            if (spot.close) 19f else 16f, 0.8f
+        )
     }
 
     private fun nearest(home: Boolean): Man? {
@@ -115,31 +235,61 @@ class TvMatch {
         return best
     }
 
-    private fun move(m: Man, owner: Boolean, marker: Boolean, dt: Float) {
+    private fun move(m: Man, active: Boolean, marker: Boolean, goal: Boolean, dt: Float) {
         // A saját kapu felől számolva
         val ball = if (m.home) ballX else LENGTH - ballX
         val attacking = m.home == attackHome
         val i = m.index + if (m.home) 0 else 11
+        val own = if (m.home) 1f else -1f
         var x: Float
         var y: Float
-        if (m.keeper) {
-            x = 2f + ball * 0.06f
-            y = 34f + (ballY - 34f) * 0.12f
+        var top = 7.2f
+        m.cheer = goal && attacking && !m.keeper
+        if (m.cheer) {
+            // Gólöröm a szögletzászlónál
+            x = (if (m.home) LENGTH - 5f else 5f) + cos(i * 2.4f) * (1.2f + i % 3)
+            y = 7f + sin(i * 2.4f) * (1.2f + i % 3)
+            top = 8f
         } else {
-            x = m.baseX + (ball - 40f) * 0.62f + if (attacking) 6f else -3f
-            y = m.baseY + (ballY - m.baseY) * 0.22f
+            if (m.keeper) {
+                x = 2f + ball * 0.06f
+                y = 34f + (ballY - 34f) * 0.12f
+            } else {
+                // Beindulások: időnként valaki előre vagy oldalra sprintel
+                val run = max(0f, sin(time * 0.75f + i * 1.9f)).pow(3) * if (attacking) 11f else 4f
+                x = m.baseX + (ball - 40f) * 0.62f + (if (attacking) 5f else -3f) + run
+                y = m.baseY + (ballY - m.baseY) * 0.24f + sin(time * 0.6f + i * 1.3f) * 3f
+            }
+            x = (x + sin(time * 0.9f + i * 2.1f) * 2f).coerceIn(1.5f, 101f)
+            y = y.coerceIn(1.5f, 66.5f)
+            if (!m.home) x = LENGTH - x
+            if (active) {
+                if (flying) {
+                    x = toX - 0.5f * own
+                    y = toY + 0.3f
+                } else if (m === owner) {
+                    // Labdavezetés a horgony felé, majd a kapu irányába
+                    val off = hypot(spot.x - m.x, spot.y - m.y)
+                    x = if (off > 9f) spot.x else m.x + 6f * own
+                    y = if (off > 9f) spot.y else m.y + sin(time * 1.3f + i) * 4f
+                    x = x.coerceIn(2f, LENGTH - 2f)
+                    y = y.coerceIn(2f, WIDTH - 2f)
+                    top = 5.6f
+                } else {
+                    x = ballX - 0.7f * own
+                    y = ballY + 0.3f
+                }
+                if (m !== owner) top = 9f
+            } else if (marker) {
+                x = ballX + (if (m.home) -2.2f else 2.2f)
+                y = ballY + 1.2f
+                top = 8.4f
+            }
         }
-        x = (x + sin(time / 1.7f + i * 2.1f) * 1.6f).coerceIn(1.5f, 101f)
-        y = (y + cos(time / 1.5f + i * 1.3f) * 1.5f).coerceIn(1.5f, 66.5f)
-        if (!m.home) x = LENGTH - x
-        val own = if (m.home) 1f else -1f
-        if (owner) {
-            x = ballX - 0.7f * own
-            y = ballY + 0.3f
-        } else if (marker) {
-            x = ballX - 3f * own
-            y = ballY + 1.6f
-        }
+        go(m, x, y, top, dt)
+    }
+
+    private fun go(m: Man, x: Float, y: Float, top: Float, dt: Float) {
         if (!m.placed) {
             m.placed = true
             m.x = x
@@ -148,23 +298,59 @@ class TvMatch {
         val dx = x - m.x
         val dy = y - m.y
         val r = hypot(dx, dy)
-        val pace = if (r > 6f) 8.2f else r * 1.4f
-        val s = min(r, pace * dt)
-        if (r > 0.02f) {
-            m.x += dx / r * s
-            m.y += dy / r * s
-        }
-        m.speed += (s / max(dt, 0.001f) - m.speed) * 0.2f
-        if (abs(dx) > 0.4f) m.dir = if (dx > 0f) 1f else -1f
+        val pace = min(top, r * 2.4f)
+        val wx = if (r > 0.05f) dx / r * pace else 0f
+        val wy = if (r > 0.05f) dy / r * pace else 0f
+        // Gyorsulás: senki sem vált irányt egyik pillanatról a másikra
+        val grip = min(1f, dt * 5.5f)
+        m.vx += (wx - m.vx) * grip
+        m.vy += (wy - m.vy) * grip
+        m.x += m.vx * dt
+        m.y += m.vy * dt
+        m.speed = hypot(m.vx, m.vy)
+        if (abs(m.vx) > 0.7f) m.dir = if (m.vx > 0f) 1f else -1f
         m.stride = (m.stride + m.speed * dt * 2.1f) % 628.3185f
+        m.kick = max(0f, m.kick - dt * 3.2f)
+    }
+
+    /** Két játékos ne álljon egymásban. */
+    private fun spread() {
+        for (i in men.indices) for (j in i + 1 until men.size) {
+            val a = men[i]
+            val b = men[j]
+            val dx = b.x - a.x
+            val dy = b.y - a.y
+            val d = hypot(dx, dy)
+            if (d < 1.5f) {
+                val push = (1.5f - d) * 0.25f
+                val ux = if (d > 0.01f) dx / d else 1f
+                val uy = if (d > 0.01f) dy / d else 0f
+                a.x -= ux * push
+                a.y -= uy * push
+                b.x += ux * push
+                b.y += uy * push
+            }
+        }
+    }
+
+    private fun ref(dt: Float) {
+        val x = (ballX - if (attackHome) 9f else -9f).coerceIn(12f, LENGTH - 12f)
+        val y = (ballY + if (ballY > 34f) -9f else 9f).coerceIn(8f, 60f)
+        go(referee, x, y, 6.5f, dt)
     }
 
     /** [estimated]: a labda helye most nem érkezett meg, a helyzetből következtettünk. */
-    data class Spot(val x: Float, val y: Float, val home: Boolean?, val close: Boolean, val estimated: Boolean)
+    data class Spot(
+        val x: Float, val y: Float, val home: Boolean?, val close: Boolean, val estimated: Boolean,
+        val phase: PitchPhase = PitchPhase.POSSESSION
+    )
 
     companion object {
         const val LENGTH = 105f
         const val WIDTH = 68f
+
+        /** Ennyi méterre távolodhat el a játék a legutóbbi adat helyétől. */
+        private const val REACH = 17f
 
         fun spot(frame: PitchFrame): Spot {
             val close = when (frame.phase) {
@@ -175,10 +361,10 @@ class TvMatch {
             val y = frame.ballY
             if (frame.phase != PitchPhase.GOAL && x != null && y != null) {
                 // Az adatban y = 0 a távoli oldal
-                return Spot(x * LENGTH, (1f - y) * WIDTH, frame.homeSide, close, false)
+                return Spot(x * LENGTH, (1f - y) * WIDTH, frame.homeSide, close, false, frame.phase)
             }
             if (LivePitch.isSummary(frame) || frame.homeSide == null) {
-                return Spot(LENGTH / 2, WIDTH / 2, frame.homeSide, false, true)
+                return Spot(LENGTH / 2, WIDTH / 2, frame.homeSide, false, true, frame.phase)
             }
             val reach = when (frame.phase) {
                 PitchPhase.GOAL -> 1.005f
@@ -195,7 +381,7 @@ class TvMatch {
                 else -> 34f
             }
             val along = if (frame.phase == PitchPhase.CORNER) 0.995f else reach
-            return Spot((if (frame.homeSide) along else 1f - along) * LENGTH, across, frame.homeSide, close, true)
+            return Spot((if (frame.homeSide) along else 1f - along) * LENGTH, across, frame.homeSide, close, true, frame.phase)
         }
 
         /** "4-2-3-1" → 11 hely a saját kaputól (x) és oldalirányban (y); ismeretlen felállásnál 4-3-3. */
