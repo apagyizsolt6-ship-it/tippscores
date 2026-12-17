@@ -33,7 +33,10 @@ internal class TvLook(
     /** Ki ünnepel gól után; null, ha senki. */
     val party: Boolean?,
     /** Szünetben üres a pálya. */
-    val empty: Boolean
+    val empty: Boolean,
+    /** Mezszámok a kezdőcsapat sorrendjében (11-11). */
+    val homeNumbers: List<String>,
+    val awayNumbers: List<String>
 )
 
 /**
@@ -50,6 +53,7 @@ internal class TvRenderer(private val w: Float, private val h: Float, private va
     private val dots = Paint().apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.SQUARE }
     private val soft = Paint().apply { isAntiAlias = true; style = Paint.Style.FILL }
     private val text = Paint().apply { isAntiAlias = true; typeface = Typeface.DEFAULT_BOLD }
+    private val number = Paint().apply { isAntiAlias = true; typeface = Typeface.DEFAULT_BOLD; textAlign = Paint.Align.CENTER }
     private val path = Path()
     private val noise = FloatArray(4096) { rnd(it) }
     private val order = ArrayList<TvMatch.Man>(23)
@@ -57,6 +61,10 @@ internal class TvRenderer(private val w: Float, private val h: Float, private va
     // Nézők színenként: 3 ruhaszín, 2-2 csapatárnyalat, 2 arcszín
     private val pack = Array(9) { FloatArray(1200) }
     private val count = IntArray(9)
+    private val kneeX = FloatArray(2)
+    private val kneeY = FloatArray(2)
+    private val footX = FloatArray(2)
+    private val footY = FloatArray(2)
     private var skyShader: Shader? = null
     private var glowShader: Shader? = null
     private var edgeShader: Shader? = null
@@ -449,52 +457,176 @@ internal class TvRenderer(private val w: Float, private val h: Float, private va
         c.drawLine(x0, y0, x1, y1, line)
     }
 
+    /**
+     * Egy futó játékos ízületekkel: csípő, térd, boka, váll, könyök. [p].stride a lépés fázisa; oldalra futásnál teljes
+     * a lépéshossz, a kamera felé vagy attól el futva rövidebbnek látszik.
+     */
     private fun man(c: Canvas, p: TvMatch.Man, look: TvLook, referee: Boolean, time: Float) {
         cam.at(p.x, p.y)
         val x = cam.x
         val ground = cam.y
         val s = cam.scale
         if (x < -30f * dp || x > w + 30f * dp) return
-        shadow(c, x, ground, s, look.sky)
-        val u = s * 1.62f
-        // Gólörömnél ugrálnak, a kezük a magasban
-        val y = ground - if (p.cheer && p.speed < 2.5f) abs(sin(time * 7f + p.index)) * u * 0.45f else 0f
-        val shirt = if (referee) 0xFF15191C.toInt() else if (p.keeper) (if (p.home) keeperHome(look) else keeperAway(look)) else if (p.home) look.home else look.away
+        val shirt = when {
+            referee -> 0xFF15191C.toInt()
+            p.keeper -> if (p.home) keeperHome(look) else keeperAway(look)
+            p.home -> look.home
+            else -> look.away
+        }
         val shorts = if (referee || bright(shirt)) 0xFF1C2430.toInt() else 0xFFF3F6F4.toInt()
         val skin = SKIN[(p.index + (if (p.home) 0 else 3)) % 4]
-        val run = min(1f, p.speed / 5f)
-        val swing = sin(p.stride) * run
-        val lean = p.dir * run * 0.22f * u
-        for (k in LEGS) {
-            val lift = max(0f, swing * k) * u * 0.12f
-            // Rúgás: az egyik láb előrelendül
-            val boot = if (k > 0f) p.kick * p.dir * u * 0.5f else 0f
-            val kneeX = x + swing * k * u * 0.25f + boot * 0.5f
-            val kneeY = y - u * 0.42f - lift
-            val footX = x + swing * k * u * 0.42f + k * u * 0.06f + boot
-            stick(c, skin, u * 0.19f, x + lean * 0.2f + k * u * 0.06f, y - u * 0.82f, kneeX, kneeY)
-            stick(c, shirt, u * 0.18f, kneeX + (footX - kneeX) * 0.25f, kneeY + u * 0.1f, footX, y - lift)
+        val hair = HAIR[p.index % 3]
+        val u = s * 1.62f
+        if (p.slide > 0f || p.dive > 0f) {
+            lying(c, p, x, ground, u, shirt, shorts, skin, hair)
+            return
         }
-        stick(c, shorts, u * 0.44f, x + lean * 0.15f, y - u * 0.78f, x + lean * 0.4f, y - u * 0.88f)
-        for (k in LEGS) {
-            val shoulder = x + lean + k * u * 0.22f
-            if (p.cheer) {
-                stick(c, skin, u * 0.13f, shoulder, y - u * 1.38f, shoulder + k * u * 0.16f, y - u * 1.7f)
-                stick(c, skin, u * 0.13f, shoulder + k * u * 0.16f, y - u * 1.7f, shoulder + k * u * 0.1f, y - u * 2.05f)
-                continue
-            }
-            val elbow = x + lean + k * u * 0.32f - swing * k * u * 0.16f
-            stick(c, skin, u * 0.13f, shoulder, y - u * 1.38f, elbow, y - u * 1.08f)
-            stick(c, skin, u * 0.13f, elbow, y - u * 1.08f, x + lean + k * u * 0.2f - swing * k * u * 0.36f, y - u * 0.94f)
+        shadow(c, x, ground, s, look.sky)
+        val hop = when {
+            p.cheer && p.speed < 2.5f -> abs(sin(time * 7f + p.index)) * 0.45f
+            p.hop > 0f && p.hop < 1f -> sin(p.hop * 3.1416f) * 0.55f
+            else -> 0f
         }
-        stick(c, shirt, u * 0.5f, x + lean * 0.5f, y - u * 1.03f, x + lean, y - u * 1.32f)
-        stick(c, argb(0.22f, 0xFFFFFF), u * 0.12f, x + lean * 0.5f - u * 0.14f, y - u, x + lean - u * 0.14f, y - u * 1.34f)
-        val hx = x + lean * 1.2f
-        val r = u * 0.19f
+        val run = min(1f, p.speed / 5.5f)
+        val side = if (p.speed > 0.5f) max(0.4f, abs(p.vx) / p.speed) else 0.4f
+        val d = p.dir * side
+
+        // Lábak: a csípő- és térdszögekből, majd az egész alak a talajra igazodik
+        var low = 0f
+        for (k in 0..1) {
+            val a = p.stride + k * 3.1416f
+            val kick = if (k == 0) p.kick else 0f
+            val hip = sin(a) * 0.82f * run + kick * 0.9f
+            val bend = (0.12f + 1.25f * max(0f, cos(a + 0.5f)) * run) * (1f - kick)
+            kneeX[k] = d * sin(hip) * 0.42f
+            kneeY[k] = cos(hip) * 0.42f
+            footX[k] = kneeX[k] + d * sin(hip - bend) * 0.42f
+            footY[k] = kneeY[k] + cos(hip - bend) * 0.42f
+            low = max(low, footY[k])
+        }
+        val hipY = ground - (low + hop) * u
+        val lean = d * run * 0.2f * u
+        val stance = (1f - run) * 0.09f * u
+        for (k in 1 downTo 0) {
+            val hx = x + (if (k == 0) stance * 0.6f else -stance * 0.6f)
+            val kx = hx + kneeX[k] * u
+            val ky = hipY + kneeY[k] * u
+            val fx = hx + footX[k] * u + (if (k == 0) stance else -stance)
+            val fy = hipY + footY[k] * u
+            stick(c, skin, u * 0.17f, hx, hipY + u * 0.06f, kx, ky)
+            stick(c, shorts, u * 0.23f, hx, hipY, hx + (kx - hx) * 0.5f, hipY + (ky - hipY) * 0.5f)
+            stick(c, if (k == 1) dark(shirt) else shirt, u * 0.14f, kx + (fx - kx) * 0.15f, ky + (fy - ky) * 0.15f, fx, fy)
+            stick(c, BOOTS[p.index % 4], u * 0.11f, fx, fy, fx + d * u * 0.13f, fy + u * 0.01f)
+        }
+
+        val bodyX = x + lean
+        val shoulderY = hipY - u * 0.56f
+        arm(c, p, 1, bodyX, shoulderY, u, d, run, dark(shirt), skin)
+        // Felsőtest: vállban szélesebb, derékban keskenyebb
+        path.rewind()
+        path.moveTo(bodyX - u * 0.25f, shoulderY + u * 0.03f)
+        path.lineTo(bodyX - u * 0.12f, shoulderY - u * 0.06f)
+        path.lineTo(bodyX + u * 0.12f, shoulderY - u * 0.06f)
+        path.lineTo(bodyX + u * 0.25f, shoulderY + u * 0.03f)
+        path.lineTo(x + lean * 0.2f + u * 0.19f, hipY + u * 0.04f)
+        path.lineTo(x + lean * 0.2f - u * 0.19f, hipY + u * 0.04f)
+        path.close()
+        fill.color = shirt
+        c.drawPath(path, fill)
+        // Árnyék a test egyik oldalán
+        path.rewind()
+        path.moveTo(bodyX + u * 0.1f, shoulderY - u * 0.05f)
+        path.lineTo(bodyX + u * 0.25f, shoulderY + u * 0.03f)
+        path.lineTo(x + lean * 0.2f + u * 0.19f, hipY + u * 0.04f)
+        path.lineTo(x + lean * 0.2f + u * 0.06f, hipY + u * 0.04f)
+        path.close()
+        fill.color = argb(0.16f, 0x000000)
+        c.drawPath(path, fill)
+        if (!referee) {
+            number.textSize = u * 0.36f
+            number.color = if (bright(shirt)) 0xFF1C2430.toInt() else 0xFFFFFFFF.toInt()
+            val list = if (p.home) look.homeNumbers else look.awayNumbers
+            c.drawText(list.getOrElse(p.index) { "" }, x + lean * 0.65f, hipY - u * 0.2f, number)
+        }
+        arm(c, p, 0, bodyX, shoulderY, u, d, run, shirt, skin)
+
+        val headX = bodyX + lean * 0.25f
+        val headY = shoulderY - u * 0.25f
+        stick(c, dark(skin), u * 0.11f, bodyX, shoulderY - u * 0.02f, headX, headY + u * 0.08f)
+        head(c, headX, headY, u * 0.155f, skin, hair, p.dir)
+    }
+
+    private fun head(c: Canvas, x: Float, y: Float, r: Float, skin: Int, hair: Int, dir: Float) {
         fill.color = skin
-        c.drawCircle(hx, y - u * 1.74f, r, fill)
-        fill.color = HAIR[p.index % 3]
-        c.drawArc(hx - r, y - u * 1.79f - r, hx + r, y - u * 1.79f + r, 171f, 198f, false, fill)
+        c.drawOval(x - r * 0.88f, y - r * 1.08f, x + r * 0.88f, y + r * 1.12f, fill)
+        fill.color = hair
+        c.drawArc(x - r * 0.98f, y - r * 1.2f, x + r * 0.98f, y + r * 0.75f, 180f, 180f, true, fill)
+        // Tarkó: a haj a menetiránnyal ellentétes oldalon lejjebb ér
+        c.drawOval(x - dir * r * 0.95f - r * 0.3f, y - r * 0.7f, x - dir * r * 0.95f + r * 0.35f, y + r * 0.45f, fill)
+    }
+
+    /** [k] = 0: a kamerához közelebbi kar. */
+    private fun arm(
+        c: Canvas, p: TvMatch.Man, k: Int, bodyX: Float, shoulderY: Float, u: Float, d: Float, run: Float, sleeve: Int, skin: Int
+    ) {
+        val out = if (k == 0) 1f else -1f
+        val sx = bodyX + out * u * 0.2f
+        val sy = shoulderY + u * 0.04f
+        val ex: Float
+        val ey: Float
+        val hx: Float
+        val hy: Float
+        if (p.cheer || p.hands) {
+            ex = sx + out * u * (if (p.hands) 0.05f else 0.14f)
+            ey = sy - u * 0.28f
+            hx = if (p.hands) bodyX + out * u * 0.08f else ex - out * u * 0.04f
+            hy = ey - u * 0.3f
+        } else {
+            val a = -sin(p.stride + k * 3.1416f) * 0.85f * run
+            ex = sx + (d * sin(a) * 0.29f + out * 0.05f) * u
+            ey = sy + cos(a) * 0.29f * u
+            // Futás közben behajlított könyök
+            val b = a + 0.25f + 1.25f * run
+            hx = ex + (d * sin(b) * 0.26f) * u
+            hy = ey + cos(b) * 0.26f * u
+        }
+        stick(c, skin, u * 0.1f, ex, ey, hx, hy)
+        stick(c, skin, u * 0.11f, sx, sy, ex, ey)
+        stick(c, sleeve, u * 0.15f, sx, sy, sx + (ex - sx) * 0.6f, sy + (ey - sy) * 0.6f)
+    }
+
+    /** Becsúszó vagy vetődő játékos: a test vízszintes. */
+    private fun lying(c: Canvas, p: TvMatch.Man, x: Float, ground: Float, u: Float, shirt: Int, shorts: Int, skin: Int, hair: Int) {
+        val diving = p.dive > 0f
+        // A kapus az oldalvonal irányába vetődik: a képen ferdén fel (távolodva) vagy le (közeledve)
+        val air = if (diving) sin(min(1f, (1f - p.dive) / 0.45f) * 3.1416f) * 0.5f * u else 0f
+        val f = p.dir
+        val ux = if (diving) f * 0.55f else -f
+        val uy = if (diving) -p.diveTo * 0.55f else -0.28f
+        val y = ground - u * 0.16f - air
+        fill.color = argb(0.25f, 0x000E04)
+        c.drawOval(x - u * 0.8f, ground - u * 0.12f, x + u * 0.8f, ground + u * 0.12f, fill)
+        fun px(t: Float) = x + ux * t * u
+        fun py(t: Float) = y + uy * t * u
+        stick(c, skin, u * 0.16f, px(-0.1f), py(-0.1f), px(-0.5f), py(-0.5f) + u * 0.05f)
+        stick(c, shirt, u * 0.14f, px(-0.5f), py(-0.5f) + u * 0.05f, px(-0.92f), py(-0.8f) + u * 0.06f)
+        stick(c, skin, u * 0.16f, px(-0.1f), py(-0.1f), px(-0.42f), py(-0.3f) - u * 0.12f)
+        stick(c, shirt, u * 0.14f, px(-0.42f), py(-0.3f) - u * 0.12f, px(-0.75f), py(-0.5f))
+        stick(c, shorts, u * 0.3f, px(-0.2f), py(-0.2f), px(0.02f), py(0.02f))
+        stick(c, shirt, u * 0.4f, px(0.12f), py(0.12f), px(0.45f), py(0.45f))
+        if (diving) {
+            stick(c, skin, u * 0.11f, px(0.5f), py(0.5f), px(1.05f), py(1.05f))
+            stick(c, 0xFFF4FAF5.toInt(), u * 0.17f, px(1.05f), py(1.05f), px(1.1f), py(1.1f))
+        } else {
+            stick(c, skin, u * 0.11f, px(0.45f), py(0.45f), px(0.5f), ground)
+        }
+        head(c, px(0.78f), py(0.78f), u * 0.155f, skin, hair, p.dir)
+    }
+
+    private fun dark(c: Int): Int {
+        val r = (((c shr 16) and 255) * 0.74f).toInt()
+        val g = (((c shr 8) and 255) * 0.74f).toInt()
+        return (0xFF shl 24) or (r shl 16) or (g shl 8) or ((c and 255) * 0.74f).toInt()
     }
 
     private fun far(a: Int, b: Int): Boolean {
@@ -567,7 +699,7 @@ internal class TvRenderer(private val w: Float, private val h: Float, private va
         val KEEPERS = intArrayOf(0xFFF2C230.toInt(), 0xFFFF7A1F.toInt(), 0xFFC04BE0.toInt(), 0xFF22C7C0.toInt())
         val LAMP_SHADOWS = floatArrayOf(0.9f, 0.32f, -0.9f, 0.32f, 0.8f, -0.28f, -0.8f, -0.28f)
         val DAY_SHADOW = floatArrayOf(1.3f, -0.4f)
-        val LEGS = floatArrayOf(1f, -1f)
+        val BOOTS = intArrayOf(0xFF111417.toInt(), 0xFFF4F4F0.toInt(), 0xFFFF6A2B.toInt(), 0xFFD8F032.toInt())
         val GOAL_AREAS = floatArrayOf(4f, 101f)
         val CORNERS = floatArrayOf(0f, 105f)
     }

@@ -52,6 +52,8 @@ import com.example.tippscores.domain.TvWeather
 import kotlinx.coroutines.CancellationException
 import java.util.Calendar
 
+private val PLAIN_NUMBERS = (1..11).map { it.toString() }
+
 /** Melyik élő képet szeretné a felhasználó; a választás megmarad. */
 object PitchStyle {
     private const val PREFS = "tippscores_pitch_style"
@@ -77,7 +79,10 @@ object PitchStyle {
 
 /** A "Közvetítés" kiegészítő adatai (időjárás, felállás); meccsenként egyszer töltődnek le. */
 object TvExtras {
-    class Extra(val weather: WeatherInfo?, val home: String?, val away: String?)
+    class Extra(
+        val weather: WeatherInfo?, val home: String?, val away: String?,
+        val homeNumbers: List<String> = emptyList(), val awayNumbers: List<String> = emptyList()
+    )
 
     /** A MainActivity adja meg, honnan jönnek az adatok. */
     var source: (suspend (Match) -> Extra)? = null
@@ -156,7 +161,9 @@ internal fun TvBroadcast(
                 else -> PitchHeat.caption(frame, home, away).uppercase() + "      "
             },
             party = party,
-            empty = summary
+            empty = summary,
+            homeNumbers = extra?.homeNumbers?.takeIf { it.size == 11 } ?: PLAIN_NUMBERS,
+            awayNumbers = extra?.awayNumbers?.takeIf { it.size == 11 } ?: PLAIN_NUMBERS
         )
     )
 
@@ -166,10 +173,19 @@ internal fun TvBroadcast(
     var tick by remember { mutableStateOf(0L) }
     LaunchedEffect(sim, running) {
         var last = 0L
+        // 60 kép másodpercenként; ha a telefon ezt nem bírja, 30-ra vált, hogy egyenletes maradjon
+        var gap = 15_000_000L
+        var frames = 0
+        var since = 0L
         while (running) {
             withFrameNanos { now ->
-                // Kb. 30 kép másodpercenként: kíméli az akkumulátort
-                if (last == 0L || now - last >= 30_000_000L) {
+                if (last == 0L || now - last >= gap) {
+                    if (frames == 0) since = now
+                    frames++
+                    if (frames > 90) {
+                        if (gap < 20_000_000L && (now - since) / 90 > 23_000_000L) gap = 30_000_000L
+                        frames = 0
+                    }
                     val dt = if (last == 0L) 0.033f else ((now - last) / 1e9f).coerceAtMost(0.1f)
                     last = now
                     sim.step(dt, view)
