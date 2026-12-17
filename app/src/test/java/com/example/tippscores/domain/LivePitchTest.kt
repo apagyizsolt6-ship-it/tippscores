@@ -3,6 +3,7 @@ package com.example.tippscores.domain
 import com.example.tippscores.data.local.PressureSample
 import com.example.tippscores.data.local.Slip
 import com.example.tippscores.data.local.SlipLeg
+import com.example.tippscores.data.model.Match
 import com.example.tippscores.data.model.PitchEventKind
 import com.example.tippscores.data.model.PitchPhase
 import com.google.gson.JsonObject
@@ -212,6 +213,63 @@ class LivePitchTest {
         assertEquals(-1f, bars[10].value, 1e-4f)
         assertEquals(false, bars[10].average)
         assertTrue(bars[11].value > 0f)
+    }
+
+    private val base = Match(
+        id = "", leagueName = "", leagueCountry = "", homeTeam = "", homeTeamLogo = "", awayTeam = "",
+        awayTeamLogo = "", homeScore = 0, awayScore = 0, status = "10'", isLive = true,
+        tipPrediction = null, tipConfidence = null
+    )
+
+    private fun match(id: String, live: Boolean = true, fav: Boolean = false) = base.copy(
+        id = id, homeTeam = "Alfa$id", awayTeam = "Beta$id", isLive = live, isFavorite = fav
+    )
+
+    private fun openSlip(id: String) = Slip(
+        id = "s$id", createdAt = 0L, stake = 1000,
+        legs = listOf(
+            SlipLeg(
+                matchId = id, homeTeam = "Alfa$id", awayTeam = "Beta$id", market = "Szöglet",
+                outcome = "Több mint 9,5", odd = 2.0, modelProb = 0.5, marketProb = 0.5
+            )
+        )
+    )
+
+    @Test
+    fun chooseOwnMatchesFirst() {
+        val list = listOf(match("1"), match("2", fav = true), match("3"), match("4", live = false, fav = true))
+        assertEquals(listOf("3", "2"), LivePitch.choose(list, listOf(openSlip("3")), all = false).map { it.id })
+        assertEquals(listOf("3", "2", "1"), LivePitch.choose(list, listOf(openSlip("3")), all = true).map { it.id })
+        assertTrue(LivePitch.choose(listOf(match("1")), emptyList(), all = false).isEmpty())
+        assertEquals(6, LivePitch.choose((1..9).map { match("$it") }, emptyList(), all = true).size)
+    }
+
+    @Test
+    fun keepDoesNotReorder() {
+        val a = match("1")
+        val b = match("2")
+        // az 1-es véget ért, de látható marad; a 3-as a végére kerül
+        val all = listOf(match("3"), b, a.copy(isLive = false))
+        assertEquals(listOf("1", "2", "3"), LivePitch.keep(listOf("1", "2"), listOf(match("3"), b), all))
+    }
+
+    @Test
+    fun codesAndBrief() {
+        assertEquals("THA", LivePitch.code("Thanh Hoa"))
+        assertEquals("POR", LivePitch.code("FC Porto"))
+        val rows = listOf(track("Igen", 1, 1), track("Szöglet: Több mint 9,5", 1, 1, rec(8, 0)))
+        val b = LivePitch.brief(rows)!!
+        assertEquals("Szöglet: 8, még 2 kell", b.label + ": " + b.status)
+        assertEquals("G/G: Bejött", LivePitch.brief(rows.take(1))!!.let { it.label + ": " + it.status })
+        assertNull(LivePitch.brief(emptyList()))
+    }
+
+    @Test
+    fun unfinishedBarGrowsInsteadOfJumping() {
+        // 1 perc alatt +1: nem szorzódik fel 3 percre
+        val bars = LivePitch.momentum(listOf(PressureSample(3, 3f, 0f), PressureSample(4, 4f, 0f)))
+        assertEquals(1f, bars[0].value, 1e-4f)
+        assertEquals(1f / 3f, bars[1].value, 1e-4f)
     }
 
     @Test
