@@ -1058,6 +1058,12 @@ class MainActivity : ComponentActivity() {
                         modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter)
                     )
 
+                    // Teljes képernyős stadion (elfordított telefon), minden más fölött
+                    androidx.compose.runtime.SideEffect {
+                        com.example.tippscores.ui.components.FullStadium.screen = screenKey
+                    }
+                    com.example.tippscores.ui.components.FullStadiumScreen(this@MainActivity)
+
                     // Indító animáció: a háttérben közben már tölt a főképernyő
                     val splashPrefs = remember { ApiPreferences(this@MainActivity) }
                     var splashDone by androidx.compose.runtime.saveable.rememberSaveable {
