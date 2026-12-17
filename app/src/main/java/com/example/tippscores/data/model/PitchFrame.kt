@@ -55,7 +55,9 @@ data class PitchFrame(
     /** A nyomásgrafikon forrása: összesített támadó mutatók. */
     val pressure: List<MatchStatistic> = emptyList(),
     /** A hazai csapat részesedése a veszélyes támadásokból (0–1); null, ha nincs adat. */
-    val homeShare: Float? = null
+    val homeShare: Float? = null,
+    /** A piac esélyei az élő szorzókból, árrés nélkül (hazai, döntetlen, vendég); null, ha nincs vagy szünetel. */
+    val market: List<Float>? = null
 )
 
 /** frame = null, error = null: ehhez a meccshez nincs élő pályaadat. */
