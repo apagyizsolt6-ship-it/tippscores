@@ -1,0 +1,299 @@
+package com.example.tippscores.ui.components
+
+import android.content.Context
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.tippscores.data.localization.TeamNames
+import com.example.tippscores.data.model.Match
+import com.example.tippscores.data.model.PitchFrame
+import com.example.tippscores.data.model.PitchPhase
+import com.example.tippscores.data.model.WeatherInfo
+import com.example.tippscores.domain.LivePitch
+import com.example.tippscores.domain.PitchHeat
+import com.example.tippscores.domain.TvMatch
+import com.example.tippscores.domain.TvWeather
+import kotlinx.coroutines.CancellationException
+import java.util.Calendar
+
+/** Melyik élő képet szeretné a felhasználó; a választás megmarad. */
+object PitchStyle {
+    private const val PREFS = "tippscores_pitch_style"
+    private const val KEY = "broadcast"
+
+    var broadcast by mutableStateOf(true)
+        private set
+    private var loaded = false
+
+    fun load(context: Context) {
+        if (!loaded) {
+            loaded = true
+            broadcast = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY, true)
+        }
+    }
+
+    fun choose(context: Context, value: Boolean) {
+        loaded = true
+        broadcast = value
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY, value).apply()
+    }
+}
+
+/** A "Közvetítés" kiegészítő adatai (időjárás, felállás); meccsenként egyszer töltődnek le. */
+object TvExtras {
+    class Extra(val weather: WeatherInfo?, val home: String?, val away: String?)
+
+    /** A MainActivity adja meg, honnan jönnek az adatok. */
+    var source: (suspend (Match) -> Extra)? = null
+
+    private val cache = LinkedHashMap<String, Extra>()
+
+    suspend fun of(match: Match): Extra? {
+        val key = match.id + match.homeTeam
+        cache[key]?.let { return it }
+        val extra = try {
+            source?.invoke(match)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        } ?: return null
+        cache[key] = extra
+        while (cache.size > 16) cache.remove(cache.keys.first())
+        return extra
+    }
+}
+
+/** A nagy élő kép a kiválasztott stílusban. */
+@Composable
+internal fun LiveScene(
+    match: Match, watch: PitchWatch, frame: PitchFrame, fill: Boolean = false, overlay: @Composable BoxScope.() -> Unit = {}
+) {
+    if (PitchStyle.broadcast) TvBroadcast(match, watch, frame, fill, overlay)
+    else Stadium(match, watch, frame, fill, overlay)
+}
+
+/**
+ * Tévéközvetítésszerű kép: a kamera követi a labdát, a játékosok a felállás alapján mozognak (szemléltetés), az
+ * időjárás és a napszak valódi. A lelátó közönsége itt is a nyomásgrafikon.
+ */
+@Composable
+internal fun TvBroadcast(
+    match: Match, watch: PitchWatch, frame: PitchFrame, fill: Boolean, overlay: @Composable BoxScope.() -> Unit
+) {
+    val home = TeamNames.display(match.homeTeam)
+    val away = TeamNames.display(match.awayTeam)
+    val extra by produceState<TvExtras.Extra?>(initialValue = null, match.id) { value = TvExtras.of(match) }
+    val sim = remember(match.id) { TvMatch() }
+    LaunchedEffect(sim, extra) {
+        extra?.let {
+            sim.formation(true, it.home)
+            sim.formation(false, it.away)
+        }
+    }
+    SideEffect { sim.aim(TvMatch.spot(frame)) }
+
+    val cancelled = watch.alert == LivePitch.GOAL_CANCELLED
+    val party: Boolean? = when {
+        cancelled -> null
+        watch.alert == "Gól!" && watch.goalSide != null -> watch.goalSide
+        frame.phase == PitchPhase.GOAL -> frame.homeSide
+        else -> null
+    }
+    val columns = remember(watch.samples) { PitchHeat.stand(LivePitch.momentum(watch.samples), 9) }
+    val summary = LivePitch.isSummary(frame)
+    val sky = TvWeather.sky(
+        extra?.weather?.condition, extra?.weather?.localTime, frame.minute,
+        remember { Calendar.getInstance().get(Calendar.MONTH) + 1 }
+    )
+    val look by rememberUpdatedState(
+        TvLook(
+            sky = sky,
+            home = frame.homeColor, away = frame.awayColor,
+            homeCrowd = LivePitch.onCard(frame.homeColor, true), awayCrowd = LivePitch.onCard(frame.awayColor, true),
+            stand = columns,
+            live = !PitchHeat.paused(frame),
+            attackHome = frame.homeSide,
+            led = when {
+                party != null -> "GÓL!   " + (if (party) home else away).uppercase() + "   "
+                cancelled -> LivePitch.GOAL_CANCELLED.uppercase() + "      "
+                else -> PitchHeat.caption(frame, home, away).uppercase() + "      "
+            },
+            party = party,
+            empty = summary
+        )
+    )
+
+    val view = if (fill) 84f else 50f
+    // Amíg a teljes képernyős nézet van nyitva, az alatta lévő kép áll
+    val running = fill || FullStadium.item == null
+    var tick by remember { mutableStateOf(0L) }
+    LaunchedEffect(sim, running) {
+        var last = 0L
+        while (running) {
+            withFrameNanos { now ->
+                // Kb. 30 kép másodpercenként: kíméli az akkumulátort
+                if (last == 0L || now - last >= 30_000_000L) {
+                    val dt = if (last == 0L) 0.033f else ((now - last) / 1e9f).coerceAtMost(0.1f)
+                    last = now
+                    sim.step(dt, view)
+                    tick = now
+                }
+            }
+        }
+    }
+
+    val holder = remember { RendererHolder() }
+    Box(
+        modifier = (if (fill) Modifier.fillMaxSize() else Modifier.fillMaxWidth().aspectRatio(1.1f))
+            .background(Stage.Back).clipToBounds()
+    ) {
+        Canvas(
+            modifier = Modifier.fillMaxSize()
+                .semantics { contentDescription = "Élő kép: " + PitchHeat.caption(frame, home, away) }
+        ) {
+            // Az olvasás miatt minden új képkockánál csak a rajzolás fut újra
+            if (tick >= 0L) {
+                val renderer = holder.of(size.width, size.height, 1.dp.toPx(), view, if (fill) 0.545f else 0.64f)
+                drawIntoCanvas { renderer.draw(it.nativeCanvas, sim, look) }
+            }
+        }
+        ScoreBug(match, watch, frame, Modifier.align(Alignment.TopStart).padding(8.dp))
+        TvWeather.label(extra?.weather?.temperature, extra?.weather?.condition)?.let {
+            Pill(it, Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 8.dp), 11)
+        }
+        val share = frame.homeShare
+        if (summary && share != null) HalfTimeShare(share, Modifier.align(Alignment.Center))
+        if (party != null) {
+            val team = Color(if (party) frame.homeColor else frame.awayColor)
+            Text(
+                "GÓL!",
+                modifier = Modifier.align(Alignment.Center).clip(RoundedCornerShape(10.dp)).background(team)
+                    .padding(horizontal = 22.dp, vertical = 4.dp),
+                color = onTeam(team), fontSize = 34.sp, fontWeight = FontWeight.Black
+            )
+        } else if (cancelled) {
+            Text(
+                LivePitch.GOAL_CANCELLED,
+                modifier = Modifier.align(Alignment.Center).clip(RoundedCornerShape(10.dp)).background(Color(0xFFFFD91A))
+                    .padding(horizontal = 16.dp, vertical = 5.dp),
+                color = Color(0xFF0A1838), fontSize = 18.sp, fontWeight = FontWeight.ExtraBold
+            )
+        }
+        overlay()
+    }
+}
+
+/** A rajzolót csak méretváltozáskor hozza létre újra. */
+private class RendererHolder {
+    private var renderer: TvRenderer? = null
+    private var width = 0f
+    private var height = 0f
+
+    fun of(w: Float, h: Float, dp: Float, view: Float, horizon: Float): TvRenderer {
+        val old = renderer
+        if (old != null && width == w && height == h) return old
+        width = w
+        height = h
+        return TvRenderer(w, h, dp, view, horizon).also { renderer = it }
+    }
+}
+
+/** Tévés eredményjelző a kép sarkában. */
+@Composable
+private fun ScoreBug(match: Match, watch: PitchWatch, frame: PitchFrame, modifier: Modifier) {
+    val dark = Color(0xFF0B1F14)
+    Row(
+        modifier = modifier.height(28.dp).clip(RoundedCornerShape(6.dp)).background(dark),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Spacer(Modifier.width(5.dp).height(28.dp).background(Color(frame.homeColor)))
+        BugText(LivePitch.code(TeamNames.display(match.homeTeam)), Color.White, Modifier)
+        Box(Modifier.height(28.dp).background(Stage.Ink), contentAlignment = Alignment.Center) {
+            BugText("${frame.homeGoals} – ${frame.awayGoals}", Color(0xFF0F2417), Modifier)
+        }
+        BugText(LivePitch.code(TeamNames.display(match.awayTeam)), Color.White, Modifier)
+        Spacer(Modifier.width(5.dp).height(28.dp).background(Color(frame.awayColor)))
+        Box(Modifier.height(28.dp).background(Color(0xFF14512F)), contentAlignment = Alignment.Center) {
+            BugText(
+                when {
+                    watch.failures >= 3 -> "Nincs kapcsolat"
+                    LivePitch.isSummary(frame) -> frame.title
+                    else -> clockText(frame)
+                },
+                Color.White, Modifier
+            )
+        }
+    }
+}
+
+@Composable
+private fun BugText(text: String, color: Color, modifier: Modifier) {
+    Text(
+        text, modifier = modifier.padding(horizontal = 8.dp), color = color,
+        fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1
+    )
+}
+
+/** Mi valódi a képen; és a két nézet közti váltó. */
+@Composable
+internal fun SceneFooter(context: Context, frame: PitchFrame, ink: Color, soft: Color, box: Color, modifier: Modifier) {
+    if (PitchStyle.broadcast && !LivePitch.isSummary(frame)) {
+        Text(
+            if (TvMatch.spot(frame).estimated) "A labda helye most becslés a helyzetből. A játékosok mozgása szemléltetés."
+            else "A labda helye valódi adat. A játékosok mozgása szemléltetés.",
+            modifier = modifier.padding(top = 8.dp), color = soft, fontSize = 11.sp
+        )
+    }
+    Row(
+        modifier = modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(box),
+        horizontalArrangement = Arrangement.spacedBy(0.dp)
+    ) {
+        listOf(true to "Közvetítés", false to "Stadion").forEach { (value, name) ->
+            val on = PitchStyle.broadcast == value
+            Text(
+                name,
+                modifier = Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
+                    .background(if (on) Color(0xFF14703A) else Color.Transparent)
+                    .clickable { PitchStyle.choose(context, value) }.padding(vertical = 11.dp),
+                color = if (on) Color.White else ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center
+            )
+        }
+    }
+}

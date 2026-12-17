@@ -334,8 +334,11 @@ private fun LedStrip(text: String, color: Color, shout: String?, party: Color) {
     }
 }
 
+/** A csapat színén olvasható betűszín. */
+internal fun onTeam(team: Color): Color = if (team.luminance() > 0.45f) Color(0xFF0A1838) else Color.White
+
 @Composable
-private fun HalfTimeShare(share: Float, modifier: Modifier) {
+internal fun HalfTimeShare(share: Float, modifier: Modifier) {
     val percent = Math.round(share * 100f)
     Row(modifier = modifier.fillMaxWidth().padding(horizontal = 46.dp), verticalAlignment = Alignment.CenterVertically) {
         Pill("$percent%", Modifier, 20)
@@ -442,7 +445,7 @@ fun FullStadiumScreen(activity: Activity) {
         Surface(modifier = Modifier.fillMaxSize().clickable(enabled = false) { }, color = Stage.Back) {
             Box(modifier = Modifier.fillMaxSize()) {
                 if (frame != null) {
-                    Stadium(item.match, item.watch, frame, fill = true)
+                    LiveScene(item.match, item.watch, frame, fill = true)
                     val record = LivePitch.merge(frame.record, LiveCountsCache.get(item.match.id))
                     val tracks = LivePitch.tracks(item.watch.slips, item.match.id, frame.homeGoals, frame.awayGoals, record)
                     val brief = LivePitch.brief(tracks)

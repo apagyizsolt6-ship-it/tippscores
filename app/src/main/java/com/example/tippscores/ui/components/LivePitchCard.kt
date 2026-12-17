@@ -83,8 +83,7 @@ private val PanelColors = LightAppColors.copy(
 )
 
 /**
- * "Pálya" fül: az élő meccs egy kompakt kártyán. Felül az esti stadion a térhatású pályával (a labda csak
- * akkor látszik, ha a StatPal friss helyet ad), alatta a forróság, egy sor statisztika, a nyitott szelvények
+ * "Pálya" fül: az élő meccs egy kompakt kártyán. Felül az élő kép (Közvetítés vagy Stadion nézetben), alatta a forróság, egy sor statisztika, a nyitott szelvények
  * erre a meccsre szóló tippjei, a nyomásgrafikon és az utolsó események. Szünetben az első félidő összképe látszik. Amíg a fül látható és az app előtérben van, 5 mp-enként frissül.
  */
 @Composable
@@ -259,12 +258,17 @@ fun LivePitchCard(match: Match, watch: PitchWatch, stage: Boolean = false) {
                 val turned = config.orientation == Configuration.ORIENTATION_LANDSCAPE && config.smallestScreenWidthDp < 600
                 LaunchedEffect(turned) { if (turned) FullStadium.show(match, watch, forced = false, owner = owner) }
                 Box(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(if (stage) 0.dp else 12.dp))) {
-                    Stadium(match, watch, frame) {
-                        FullScreenButton(Modifier.align(Alignment.TopEnd)) {
+                    LiveScene(match, watch, frame) {
+                        FullScreenButton(Modifier.align(if (PitchStyle.broadcast) Alignment.BottomEnd else Alignment.TopEnd)) {
                             FullStadium.show(match, watch, forced = true, owner = owner)
                         }
                     }
                 }
+                val side = if (stage) Modifier.padding(horizontal = 16.dp) else Modifier.padding(horizontal = 4.dp)
+                SceneFooter(
+                    LocalContext.current, frame, colors.primaryText, colors.secondaryText,
+                    if (stage) Stage.Row else colors.chipBackground, side
+                )
                 if (samples.isNotEmpty()) {
                     Text(
                         "A lelátó azt mutatja, ki nyomott: balra a kezdés, jobbra a vége. Halvány: megnyitás előtti átlag.",
