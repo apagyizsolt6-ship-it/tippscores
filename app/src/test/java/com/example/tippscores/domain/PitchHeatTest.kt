@@ -109,6 +109,15 @@ class PitchHeatTest {
     }
 
     @Test
+    fun standRows() {
+        val c = PitchHeat.stand(
+            listOf(LivePitch.Bar(0, 3, 1f, true), LivePitch.Bar(3, 6, -0.05f, false), LivePitch.Bar(6, 9, 0f, false)), 9
+        )
+        assertEquals(listOf(9, -1, 0), c.map { it.rows })
+        assertTrue(c[0].average)
+    }
+
+    @Test
     fun captionAndProjection() {
         assertEquals("Johor: bedobás", PitchHeat.caption(frame, "Persib", "Johor"))
         assertEquals("Szünet", PitchHeat.caption(frame.copy(homeSide = null, title = "Szünet"), "P", "J"))
