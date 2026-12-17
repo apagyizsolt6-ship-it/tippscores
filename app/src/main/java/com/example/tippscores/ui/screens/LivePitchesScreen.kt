@@ -498,7 +498,7 @@ private fun SwitchChip(m: Match, watch: PitchWatch?, on: Boolean, onClick: () ->
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            if (alert != null && !on) alert
+            if (alert != null && !on) (if (alert == LivePitch.GOAL_CANCELLED) "Nincs gól" else alert)
             else LivePitch.code(TeamNames.display(m.homeTeam)) + "–" + LivePitch.code(TeamNames.display(m.awayTeam)),
             color = fg, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1
         )
