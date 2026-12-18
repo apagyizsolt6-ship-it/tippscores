@@ -267,6 +267,7 @@ class MainActivity : ComponentActivity() {
         com.example.tippscores.ui.components.GoalBuzz.load(this)
         com.example.tippscores.ui.components.GoalBlast.load(this)
         com.example.tippscores.ui.components.TeamSkinSetting.load(this)
+        com.example.tippscores.ui.components.SharedWarning.load(this)
         com.example.tippscores.ui.components.PitchSource.fetch = { m -> previewRepository.fetchPitch(m) }
         com.example.tippscores.ui.components.PitchSource.fetchAll = { list -> previewRepository.fetchAllPitches(list) }
         com.example.tippscores.ui.components.TvExtras.source = { m ->
@@ -1112,6 +1113,7 @@ class MainActivity : ComponentActivity() {
                     }
                     if (!splashDone) {
                         com.example.tippscores.ui.components.StartupSplash(
+                            matches = if (selectedOffset == 0) matches else emptyList(),
                             onFinished = { splashDone = true }
                         )
                     }
