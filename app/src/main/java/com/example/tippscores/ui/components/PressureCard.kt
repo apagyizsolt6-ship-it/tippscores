@@ -198,14 +198,14 @@ fun PressureCard(
     }
 }
 
-private class PressureBar(
+internal class PressureBar(
     val startMinute: Int,
     val endMinute: Int,
     /** -1..1: pozitív = hazai nyomás, negatív = vendég nyomás */
     val value: Float
 )
 
-private fun intervalBars(samples: List<PressureSample>): List<PressureBar> {
+internal fun intervalBars(samples: List<PressureSample>): List<PressureBar> {
     if (samples.isEmpty()) return emptyList()
 
     val bars = mutableListOf<PressureBar>()

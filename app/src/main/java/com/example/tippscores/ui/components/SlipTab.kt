@@ -1129,7 +1129,10 @@ fun SlipTab(
         if (viewMode <= 1 && openSlips.isNotEmpty() && com.example.tippscores.data.local.UiLayout.visible(
                 if (fibMode) com.example.tippscores.data.local.UiLayout.FIB_OPEN else com.example.tippscores.data.local.UiLayout.SLIP_OPEN
             )) {
-            item { OpenSlipsStrip(openSum, colors) }
+            item {
+                if (com.example.tippscores.data.local.SlipCardStyle.style == TEAM_SKIN) TeamSlipsHeader(openSum.stake, openSum.best)
+                else OpenSlipsStrip(openSum, colors)
+            }
             openLive.firstOrNull()?.let { first ->
                 item(key = "slip-stage") { SlipStageButton(first, Modifier.padding(top = 4.dp, bottom = 4.dp)) }
             }

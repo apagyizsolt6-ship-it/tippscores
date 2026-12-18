@@ -41,7 +41,6 @@ import com.example.tippscores.domain.PredictionInput
 import com.example.tippscores.domain.TipAdvisor
 import com.example.tippscores.data.localization.TeamNames
 import com.example.tippscores.data.model.FormMatch
-import com.example.tippscores.data.model.HeadToHeadMatch
 import com.example.tippscores.data.model.Match
 import com.example.tippscores.data.model.MatchDetails
 import com.example.tippscores.ui.theme.CardHomeSettings
@@ -373,8 +372,9 @@ fun MatchPrepSection(match: Match, details: MatchDetails?, standings: List<Stand
                     Spacer(Modifier.height(6.dp))
                     val goalAvg = scored.sumOf { it.second + it.third }.toDouble() / scored.size
                     val bothScored = scored.count { it.second > 0 && it.third > 0 }
-                    val homeWins = scored.count { (m, a, b) -> prWinnerIsTeam(m, a, b, match.homeTeam) }
-                    val awayWins = scored.count { (m, a, b) -> prWinnerIsTeam(m, a, b, match.awayTeam) }
+                    val sides = com.example.tippscores.domain.Meetings.of(h2h, match.homeTeam, match.awayTeam)
+                    val homeWins = sides.count { it.home > it.away }
+                    val awayWins = sides.count { it.home < it.away }
                     val draws = scored.count { it.second == it.third }
                     PrMuted(
                         "Gólátlag " + String.format(Locale.US, "%.1f", goalAvg) + " • mindkét csapat gólt lőtt " + bothScored + " / " + scored.size +
@@ -459,12 +459,6 @@ fun MatchPrepSection(match: Match, details: MatchDetails?, standings: List<Stand
             }
         }
     }
-}
-
-private fun prWinnerIsTeam(m: HeadToHeadMatch, a: Int, b: Int, team: String): Boolean = when {
-    a > b -> m.homeTeam.equals(team, ignoreCase = true)
-    b > a -> m.awayTeam.equals(team, ignoreCase = true)
-    else -> false
 }
 
 @Composable

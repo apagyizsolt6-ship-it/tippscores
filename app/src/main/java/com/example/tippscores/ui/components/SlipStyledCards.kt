@@ -63,7 +63,7 @@ private fun legColor(st: LegNow?, colors: AppColorScheme): Color = when (st) {
 }
 
 /**
- * A szelvény kártyája a választott stílusban (1 = Chip, 2 = Jegy, 3 = Színes fejléc, 4–9 = új stílusok: SlipSkins.kt).
+ * A szelvény kártyája a választott stílusban (1 = Chip, 2 = Jegy, 3 = Színes fejléc, 4–11 = új stílusok: SlipSkins.kt).
  * A részletes tartalom (lábak jegyzettel, műveletek, kiszállás) a "Részletek és műveletek" alatt nyílik meg.
  */
 @Composable

@@ -106,7 +106,9 @@ private fun skOdd(v: Double): String = String.format(Locale.US, "%.2f", v).repla
 /** kind: 0 vár · 1 nyert · 2 élő, jól áll · 3 élő, most nem nyerő · 4 vesztett · 5 érvénytelen */
 private class SkLeg(
     val no: Int, val title: String, val market: String, val odd: String,
-    val kind: Int, val text: String, val cell: String
+    val kind: Int, val text: String, val cell: String,
+    /** A Csapatszínes stílushoz: a meccs (ha a listában van), és a tipp hétköznapi szövege. */
+    val match: Match? = null, val plain: String = "", val score: String = ""
 )
 
 private fun skMark(kind: Int): String = when (kind) {
@@ -164,7 +166,10 @@ private fun skLegOf(i: Int, leg: SlipLeg, st: LegNow?, matches: List<Match>): Sk
         odd = skOdd(leg.odd),
         kind = kind,
         text = text,
-        cell = score ?: m?.status.orEmpty().ifBlank { "–" }
+        cell = score ?: m?.status.orEmpty().ifBlank { "–" },
+        match = m,
+        plain = com.example.tippscores.domain.LegText.of(leg, TeamNames.display(leg.homeTeam), TeamNames.display(leg.awayTeam)),
+        score = score?.takeIf { live || fin }.orEmpty()
     )
 }
 
@@ -338,6 +343,7 @@ internal fun SkinnedSlipCard(
         7 -> SkLed(d, detail)
         8 -> SkMinimal(d, detail)
         10 -> SkSport(d, detail)
+        TEAM_SKIN -> SkTeams(d, detail)
         else -> SkTimeline(d, detail)
     }
 }
@@ -933,6 +939,69 @@ private fun SkSport(d: SkData, detail: @Composable (Modifier) -> Unit) {
     }
 }
 
+// ---------------------------------------------------------------- 11 · Csapatszínes
+
+@Composable
+private fun SkTeams(d: SkData, detail: @Composable (Modifier) -> Unit) {
+    val c = d.colors
+    val live = d.legs.any { it.kind == 2 || it.kind == 3 }
+    val stub = skHc(d) ?: when {
+        d.slip.isCashedOut -> Color(0xFF64748B)
+        d.slip.status == SlipStatus.WON -> Color(0xFF15803D)
+        d.slip.status == SlipStatus.LOST -> Color(0xFFB4323D)
+        live -> PageTone.GOLD
+        else -> Color(0xFF1F4A39)
+    }
+    val head = when {
+        !d.open -> d.stateLabel.lowercase().replaceFirstChar { it.uppercase() }
+        live -> "Most megy"
+        d.legs.any { it.kind == 1 } -> "Folyamatban"
+        else -> "Még nem kezdődött"
+    }
+    Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp), color = c.cardBackground, shadowElevation = 1.dp) {
+        Column(modifier = Modifier.animateContentSize()) {
+            Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min).clickable { d.onFold() }) {
+                Column(modifier = Modifier.weight(1f).padding(start = 13.dp, end = 2.dp, top = 11.dp, bottom = 11.dp)) {
+                    SkText((d.slip.name?.takeIf { it.isNotBlank() } ?: head) + if (d.folded) "  ▾" else "  ▴", c.primaryText, 13, FontWeight.Bold, maxLines = 1)
+                    val shown = if (d.folded) d.legs.take(3) else d.legs
+                    shown.forEach { l ->
+                        Row(modifier = Modifier.fillMaxWidth().padding(top = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                            TeamFlag(l.match)
+                            Spacer(Modifier.width(8.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                SkText(l.plain, c.primaryText, 14, FontWeight.Bold, maxLines = 2)
+                                SkText(l.title, c.secondaryText, 12, maxLines = if (d.folded) 1 else 2)
+                            }
+                            val mark = if (l.kind == 1 || l.kind == 4 || l.kind == 5) skMark(l.kind) else ""
+                            val right = listOf(l.score.ifBlank { if (l.kind == 0) l.text.takeIf { it.length <= 6 }.orEmpty() else "" }, mark).filter { it.isNotBlank() }.joinToString(" ")
+                            if (right.isNotEmpty()) SkText(right, if (l.kind == 0) c.secondaryText else skKindColor(l.kind, c.secondaryText), 13, FontWeight.ExtraBold, modifier = Modifier.padding(start = 6.dp), maxLines = 1)
+                        }
+                    }
+                    if (shown.size < d.legs.size) SkText("és még ${d.legs.size - shown.size} tipp", c.secondaryText, 12, modifier = Modifier.padding(top = 8.dp))
+                }
+                TicketStub(
+                    skOdd(d.slip.combinedOdd), skMoney(d.slip.stake.toDouble()), if (d.open) skMoney(d.slip.stake * d.slip.combinedOdd) else d.rightMain, stub,
+                    Modifier.width(124.dp).fillMaxHeight()
+                )
+            }
+            if (!d.folded) {
+                Column(modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp)) {
+                    d.chance?.let { p ->
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            SkText("A szelvény esélye", c.secondaryText, 13)
+                            SkText("${Math.round(p * 100)}%", c.primaryText, 13, FontWeight.ExtraBold)
+                        }
+                        Spacer(Modifier.height(5.dp))
+                        SkBar(p, c.primaryText, c.divider, 8)
+                    }
+                    if (d.open) SkText(d.heroSub.replaceFirstChar { it.uppercase() }, c.secondaryText, 13, modifier = Modifier.padding(top = 8.dp))
+                    DetailsSection(d.slip.id, c, detail)
+                }
+            }
+        }
+    }
+}
+
 // ---------------------------------------------------------------- stílusválasztó (a Szelvény és a Fibonacci nézetben is)
 
 @Composable
@@ -997,6 +1066,7 @@ fun SlipBuilderSurface(colors: AppColorScheme, content: @Composable () -> Unit) 
             border = BorderStroke(1.dp, colors.divider), shadowElevation = 0.dp, content = content
         )
         9 -> Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = colors.cardBackground, shadowElevation = 3.dp, content = content)
+        TEAM_SKIN -> Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp), color = colors.cardBackground, shadowElevation = 2.dp, content = content)
         else -> Surface(modifier = Modifier.fillMaxWidth(), shape = TicketEdgeShape(), color = colors.cardBackground, shadowElevation = 5.dp, content = content)
     }
 }
@@ -1124,7 +1194,7 @@ fun SlipSkinLevelTag(style: Int, level: Int, color: Color, modifier: Modifier = 
 /** Az aktuális stílus kiemelő színe a készülő szelvény alsó részén (a klasszikus stílusoknál a megadott [classic]). */
 @Composable
 fun slipSkinLink(colors: AppColorScheme, classic: Color): Color = when (SlipCardStyle.style) {
-    4, 5, 8, 10 -> colors.primaryText
+    4, 5, 8, 10, TEAM_SKIN -> colors.primaryText
     6, 9 -> SkTeal
     7 -> Color(0xFFB45309)
     else -> classic
@@ -1138,6 +1208,7 @@ fun slipSkinFieldShape(): Shape = when (SlipCardStyle.style) {
     6, 9 -> RoundedCornerShape(14.dp)
     7 -> RoundedCornerShape(6.dp)
     10 -> RoundedCornerShape(4.dp)
+    TEAM_SKIN -> RoundedCornerShape(10.dp)
     else -> OutlinedTextFieldDefaults.shape
 }
 
@@ -1313,12 +1384,13 @@ fun skinShape(classic: Shape): Shape = when (SlipCardStyle.style) {
     6, 9 -> RoundedCornerShape(14.dp)
     7 -> RoundedCornerShape(6.dp)
     10 -> RoundedCornerShape(4.dp)
+    TEAM_SKIN -> RoundedCornerShape(10.dp)
     else -> classic
 }
 
 /** Kiemelő szín: az új stílusoknál a stílusé, egyébként a megadott (téma) szín. */
 fun skinAccent(classic: Color, colors: AppColorScheme?): Color = when (SlipCardStyle.style) {
-    4, 5, 8, 10 -> colors?.primaryText ?: classic
+    4, 5, 8, 10, TEAM_SKIN -> colors?.primaryText ?: classic
     6, 9 -> SkTeal
     7 -> Color(0xFFB45309)
     else -> classic
@@ -1326,7 +1398,7 @@ fun skinAccent(classic: Color, colors: AppColorScheme?): Color = when (SlipCardS
 
 /** A [skinAccent]-re kerülő szöveg színe. */
 fun skinOnAccent(colors: AppColorScheme): Color = when (SlipCardStyle.style) {
-    4, 5, 8, 10 -> colors.cardBackground
+    4, 5, 8, 10, TEAM_SKIN -> colors.cardBackground
     else -> Color.White
 }
 
@@ -1334,6 +1406,7 @@ fun skinOnAccent(colors: AppColorScheme): Color = when (SlipCardStyle.style) {
 fun skinHeroBrush(classic: Brush): Brush = when (SlipCardStyle.style) {
     4 -> Brush.verticalGradient(listOf(Color(0xFF111111), Color(0xFF2B2B2B)))
     5 -> Brush.linearGradient(listOf(SkNavy, SkNavy))
+    TEAM_SKIN -> Brush.linearGradient(listOf(PageTone.NIGHT, PageTone.NIGHT))
     10 -> CardHomeSettings.palette.dark.let { Brush.linearGradient(listOf(it, it)) }
     6 -> Brush.linearGradient(listOf(SkTeal, SkBlue))
     7 -> Brush.linearGradient(listOf(SkLedBg, SkLedBg))
@@ -1347,6 +1420,7 @@ fun skinHeroShape(classic: Shape): Shape = when (SlipCardStyle.style) {
     5 -> RoundedCornerShape(14.dp)
     8 -> RectangleShape
     10 -> RoundedCornerShape(4.dp)
+    TEAM_SKIN -> RoundedCornerShape(10.dp)
     6 -> RoundedCornerShape(22.dp)
     7 -> RoundedCornerShape(8.dp)
     9 -> RoundedCornerShape(20.dp)
