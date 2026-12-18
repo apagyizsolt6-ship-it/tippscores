@@ -335,7 +335,7 @@ private fun LedStrip(text: String, color: Color, shout: String?, party: Color) {
 }
 
 /** A csapat színén olvasható betűszín. */
-internal fun onTeam(team: Color): Color = if (team.luminance() > 0.45f) Color(0xFF0A1838) else Color.White
+internal fun onTeam(team: Color): Color = if (team.luminance() > 0.3f) Color(0xFF0A1838) else Color.White
 
 @Composable
 internal fun HalfTimeShare(share: Float, modifier: Modifier) {

@@ -92,7 +92,7 @@ internal class ShowRenderer(private val w: Float, private val h: Float) {
     }
 
     internal fun dark(c: Int, k: Float = 0.4f) = mix(c, 0xFF000000.toInt(), k)
-    internal fun bright(c: Int) = 0.299f * ((c shr 16) and 255) + 0.587f * ((c shr 8) and 255) + 0.114f * (c and 255) > 150f
+    internal fun bright(c: Int) = 0.299f * ((c shr 16) and 255) + 0.587f * ((c shr 8) and 255) + 0.114f * (c and 255) > 135f
     internal fun ink(c: Int) = if (bright(c)) 0xFF0A1838.toInt() else 0xFFFFFFFF.toInt()
 
     // ------------------------------------------------------------ jelenetek

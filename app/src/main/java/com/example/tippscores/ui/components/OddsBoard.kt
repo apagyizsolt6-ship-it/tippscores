@@ -22,11 +22,19 @@ internal class BoardCell(
     /** A fogadáskészítőben használt rész; null, ha ez a piac oda nem tehető. */
     val part: String? = partOf(market, outcome)
 
+    /** A választott iroda szorzója; ha ő nem adja, a másiké (lásd [borrowed]). */
     fun odd(book: Book): Double? = when {
         pro == null && tippmix == null -> other
-        book == Book.PRO -> pro
-        book == Book.TIPPMIX -> tippmix
+        book == Book.PRO -> pro ?: tippmix
+        book == Book.TIPPMIX -> tippmix ?: pro
         else -> maxOf(pro ?: 0.0, tippmix ?: 0.0)
+    }
+
+    /** Melyik másik irodától van a szorzó; null, ha a választott adja. */
+    fun borrowed(book: Book): Book? = when {
+        book == Book.PRO && pro == null && tippmix != null -> Book.TIPPMIX
+        book == Book.TIPPMIX && tippmix == null && pro != null -> Book.PRO
+        else -> null
     }
 
     private fun partOf(market: String?, outcome: String?): String? {
@@ -81,6 +89,11 @@ internal class OddsBoard(
         BetMarkets.PART_SINGLE, BetMarkets.scorePart(score.first, score.second), "${score.first}-${score.second}",
         other = scoreSource(book)?.odds?.get(score)
     )
+
+    /** Kész összetett piac, amely pontosan ezekből a részekből áll (pl. „Eredmény + mindkét csapat szerez gólt”). */
+    fun ready(parts: List<String>, book: Book): BoardCell? = if (parts.size < BetMarkets.MIN_PARTS) null else all().firstOrNull { c ->
+        c.market == BetMarkets.BUILDER && c.odd(book) != null && BetMarkets.parts(c.outcome.orEmpty()).toSet() == parts.toSet()
+    }
 
     fun all(): List<BoardCell> = result + goals.flatMap { listOfNotNull(it.over, it.under) } + both + double +
         (half + handicap + counts + more).flatMap { it.cells }
@@ -150,9 +163,14 @@ internal class OddsBoard(
             return inverse.map { it / sum }
         }
 
+        /** Egy vonal két oldalának esélye; csak ha mindkét szorzó ugyanattól az irodától van. */
+        fun chances(p: BoardPair, book: Book): List<Double>? =
+            if (p.over == null || p.under == null || p.over.borrowed(book) != p.under.borrowed(book)) null
+            else chances(listOf(p.over.odd(book), p.under.odd(book)))
+
         /** Melyik gólvonal a legkiegyenlítettebb. */
         fun tightest(goals: List<BoardPair>, book: Book): String? = goals.mapNotNull { p ->
-            chances(listOf(p.over?.odd(book), p.under?.odd(book)))?.let { p.line to kotlin.math.abs(it[0] - 0.5) }
+            chances(p, book)?.let { p.line to kotlin.math.abs(it[0] - 0.5) }
         }.minByOrNull { it.second }?.first
 
         /**

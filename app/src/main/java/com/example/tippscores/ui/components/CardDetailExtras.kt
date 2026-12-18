@@ -212,9 +212,12 @@ private fun HeaderName(name: String, ink: Color, align: TextAlign, modifier: Mod
 
 /** Görgethető fül-pirulák a kártyás részletekben: (a fül sorszáma a részletek oldalon, felirat). */
 @Composable
-fun CardDetailTabs(selected: Int, tabs: List<Pair<Int, String>>, onSelect: (Int) -> Unit) {
+fun CardDetailTabs(selected: Int, tabs: List<Pair<Int, String>>, /** A csapatszínek mellett semleges kiemelés. */ plain: Boolean = false, onSelect: (Int) -> Unit) {
     val pal = CardHomeSettings.palette
     val colors = LocalAppColors.current
+    val night = Color(0xFF0B2119)
+    val pick = if (!plain) pal.selected else if (colors.isDark) Color.White else night
+    val onPick = if (!plain) pal.onSelected else if (colors.isDark) night else Color.White
     Row(
         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -224,13 +227,13 @@ fun CardDetailTabs(selected: Int, tabs: List<Pair<Int, String>>, onSelect: (Int)
             Surface(
                 modifier = Modifier.clickable { onSelect(index) },
                 shape = SportStyle.shape(RoundedCornerShape(999.dp)),
-                color = if (on) pal.selected else colors.cardBackground,
+                color = if (on) pick else colors.cardBackground,
                 shadowElevation = 1.dp
             ) {
                 Text(
                     SportStyle.caps(title),
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                    color = if (on) pal.onSelected else colors.primaryText,
+                    color = if (on) onPick else colors.primaryText,
                     fontSize = 12.sp,
                     fontWeight = SportStyle.weight(FontWeight.SemiBold),
                     fontStyle = SportStyle.fontStyle(),

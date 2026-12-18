@@ -107,6 +107,13 @@ internal class OddsBoardState(val match: Match) {
     /** Növekszik, ha a szelvény változott. */
     var slip by mutableStateOf(0)
     var restored = false
+    var board by mutableStateOf<OddsBoard?>(null)
+
+    /** Az iroda kész szorzója a kiválasztott párosításra, ha van ilyen piaca. */
+    fun ready(): BoardCell? = if (multi) board?.ready(parts, book) else null
+
+    /** A közös szorzó kulcsa a kézzel beírtak között. */
+    val togetherKey get() = BetMarkets.BUILDER + "|" + parts.sorted().joinToString(BetMarkets.PART_SEP)
 
     fun odd(c: BoardCell): Double? = typed[c.key] ?: c.odd(book)
 
@@ -181,6 +188,7 @@ internal fun OddsBoardView(state: OddsBoardState, odds: OddsInfo?, loading: Bool
     val board = remember(tm, odds, wait) { if (wait) null else OddsBoard.of(tm, odds) }
     LaunchedEffect(board) {
         val b = board
+        state.board = b
         if (b != null) {
             if (b.books.isNotEmpty() && state.book !in b.books) state.book = b.books.first()
             val lam = withContext(Dispatchers.Default) {
@@ -282,7 +290,8 @@ private fun restore(state: OddsBoardState, board: OddsBoard, leg: SlipLeg?) {
         val found = BetMarkets.parts(leg.outcome).map { p -> cells.firstOrNull { it.part == p } ?: BoardCell(BetMarkets.PART_SINGLE, p, p) }
         state.multi = true
         state.picks.addAll(found)
-        state.together = leg.odd
+        // A beírt ár marad; ha nincs ilyen, de az iroda kész piacként adja, az igazi ár látszik a korábbi becslés helyett
+        state.together = state.typed[state.togetherKey] ?: if (state.ready() != null) null else leg.odd
     } else {
         val c = cells.firstOrNull { it.market == leg.market && it.outcome == leg.outcome } ?: BoardCell(leg.market, leg.outcome, leg.outcome)
         val now = state.odd(c)
@@ -451,7 +460,7 @@ private fun Pairs(state: OddsBoardState, pairs: List<BoardPair>, tone: Tone) {
         }
     }
     pairs.forEach { p ->
-        val chances = OddsBoard.chances(listOf(p.over?.odd(state.book), p.under?.odd(state.book)))
+        val chances = OddsBoard.chances(p, state.book)
         Row(
             modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(5.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -499,7 +508,17 @@ private fun Cells(state: OddsBoardState, cells: List<BoardCell>, wide: Int, tone
 @Composable
 private fun Price(state: OddsBoardState, c: BoardCell, ink: Color, size: Int) {
     val v = state.odd(c)
-    if (v != null) Text(show(v), color = ink, fontSize = size.sp, fontWeight = FontWeight.Black, maxLines = 1)
+    val from = c.borrowed(state.book)
+    if (v != null && from != null && c.key !in state.typed) {
+        // A választott iroda nem adja: a másiké, megjelölve
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (from == Book.PRO) "PRO" else "Tippmix", color = ink.copy(alpha = 0.75f), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1
+            )
+            Spacer(Modifier.width(5.dp))
+            Text(show(v), color = ink.copy(alpha = 0.75f), fontSize = size.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
+    } else if (v != null) Text(show(v), color = ink, fontSize = size.sp, fontWeight = FontWeight.Black, maxLines = 1)
     else Text(
         c.model?.let { pct(it) + " esély" } ?: if (c.market == null) "–" else "+", color = ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1
     )
@@ -568,6 +587,7 @@ private fun rival(state: OddsBoardState, c: BoardCell): String {
     val tm = c.tippmix
     return when {
         c.key in state.typed -> "kézi szorzó"
+        c.borrowed(state.book) != null -> if (pro != null) "csak a PRO-nál" else "csak a Tippmixnél"
         pro == null || tm == null -> ""
         state.book == Book.PRO -> "Tippmix " + show(tm)
         state.book == Book.TIPPMIX -> "PRO " + show(pro)
@@ -602,7 +622,7 @@ private fun Typing(state: OddsBoardState) {
     val cell = state.asking
     if (cell != null || state.askingTogether) {
         val context = LocalContext.current
-        val start = if (cell != null) state.odd(cell) else state.together
+        val start = if (cell != null) state.odd(cell) else state.together ?: state.ready()?.odd(state.book)
         var text by remember(cell, state.askingTogether) { mutableStateOf(start?.let { String.format(Locale("hu", "HU"), "%.2f", it) }.orEmpty()) }
         val value = text.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it in 1.01..1001.0 }
         fun close() {
@@ -617,7 +637,11 @@ private fun Typing(state: OddsBoardState) {
                     state.picks.clear()
                     state.picks.add(cell)
                 } else if (v == null && state.odd(cell) == null && !state.multi) state.picks.removeAll { it.key == cell.key }
-            } else state.together = v
+            } else {
+                state.together = v
+                if (v == null) state.typed.remove(state.togetherKey) else state.typed[state.togetherKey] = v
+                ManualOddsStore(context).put(state.match.id, state.togetherKey, v)
+            }
             if (v != null) RecentOdds.add(context, v)
             close()
         }
@@ -668,9 +692,11 @@ internal fun OddsBoardBar(state: OddsBoardState, odds: OddsInfo?, onOpenSlip: ((
     val picks = state.picks.toList()
     val many = state.multi && picks.size >= BetMarkets.MIN_PARTS
     val chance = remember(picks, state.grid) { if (state.multi) state.chance() else null }
-    val guess = if (many) chance?.takeIf { it > 0.0 }?.let { BetMarkets.estimatedOdd(it) } else null
+    val ready = if (many) remember(picks, state.book, state.board) { state.ready() } else null
+    val real = ready?.odd(state.book)
+    val guess = if (many && real == null) chance?.takeIf { it > 0.0 }?.let { BetMarkets.estimatedOdd(it) } else null
     val single = if (!many) picks.firstOrNull() else null
-    val price = if (many) state.together ?: guess else single?.let { state.odd(it) }
+    val price = if (many) state.together ?: real ?: guess else single?.let { state.odd(it) }
     val outcome = if (many) state.parts.joinToString(BetMarkets.PART_SEP) else single?.outcome
     val market = if (many) BetMarkets.BUILDER else single?.market
     val onSlip = draft.any { it.matchId == match.id && it.market == market && it.outcome == outcome && price != null && kotlin.math.abs(it.odd - price) < 0.005 }
@@ -737,16 +763,24 @@ internal fun OddsBoardBar(state: OddsBoardState, odds: OddsInfo?, onOpenSlip: ((
                 if (price != null) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            (if (many && state.together == null) "kb. " else "") + show(price), color = Gold, fontSize = 21.sp, lineHeight = 26.sp,
+                            (if (many && state.together == null && real == null) "kb. " else "") + show(price), color = Gold, fontSize = 21.sp, lineHeight = 26.sp,
                             fontWeight = FontWeight.Black, maxLines = 1
                         )
+                        // Melyik iroda valódi ára ez
+                        val source = if (many) (if (state.together == null) ready else null) else single?.takeIf { it.key !in state.typed }
+                        val shop = when {
+                            source == null || (source.pro == null && source.tippmix == null) -> null
+                            state.book == Book.BEST -> if ((source.pro ?: 0.0) >= (source.tippmix ?: 0.0)) "PRO" else "Tippmix"
+                            else -> if ((source.borrowed(state.book) ?: state.book) == Book.PRO) "PRO" else "Tippmix"
+                        }
+                        if (shop != null) Text(shop, modifier = Modifier.padding(start = 7.dp), color = Color(0xFFC9DAD1), fontSize = 13.sp, maxLines = 1)
                         Text("átírás", modifier = Modifier.padding(start = 8.dp), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     }
                 }
             }
             BarButton("Több tipp\negyben", if (state.multi) Color.White else Color(0xFF1F4A39), if (state.multi) BarBack else Color.White, 92, 13) { state.switchMulti(!state.multi) }
-            val ready = price != null && !onSlip && (!state.multi || many)
-            if (ready) BarButton("Szelvényre", Gold, Color(0xFF0B1A14), 112, 16) { add() }
+            val canAdd = price != null && !onSlip && (!state.multi || many)
+            if (canAdd) BarButton("Szelvényre", Gold, Color(0xFF0B1A14), 112, 16) { add() }
             else BarButton("Szelvény (${draft.size})", if (draft.isEmpty()) Color(0xFF1F4A39) else Gold, if (draft.isEmpty()) Color.White else Color(0xFF0B1A14), 112, 15) {
                 onOpenSlip?.invoke()
             }
