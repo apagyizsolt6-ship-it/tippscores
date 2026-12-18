@@ -151,12 +151,38 @@ fun LivePitchesButton(matches: List<Match>, all: Boolean) {
     }
 }
 
+/** Az Élő pályák képernyője: a meccsek listája, vagy a Rendező mód. */
+@Composable
+fun LivePitchesScreen(
+    matches: List<Match>,
+    /** false, ha egy másik képernyő takarja (ilyenkor a Vissza gomb nem ide szól). */
+    active: Boolean,
+    fetch: suspend (Match) -> PitchResult,
+    onOpenMatch: (Match) -> Unit,
+    onBack: () -> Unit
+) {
+    // A Rendező, ha a listából indult, oda is lép vissza; ha kintről, akkor az egész bezárul
+    val straight = remember { LivePitchesRequest.director }
+    if (LivePitchesRequest.director) {
+        fun stop() {
+            LivePitchesRequest.director = false
+            if (straight) onBack()
+        }
+        BackHandler(enabled = active) { stop() }
+        CompositionLocalProvider(LocalAppColors provides Stage.colors) {
+            Surface(modifier = Modifier.fillMaxSize(), color = Stage.Back) {
+                DirectorView(matches, LivePitchesRequest.only, active, fetch, onStop = { stop() }, onOpenMatch = onOpenMatch)
+            }
+        }
+    } else PitchesList(matches, active, fetch, onOpenMatch, onBack)
+}
+
 /**
  * Több élő meccs egyszerre: felül a legforróbb térhatású pályával, alatta a többi keskeny sorban; koppintásra az
  * egyik nagyban, ahonnan húzással vagy a felső sávval lehet a többire váltani. Amíg látszik, minden itt lévő meccs frissül.
  */
 @Composable
-fun LivePitchesScreen(
+private fun PitchesList(
     matches: List<Match>,
     /** false, ha egy másik képernyő takarja (ilyenkor a Vissza gomb nem ide szól). */
     active: Boolean,
@@ -186,15 +212,7 @@ fun LivePitchesScreen(
 
     var selected by remember { mutableStateOf<String?>(null) }
     val current = shown.firstOrNull { it.id == selected }
-    // A Rendező, ha innen indult, ide is lép vissza; ha kintről, akkor az egész bezárul
-    val straight = remember { LivePitchesRequest.director }
-    fun stopDirector() {
-        LivePitchesRequest.director = false
-        if (straight) onBack()
-    }
-    BackHandler(enabled = active) {
-        if (LivePitchesRequest.director) stopDirector() else if (current != null) selected = null else onBack()
-    }
+    BackHandler(enabled = active) { if (current != null) selected = null else onBack() }
 
     // Sorrend: a legforróbb elöl. Az elején hamar beáll, utána ritkán változik, hogy ne koppints mellé;
     // amíg egy meccs nagyban van nyitva, a lapozás sorrendje nem változik.
@@ -218,9 +236,7 @@ fun LivePitchesScreen(
     // Surface: a koppintás nem megy át az alatta élő meccslistára
     CompositionLocalProvider(LocalAppColors provides Stage.colors) {
         Surface(modifier = Modifier.fillMaxSize(), color = Stage.Back) {
-            if (LivePitchesRequest.director) {
-                DirectorView(sorted, watches, active, onStop = { stopDirector() }, onOpenMatch = onOpenMatch)
-            } else Column(modifier = Modifier.fillMaxSize()) {
+            Column(modifier = Modifier.fillMaxSize()) {
                 if (current == null) {
                     ListHeader(sorted.size, onBack)
                     if (sorted.isNotEmpty()) {

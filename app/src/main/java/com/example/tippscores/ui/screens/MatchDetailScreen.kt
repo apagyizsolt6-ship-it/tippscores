@@ -896,6 +896,8 @@ fun MatchDetailScreen(
                                     if (!cardStyle) {
                                         Spacer(Modifier.height(10.dp))
                                         com.example.tippscores.ui.components.TippmixOddsCard(match = match)
+                                        Spacer(Modifier.height(10.dp))
+                                        com.example.tippscores.ui.components.CorrectScoreCard(match, preview?.odds, previewLoading)
                                     }
                                     Spacer(Modifier.height(10.dp))
                                     OddsAlertCard(
