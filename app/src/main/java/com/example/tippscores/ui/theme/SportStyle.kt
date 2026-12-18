@@ -35,11 +35,14 @@ object SportStyle {
     /** Sportos témánál extra vastag, egyébként a megadott vastagság. */
     fun weight(classic: FontWeight): FontWeight = if (on) FontWeight.ExtraBold else classic
 
+    // A Stúdió tévés kinézete álló, normál betűs; csak az alakzatok ferdék
+    private val loud: Boolean get() = on && !CardHomeSettings.studioOn
+
     /** Sportos témánál dőlt, egyébként álló betű. */
-    fun fontStyle(): FontStyle = if (on) FontStyle.Italic else FontStyle.Normal
+    fun fontStyle(): FontStyle = if (loud) FontStyle.Italic else FontStyle.Normal
 
     /** Sportos témánál NAGYBETŰS, egyébként a megadott szöveg. */
-    fun caps(text: String): String = if (on) text.uppercase() else text
+    fun caps(text: String): String = if (loud) text.uppercase() else text
 }
 
 /** A sor bal szélén 4 dp-s színes csík (rajzolási fázisban, nem okoz újrakompozíciót); csak sportos témánál. */

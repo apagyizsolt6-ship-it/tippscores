@@ -42,6 +42,9 @@ object CardHomeSettings {
     const val SPORT_PITCH = 1
     const val SPORT_SCOREBOARD = 2
 
+    /** Stúdió: tévés kinézet, az Élő és a Következő fül tetején futó élő meccsel. */
+    const val SPORT_STUDIO = 3
+
     private const val PREFS = "tippscores_card_home"
 
     private fun c(hex: Long) = Color(hex)
@@ -65,11 +68,13 @@ object CardHomeSettings {
     var style by mutableIntStateOf(STYLE_CLASSIC)
         private set
 
-    /** Sportos téma: 0 = ki, 1 = Pálya, 2 = Eredményjelző (világos / sötét az app témája szerint). */
+    /** Sportos téma: 0 = ki, 1 = Pálya, 2 = Eredményjelző, 3 = Stúdió (világos / sötét az app témája szerint). */
     var sport by mutableIntStateOf(SPORT_OFF)
         private set
 
     val sportOn: Boolean get() = isCard && sport != SPORT_OFF
+
+    val studioOn: Boolean get() = isCard && sport == SPORT_STUDIO
 
     var colorIndex by mutableIntStateOf(0)
         private set
@@ -197,7 +202,11 @@ object CardHomeSettings {
     private val SCORE_LIGHT = CardPalette("Eredményjelző", c(0xFF0A0A0F), c(0xFF24242F), c(0xFF3F6212), c(0xFFF0F0F2), c(0xFFF4F4F5), c(0xFFD4FF00), c(0xFF0A0A0F), Color.White, c(0xFF0A0A0F), c(0xFF71717A))
     private val SCORE_DARK = CardPalette("Eredményjelző", c(0xFF111118), c(0xFF24242F), c(0xFFD4FF00), c(0xFF24242F), c(0xFF0A0A0F), c(0xFFD4FF00), c(0xFF0A0A0F), c(0xFF17171F), c(0xFFF4F4F5), c(0xFF8B8B99))
 
+    private val STUDIO_LIGHT = CardPalette("Stúdió", c(0xFF0B2119), c(0xFF1B5A40), c(0xFF8A4B00), c(0xFFE4EDE8), c(0xFFEDF3F0), c(0xFFFFB020), c(0xFF0B1A14), Color.White, c(0xFF0B1A14), c(0xFF4A6157))
+    private val STUDIO_DARK = CardPalette("Stúdió", c(0xFF0B2119), c(0xFF1B5A40), c(0xFFFFB020), c(0xFF1B3F31), c(0xFF06140F), c(0xFFFFB020), c(0xFF0B1A14), c(0xFF0F2A20), Color.White, c(0xFFB4C7BC))
+
     private fun sportPalette(isDark: Boolean): CardPalette = when {
+        sport == SPORT_STUDIO -> if (isDark) STUDIO_DARK else STUDIO_LIGHT
         sport == SPORT_PITCH && isDark -> PITCH_DARK
         sport == SPORT_PITCH -> PITCH_LIGHT
         isDark -> SCORE_DARK
@@ -209,6 +218,7 @@ object CardHomeSettings {
      * A színkészlet neonos kiemelője csak kitöltésre jó, szövegnek nem.
      */
     fun sportAccent(): Color = when {
+        sport == SPORT_STUDIO -> Color(0xFF14703A)
         sport == SPORT_PITCH && dark -> Color(0xFF1F9D4D)
         sport == SPORT_PITCH -> Color(0xFF0B3D1E)
         dark -> Color(0xFF65A30D)
