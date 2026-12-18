@@ -390,7 +390,7 @@ private fun PlayersTab(
             "Még nem követsz játékosokat.\n\n" +
                 "Nyiss meg egy játékosprofilt (meccs → összeállítás, vagy csapatprofil → keret), " +
                 "és koppints a ☆ csillagra. A követett játékosokról értesítést kapsz, ha gólt lőnek, " +
-                "gólpasszt adnak, lapot kapnak (Beállítások → Értesítések részletesen).",
+                "gólpasszt adnak, lapot kapnak (Beállítások → Értesítések).",
             colors
         )
     } else {
@@ -402,7 +402,7 @@ private fun PlayersTab(
             item {
                 Text(
                     "${players.size} követett játékos • értesítést kapsz róluk gólnál, gólpassznál, lapnál " +
-                        "(Beállítások → Értesítések részletesen).",
+                        "(Beállítások → Értesítések).",
                     color = colors.tertiaryText,
                     fontSize = 10.sp
                 )

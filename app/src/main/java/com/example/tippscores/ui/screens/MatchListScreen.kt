@@ -68,7 +68,6 @@ import androidx.compose.ui.unit.sp
 import com.example.tippscores.data.model.Match
 import com.example.tippscores.ui.components.LeagueHeader
 import com.example.tippscores.ui.components.MatchRow
-import com.example.tippscores.ui.components.SettingsDialog
 import com.example.tippscores.ui.theme.LocalAppColors
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -204,7 +203,6 @@ fun MatchListScreen(
     // Lista-nézet állapotok: állapot-szűrő, Élő rendezés, ugrás, szorzók és kompakt nézet
     val viewContext = androidx.compose.ui.platform.LocalContext.current
     com.example.tippscores.data.local.UiLayout.ensureLoaded(viewContext)
-    var showAppearance by remember { mutableStateOf(false) }
     com.example.tippscores.ui.theme.CardHomeSettings.ensureLoaded(viewContext)
     val cardHome = com.example.tippscores.ui.theme.CardHomeSettings.isCard && selectedTab == BottomTab.ALL
     var showTabColor by remember { mutableStateOf(false) }
@@ -348,22 +346,6 @@ fun MatchListScreen(
     // BEÁLLÍTÁSOK
     // ========================================================
 
-    if (showAppearance) {
-        com.example.tippscores.ui.components.AppearanceDialog(
-            showOdds = showOdds,
-            compactRows = compactRows,
-            onShowOdds = {
-                showOdds = it
-                com.example.tippscores.data.local.ListViewPrefs.setShowOdds(viewContext, it)
-            },
-            onCompact = {
-                compactRows = it
-                com.example.tippscores.data.local.ListViewPrefs.setCompact(viewContext, it)
-            },
-            onDismiss = { showAppearance = false }
-        )
-    }
-
     if (showTabEdit) {
         com.example.tippscores.ui.components.TabEditDialog(
             tab = if (selectedTab.isListMode()) "LIST" else selectedTab.name,
@@ -378,48 +360,18 @@ fun MatchListScreen(
     }
 
     if (showSettingsDialog) {
-
-        SettingsDialog(
-
-            onOpenAppearance = {
-                showSettingsDialog = false
-                showAppearance = true
-            },
-
-            initialStatpalKey =
-                statpalKey,
-
-
-            darkModeEnabled =
-                darkMode,
-
-            goalNotificationsEnabled =
-                goalNotificationsEnabled,
-
-            onDismiss = {
-                showSettingsDialog = false
-            },
-
-            onDarkModeChange =
-                onDarkModeChange,
-
-            onGoalNotificationsChange =
-                onGoalNotificationsChange,
-
-            realtimeGoalEnabled =
-                realtimeGoalEnabled,
-
-            onRealtimeGoalChange =
-                onRealtimeGoalChange,
-
-            onSave = { sKey ->
-
-                onSaveKeys(
-                    sKey
-                )
-
-                showSettingsDialog = false
-            }
+        com.example.tippscores.ui.components.SettingsPage(
+            statpalKey = statpalKey,
+            onSaveKey = onSaveKeys,
+            goalNotificationsEnabled = goalNotificationsEnabled,
+            onGoalNotificationsChange = onGoalNotificationsChange,
+            realtimeGoalEnabled = realtimeGoalEnabled,
+            onRealtimeGoalChange = onRealtimeGoalChange,
+            showOdds = showOdds,
+            onShowOdds = { showOdds = it },
+            compactRows = compactRows,
+            onCompactRows = { compactRows = it },
+            onDismiss = { showSettingsDialog = false }
         )
     }
 

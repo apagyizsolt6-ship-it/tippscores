@@ -825,10 +825,12 @@ fun CardHomeScreen(
                     cfg to (st to com.example.tippscores.domain.FibSeries.advice(st, cfg, odd))
                 }
             }
+            // Fibonacci-fék: a plafon fölött itt sem ajánl tétet
+            val fibBraked = fibInfo != null && com.example.tippscores.domain.FibBrake.over(fibInfo.second.second.stake.toLong(), fibStore.brake())
             if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.CARD_QUICK)) QuickSlipBar(
                 draft = draft,
-                stake = fibInfo?.second?.second?.stake ?: QuickStake.last(context),
-                fibLabel = fibInfo?.let { "#${it.first.label} · ${it.second.first.level}. szint" },
+                stake = if (fibBraked) 0 else fibInfo?.second?.second?.stake ?: QuickStake.last(context),
+                fibLabel = fibInfo?.let { "#${it.first.label} · " + if (fibBraked) "megállt a fék" else "${it.second.first.level}. szint" },
                 onFibCycle = { fibStore.cycleActive(); fibTick++ },
                 modifier = Modifier.align(Alignment.BottomCenter),
                 onOpen = onOpenSlip,

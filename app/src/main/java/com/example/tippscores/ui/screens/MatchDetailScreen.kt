@@ -513,7 +513,8 @@ fun MatchDetailScreen(
             }
 
             }
-            if (!cardStyle || match.isLive) {
+            // Kártyás stílusban ez egy kis gombostű a fejlécben
+            if (!cardStyle) {
             item {
                 PinMatchButton(match = match, colors = colors)
             }
