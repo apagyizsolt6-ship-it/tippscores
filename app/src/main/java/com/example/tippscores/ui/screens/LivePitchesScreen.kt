@@ -56,11 +56,13 @@ import com.example.tippscores.data.model.PitchResult
 import com.example.tippscores.domain.LiveCountsCache
 import com.example.tippscores.domain.LivePitch
 import com.example.tippscores.domain.PitchHeat
+import com.example.tippscores.ui.components.DirectorView
 import com.example.tippscores.ui.components.HeatBars
 import com.example.tippscores.ui.components.LivePitchCard
 import com.example.tippscores.ui.components.PitchLane
 import com.example.tippscores.ui.components.PitchStage
 import com.example.tippscores.ui.components.PitchWatch
+import com.example.tippscores.ui.components.PlateButton
 import com.example.tippscores.ui.components.Stage
 import com.example.tippscores.ui.components.clockText
 import com.example.tippscores.ui.components.trackTone
@@ -82,8 +84,17 @@ object LivePitchesRequest {
     var all: Boolean by mutableStateOf(false)
         private set
 
-    fun show(all: Boolean) {
+    /** true: Rendező módban nyílik meg. */
+    var director: Boolean by mutableStateOf(false)
+
+    /** Ha nem null, csak ezek a meccsek (az Esti műsorból). */
+    var only: Set<String>? by mutableStateOf(null)
+        private set
+
+    fun show(all: Boolean, director: Boolean = false, only: Set<String>? = null) {
         this.all = all
+        this.director = director
+        this.only = only
         open = true
     }
 }
@@ -91,7 +102,7 @@ object LivePitchesRequest {
 private val AlertColor = Color(0xFFFFD91A)
 
 @Composable
-private fun chosenMatches(matches: List<Match>, all: Boolean, noData: Set<String> = emptySet()): List<Match> {
+private fun chosenMatches(matches: List<Match>, all: Boolean, noData: Set<String> = emptySet(), only: Set<String>? = null): List<Match> {
     val context = LocalContext.current
     val slips by produceState(initialValue = emptyList<Slip>(), matches) {
         value = try {
@@ -102,7 +113,10 @@ private fun chosenMatches(matches: List<Match>, all: Boolean, noData: Set<String
             emptyList()
         }
     }
-    return remember(matches, slips, all, noData) { LivePitch.choose(matches, slips, all, noData) }
+    return remember(matches, slips, all, noData, only) {
+        if (only == null) LivePitch.choose(matches, slips, all, noData)
+        else LivePitch.choose(matches.filter { it.id in only }, slips, true, noData)
+    }
 }
 
 /** Gomb az Élő fül tetején; csak akkor látszik, ha van mit követni. */
@@ -153,7 +167,7 @@ fun LivePitchesScreen(
     val context = LocalContext.current
     // Amelyik meccshez többszöri próbára sincs pályaadat, átadja a helyét a következő élő meccsnek
     var noData by remember { mutableStateOf<Set<String>>(emptySet()) }
-    val chosen = chosenMatches(matches, LivePitchesRequest.all, noData)
+    val chosen = chosenMatches(matches, LivePitchesRequest.all, noData, LivePitchesRequest.only)
 
     var ids by remember { mutableStateOf<List<String>>(emptyList()) }
     LaunchedEffect(chosen, matches) { ids = LivePitch.keep(ids, chosen, matches) }
@@ -172,7 +186,15 @@ fun LivePitchesScreen(
 
     var selected by remember { mutableStateOf<String?>(null) }
     val current = shown.firstOrNull { it.id == selected }
-    BackHandler(enabled = active) { if (current != null) selected = null else onBack() }
+    // A Rendező, ha innen indult, ide is lép vissza; ha kintről, akkor az egész bezárul
+    val straight = remember { LivePitchesRequest.director }
+    fun stopDirector() {
+        LivePitchesRequest.director = false
+        if (straight) onBack()
+    }
+    BackHandler(enabled = active) {
+        if (LivePitchesRequest.director) stopDirector() else if (current != null) selected = null else onBack()
+    }
 
     // Sorrend: a legforróbb elöl. Az elején hamar beáll, utána ritkán változik, hogy ne koppints mellé;
     // amíg egy meccs nagyban van nyitva, a lapozás sorrendje nem változik.
@@ -196,9 +218,17 @@ fun LivePitchesScreen(
     // Surface: a koppintás nem megy át az alatta élő meccslistára
     CompositionLocalProvider(LocalAppColors provides Stage.colors) {
         Surface(modifier = Modifier.fillMaxSize(), color = Stage.Back) {
-            Column(modifier = Modifier.fillMaxSize()) {
+            if (LivePitchesRequest.director) {
+                DirectorView(sorted, watches, active, onStop = { stopDirector() }, onOpenMatch = onOpenMatch)
+            } else Column(modifier = Modifier.fillMaxSize()) {
                 if (current == null) {
                     ListHeader(sorted.size, onBack)
+                    if (sorted.isNotEmpty()) {
+                        PlateButton(
+                            "Rendező mód: kapcsolgasson az app", true,
+                            Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp)
+                        ) { LivePitchesRequest.director = true }
+                    }
                     PitchList(sorted, watches) { selected = it.id }
                 } else {
                     BigHeader(sorted, current, watches, onBack = { selected = null }) { selected = it.id }

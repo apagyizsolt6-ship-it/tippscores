@@ -721,6 +721,10 @@ fun CardHomeScreen(
                 }
             }
 
+            // Meccsest: Rendező mód, Esti műsor, összefoglaló, bajnokság, album
+            if (!searchOpen && !searching) {
+                com.example.tippscores.ui.components.MatchdayStrip(tab, anyLive = matches.any { it.isLive })
+            }
             if (tab == 1) LivePitchesButton(matches, all = !mineOnly)
 
             // összefoglaló sorok

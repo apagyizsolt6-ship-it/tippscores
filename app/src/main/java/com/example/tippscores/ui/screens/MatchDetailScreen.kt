@@ -111,6 +111,7 @@ import com.example.tippscores.ui.components.LiveRefreshBar
 import com.example.tippscores.ui.components.LiveStatisticsSection
 import com.example.tippscores.ui.components.PreviewSection
 import com.example.tippscores.ui.components.rememberHu
+import com.example.tippscores.ui.components.teamBackdrop
 import com.example.tippscores.ui.components.TipSection
 import com.example.tippscores.ui.theme.LocalAppColors
 import java.util.Locale
@@ -322,10 +323,16 @@ fun MatchDetailScreen(
 
     val cardPal = com.example.tippscores.ui.theme.CardHomeSettings.palette
     val glassDetail = cardStyle && com.example.tippscores.ui.theme.CardHomeSettings.glassOn
+    val detailPage = if (cardStyle && (!colors.isDark || glassDetail)) cardPal.page
+    else ThemeSettings.tabBackgroundFor("DETAIL", colors.screenBackground, colors.isDark)
+    // Élő csapatszínek: az oldal a két csapat színébe öltözik, és követi a meccset
+    val skin = com.example.tippscores.ui.components.rememberTeamSkin(
+        match, match != null && TipStore.isFinishedStatus(match.status), poll = selectedTab != DetailTabRequest.PITCH
+    )
     Scaffold(
-        modifier = if (glassDetail) Modifier.glassBackdrop(colors.isDark) else Modifier,
-        containerColor = if (cardStyle && (!colors.isDark || glassDetail)) cardPal.page
-        else ThemeSettings.tabBackgroundFor("DETAIL", colors.screenBackground, colors.isDark),
+        modifier = (if (glassDetail) Modifier.glassBackdrop(colors.isDark) else Modifier)
+            .then(if (skin != null) Modifier.teamBackdrop(skin, detailPage, colors.isDark) else Modifier),
+        containerColor = if (skin != null) Color.Transparent else detailPage,
         bottomBar = {
             if (cardStyle && match != null && !match.isLive && !TipStore.isFinishedStatus(match.status)) {
                 com.example.tippscores.ui.components.CardDetailBottomBar(match = match, onOpenSlip = onOpenSlip)
@@ -338,7 +345,8 @@ fun MatchDetailScreen(
                     finished = match != null && TipStore.isFinishedStatus(match.status),
                     onBack = onBack,
                     onToggleFavorite = onToggleFavorite,
-                    onColor = { showDetailColor = true }
+                    onColor = { showDetailColor = true },
+                    skin = skin
                 )
             } else {
             Row(

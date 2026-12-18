@@ -2103,6 +2103,7 @@ fun MatchListScreen(
                             if (selectedTab == BottomTab.LIVE) {
                                 item(key = "live-overview") {
                                     Column {
+                                        com.example.tippscores.ui.components.MatchdayStrip(1, anyLive = matches.any { it.isLive })
                                         LivePitchesButton(matches, all = true)
                                         com.example.tippscores.data.local.UiLayout.ordered("live").forEach { liveKey ->
                                             androidx.compose.runtime.key(liveKey) {
