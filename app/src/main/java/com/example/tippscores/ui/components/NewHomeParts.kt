@@ -58,8 +58,8 @@ import java.util.Locale
 
 // Az „Új” stílus közös elemei: fejléc, napsáv, meccssorok, alsó sáv.
 
-internal const val X12_MARKET = "Mérkőzés kimenetele (1X2)"
-internal val X12_OUTCOMES = listOf("Hazai", "Döntetlen", "Vendég")
+internal const val ROW_X12 = "Mérkőzés kimenetele (1X2)"
+internal val ROW_SIDES = listOf("Hazai", "Döntetlen", "Vendég")
 
 /** Egyszerű vonalas ikonok 24 × 24-es rajzlapon. */
 internal enum class LineIcon { DAY, LIST, TICKET, STEPS, STAR, BARS, SEARCH, RELOAD, TUNE, EDIT }
@@ -275,8 +275,8 @@ internal fun NextRow(m: Match, tools: RowTools, tone: PageTone) {
     val home = TeamNames.display(m.homeTeam)
     val away = TeamNames.display(m.awayTeam)
     asking?.let { o ->
-        TypeOddDialog(m, X12_MARKET, o, when (o) { "Hazai" -> "$home nyer"; "Vendég" -> "$away nyer"; else -> "Döntetlen" }, onDismiss = { asking = null }) {
-            tools.actions.onAddManualLeg(m, X12_MARKET, o, it)
+        TypeOddDialog(m, ROW_X12, o, when (o) { "Hazai" -> "$home nyer"; "Vendég" -> "$away nyer"; else -> "Döntetlen" }, onDismiss = { asking = null }) {
+            tools.actions.onAddManualLeg(m, ROW_X12, o, it)
         }
     }
     Column {
@@ -292,17 +292,17 @@ internal fun NextRow(m: Match, tools: RowTools, tone: PageTone) {
                 val odds = ex.odds
                 val feed = if (odds == null) listOf(null, null, null) else listOf(odds.home, odds.draw, odds.away)
                 Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                    X12_OUTCOMES.forEachIndexed { i, o ->
-                        val hand = typed["$X12_MARKET|$o"]
+                    ROW_SIDES.forEachIndexed { i, o ->
+                        val hand = typed["$ROW_X12|$o"]
                         val v = hand ?: feed[i]
-                        val on = picked?.first == X12_MARKET && picked.second == o
+                        val on = picked?.first == ROW_X12 && picked.second == o
                         Text(
                             v?.let { oddShort(it) } ?: "+",
                             modifier = Modifier.width(47.dp).clip(RoundedCornerShape(6.dp)).background(if (on) tone.pick else tone.box).clickable {
                                 when {
                                     on -> tools.onDrop(m)
                                     v == null -> asking = o
-                                    hand != null -> tools.actions.onAddManualLeg(m, X12_MARKET, o, hand)
+                                    hand != null -> tools.actions.onAddManualLeg(m, ROW_X12, o, hand)
                                     else -> tools.actions.onAddLeg(m, o, v)
                                 }
                             }.padding(vertical = 12.dp).semantics { contentDescription = "$o, " + (v?.let { "szorzó ${oddShort(it)}" } ?: "nincs szorzó, beírható") + if (on) ", szelvényen" else "" },
