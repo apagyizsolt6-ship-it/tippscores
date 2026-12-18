@@ -268,6 +268,7 @@ class MainActivity : ComponentActivity() {
         com.example.tippscores.ui.components.GoalBlast.load(this)
         com.example.tippscores.ui.components.TeamSkinSetting.load(this)
         com.example.tippscores.ui.components.PitchSource.fetch = { m -> previewRepository.fetchPitch(m) }
+        com.example.tippscores.ui.components.PitchSource.fetchAll = { list -> previewRepository.fetchAllPitches(list) }
         com.example.tippscores.ui.components.TvExtras.source = { m ->
             // Közös azonosítójú meccsnél a másik meccs adatát is kaphatnánk, ezért ott nem kérdezünk
             if (m.id.contains("~")) {
