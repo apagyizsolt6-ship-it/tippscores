@@ -128,6 +128,39 @@ object ReminderScheduler {
         return true
     }
 
+    /**
+     * Az Esti műsor emlékeztetői: a kijelölt meccsek előtt 10 perccel szól, a kivetteket törli. A kulcs „est-” előtagú,
+     * így a kedvenc-szinkron nem nyúl hozzá. Visszaadja, hány emlékeztető él.
+     */
+    @Synchronized
+    fun syncEvening(context: Context, matches: List<Match>): Int {
+        val appContext = context.applicationContext
+        val now = System.currentTimeMillis()
+        val day = Calendar.getInstance()
+        val entries = load(appContext).toMutableMap()
+        entries.values.filter { it.matchId.startsWith("est-") }.forEach {
+            cancel(appContext, it)
+            entries.remove(it.matchId)
+        }
+        var count = 0
+        matches.forEach { match ->
+            val kickoff = kickoffMillis(match, day)
+            if (kickoff != null && kickoff - 10 * 60_000L > now) {
+                val entry = Entry(
+                    matchId = "est-" + match.id,
+                    triggerAt = kickoff - 10 * 60_000L,
+                    title = "📺 10 perc múlva: ${match.homeTeam} – ${match.awayTeam}",
+                    text = "Az esti műsorodból • ${match.leagueName} • kezdés: ${match.status}"
+                )
+                schedule(appContext, entry)
+                entries[entry.matchId] = entry
+                count++
+            }
+        }
+        save(appContext, entries.values)
+        return count
+    }
+
     /** Minden ütemezett emlékeztető törlése (pl. kikapcsoláskor). */
     @Synchronized
     fun cancelAll(context: Context) {
