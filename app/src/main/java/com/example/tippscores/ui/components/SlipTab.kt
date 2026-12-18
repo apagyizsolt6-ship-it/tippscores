@@ -246,8 +246,10 @@ fun SlipTab(
             com.example.tippscores.domain.FibSeries.advice(fibState, fibCfg, if (draft.isEmpty()) null else combinedOdd)
         } else null
     }
-    LaunchedEffect(fibCfg?.label, fibAdvice?.stake) {
-        fibAdvice?.let { stakeText = it.stake.toString() }
+    // Fibonacci-fék: a plafon fölött nem ajánl tétet, csak szól
+    val fibBraked = fibAdvice != null && com.example.tippscores.domain.FibBrake.over(fibAdvice.stake.toLong(), fibStore.brake())
+    LaunchedEffect(fibCfg?.label, fibAdvice?.stake, fibBraked) {
+        fibAdvice?.let { stakeText = if (fibBraked) "" else it.stake.toString() }
     }
     val modelJoint = draft.fold(1.0) { acc, leg -> acc * leg.modelProb }
     val marketJoint = draft.fold(1.0) { acc, leg -> acc * leg.marketProb }
@@ -294,6 +296,7 @@ fun SlipTab(
     }
     // Ugyanaz a meccs több nyitott szelvényen
     val sharedMatches = remember(openSlips) { com.example.tippscores.domain.SlipWarn.shared(openSlips) }
+        .takeIf { com.example.tippscores.ui.components.SharedWarning.on }.orEmpty()
     val openLive = openSlips.filter { it.id in openLiveIds }
     val openSoon = openSlips.filter { it.id !in openLiveIds }
     // A Szelvény fül tetejének számai: kint lévő tét és a mai (ma feladott, lezárt) szelvények eredménye
@@ -531,9 +534,11 @@ fun SlipTab(
                                         )
                                     }
                                     Text(
-                                        "Tét: " + money(fibAdvice.stake.toDouble()) + (if (fibAdvice.recovery) " (visszahozó)" else "") +
+                                        if (fibBraked) "Megállt a fék: a következő lépés ${money(fibAdvice.stake.toDouble())} lenne, a plafonod ${money(fibStore.brake().toDouble())}. Ezért most nincs ajánlott tét."
+                                        else "Tét: " + money(fibAdvice.stake.toDouble()) + (if (fibAdvice.recovery) " (visszahozó)" else "") +
                                             " · a címke és a név automatikusan rákerül",
-                                        color = colors.secondaryText, fontSize = 11.sp
+                                        color = if (fibBraked) Bad else colors.secondaryText, fontSize = if (fibBraked) 13.sp else 11.sp,
+                                        fontWeight = if (fibBraked) FontWeight.Bold else FontWeight.Normal
                                     )
                                     fibAdvice.netIfWin?.let { net ->
                                         Text(
@@ -676,7 +681,10 @@ fun SlipTab(
                             val fibWarnings = ArrayList<String>()
                             var fibSuggest: com.example.tippscores.domain.FibConfig? = null
                             if (fibCfg != null && fibState != null && fibAdvice != null) {
-                                if (stake != fibAdvice.stake) {
+                                if (com.example.tippscores.domain.FibBrake.over(stake.toLong(), fibStore.brake())) {
+                                    fibWarnings.add("A tét (${money(stake.toDouble())}) a Fibonacci-fék plafonja (${money(fibStore.brake().toDouble())}) fölött van.")
+                                }
+                                if (!fibBraked && stake != fibAdvice.stake) {
                                     fibWarnings.add("A tét (${money(stake.toDouble())}) eltér a #${fibCfg.label} sorozat következő tétjétől (${money(fibAdvice.stake.toDouble())}).")
                                 }
                                 if (fibState.pending != null) {

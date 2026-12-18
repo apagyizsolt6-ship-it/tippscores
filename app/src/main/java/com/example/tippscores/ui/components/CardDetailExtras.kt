@@ -101,6 +101,7 @@ internal fun CardDetailHeader(
                 overflow = TextOverflow.Ellipsis
             )
             if (match != null) {
+                if (match.isLive) PinIcon(match)
                 Text(
                     if (match.isFavorite) "★" else "☆",
                     color = Color(0xFFFBBF24),
@@ -137,6 +138,27 @@ internal fun CardDetailHeader(
             }
         }
     }
+}
+
+/** Élő meccs rögzítése az értesítési sávba, a fejlécből. */
+@Composable
+private fun PinIcon(match: Match) {
+    val context = LocalContext.current
+    val store = remember { com.example.tippscores.data.local.PinnedMatchStore(context) }
+    var pinned by remember(match.id) { mutableStateOf(store.isPinned(match.id)) }
+    val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
+    Text(
+        "📌", fontSize = 17.sp,
+        modifier = Modifier.clickable {
+            pinned = store.toggle(match.id, match.homeTeam, match.awayTeam)
+            if (pinned) {
+                if (android.os.Build.VERSION.SDK_INT >= 33) ask.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                com.example.tippscores.notifications.LiveScoreService.start(context)
+            } else if (store.all().isEmpty()) com.example.tippscores.notifications.LiveScoreService.stop(context)
+            Toast.makeText(context, if (pinned) "Az állás mostantól az értesítési sávban is látszik" else "Levéve az értesítési sávról", Toast.LENGTH_SHORT).show()
+        }.background(if (pinned) Color(0xFF1F7A4D) else Color.Transparent, RoundedCornerShape(8.dp)).padding(horizontal = 9.dp, vertical = 6.dp)
+            .semantics { contentDescription = if (pinned) "Levétel az értesítési sávról" else "Rögzítés az értesítési sávba" }
+    )
 }
 
 /** A két csapat valódi színével: két ferde mező, középen a kezdés vagy az állás, alatta a bajnokság. */
@@ -188,6 +210,7 @@ private fun TeamHeader(
                 listOf(if (match.isLive) match.status else if (finished) "Vége" else "", match.leagueCountry, match.leagueName).filter { it.isNotBlank() }.joinToString(", "),
                 modifier = Modifier.weight(1f), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis
             )
+            if (match.isLive) PinIcon(match)
             Text(
                 if (match.isFavorite) "★" else "☆", color = Color(0xFFFFB020), fontSize = 21.sp,
                 modifier = Modifier.clickable { onToggleFavorite(match.id) }.padding(horizontal = 11.dp, vertical = 5.dp)

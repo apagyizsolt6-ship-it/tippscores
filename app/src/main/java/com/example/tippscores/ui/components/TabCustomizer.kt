@@ -209,7 +209,7 @@ fun TabEditDialog(tab: String, onDismiss: () -> Unit) {
                 }
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    "Az alsó sáv sorrendje: Beállítások → Megjelenés → Alsó sáv.",
+                    "Az alsó sáv sorrendje: Beállítások → Oldalak és alsó sáv.",
                     color = colors.tertiaryText, fontSize = 10.sp
                 )
             }

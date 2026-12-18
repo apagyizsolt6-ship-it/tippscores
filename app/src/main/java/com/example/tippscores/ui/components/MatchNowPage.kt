@@ -2,6 +2,7 @@ package com.example.tippscores.ui.components
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -71,30 +72,56 @@ internal fun MatchNowPage(match: Match, details: MatchDetails?, finished: Boolea
     val marks = remember(details?.events, match.id) { details?.events.orEmpty().mapNotNull { toMark(it, match.homeTeam, match.awayTeam) } }
     val bars = remember(samples) { intervalBars(samples) }
     val rows = remember(stats) { StatTrail.rows(stats) }
+    // Későn megnyitott meccsnél egyetlen lapos csík lenne a hullám: ilyenkor az egész meccs aránya látszik
+    val wave = bars.size >= 3
+    val share = remember(stats) { PressureStore.indexOf(stats) }?.let { (x, y) -> if (x + y > 0f) x / (x + y) else null }
+    val top = wave || share != null
+    var subs by remember(match.id) { mutableStateOf(false) }
 
     MyTipNow(match, finished, tone)
     PagePanel(tone) {
         val home = TeamNames.display(match.homeTeam)
         val away = TeamNames.display(match.awayTeam)
-        if (bars.isNotEmpty()) {
+        if (wave) {
             PageTitle("Ki támad?", "felül a hazai, alul a vendég", tone, first = true)
             Wave(bars, marks, h, a, tone)
-        } else if (match.isLive && stats.isNotEmpty()) {
-            Text("A támadások hulláma innentől rajzolódik, ahogy frissülnek a számok.", color = tone.soft, fontSize = 14.sp, lineHeight = 19.sp)
+        } else if (share != null) {
+            PageTitle("Ki támadott többet?", "az egész meccsen", tone, first = true)
+            ShareBar(share, h, a, tone)
         }
         if (marks.isNotEmpty()) {
-            PageTitle("Események", "", tone, first = bars.isEmpty() && !(match.isLive && stats.isNotEmpty()))
-            marks.sortedByDescending { it.minute }.forEach { EventRow(it, tone) }
+            PageTitle("Események", "", tone, first = !top)
+            val swaps = marks.count { it.mark == Mark.SUBSTITUTION }
+            marks.filter { subs || it.mark != Mark.SUBSTITUTION }.sortedByDescending { it.minute }.forEach { EventRow(it, tone) }
+            if (swaps > 0) Text(
+                if (subs) "Cserék elrejtése" else "$swaps csere, megnézem", textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp).clip(Skewed(9.dp)).background(tone.line).clickable { subs = !subs }.padding(vertical = 11.dp),
+                color = tone.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold
+            )
         }
         if (rows.isNotEmpty()) {
-            PageTitle("Számokban", recent?.takeIf { it.first + it.second > 0 }?.let { "utolsó 10 perc: lövés ${it.first}–${it.second}" }.orEmpty(), tone, first = bars.isEmpty() && marks.isEmpty() && !match.isLive)
+            PageTitle("Számokban", recent?.takeIf { it.first + it.second > 0 }?.let { "utolsó 10 perc: lövés ${it.first}–${it.second}" }.orEmpty(), tone, first = !top && marks.isEmpty())
             rows.forEach { TugRow(MatchIntro.Compare(it.label, it.home, it.away, it.a, it.b), h, a, tone) }
         }
-        if (bars.isEmpty() && marks.isEmpty() && rows.isEmpty()) {
+        if (!top && marks.isEmpty() && rows.isEmpty()) {
             Text("$home – $away: ehhez a meccshez még nem érkezett esemény vagy statisztika.", color = tone.soft, fontSize = 15.sp, lineHeight = 21.sp)
         }
         PageLinks(links, tone, onOpen)
     }
+}
+
+@Composable
+private fun ShareBar(home: Float, h: Color, a: Color, tone: PageTone) {
+    val p = (home * 100).toInt().coerceIn(0, 100)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("$p%", modifier = Modifier.weight(1f), color = tone.ink, fontSize = 20.sp, fontWeight = FontWeight.Black)
+        Text("${100 - p}%", color = tone.ink, fontSize = 20.sp, fontWeight = FontWeight.Black)
+    }
+    Row(modifier = Modifier.fillMaxWidth().padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        Box(Modifier.weight(home.coerceIn(0.03f, 0.97f)).height(16.dp).clip(Skewed(4.dp)).background(h))
+        Box(Modifier.weight((1f - home).coerceIn(0.03f, 0.97f)).height(16.dp).clip(Skewed(4.dp)).background(a))
+    }
+    Text("Lövésekből, szögletekből és támadásokból számolva.", modifier = Modifier.padding(top = 5.dp), color = tone.soft, fontSize = 13.sp)
 }
 
 @Composable
@@ -159,7 +186,7 @@ private fun EventRow(e: TimelineMark, tone: PageTone) {
     }
 }
 
-private class MyTip(val text: String, val state: String, val good: Boolean?, val money: String)
+private class MyTip(val text: String, val state: String, val good: Boolean?, val money: String, val lost: Boolean)
 
 /** A saját, leadott tippek ezen a meccsen, a mostani állás szerint. */
 @Composable
@@ -184,13 +211,23 @@ private fun MyTipNow(match: Match, finished: Boolean, tone: PageTone) {
                             null -> "Még nem tudni"
                         },
                         now?.let { it == LegLive.WON || it == LegLive.WINNING },
-                        if (slip.legs.size == 1) FibSeries.money(slip.stake * slip.combinedOdd) else "${slip.legs.size} tippes szelvény"
+                        if (slip.legs.size == 1) FibSeries.money(slip.stake * slip.combinedOdd) else "${slip.legs.size} tippes szelvény",
+                        now == LegLive.LOST
                     )
                 }
-            }.take(3)
+            }
         }
     }
-    tips.forEach { t ->
+    // Az elbukott tippek egy halk sorban, azonos tipp csak egyszer
+    val gone = tips.filter { it.lost }.groupBy { it.text }
+    if (gone.isNotEmpty()) {
+        Column(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(12.dp)).background(tone.page).padding(horizontal = 14.dp, vertical = 9.dp)) {
+            gone.entries.take(4).forEach { (text, list) ->
+                Text("$text: nem jött be" + if (list.size > 1) ", ${list.size} szelvényen" else "", color = tone.soft, fontSize = 14.sp, lineHeight = 20.sp)
+            }
+        }
+    }
+    tips.filter { !it.lost }.take(3).forEach { t ->
         Row(
             modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(12.dp)).background(PageTone.NIGHT).padding(horizontal = 14.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically

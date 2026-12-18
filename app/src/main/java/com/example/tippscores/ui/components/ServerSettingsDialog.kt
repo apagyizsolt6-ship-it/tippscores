@@ -218,7 +218,7 @@ fun ServerSettingsDialog(onDismiss: () -> Unit) {
                 Spacer(Modifier.height(8.dp))
                 Text(
                     "Tipp: a szerver címe https-sel működik (pl. csaladi-tipp.duckdns.org). " +
-                        "Az értesítés-típusokat (gól, piros lap, félidő…) az „Értesítések részletesen” ablakban állítod, " +
+                        "Az értesítés-típusokat (gól, piros lap, félidő…) az „Értesítések” oldalon állítod, " +
                         "azok a szerverre is átmennek.",
                     fontSize = 11.sp
                 )

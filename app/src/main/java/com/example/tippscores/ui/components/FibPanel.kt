@@ -91,7 +91,11 @@ fun FibPanel(
     var modeError by remember { mutableStateOf("") }
     var fieldText by remember { mutableStateOf("") }
 
+    var cap by remember { mutableStateOf(store.brake()) }
     Column(modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+        if (list.isNotEmpty()) {
+            FibBrakeCard(cap, remember(slips, list, cap) { com.example.tippscores.domain.FibBrake.runs(slips, list, cap) }) { store.setBrake(it); cap = it; onChanged() }
+        }
         val secInfo: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
         if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.FIB_INFO)) {
         Text(
@@ -182,6 +186,7 @@ fun FibPanel(
             val st = FibSeries.replay(slips, cfg)
             val adv = FibSeries.advice(st, cfg, null)
             val isActive = cfg.label.equals(active, true)
+            val braked = st.pending == null && com.example.tippscores.domain.FibBrake.over(adv.stake.toLong(), cap)
             val toolsOpen = cfg.label in toolsRaw.split("|")
             // Kártyastílus (Szelvények nézet "Kártya:" választója): 0 = Klasszikus, 1 = Chip, 2 = Jegy, 3 = Színes fejléc, 4–9 = új stílusok
             val sty = com.example.tippscores.data.local.SlipCardStyle.style
@@ -231,6 +236,7 @@ fun FibPanel(
                             }
                             Text(
                                 if (st.pending != null) "${st.level}. szint · függő: ${FibSeries.money(st.pending.stake.toDouble())}"
+                                else if (braked) "${st.level}. szint · megállt a féknél"
                                 else "${st.level}. szint · tét: " + (if (adv.recovery) "≥ " else "") + FibSeries.money(adv.stake.toDouble()),
                                 color = hdrSub, fontSize = 11.sp, maxLines = 1
                             )
@@ -334,14 +340,15 @@ fun FibPanel(
                             }
                             }
                         Surface(
-                            modifier = Modifier.fillMaxWidth().clickable { onStartNext(cfg.label) },
+                            modifier = Modifier.fillMaxWidth().clickable(enabled = !braked) { onStartNext(cfg.label) },
                             shape = skinShape(RoundedCornerShape(10.dp)),
-                            color = if (pendSt != null) FibWarn else FibGood
+                            color = if (pendSt != null) FibWarn else if (braked) FibBad else FibGood
                         ) {
                             Text(
                                 if (pendSt != null && lossStake != null) {
                                     "⏳ Eredményre vár · nyer: ${FibSeries.money(winStake.toDouble())} · veszít: ${FibSeries.money(lossStake.toDouble())}"
-                                } else "➜ Következő szelvény (${FibSeries.money(adv.stake.toDouble())})",
+                                } else if (braked) "Megállt a fék: ${FibSeries.money(adv.stake.toDouble())} már a plafon fölött van"
+                                else "➜ Következő szelvény (${FibSeries.money(adv.stake.toDouble())})",
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 9.dp),
                                 color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold,
                                 fontFamily = slipSkinFont(),
