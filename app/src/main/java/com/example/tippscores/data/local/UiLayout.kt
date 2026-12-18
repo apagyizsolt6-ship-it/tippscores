@@ -214,8 +214,8 @@ object UiLayout {
             UiItem(NAV_SLIP, "Szelvény"),
             UiItem(NAV_FIB, "Fibonacci"),
             UiItem(NAV_TIPS, "Tippek"),
-            UiItem(NAV_DASH, "Áttekintő"),
-            UiItem(NAV_STATS, "Statisztika")
+            UiItem(NAV_DASH, "Egyenleg"),
+            UiItem(NAV_STATS, "Statisztika (csak ha az Egyenleg rejtett)")
         ), scope = "nav", fixed = setOf(NAV_ALL)),
         UiGroup("🔴 Élő fül (sorrend)", listOf(
             UiItem(LIVE_SUMMARY, "Élő összefoglaló sáv"),
@@ -298,7 +298,7 @@ object UiLayout {
         title.startsWith("📊 Áttekintő") -> "DASH"
         title.startsWith("🎟 Szelvény") -> "SLIP"
         title.startsWith("🔢 Fibonacci") -> "FIB"
-        title.startsWith("📈 Statisztika") -> "STATS"
+        title.startsWith("📈 Statisztika") -> "STATS,DASH"
         title.startsWith("🃏") -> "CARD"
         else -> ""
     }
