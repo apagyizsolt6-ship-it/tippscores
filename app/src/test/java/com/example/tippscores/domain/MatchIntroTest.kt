@@ -141,4 +141,22 @@ class MatchIntroTest {
         assertFalse(SlipWarn.oneGoalAway("Gólok száma (2,5)", "Kevesebb mint 2,5", 1, 0))
         assertFalse(SlipWarn.oneGoalAway("Mérkőzés kimenetele (1X2)", "Hazai", 1, 0))
     }
+
+    @Test fun fibonacciBrakeStopsTheNextStep() {
+        fun s(id: String, at: Long, stake: Int, won: Boolean?) = Slip(id, at, stake, listOf(leg("Gólok száma (2,5)", "Több mint 2,5", 2.0, won)), tags = listOf("A1"))
+        val cfg = FibConfig(label = "A1", unit = 1000)
+        val stakes = listOf(1000, 2000, 3000, 5000, 8000, 13000, 21000, 34000)
+        val lost = stakes.mapIndexed { i, v -> s("$i", i.toLong(), v, false) }
+        val run = FibBrake.runs(lost, listOf(cfg), FibBrake.DEFAULT).single()
+        assertEquals(9, run.level)
+        assertEquals(87000.0, run.inside, 0.01)
+        assertEquals(55000L, run.next)
+        assertTrue(run.stops)
+        assertFalse(FibBrake.runs(lost, listOf(cfg), 0).single().stops)
+        val waiting = FibBrake.runs(lost.dropLast(1) + s("x", 99, 34000, null), listOf(cfg), 50000).single()
+        assertTrue(waiting.waiting && waiting.stops)
+        assertEquals(87000.0, waiting.inside, 0.01)
+        assertTrue(FibBrake.runs(emptyList(), listOf(cfg), 50000).isEmpty())
+        assertFalse(FibBrake.over(50000, 50000))
+    }
 }
