@@ -30,6 +30,8 @@ object FibReminder {
             val st = FibSeries.replay(slips, cfg)
             if (st.pending != null || st.level <= 1) continue
             val adv = FibSeries.advice(st, cfg, null)
+            // A fék fölött nem buzdít a következő tétre
+            if (com.example.tippscores.domain.FibBrake.over(adv.stake.toLong(), FibStore(app).brake())) continue
             val next = (if (adv.recovery) "legalább " else "") + FibSeries.money(adv.stake.toDouble())
             NotificationHelper.showReminderNotification(
                 app, 9800 + (cfg.label.hashCode() and 0xFFF),
