@@ -209,7 +209,7 @@ object MatchPredictor {
         awayLambda *= RestDays.factor(input.awayRestDays)
 
         // Egymás elleni gólkülönbség: legfeljebb ±6% módosítás
-        val meetings = input.headToHead.mapNotNull { goalDifferenceForHome(it, input.homeTeam) }.take(8)
+        val meetings = Meetings.of(input.headToHead, input.homeTeam, input.awayTeam).map { it.home - it.away }.take(8)
         val usedH2h = meetings.size >= 3
         if (usedH2h) {
             val tilt = (meetings.average() * 0.04).coerceIn(-0.06, 0.06)
@@ -400,12 +400,6 @@ object MatchPredictor {
             result[k] = exp(-lambda) * lambda.pow(k) / factorial
         }
         return result
-    }
-
-    private fun goalDifferenceForHome(match: HeadToHeadMatch, homeTeam: String): Int? {
-        val hs = match.homeScore.trim().toIntOrNull() ?: return null
-        val aws = match.awayScore.trim().toIntOrNull() ?: return null
-        return if (sameName(match.homeTeam, homeTeam)) hs - aws else aws - hs
     }
 
     private fun sameTeam(row: StandingRow, name: String, id: String?): Boolean {

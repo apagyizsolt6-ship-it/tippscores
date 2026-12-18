@@ -103,7 +103,7 @@ object MatchPreviewText {
         val played = h2h.mapNotNull { m ->
             val hs = m.homeScore.trim().toIntOrNull() ?: return@mapNotNull null
             val aws = m.awayScore.trim().toIntOrNull() ?: return@mapNotNull null
-            val homeIsFirst = sameName(m.homeTeam, homeRaw)
+            val homeIsFirst = Meetings.sameSides(m, homeRaw, awayRaw) ?: return@mapNotNull null
             val ours = if (homeIsFirst) hs else aws
             val theirs = if (homeIsFirst) aws else hs
             Triple(ours, theirs, hs + aws)
