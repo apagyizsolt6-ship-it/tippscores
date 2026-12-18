@@ -253,7 +253,8 @@ internal fun MatchIntroBar(state: OddsBoardState, odds: OddsInfo?, onPick: () ->
                             state.multi = false
                             state.together = null
                             state.picks.clear()
-                            state.picks.add(c)
+                            // Szorzó nélkül a beírás nyílik meg
+                            if (state.odd(c) == null) state.asking = c else state.picks.add(c)
                             state.tab = BoardTab.MAIN
                             onPick()
                         }.padding(vertical = 10.dp),
@@ -262,7 +263,7 @@ internal fun MatchIntroBar(state: OddsBoardState, odds: OddsInfo?, onPick: () ->
                         Text(listOf("Hazai", "X", "Vendég")[i], color = ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                         Spacer(Modifier.width(7.dp))
                         Text(
-                            state.odd(c)?.let { String.format(Locale("hu", "HU"), "%.2f", it) } ?: "–", color = ink, fontSize = 20.sp, fontWeight = FontWeight.Black, maxLines = 1
+                            state.odd(c)?.let { String.format(Locale("hu", "HU"), "%.2f", it) } ?: "+", color = ink, fontSize = 20.sp, fontWeight = FontWeight.Black, maxLines = 1
                         )
                     }
                 }

@@ -63,7 +63,7 @@ private fun sortedLines(a: Set<String>, b: Set<String>): List<String> =
 
 // ---------------------------------------------------------------- a szolgáltató piacainak felismerése
 
-private enum class TmK { RESULT, SPREAD, EURO, TOTALS, BTTS, RES_TOT, RES_BTTS, BTTS_TOT, DC, DNB, ODDEVEN, CORRECT, HTFT, TEAMTOT, CORNERS, CARDS }
+private enum class TmK { RESULT, SPREAD, EURO, TOTALS, BTTS, RES_TOT, RES_BTTS, BTTS_TOT, DC, DNB, ODDEVEN, CORRECT, HTFT, RANGE, TEAMTOT, CORNERS, CARDS }
 
 private class TmKind(val k: TmK, val half: Boolean, val team: String? = null, val second: Boolean = false)
 
@@ -97,6 +97,7 @@ private fun kindOf(rawName: String): TmKind? {
         n == "draw no bet" || n == "dnb" -> TmK.DNB
         n == "odd/even" || n == "odd even" -> TmK.ODDEVEN
         n == "correct score" -> TmK.CORRECT
+        Regex("(total )?goals? (range|bands?)|multi ?goals?|number of goals").matches(n) -> TmK.RANGE
         n.startsWith("half time/full time") || n == "ht/ft" || n == "halftime/fulltime" -> TmK.HTFT
         n.contains("corner") && n.contains("total") && !n.contains("team") && !half -> TmK.CORNERS
         (n.contains("booking") || n.contains("card")) && n.contains("total") && !n.contains("team") && !half -> TmK.CARDS
@@ -121,6 +122,7 @@ private fun huTitle(kind: TmKind, line: String? = null): String {
         TmK.ODDEVEN -> "Páros / páratlan gólszám"
         TmK.CORRECT -> "Pontos eredmény"
         TmK.HTFT -> "Félidő / végeredmény"
+        TmK.RANGE -> "Gólszám sávokban"
         TmK.TEAMTOT -> when (kind.team) {
             "Hazai" -> "Hazai csapat gólszáma"
             "Vendég" -> "Vendég csapat gólszáma"
@@ -262,6 +264,10 @@ private fun mapRow(kind: TmKind, line: String?, key: String): TmMapped? {
         TmK.CORRECT -> {
             val m = Regex("^(\\d{1,2})\\D(\\d{1,2})$").matchEntire(key) ?: return null
             single(BetMarkets.scorePart(m.groupValues[1].toInt(), m.groupValues[2].toInt()), m.groupValues[1] + ":" + m.groupValues[2])
+        }
+        TmK.RANGE -> {
+            val m = Regex("^(\\d)(?:\\s*-\\s*(\\d)|\\s*\\+)(?: goals?)?$").matchEntire(key.trim()) ?: return null
+            single(BetMarkets.rangePart(m.groupValues[1].toInt(), m.groupValues[2].toIntOrNull()), key.trim().substringBefore(" ") + " gól")
         }
         TmK.HTFT -> {
             if (parts.size != 2) return null

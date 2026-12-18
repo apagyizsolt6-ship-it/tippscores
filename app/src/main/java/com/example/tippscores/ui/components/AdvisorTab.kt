@@ -128,6 +128,7 @@ fun AdvisorTab(
         matches.filter { !it.leagueId.isNullOrBlank() && ListFilter.isUpcoming(it) }
             .map { it.id }.sorted().joinToString(",")
     }
+    val byId = remember(matches) { matches.associateBy { it.id } }
     // Az eredmény nem kulcsolt: kulcsváltáskor a régi lista látszik, amíg az új elkészül
     var result by remember { mutableStateOf(AdvisorService.lastResult) }
     var loading by remember { mutableStateOf(false) }
@@ -481,34 +482,30 @@ fun AdvisorTab(
                         .drawBehind { drawRect(accent, size = Size(4.dp.toPx(), size.height)) }
                 ) {
                     Column(modifier = Modifier.padding(start = 18.dp, top = 14.dp, end = 14.dp, bottom = 14.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                (if (head.top5) "⭐ " else "") + head.leagueLabel,
-                                modifier = Modifier.weight(1f),
-                                color = colors.tertiaryText,
-                                fontSize = 10.sp,
-                                maxLines = 1
-                            )
-                            Text(head.status, color = colors.secondaryText, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
+                        val odd = remember(head.fullKey, tick) { advAutoOdd(context, head) }
+                        val onDraft = remember(head.fullKey, slipVersion) {
+                            head.slipMarket != null && SlipStore(context).isInDraft(head.matchId, head.slipMarket, head.slipOutcome.orEmpty())
                         }
-                        Text("${TeamNames.display(head.home)} – ${TeamNames.display(head.away)}", color = colors.primaryText, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                        if (advice.expHome > 0.0 && advice.expAway > 0.0) {
-                            Text(
-                                "⚽ Várható gólok: ${advDecimal(advice.expHome)} – ${advDecimal(advice.expAway)}",
-                                color = colors.tertiaryText, fontSize = 10.sp
-                            )
+                        val showHead = head.fullKey in expanded
+                        TipFace(
+                            match = byId[head.matchId], title = TeamNames.fix(head.label),
+                            sub = "${TeamNames.display(head.home)}–${TeamNames.display(head.away)}, ${head.status}, ${head.leagueLabel}",
+                            price = odd, onSlip = onDraft, onPrice = if (head.slipMarket != null) ({ requestSlip(head) }) else null, chance = head.prob,
+                            why = com.example.tippscores.domain.TipWhy.line(head.reasons),
+                            tag = "${head.conviction.label}, ${head.tier.label.lowercase()}, ${advOdds(head.fairOdds)} fölött éri meg",
+                            tagColor = accent
+                        )
+                        TipMore(showHead) { expanded = if (showHead) expanded - head.fullKey else expanded + head.fullKey }
+                        if (showHead) {
+                            if (advice.expHome > 0.0 && advice.expAway > 0.0) {
+                                Text("Várható gólok: ${advDecimal(advice.expHome)} – ${advDecimal(advice.expAway)}", color = colors.secondaryText, fontSize = 13.sp)
+                            }
+                            AdvForm(head.home, head.away, colors)
+                            sidelined[head.matchId]?.let {
+                                Text("🩹 $it", color = AdvWarn, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
+                            }
+                            PickDetail(head, colors, { proTarget = head }) { requestSlip(head) }
                         }
-
-                        AdvForm(head.home, head.away, colors)
-                        sidelined[head.matchId]?.let {
-                            Text("🩹 $it", color = AdvWarn, fontSize = 10.sp, modifier = Modifier.padding(top = 2.dp))
-                        }
-
-                        Spacer(Modifier.height(10.dp))
-                        PickRow(head, true, head.fullKey in expanded, colors) {
-                            expanded = if (head.fullKey in expanded) expanded - head.fullKey else expanded + head.fullKey
-                        }
-                        if (head.fullKey in expanded) PickDetail(head, colors, { proTarget = head }) { requestSlip(head) }
                         if ((factors[head.group.key] ?: 1.0) < 0.97) {
                             Text(
                                 "⚠ Ebben a piacban (${head.group.label}) a modell a saját mérésed szerint eddig a vártnál ritkábban talált.",
@@ -834,12 +831,12 @@ private fun PickRow(p: AdvisorPick, big: Boolean, open: Boolean, colors: AppColo
 @Composable
 private fun PickDetail(p: AdvisorPick, colors: AppColorScheme, onPro: () -> Unit, onSlip: () -> Unit) {
     Column(modifier = Modifier.padding(start = 4.dp, top = 6.dp)) {
-        p.detail?.let { Text(it, color = colors.secondaryText, fontSize = 10.sp) }
-        p.reasons.forEach { Text("• $it", color = colors.secondaryText, fontSize = 10.sp) }
-        Text("Adatminőség: ${p.quality}/100 • bizalom: ${p.confidence}/100", color = colors.tertiaryText, fontSize = 10.sp)
+        p.detail?.let { Text(it, color = colors.secondaryText, fontSize = 13.sp) }
+        p.reasons.forEach { Text("• $it", color = colors.secondaryText, fontSize = 13.sp) }
+        Text("Adatminőség: ${p.quality}/100 • bizalom: ${p.confidence}/100", color = colors.tertiaryText, fontSize = 13.sp)
         Text(
             "A reális szorzó " + advOdds(p.fairOdds) + ": ha az irodánál ennél magasabbat látsz, a modell szerint megéri.",
-            color = colors.tertiaryText, fontSize = 10.sp
+            color = colors.tertiaryText, fontSize = 13.sp
         )
         Spacer(Modifier.height(6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -853,7 +850,7 @@ private fun PickDetail(p: AdvisorPick, colors: AppColorScheme, onPro: () -> Unit
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                     color = colors.primaryText,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 11.sp
+                    fontSize = 13.sp
                 )
             }
         if (p.slipMarket != null) {
@@ -867,7 +864,7 @@ private fun PickDetail(p: AdvisorPick, colors: AppColorScheme, onPro: () -> Unit
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                     color = Color.White,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 11.sp
+                    fontSize = 13.sp
                 )
             }
         }

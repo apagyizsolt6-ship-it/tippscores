@@ -210,7 +210,10 @@ internal fun OddsBoardView(state: OddsBoardState, odds: OddsInfo?, loading: Bool
     val countSections = remember(board, counts, lam) {
         val model = if (lam != null) BetMarkets.modelMarkets(lam.home, lam.away, counts)
             .filter { marketSection(it.title).let { s -> s == "Szögletek" || s == "Büntetőlapok" } } else emptyList()
-        OddsBoard.withModel(board?.counts.orEmpty(), model)
+        // Amire a modellnek van sora, ott az üres „+” sorok feleslegesek
+        val kinds = model.map { marketSection(it.title) }.toSet()
+        val own = board?.counts.orEmpty().filter { board?.empty != true || marketSection(it.title) !in kinds }
+        OddsBoard.withModel(own, model)
     }
 
     Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(tone.page).padding(horizontal = 12.dp, vertical = 10.dp)) {
@@ -253,8 +256,8 @@ internal fun OddsBoardView(state: OddsBoardState, odds: OddsInfo?, loading: Bool
         if (board == null || (board.empty && loading)) {
             Note("Szorzók betöltése…", tone)
         } else {
-            if (board.empty && tab == BoardTab.MAIN) {
-                Note("Ehhez a meccshez most egyik iroda sem ad szorzót. A Végeredmény és a Szöglet, lap fülön kézzel is beírhatod.", tone)
+            if (board.empty && tab != BoardTab.SCORE && tab != BoardTab.COUNTS) {
+                Note("Ehhez a meccshez most egyik iroda sem ad szorzót. Koppints egy „+” jelre, és írd be, amit az irodádnál látsz.", tone)
             }
             when (tab) {
                 BoardTab.MAIN -> MainTab(state, board, tone)
@@ -262,7 +265,7 @@ internal fun OddsBoardView(state: OddsBoardState, odds: OddsInfo?, loading: Bool
                 BoardTab.HALF -> board.half.forEach { Section(state, it, tone) }
                 BoardTab.HANDICAP -> board.handicap.forEach { Section(state, it, tone) }
                 BoardTab.COUNTS -> {
-                    Note("Ahol nincs szorzó, ott az esélyt látod. Koppints rá, és beírhatod a szorzót.", tone)
+                    Note("Ahol nincs szorzó, ott az esélyt vagy egy „+” jelet látsz. Koppints rá, és beírhatod a szorzót.", tone)
                     countSections.forEach { Section(state, it, tone) }
                 }
                 BoardTab.MORE -> {
@@ -308,7 +311,7 @@ private fun MainTab(state: OddsBoardState, board: OddsBoard, tone: Tone) {
     val context = LocalContext.current
     val (home, away) = teamColors(match)
     if (board.result.size == 3) {
-        val chances = OddsBoard.chances(board.result.map { it.odd(state.book) })
+        val chances = OddsBoard.chances(board.result.map { state.odd(it) })
         val move = remember(match.id) { moveText(context, match) }
         Title("Ki nyer?", move.orEmpty(), tone, first = true)
         if (chances != null) {
@@ -326,7 +329,7 @@ private fun MainTab(state: OddsBoardState, board: OddsBoard, tone: Tone) {
             board.result.forEachIndexed { i, c ->
                 Cell(state, c, tone, Modifier.weight(1f).height(84.dp)) { ink ->
                     Text(c.label + (chances?.let { " " + pct(it[i]) } ?: ""), color = ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                    Text(state.odd(c)?.let { show(it) } ?: "–", color = ink, fontSize = 27.sp, lineHeight = 32.sp, fontWeight = FontWeight.Black, maxLines = 1)
+                    Text(state.odd(c)?.let { show(it) } ?: "+", color = ink, fontSize = 27.sp, lineHeight = 32.sp, fontWeight = FontWeight.Black, maxLines = 1)
                     if (board.books.size > 1) Text(rival(state, c), color = ink, fontSize = 12.sp, maxLines = 1)
                 }
             }
@@ -334,7 +337,7 @@ private fun MainTab(state: OddsBoardState, board: OddsBoard, tone: Tone) {
     }
     if (board.goals.isNotEmpty()) {
         var all by remember(match.id) { mutableStateOf(false) }
-        val main = board.goals.filter { it.line in setOf("1,5", "2,5", "3,5", "4,5") }
+        val main = board.goals.filter { it.line in setOf("1,5", "2,5", "3,5", "4,5", "5,5") }
         val shown = if (all || main.isEmpty()) board.goals else main
         Title("Hány gól lesz?", OddsBoard.tightest(board.goals, state.book)?.let { "a $it a legszorosabb" }.orEmpty(), tone)
         Pairs(state, shown, tone)
@@ -344,6 +347,8 @@ private fun MainTab(state: OddsBoardState, board: OddsBoard, tone: Tone) {
             )
         }
     }
+    Title("Gólszám", "összesen a meccsen", tone)
+    Cells(state, board.ranges, 4, tone, stacked = true)
     if (board.both.isNotEmpty()) {
         Title("Mindkét csapat szerez gólt", "", tone)
         Cells(state, board.both, 2, tone)
@@ -481,15 +486,15 @@ private fun Pairs(state: OddsBoardState, pairs: List<BoardPair>, tone: Tone) {
 }
 
 @Composable
-private fun Cells(state: OddsBoardState, cells: List<BoardCell>, wide: Int, tone: Tone) {
+private fun Cells(state: OddsBoardState, cells: List<BoardCell>, wide: Int, tone: Tone, stacked: Boolean = false) {
     cells.chunked(wide).forEach { line ->
         Row(modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             line.forEach { c ->
-                val long = c.label.length > 9
+                val long = stacked || c.label.length > 9
                 Cell(state, c, tone, Modifier.weight(1f).height(if (long) 58.dp else 48.dp)) { ink ->
                     if (long) {
                         Text(
-                            c.label, color = ink, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+                            c.label, color = ink, fontSize = if (stacked) 15.sp else 13.sp, lineHeight = if (stacked) 18.sp else 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
                             maxLines = 2, overflow = TextOverflow.Ellipsis
                         )
                         Price(state, c, ink, 18)
@@ -520,7 +525,7 @@ private fun Price(state: OddsBoardState, c: BoardCell, ink: Color, size: Int) {
         }
     } else if (v != null) Text(show(v), color = ink, fontSize = size.sp, fontWeight = FontWeight.Black, maxLines = 1)
     else Text(
-        c.model?.let { pct(it) + " esély" } ?: if (c.market == null) "–" else "+", color = ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1
+        c.model?.let { pct(it) + " esély" } ?: if (c.market == null) "–" else "+", color = ink, fontSize = if (c.model == null && c.market != null) size.sp else 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1
     )
 }
 

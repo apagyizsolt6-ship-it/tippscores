@@ -320,6 +320,10 @@ private val MANUAL_MARKETS = listOf(
         marketFn = { line -> com.example.tippscores.domain.BetMarkets.LINE_PREFIX + line },
         outcomesFn = { line -> overUnder(line, "Gól") }
     ),
+    fixedMarket(
+        "Gólsáv", com.example.tippscores.domain.BetMarkets.PART_SINGLE,
+        com.example.tippscores.domain.BetMarkets.RANGES.map { it.removePrefix("Gólszám: ") to it }
+    ),
     ManualMarket(
         "Szögletek",
         lines = listOf("6,5", "7,5", "8,5", "9,5", "10,5", "11,5", "12,5", "13,5"), defaultLine = 3,

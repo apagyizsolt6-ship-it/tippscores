@@ -75,9 +75,12 @@ internal class OddsBoard(
     val books: List<Book>,
     val result: List<BoardCell>, val goals: List<BoardPair>, val both: List<BoardCell>, val double: List<BoardCell>,
     val half: List<BoardSection>, val handicap: List<BoardSection>, val counts: List<BoardSection>, val more: List<BoardSection>,
-    private val scores: List<CorrectScore.Source>
+    private val scores: List<CorrectScore.Source>,
+    /** Egyik iroda sem ad szorzót; a piacok kézi beírásra várnak. */
+    val empty: Boolean,
+    /** Gólszám sávokban: 0–1, 2–3, 4–5, 6+. */
+    val ranges: List<BoardCell>
 ) {
-    val empty get() = result.isEmpty() && goals.isEmpty() && both.isEmpty()
 
     fun scoreSource(book: Book): CorrectScore.Source? = when (book) {
         Book.PRO -> scores.firstOrNull { it.name == "TippmixPRO" }
@@ -95,7 +98,7 @@ internal class OddsBoard(
         c.market == BetMarkets.BUILDER && c.odd(book) != null && BetMarkets.parts(c.outcome.orEmpty()).toSet() == parts.toSet()
     }
 
-    fun all(): List<BoardCell> = result + goals.flatMap { listOfNotNull(it.over, it.under) } + both + double +
+    fun all(): List<BoardCell> = result + goals.flatMap { listOfNotNull(it.over, it.under) } + ranges + both + double +
         (half + handicap + counts + more).flatMap { it.cells }
 
     companion object {
@@ -148,8 +151,21 @@ internal class OddsBoard(
                 own.pro?.isEmpty == false -> listOf(Book.PRO)
                 else -> listOf(Book.TIPPMIX)
             }
+            val lines = BoardSection("", goals).pairs
+            // Szorzó nélküli meccs: minden piac „+” jellel. Ha csak egy fő piac hiányzik, azt az egyet pótoljuk.
+            // A hiányzó alapvonalak (0,5–5,5) is beírhatók
+            val filled = (lines + OddsBlank.goals.filter { b -> lines.none { it.line == b.line } }).sortedBy { it.line.replace(',', '.').toDoubleOrNull() ?: 0.0 }
+            val priced = more.flatMap { it.cells }.filter { it.outcome in BetMarkets.RANGES }.associateBy { it.outcome }
+            val ranges = OddsBlank.ranges.map { c -> priced[c.outcome]?.let { BoardCell(c.market, c.outcome, c.label, it.pro, it.tippmix, it.other) } ?: c }
+            // A négy sáv külön helyen látszik, ezért a „Több” fülről kimarad
+            val rest = more.map { s -> BoardSection(s.title, s.cells.filter { it.outcome !in BetMarkets.RANGES }) }.filter { it.cells.isNotEmpty() }
+            val none = result.isEmpty() && lines.isEmpty() && both.isEmpty()
             return OddsBoard(
-                books, result, BoardSection("", goals).pairs, both, double, half, handicap, counts, more, correctScoreSources(odds, tm)
+                books, result.ifEmpty { OddsBlank.result }, filled, both.ifEmpty { OddsBlank.both },
+                double.ifEmpty { OddsBlank.double },
+                if (none) half.ifEmpty { OddsBlank.half } else half, if (none) handicap.ifEmpty { OddsBlank.handicap } else handicap,
+                if (none) counts.ifEmpty { OddsBlank.counts } else counts, if (none) rest.ifEmpty { OddsBlank.more } else rest,
+                correctScoreSources(odds, tm), none, ranges
             )
         }
 

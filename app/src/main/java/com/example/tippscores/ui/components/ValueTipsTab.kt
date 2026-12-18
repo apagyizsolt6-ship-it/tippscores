@@ -84,6 +84,7 @@ fun ValueTipsTab(
     val viewStore = remember { com.example.tippscores.data.local.ValueFilterViews(context) }
     var views by remember { mutableStateOf(viewStore.all()) }
 
+    val byId = remember(matches) { matches.associateBy { it.id } }
     val cacheKey = remember(matches) { matches.map { it.id }.sorted().joinToString(",") }
 
     var scan by remember(cacheKey) { mutableStateOf(ValueScanService.cached(matches)) }
@@ -321,6 +322,7 @@ fun ValueTipsTab(
                 items(shown, key = { "${it.matchId}-${it.market}-${it.outcome}" }) { tip ->
                     ValueTipCard(
                         tip = tip,
+                        match = byId[tip.matchId],
                         slipVersion = slipVersion,
                         slipStore = slipStore,
                         onSlipChanged = onSlipChanged
@@ -350,6 +352,7 @@ fun ValueTipsTab(
                     ) { tip ->
                         ValueTipCard(
                             tip = tip,
+                            match = byId[tip.matchId],
                             slipVersion = slipVersion,
                             slipStore = slipStore,
                             onSlipChanged = onSlipChanged
@@ -765,6 +768,7 @@ private fun TipSummary(tips: List<ValueTip>, shown: Int, suspicious: Int) {
 @Composable
 private fun ValueTipCard(
     tip: ValueTip,
+    match: Match?,
     slipVersion: Int,
     slipStore: SlipStore,
     onSlipChanged: () -> Unit
@@ -786,6 +790,17 @@ private fun ValueTipCard(
 
     val outcomeText = tip.pickText(TeamNames.display(tip.homeTeam), TeamNames.display(tip.awayTeam))
 
+    fun toggle() {
+        if (onSlip) slipStore.removeFromDraft(tip.matchId)
+        else slipStore.addToDraft(
+            SlipLeg(
+                matchId = tip.matchId, homeTeam = tip.homeTeam, awayTeam = tip.awayTeam, leagueName = tip.leagueName, market = tip.market, outcome = tip.outcome,
+                odd = tip.odd, modelProb = tip.modelProb, marketProb = tip.marketProb, allOdds = tip.marketOdds
+            )
+        )
+        onSlipChanged()
+    }
+
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
@@ -798,81 +813,29 @@ private fun ValueTipCard(
                 .tierStripe(tierColor)
                 .padding(start = 17.dp, top = 14.dp, end = 14.dp, bottom = 14.dp)
         ) {
-            Text(
-                "${TeamNames.display(tip.homeTeam)} – ${TeamNames.display(tip.awayTeam)}",
-                color = colors.primaryText,
-                fontWeight = FontWeight.Bold,
-                fontSize = 13.sp
+            TipFace(
+                match = match, title = outcomeText,
+                sub = "${TeamNames.display(tip.homeTeam)}–${TeamNames.display(tip.awayTeam)}, ${tip.kickoff}, ${tip.leagueName}",
+                price = tip.odd, onSlip = onSlip, onPrice = if (tip.tier == ValueTier.SUSPICIOUS) null else ({ toggle() }),
+                chance = tip.blendedProb, why = com.example.tippscores.domain.TipWhy.line(tip.reasons),
+                tag = "${tip.tier.label} megbízhatóság (${tip.confidence}/100), várható haszon +${(tip.edge * 100).roundToInt()}%" + (tip.bookmaker?.let { ", $it" } ?: ""),
+                tagColor = tierColor
             )
-            Text(
-                "${tip.leagueName}  •  ${tip.kickoff}" + if (tip.enriched) "  •  🔬 forma + egymás elleni" else "",
-                color = colors.tertiaryText,
-                fontSize = 10.sp
-            )
-
-            Spacer(Modifier.height(8.dp))
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    outcomeText,
-                    modifier = Modifier.weight(1f),
-                    color = colors.primaryText,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 13.sp
-                )
-                Surface(shape = RoundedCornerShape(10.dp), color = tierColor) {
-                    Text(
-                        "+${(tip.edge * 100).roundToInt()}%",
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(6.dp))
-
-            // Megbízhatósági mérő
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "${tip.tier.label} megbízhatóság",
-                    color = tierColor,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 11.sp
-                )
-                Spacer(Modifier.width(8.dp))
-                TipsRevealBar(
-                    fraction = tip.confidence.coerceIn(3, 100) / 100f,
-                    color = tierColor,
-                    track = colors.chipBackground,
-                    key = "vt-${tip.matchId}-${tip.market}-${tip.outcome}",
-                    modifier = Modifier.weight(1f)
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    "${tip.confidence}/100",
-                    color = colors.secondaryText,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 11.sp
-                )
-            }
-
-            Spacer(Modifier.height(6.dp))
-
+            TipMore(expanded) { expanded = !expanded }
+            if (expanded) {
             Text(
                 "Szorzó ${String.format(Locale.US, "%.2f", tip.odd)}" +
                     (tip.bookmaker?.let { " ($it)" } ?: "") +
                     "   •   medián ${String.format(Locale.US, "%.2f", tip.consensusOdd)}" +
                     " (${tip.bookmakerCount} iroda)",
                 color = colors.secondaryText,
-                fontSize = 11.sp
+                fontSize = 13.sp
             )
             Text(
                 "Esély: modell ${pct(tip.rawModelProb)} → korrigált ${pct(tip.modelProb)}" +
                     "   •   piac ${pct(tip.marketProb)}",
                 color = colors.secondaryText,
-                fontSize = 11.sp
+                fontSize = 13.sp
             )
             tip.marketMove?.let { move ->
                 val percent = (kotlin.math.abs(move) * 100).roundToInt()
@@ -882,28 +845,17 @@ private fun ValueTipCard(
                         else "📈 A szorzó $percent%-ot emelkedett, mióta látjuk",
                         color = if (move < 0) Good else Warn,
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = 10.sp
+                        fontSize = 13.sp
                     )
                 }
             }
 
-            Text(
-                if (expanded) "▲ Részletek elrejtése" else "▼ Miért ez a pontszám?",
-                modifier = Modifier
-                    .clickable { expanded = !expanded }
-                    .padding(top = 6.dp, bottom = 2.dp),
-                color = Accent,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 11.sp
-            )
-
-            if (expanded) {
                 tip.reasons.forEach { reason ->
                     Text(
                         reason,
                         modifier = Modifier.padding(top = 2.dp),
                         color = if (reason.startsWith("⚠")) Warn else colors.secondaryText,
-                        fontSize = 10.sp
+                        fontSize = 13.sp
                     )
                 }
 
@@ -912,19 +864,19 @@ private fun ValueTipCard(
                     "Az érték forrása: szorzó-különbség ${signedPct(tip.priceEdge)}, " +
                         "modell ${signedPct(tip.modelEdge)}.",
                     color = colors.secondaryText,
-                    fontSize = 10.sp
+                    fontSize = 13.sp
                 )
                 Text(
                     "Igazságos szorzó a becsült esélyhez: ${String.format(Locale.US, "%.2f", tip.fairOdd)}",
                     color = colors.secondaryText,
-                    fontSize = 10.sp
+                    fontSize = 13.sp
                 )
                 tip.absenceNote?.let { note ->
                     Text(
                         "🩹 Hiányzók – $note",
                         modifier = Modifier.padding(top = 2.dp),
                         color = if (tip.backedAbsence >= 2.5) Warn else colors.secondaryText,
-                        fontSize = 10.sp
+                        fontSize = 13.sp
                     )
                 }
                 if (tip.marketGoals > 0.0) {
@@ -932,7 +884,7 @@ private fun ValueTipCard(
                         "Várt gólszám: modell ${String.format(Locale.US, "%.1f", tip.modelGoals)}, " +
                             "piac ${String.format(Locale.US, "%.1f", tip.marketGoals)}",
                         color = colors.secondaryText,
-                        fontSize = 10.sp
+                        fontSize = 13.sp
                     )
                 }
 
@@ -944,16 +896,14 @@ private fun ValueTipCard(
                         modifier = Modifier.padding(top = 2.dp),
                         color = colors.primaryText,
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = 10.sp
+                        fontSize = 13.sp
                     )
                 }
-            }
-
             Text(
                 "A + érték a várható hozam 1 egység tétre, a korrigált (a piac felé húzott) esélyekkel számolva.",
                 modifier = Modifier.padding(top = 4.dp),
                 color = colors.tertiaryText,
-                fontSize = 9.sp
+                fontSize = 12.sp
             )
 
             if (tip.tier != ValueTier.SUSPICIOUS) {
@@ -961,50 +911,7 @@ private fun ValueTipCard(
                 StakeHint(tip)
                 Spacer(Modifier.height(6.dp))
                 WatchRow(tip)
-                Spacer(Modifier.height(6.dp))
-
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .bounceClickable {
-                            if (onSlip) {
-                                slipStore.removeFromDraft(tip.matchId)
-                            } else {
-                                slipStore.addToDraft(
-                                    SlipLeg(
-                                        matchId = tip.matchId,
-                                        homeTeam = tip.homeTeam,
-                                        awayTeam = tip.awayTeam,
-                                        leagueName = tip.leagueName,
-                                        market = tip.market,
-                                        outcome = tip.outcome,
-                                        odd = tip.odd,
-                                        modelProb = tip.modelProb,
-                                        marketProb = tip.marketProb,
-                                    allOdds = tip.marketOdds
-                                    )
-                                )
-                            }
-                            onSlipChanged()
-                        },
-                    shape = RoundedCornerShape(10.dp),
-                    color = androidx.compose.animation.animateColorAsState(
-                        if (onSlip) colors.statusChipBackground else Accent,
-                        androidx.compose.animation.core.tween(220),
-                        label = "slipBtn"
-                    ).value
-                ) {
-                    Text(
-                        if (onSlip) "✓ Szelvényen (koppints az eltávolításhoz)" else "+ Szelvényhez",
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 9.dp),
-                        color = if (onSlip) colors.secondaryText else Color.White,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp,
-                        textAlign = TextAlign.Center
-                    )
-                }
+            }
             }
         }
     }

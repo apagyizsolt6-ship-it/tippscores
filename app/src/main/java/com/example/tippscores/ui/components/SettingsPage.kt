@@ -395,10 +395,15 @@ private fun settingsBook(
     b.add("Téma", "világos sötét mód telefon szerint") { ThemePicker(ThemeSettings.mode) { ThemeSettings.updateMode(it) } }
 
     b.at(SettingTopic.LOOK, "Az app külseje")
-    b.add("Stílus", "kártyás klasszikus főképernyő kinézet") {
-        SettingChoiceRow("Stílus", "", listOf("Kártyás", "Klasszikus"), if (card) 0 else 1) {
-            CardHomeSettings.updateStyle(context, if (it == 0) CardHomeSettings.STYLE_CARD else CardHomeSettings.STYLE_CLASSIC)
-        }
+    b.add("Stílus", "új kártyás klasszikus főképernyő kinézet") {
+        val styles = listOf(CardHomeSettings.STYLE_NEW, CardHomeSettings.STYLE_CARD, CardHomeSettings.STYLE_CLASSIC)
+        SettingChoiceRow(
+            "Stílus", when (CardHomeSettings.style) {
+                CardHomeSettings.STYLE_NEW -> "Ma oldal csapatszínekkel, Meccsek bajnokságonként, új alsó sáv"
+                CardHomeSettings.STYLE_CARD -> "Egy folyamatos lista fülekkel, választható színekkel"
+                else -> "Az eredeti lista bajnokságonként"
+            }, listOf("Új", "Kártyás", "Klasszikus"), styles.indexOf(CardHomeSettings.style)
+        ) { CardHomeSettings.updateStyle(context, styles[it]) }
     }
     b.add("Betűméret", "kicsi normál nagy") {
         val scales = ThemeSettings.FONT_SCALES
@@ -418,7 +423,7 @@ private fun settingsBook(
     if (card) {
         b.held("Csapatlogók a listában", "Logó a csapatnevek mellett", CardHomeSettings.showLogos, words = "címer") { CardHomeSettings.updateLogos(context, it) }
         b.held("Tömör meccslista", "Több meccs fér egy képernyőre", CardHomeSettings.compact, words = "kompakt sűrű") { CardHomeSettings.updateCompact(context, it) }
-    } else {
+    } else if (!CardHomeSettings.isNew) {
         b.held("Szorzók a sorokban", "1, X és 2 a meccs mellett", showOdds) {
             ListViewPrefs.setShowOdds(context, it)
             onShowOdds(it)

@@ -144,6 +144,7 @@ fun DailyTipsTab(
     var notifyOn by remember { mutableStateOf(prefs.dailyTipsNotify) }
     var expanded by remember { mutableStateOf(setOf<String>()) }
 
+    val byId = remember(matches) { matches.associateBy { it.id } }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     // Csak a még nem kezdődött meccsek azonosítói: az élő frissítés ne indítsa újra a számítást
@@ -311,6 +312,10 @@ fun DailyTipsTab(
                 val open = tip.key in expanded
                 DtTipCard(
                     tip = tip,
+                    match = byId[tip.pick.matchId],
+                    onDraft = remember(tip.key, slipVersion) {
+                        com.example.tippscores.data.local.SlipStore(context).isInDraft(tip.pick.matchId, tip.pick.slipMarket.orEmpty(), tip.pick.slipOutcome.orEmpty())
+                    },
                     isNew = tip.key in (v.newKeys),
                     open = open,
                     onToggle = { expanded = if (open) expanded - tip.key else expanded + tip.key },
@@ -621,7 +626,7 @@ private fun DtActionButton(text: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun DtTipCard(tip: DtTip, isNew: Boolean, open: Boolean, onToggle: () -> Unit, onSlip: () -> Unit) {
+private fun DtTipCard(tip: DtTip, match: Match?, onDraft: Boolean, isNew: Boolean, open: Boolean, onToggle: () -> Unit, onSlip: () -> Unit) {
     val colors = LocalAppColors.current
     val p = tip.pick
     val time = p.status.trim().takeIf { DtTimeRegex.matches(it) }
@@ -631,55 +636,26 @@ private fun DtTipCard(tip: DtTip, isNew: Boolean, open: Boolean, onToggle: () ->
         QualityTier.WEAK -> colors.tertiaryText
     }
     DtCard {
-        Column(modifier = Modifier.clickable(onClick = onToggle).animateContentSize()) {
-            Row(verticalAlignment = Alignment.Top) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(p.label, color = colors.primaryText, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 2)
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        (if (time != null) "$time • " else "") + TeamNames.display(p.home) + " – " + TeamNames.display(p.away),
-                        color = colors.secondaryText,
-                        fontSize = 11.sp,
-                        maxLines = 1
-                    )
-                }
-                Spacer(Modifier.width(8.dp))
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(dtPct(p.prob), color = colors.primaryText, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                    if (tip.odd != null) {
-                        Text("szorzó " + dtOdd(tip.odd), color = colors.secondaryText, fontSize = 11.sp)
-                    } else if (tip.estOdd != null) {
-                        Text("≈ " + dtOdd(tip.estOdd) + " becsült", color = colors.tertiaryText, fontSize = 11.sp)
-                    }
-                }
-            }
-            Spacer(Modifier.height(6.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.weight(1f)) {
-                    if (tip.valued && tip.ev != null) {
-                        DtPill("Értékes " + dtSigned(tip.ev), DtGood, DtGood.copy(alpha = 0.14f))
-                    } else {
-                        DtPill("Csak esély", colors.secondaryText, colors.chipBackground)
-                    }
-                    if (tip.suspicious) DtPill("eltér a piactól", DtWarn, DtWarn.copy(alpha = 0.14f))
-                    DtPill(p.tier.label, tierColor, tierColor.copy(alpha = 0.14f))
-                    DtPill(p.group.label, colors.secondaryText, colors.chipBackground)
-                    if (isNew) DtPill("új", DtBad, DtBad.copy(alpha = 0.14f))
-                }
-                if (tip.odd != null) {
-                    Spacer(Modifier.width(6.dp))
-                    DtActionButton("Szelvényre", onSlip)
-                }
-            }
+        Column(modifier = Modifier.animateContentSize()) {
+            TipFace(
+                match = match, title = TeamNames.fix(p.label),
+                sub = TeamNames.display(p.home) + "–" + TeamNames.display(p.away) + (time?.let { ", $it" } ?: "") + ", " + p.leagueLabel,
+                price = tip.odd, onSlip = onDraft, onPrice = if (tip.odd != null) onSlip else null, chance = p.prob,
+                why = com.example.tippscores.domain.TipWhy.line(p.reasons),
+                tag = listOfNotNull(
+                    if (isNew) "Új" else null,
+                    if (tip.valued && tip.ev != null) "Értékes, " + dtSigned(tip.ev) + " várható haszon" else "Csak esély, " + (tip.estOdd?.let { "becsült szorzó " + dtOdd(it) } ?: "érték nélkül"),
+                    if (tip.suspicious) "eltér a piactól, óvatosan" else null, p.tier.label.lowercase()
+                ).joinToString(", "),
+                tagColor = if (tip.suspicious) DtWarn else if (tip.valued) DtGood else tierColor
+            )
+            TipMore(open, onToggle)
             if (open) {
-                Spacer(Modifier.height(8.dp))
-                Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(colors.divider))
-                Spacer(Modifier.height(6.dp))
                 Text(
                     "Reális szorzó a modell szerint: " + dtOdd(p.fairOdds) +
                         (if (tip.odd != null) ", a piacon: " + dtOdd(tip.odd) else ", mért szorzó nincs"),
                     color = colors.primaryText,
-                    fontSize = 11.sp
+                    fontSize = 13.sp
                 )
                 if (tip.marketProb != null) {
                     Text(
@@ -687,22 +663,22 @@ private fun DtTipCard(tip: DtTip, isNew: Boolean, open: Boolean, onToggle: () ->
                             (if (tip.ev != null) ". A hozam a kettő átlagából számolt" +
                                 (if (tip.rawEv != null) " (csak a modellel: " + dtSigned(tip.rawEv) + ")" else "") else ""),
                         color = if (tip.suspicious) DtWarn else colors.secondaryText,
-                        fontSize = 11.sp,
-                        lineHeight = 15.sp
+                        fontSize = 13.sp,
+                        lineHeight = 17.sp
                     )
                 }
                 if (tip.estOdd != null) {
                     Text(
                         "A szorzó becsült (az 1X2 szorzókból), mért kétesély-szorzó nincs: értéket nem állítunk.",
                         color = colors.secondaryText,
-                        fontSize = 11.sp,
-                        lineHeight = 15.sp
+                        fontSize = 13.sp,
+                        lineHeight = 17.sp
                     )
                 }
                 p.reasons.take(4).forEach { r ->
-                    Text("• $r", color = colors.secondaryText, fontSize = 11.sp, lineHeight = 15.sp)
+                    Text("• $r", color = colors.secondaryText, fontSize = 13.sp, lineHeight = 17.sp)
                 }
-                if (p.detail != null) Text(p.detail, color = colors.secondaryText, fontSize = 11.sp)
+                if (p.detail != null) Text(p.detail, color = colors.secondaryText, fontSize = 13.sp)
             }
         }
     }
