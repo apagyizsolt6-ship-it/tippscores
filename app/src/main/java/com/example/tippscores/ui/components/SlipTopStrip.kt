@@ -93,7 +93,7 @@ fun SlipTodayClosedRow(count: Int, wins: Int, losses: Int, colors: AppColorSchem
     ) {
         Row(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Lezárt ma · $count szelvény", color = colors.primaryText, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
-            Text("$wins nyert · $losses vesztett", color = StripGood, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text("$wins nyert · $losses vesztett", color = if (wins > losses) StripGood else if (losses > wins) StripBad else colors.secondaryText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             Text("  ▸", color = colors.secondaryText, fontSize = 14.sp)
         }
     }

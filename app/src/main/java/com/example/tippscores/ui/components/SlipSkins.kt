@@ -108,7 +108,9 @@ private class SkLeg(
     val no: Int, val title: String, val market: String, val odd: String,
     val kind: Int, val text: String, val cell: String,
     /** A Csapatszínes stílushoz: a meccs (ha a listában van), és a tipp hétköznapi szövege. */
-    val match: Match? = null, val plain: String = "", val score: String = ""
+    val match: Match? = null, val plain: String = "", val score: String = "",
+    /** Most nyerő, de a következő gól elviszi. */
+    val edge: Boolean = false
 )
 
 private fun skMark(kind: Int): String = when (kind) {
@@ -169,7 +171,8 @@ private fun skLegOf(i: Int, leg: SlipLeg, st: LegNow?, matches: List<Match>): Sk
         cell = score ?: m?.status.orEmpty().ifBlank { "–" },
         match = m,
         plain = com.example.tippscores.domain.LegText.of(leg, TeamNames.display(leg.homeTeam), TeamNames.display(leg.awayTeam)),
-        score = score?.takeIf { live || fin }.orEmpty()
+        score = score?.takeIf { live || fin }.orEmpty(),
+        edge = kind == 2 && h != null && a != null && com.example.tippscores.domain.SlipWarn.oneGoalAway(leg.market, leg.outcome, h, a)
     )
 }
 
@@ -962,7 +965,15 @@ private fun SkTeams(d: SkData, detail: @Composable (Modifier) -> Unit) {
         Column(modifier = Modifier.animateContentSize()) {
             Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min).clickable { d.onFold() }) {
                 Column(modifier = Modifier.weight(1f).padding(start = 13.dp, end = 2.dp, top = 11.dp, bottom = 11.dp)) {
-                    SkText((d.slip.name?.takeIf { it.isNotBlank() } ?: head) + if (d.folded) "  ▾" else "  ▴", c.primaryText, 13, FontWeight.Bold, maxLines = 1)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        // Az élő jelzés akkor is látszik, ha a szelvénynek saját fejlécszíne van
+                        if (live) {
+                            Box(Modifier.padding(end = 8.dp).background(PageTone.GOLD, SportStyle.slant).padding(horizontal = 10.dp, vertical = 2.dp)) {
+                                SkText("ÉLŐ", PageTone.NIGHT, 12, FontWeight.ExtraBold, maxLines = 1)
+                            }
+                        }
+                        SkText((d.slip.name?.takeIf { it.isNotBlank() } ?: head) + if (d.folded) "  ▾" else "  ▴", c.primaryText, 13, FontWeight.Bold, maxLines = 1)
+                    }
                     val shown = if (d.folded) d.legs.take(3) else d.legs
                     shown.forEach { l ->
                         Row(modifier = Modifier.fillMaxWidth().padding(top = 9.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -971,10 +982,11 @@ private fun SkTeams(d: SkData, detail: @Composable (Modifier) -> Unit) {
                             Column(modifier = Modifier.weight(1f)) {
                                 SkText(l.plain, c.primaryText, 14, FontWeight.Bold, maxLines = 2)
                                 SkText(l.title, c.secondaryText, 12, maxLines = if (d.folded) 1 else 2)
+                                if (l.edge) SkText("még egy gól elviszi", if (c.isDark) PageTone.GOLD else Color(0xFF9A5B00), 12, FontWeight.Bold, maxLines = 1)
                             }
                             val mark = if (l.kind == 1 || l.kind == 4 || l.kind == 5) skMark(l.kind) else ""
                             val right = listOf(l.score.ifBlank { if (l.kind == 0) l.text.takeIf { it.length <= 6 }.orEmpty() else "" }, mark).filter { it.isNotBlank() }.joinToString(" ")
-                            if (right.isNotEmpty()) SkText(right, if (l.kind == 0) c.secondaryText else skKindColor(l.kind, c.secondaryText), 13, FontWeight.ExtraBold, modifier = Modifier.padding(start = 6.dp), maxLines = 1)
+                            if (right.isNotEmpty()) SkText(right, if (l.kind == 0) c.secondaryText else if (l.edge) (if (c.isDark) PageTone.GOLD else Color(0xFF9A5B00)) else skKindColor(l.kind, c.secondaryText), 13, FontWeight.ExtraBold, modifier = Modifier.padding(start = 6.dp), maxLines = 1)
                         }
                     }
                     if (shown.size < d.legs.size) SkText("és még ${d.legs.size - shown.size} tipp", c.secondaryText, 12, modifier = Modifier.padding(top = 8.dp))
@@ -1027,7 +1039,9 @@ fun SlipCardStylePicker(colors: AppColorScheme) {
             )
         }
         SkText("Kártya:", colors.secondaryText, 11)
-        SlipCardStyle.NAMES.forEachIndexed { idx, name ->
+        // A Csapatszínes elöl van, mert a sor végén elveszett; a mentett sorszámok nem változnak
+        (listOf(0, TEAM_SKIN) + SlipCardStyle.NAMES.indices.filter { it != 0 && it != TEAM_SKIN }).forEach { idx ->
+            val name = SlipCardStyle.NAMES[idx]
             val sel = SlipCardStyle.style == idx
             Surface(
                 modifier = Modifier.clickable { SlipCardStyle.set(ctx, idx) },

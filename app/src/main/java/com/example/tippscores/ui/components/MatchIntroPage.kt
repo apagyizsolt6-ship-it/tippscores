@@ -69,7 +69,7 @@ internal fun MatchIntroPage(
         MatchIntro.absents(details?.injuries.orEmpty(), match.homeTeam, match.awayTeam, preview?.storylines.orEmpty().map { it.text }, squads.first, squads.second)
     }
     val says = remember(form, meetings, out, squads, home, away) {
-        MatchIntro.sentences(home, away, meetings, form?.home?.overall.orEmpty(), form?.away?.overall.orEmpty(), out.first, out.second, squads.first, squads.second)
+        MatchIntro.sentences(home, away, meetings, form?.home?.overall.orEmpty(), form?.away?.overall.orEmpty(), out.first, out.second, squads.first, squads.second, java.util.Calendar.getInstance().get(java.util.Calendar.YEAR))
     }
     val rows = remember(standings, match.id) {
         val x = MatchPreviewText.findRow(standings, match.homeTeam, match.homeTeamId)
@@ -113,13 +113,17 @@ internal fun MatchIntroPage(
         }
         val compare = MatchIntro.compare(hf, af, rows)
         if (compare.isNotEmpty()) {
-            PageTitle("Mérlegen", if (hf.isNotEmpty() && af.isNotEmpty()) "az 5 meccs alapján" else "", tone)
+            PageTitle("Mérlegen", if (hf.isEmpty() || af.isEmpty()) "" else if (rows != null) "tabella és az 5 meccs" else "az 5 meccs alapján", tone)
             compare.forEach { TugRow(it, Color(h), Color(a), tone) }
         }
         if (meetings.isNotEmpty()) {
             val w = meetings.count { it.home > it.away }
             val l = meetings.count { it.home < it.away }
             PageTitle("Egymás ellen", "$w hazai, ${meetings.size - w - l} döntetlen, $l vendég siker", tone, first = compare.isEmpty() && hf.isEmpty() && af.isEmpty() && says.isEmpty())
+            val lastYear = meetings.maxOf { Meetings.yearOf(it) }
+            if (lastYear > 0 && java.util.Calendar.getInstance().get(java.util.Calendar.YEAR) - lastYear > 5) {
+                Text("Legutóbbi meccsük éve: $lastYear. Ebből ma már keveset érdemes kiolvasni.", modifier = Modifier.padding(bottom = 4.dp), color = tone.soft, fontSize = 13.sp, lineHeight = 18.sp)
+            }
             MeetingChart(meetings.reversed(), home, away, Color(h), Color(a), tone)
         }
         if (out.first.isNotEmpty() || out.second.isNotEmpty()) {
@@ -196,7 +200,7 @@ private fun MeetingChart(list: List<Meetings.Meeting>, home: String, away: Strin
             }
         }
         // Kevés meccsnél se nyúljanak szélesre az oszlopok
-        if (list.size < 5) Spacer(Modifier.weight((5 - list.size).toFloat()))
+        if (list.size < 8) Spacer(Modifier.weight((8 - list.size).toFloat()))
     }
 }
 
@@ -208,7 +212,7 @@ private fun AbsentList(list: List<MatchIntro.Absent>, color: Color, align: TextA
         if (list.isEmpty()) Text("Nincs jelentett hiányzó", modifier = Modifier.fillMaxWidth(), color = tone.soft, fontSize = 14.sp, textAlign = align)
         list.forEach { p ->
             Text(
-                p.name + (if (p.sure) "" else "?") + (if (p.goals > 0) "  ${p.goals} gól" else ""), modifier = Modifier.fillMaxWidth(),
+                p.name + (if (p.sure) "" else "?") + (if (p.goals >= 3) "  ${p.goals} gól" else ""), modifier = Modifier.fillMaxWidth(),
                 color = if (p.sure) tone.ink else tone.soft, fontSize = 15.sp, lineHeight = 22.sp,
                 fontWeight = if (p.sure) FontWeight.Bold else FontWeight.Normal, textAlign = align, maxLines = 1, overflow = TextOverflow.Ellipsis
             )

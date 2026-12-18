@@ -292,6 +292,8 @@ fun SlipTab(
     val openLiveIds = remember(openSlips, matches, openCountsVersion) {
         openSlips.filter { nextEvent(it, matches, dayOffset = dayOffset).liveCount > 0 }.map { it.id }.toSet()
     }
+    // Ugyanaz a meccs több nyitott szelvényen
+    val sharedMatches = remember(openSlips) { com.example.tippscores.domain.SlipWarn.shared(openSlips) }
     val openLive = openSlips.filter { it.id in openLiveIds }
     val openSoon = openSlips.filter { it.id !in openLiveIds }
     // A Szelvény fül tetejének számai: kint lévő tét és a mai (ma feladott, lezárt) szelvények eredménye
@@ -956,7 +958,10 @@ fun SlipTab(
         }
         // Felső sáv: keret, kint lévő tét, mai eredmény
         if (!fibMode || com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.FIB_STRIP)) item {
-            SlipTopStrip(
+            // A Csapatszínes stílus saját összesítője ugyanezt mutatja a nyitott szelvények fölött
+            val ownHeader = com.example.tippscores.data.local.SlipCardStyle.style == TEAM_SKIN && viewMode <= 1 && openSlips.isNotEmpty() &&
+                com.example.tippscores.data.local.UiLayout.visible(if (fibMode) com.example.tippscores.data.local.UiLayout.FIB_OPEN else com.example.tippscores.data.local.UiLayout.SLIP_OPEN)
+            if (!ownHeader) SlipTopStrip(
                 bankroll = if (bankrollStore.configured) BankrollStore.current(bankrollStore.effectiveInitial, slipsAll) else null,
                 outStake = outStake,
                 todayNet = todayNet,
@@ -1130,13 +1135,17 @@ fun SlipTab(
                 if (fibMode) com.example.tippscores.data.local.UiLayout.FIB_OPEN else com.example.tippscores.data.local.UiLayout.SLIP_OPEN
             )) {
             item {
-                if (com.example.tippscores.data.local.SlipCardStyle.style == TEAM_SKIN) TeamSlipsHeader(openSum.stake, openSum.best)
+                if (com.example.tippscores.data.local.SlipCardStyle.style == TEAM_SKIN) TeamSlipsHeader(
+                    openSum.stake, openSum.best, todayNet,
+                    if (bankrollStore.configured) BankrollStore.current(bankrollStore.effectiveInitial, slipsAll) else null
+                )
                 else OpenSlipsStrip(openSum, colors)
             }
             openLive.firstOrNull()?.let { first ->
                 item(key = "slip-stage") { SlipStageButton(first, Modifier.padding(top = 4.dp, bottom = 4.dp)) }
             }
             item(key = "card-style-picker") { SlipCardStylePicker(colors) }
+            if (sharedMatches.isNotEmpty()) item(key = "shared-match") { SharedMatchRow(sharedMatches) }
             listOf(Triple("Élő", openLive, Color(0xFFD64545)), Triple("Hamarosan", openSoon, Color(0xFFE08A00))).forEach { (groupName, groupSlips, groupColor) ->
               if (groupSlips.isNotEmpty()) {
                 item(key = "open-hdr-$groupName") {

@@ -107,6 +107,12 @@ internal fun BalancePage(version: Int) {
                         Text("1.", modifier = Modifier.weight(1f), color = PageTone.PALE, fontSize = 12.sp)
                         Text(if (index == nowIndex) "ma" else "$last.", color = PageTone.PALE, fontSize = 12.sp)
                     }
+                    remember(all, index) { Balance.lucky(closed) }?.let { l ->
+                        Text(
+                            (if (l.wins == 1) "Egyetlen" else "${l.wins}") + " nagy nyerő hozta a pluszt, " + (if (l.wins == 1) "nélküle " else "nélkülük ") + plus(l.without) + " lenne.",
+                            modifier = Modifier.padding(top = 8.dp), color = Color.White, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
             }
 
@@ -124,6 +130,10 @@ internal fun BalancePage(version: Int) {
                     val top = slices.maxOf { abs(it.per100) }.coerceAtLeast(20.0)
                     slices.forEach { SliceRow(it, top, tone) }
                     val say = remember(base) { Balance.verdict(Balance.slices(base, Balance.By.MARKET)) }
+                    if (base.any { s -> s.legs.any { it.market == com.example.tippscores.domain.BetMarkets.BUILDER } }) Text(
+                        "A „Több tipp egyben” sorban lehet becsült szorzó is, ezért a valódinál szebb képet mutathat.",
+                        modifier = Modifier.padding(top = 10.dp), color = tone.soft, fontSize = 13.sp, lineHeight = 18.sp
+                    )
                     if (say != null) Text(say, modifier = Modifier.padding(top = 14.dp), color = tone.ink, fontSize = 17.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold)
                     Text(
                         "100 Ft tétre jutó haszon, minden tippet külön fogadásnak számolva. A halvány sorokban ${Balance.MIN}-nél kevesebb tipp van, azokból még ne vonj le következtetést.",

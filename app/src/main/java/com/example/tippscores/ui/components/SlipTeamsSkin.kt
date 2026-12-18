@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,8 +25,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.tippscores.data.localization.TeamNames
 import com.example.tippscores.data.model.Match
 import com.example.tippscores.domain.FibSeries
+import com.example.tippscores.domain.SlipWarn
 
 /** A „Csapatszínes” szelvénystílus sorszáma a SlipCardStyle.NAMES listában. Csak akkor látszik, ha kiválasztják. */
 internal const val TEAM_SKIN = 11
@@ -68,10 +71,39 @@ internal fun TicketStub(odd: String, stake: String, result: String, color: Color
 
 /** A nyitott szelvények összege a Csapatszínes stílusban. */
 @Composable
-internal fun TeamSlipsHeader(stake: Double, best: Double) {
-    Row(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(PageTone.NIGHT).padding(horizontal = 16.dp, vertical = 13.dp)) {
-        HeaderSum("Kint van", FibSeries.money(stake), Color.White, TextAlign.Start, Modifier.weight(1f))
-        HeaderSum("Visszajöhet", FibSeries.money(best), PageTone.GOLD, TextAlign.End, Modifier.weight(1f))
+internal fun TeamSlipsHeader(stake: Double, best: Double, today: Double, bankroll: Double?) {
+    Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(PageTone.NIGHT).padding(horizontal = 16.dp, vertical = 13.dp)) {
+        Row {
+            HeaderSum("Kint van", FibSeries.money(stake), Color.White, TextAlign.Start, Modifier.weight(1f))
+            HeaderSum("Visszajöhet", FibSeries.money(best), PageTone.GOLD, TextAlign.End, Modifier.weight(1f))
+        }
+        val sign = if (today > 0.5) "+" else if (today < -0.5) "−" else ""
+        Row(modifier = Modifier.padding(top = 9.dp)) {
+            Text("Mai eredmény ", color = PageTone.PALE, fontSize = 14.sp)
+            Text(
+                sign + FibSeries.money(kotlin.math.abs(today)), modifier = Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1,
+                color = if (today > 0.5) Color(0xFF6FDDA8) else if (today < -0.5) Color(0xFFFF9AA2) else Color.White
+            )
+            if (bankroll != null) Text("Keret " + FibSeries.money(bankroll), color = PageTone.PALE, fontSize = 14.sp, maxLines = 1)
+        }
+    }
+}
+
+/** Egy meccs több nyitott szelvényen: ha ott rosszul alakul, mind egyszerre bukhat. */
+@Composable
+internal fun SharedMatchRow(list: List<SlipWarn.Shared>) {
+    val first = list.first()
+    val tone = PageTone.now()
+    Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(RoundedCornerShape(10.dp)).background(tone.box)) {
+        Box(Modifier.width(6.dp).fillMaxHeight().background(PageTone.GOLD))
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Text("Egy meccs, ${first.slips} szelvény", color = tone.ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+            Text(
+                TeamNames.display(first.home) + " – " + TeamNames.display(first.away) + ": összesen " + FibSeries.money(first.stake) + " tét múlik rajta." +
+                    if (list.size > 1) " További ${list.size - 1} meccs is több szelvényen szerepel." else "",
+                modifier = Modifier.padding(top = 2.dp), color = tone.soft, fontSize = 13.sp, lineHeight = 18.sp
+            )
+        }
     }
 }
 

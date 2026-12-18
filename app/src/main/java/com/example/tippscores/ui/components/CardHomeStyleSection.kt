@@ -170,6 +170,11 @@ fun CardHomeStyleSection() {
             }
         }
     }
+    Spacer(Modifier.height(10.dp))
+    Text("🎟 Szelvények kinézete", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+    Spacer(Modifier.height(4.dp))
+    androidx.compose.runtime.remember { com.example.tippscores.data.local.SlipCardStyle.load(context); 0 }
+    SlipCardStylePicker(com.example.tippscores.ui.theme.LocalAppColors.current)
     if (style == CardHomeSettings.STYLE_CARD) {
         Spacer(Modifier.height(6.dp))
         Row(
