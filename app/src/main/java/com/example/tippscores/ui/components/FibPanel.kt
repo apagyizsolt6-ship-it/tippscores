@@ -93,8 +93,11 @@ fun FibPanel(
 
     var cap by remember { mutableStateOf(store.brake()) }
     Column(modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
-        if (list.isNotEmpty()) {
+        // Elrejtve is érvényes marad a beállított fék, csak a kártya nem látszik
+        val secBrake: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
+        if (list.isNotEmpty() && com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.FIB_BRAKE)) {
             FibBrakeCard(cap, remember(slips, list, cap) { com.example.tippscores.domain.FibBrake.runs(slips, list, cap) }) { store.setBrake(it); cap = it; onChanged() }
+        }
         }
         val secInfo: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
         if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.FIB_INFO)) {
@@ -583,6 +586,7 @@ fun FibPanel(
         }
 
         val fibSecs = mapOf(
+            com.example.tippscores.data.local.UiLayout.FIB_BRAKE to secBrake,
             com.example.tippscores.data.local.UiLayout.FIB_INFO to secInfo, com.example.tippscores.data.local.UiLayout.FIB_RISK to secRisk, com.example.tippscores.data.local.UiLayout.FIB_LIMITS to secLimits,
             com.example.tippscores.data.local.UiLayout.FIB_SERIES to secSeries, com.example.tippscores.data.local.UiLayout.FIB_NEW to secNew, com.example.tippscores.data.local.UiLayout.FIB_PICKER to secPick
         )
