@@ -214,4 +214,58 @@ class MatchdayTest {
         assertTrue(hot.power > TeamSkin.mood(frame(PitchPhase.ATTACK, side = false), 4).power)
         assertNotNull(TeamSkin.Mood.CALM)
     }
+
+    // ------------------------------------------------------------ Pontos végeredmény
+
+    @Test
+    fun correctScoreShowsOnlyTheWantedResults() {
+        val wanted = ("1-0;0-1;2-0;0-2;3-0;0-3;0-4;4-0;5-0;0-5;1-2;1-3;2-1;3-1;3-2;2-3;4-1;1-4;2-4;4-2;3-4;4-3;5-1;1-5;2-5;5-2;5-3;3-5;" +
+            "0-0;1-1;2-2;3-3").split(";").map { CorrectScore.score(it)!! }.toSet()
+        assertEquals(wanted, CorrectScore.SCORES)
+        assertEquals(32, CorrectScore.GROUPS.sumOf { g -> g.rows.sumOf { it.scores.size } })
+        CorrectScore.GROUPS.forEach { g ->
+            g.rows.forEach { r -> r.scores.forEach { (h, a) -> assertEquals(r.home, if (h == a) null else h > a) } }
+        }
+        assertNull(CorrectScore.score("4-4"))
+        assertNull(CorrectScore.score("other"))
+        assertEquals(2 to 1, CorrectScore.ofPart("Pontos eredmény: 2:1"))
+    }
+
+    @Test
+    fun correctScorePrefersTippmixAndFallsBackAsAWhole() {
+        val tm = CorrectScore.pick(
+            listOf(
+                Triple("Correct Score", "1-0", 6.5), Triple("Correct Score", "2:1", 8.0), Triple("Correct Score", "6-0", 90.0),
+                Triple("Correct Score HT", "0-0", 2.1), Triple("Totals", "1-1", 3.0)
+            )
+        )
+        assertEquals(mapOf((1 to 0) to 6.5, (2 to 1) to 8.0), tm)
+        val sp = mapOf((0 to 0) to 9.0)
+        assertEquals(listOf("Tippmix"), CorrectScore.sources(emptyMap(), tm, sp).map { it.name })
+        assertEquals(listOf("TippmixPRO", "Tippmix"), CorrectScore.sources(tm, tm, sp).map { it.name })
+        assertTrue(CorrectScore.sources(emptyMap(), emptyMap(), sp).single().statpal)
+        assertTrue(CorrectScore.sources(emptyMap(), emptyMap(), emptyMap()).isEmpty())
+    }
+
+    @Test
+    fun timelineKeepsEveryChosenMatch() {
+        val slots = EveningPlan.slots(listOf(match("1", "18:00", preset = 0), match("2", "19:00"), match("3", "20:00", preset = 1), match("4", "21:00")), 1000, emptySet())
+        assertEquals(listOf("1", "3"), EveningPlan.onLine(slots, emptySet(), 10).map { it.match.id })
+        assertEquals(listOf("2", "3", "4").size, EveningPlan.onLine(slots, setOf("2", "4"), 3).size)
+        assertTrue(EveningPlan.onLine(slots, setOf("2", "4"), 1).map { it.match.id } == listOf("2", "4"))
+    }
+
+    @Test
+    fun oneAnswerFeedsEveryLivePitch() {
+        val one = com.google.gson.JsonParser().parse(java.io.File("src/test/resources/live_pitch_sample.json").readText()).asJsonObject
+        val row = LivePitch.candidates(one).first()
+        val info = row.getAsJsonObject("team_info")
+        val home = info.getAsJsonObject("home").get("name").asString
+        val away = info.getAsJsonObject("away").get("name").asString
+        val root = com.google.gson.JsonObject()
+        root.add("live_matches", com.google.gson.JsonArray().apply { add(row) })
+        val real = match("x", "60'", live = true).copy(homeTeam = home, awayTeam = away)
+        // Az azonosító nélküli idegen meccs nem kaphatja meg a lista egyetlen meccsét
+        assertEquals(setOf("x"), LivePitch.parseAll(root, listOf(real, match("y", "10'", live = true))).keys)
+    }
 }
