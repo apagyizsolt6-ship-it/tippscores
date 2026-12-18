@@ -61,6 +61,23 @@ class OddsBoardTest {
     }
 
     @Test
+    fun missingLineIsBorrowedAndReadyComboGivesTheRealPrice() {
+        val b = OddsBoard.of(TippmixOdds("ok", tippmix, pro), null)
+        val line = b.goals.first { it.line == "3,5" }
+        assertEquals(3.1, line.over!!.odd(Book.TIPPMIX)!!, 1e-9)
+        assertEquals(Book.PRO, line.over!!.borrowed(Book.TIPPMIX))
+        assertNull(line.over!!.borrowed(Book.PRO))
+        assertNull(line.over!!.borrowed(Book.BEST))
+        assertNotNull(OddsBoard.chances(line, Book.TIPPMIX))
+        // Hazai győzelem és G/G: kész piac, a részek sorrendje nem számít
+        val parts = listOf(b.both[0].part!!, b.result[0].part!!)
+        assertEquals(4.5, b.ready(parts, Book.PRO)!!.odd(Book.PRO)!!, 1e-9)
+        assertEquals(Book.PRO, b.ready(parts, Book.TIPPMIX)!!.borrowed(Book.TIPPMIX))
+        assertNull(b.ready(parts + b.goals[0].over!!.part!!, Book.PRO))
+        assertNull(b.ready(parts.take(1), Book.PRO))
+    }
+
+    @Test
     fun onlyWholeMatchPartsGoIntoTheBuilder() {
         val b = OddsBoard.of(TippmixOdds("ok", tippmix, pro), null)
         assertTrue((b.result + b.both + b.double).all { it.part != null })
