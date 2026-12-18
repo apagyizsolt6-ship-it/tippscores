@@ -45,6 +45,13 @@ object EveningPlan {
         else -> 0
     }
 
+    /** Az idősáv meccsei: minden kiválasztott, és a legfontosabb kiemeltek, összesen legfeljebb [most]; időrendben. */
+    fun onLine(slots: List<Slot>, chosen: Set<String>, most: Int): List<Slot> {
+        val picked = slots.filter { it.match.id in chosen }
+        val main = slots.filter { it.weight > 0 && it.match.id !in chosen }.sortedByDescending { it.weight }
+        return (picked + main.take((most - picked.size).coerceAtLeast(0))).sortedBy { it.start }
+    }
+
     fun clock(minute: Int): String {
         val m = Math.floorMod(minute, 24 * 60)
         return "${m / 60}:${(m % 60).toString().padStart(2, '0')}"

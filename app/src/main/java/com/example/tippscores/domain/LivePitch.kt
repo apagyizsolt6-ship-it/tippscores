@@ -57,6 +57,18 @@ object LivePitch {
         return rows.singleOrNull()?.takeIf { homeId.isNullOrBlank() && awayId.isNullOrBlank() }
     }
 
+    /** Az összes élő meccs listájából a megadott meccsek pályaadata, azonosító szerint. */
+    fun parseAll(root: JsonObject, matches: List<Match>): Map<String, PitchFrame> {
+        val rows = candidates(root)
+        val out = HashMap<String, PitchFrame>()
+        matches.forEach { m ->
+            // Azonosító nélkül is csak a név számít: a listában egyedül maradt meccs nem biztos, hogy ez
+            val row = pick(rows, m.homeTeamId?.ifBlank { null } ?: "-", m.awayTeamId?.ifBlank { null } ?: "-", m.homeTeam, m.awayTeam)
+            if (row != null) parse(root, row, m.id)?.let { out[m.id] = it }
+        }
+        return out
+    }
+
     private fun sameName(x: String?, y: String): Boolean {
         val a = JsonX.norm(x.orEmpty())
         return a.isNotEmpty() && a == JsonX.norm(y)

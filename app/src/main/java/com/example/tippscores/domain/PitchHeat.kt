@@ -32,7 +32,7 @@ object PitchHeat {
         val list = add(logs[key].orEmpty(), next)
         logs.remove(key)
         logs[key] = list
-        while (logs.size > 24) logs.remove(logs.keys.first())
+        while (logs.size > 80) logs.remove(logs.keys.first())
         return heat(list, paused(frame))
     }
 
