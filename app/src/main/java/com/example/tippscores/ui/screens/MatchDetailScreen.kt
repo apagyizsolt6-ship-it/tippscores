@@ -321,6 +321,8 @@ fun MatchDetailScreen(
         onDispose { ThemeSettings.activeTabKey = previous }
     }
 
+    // A Szorzók oldal állapota közös az alsó sávval
+    val oddsBoard = remember(match?.id) { match?.let { com.example.tippscores.ui.components.OddsBoardState(it) } }
     val cardPal = com.example.tippscores.ui.theme.CardHomeSettings.palette
     val glassDetail = cardStyle && com.example.tippscores.ui.theme.CardHomeSettings.glassOn
     val detailPage = if (cardStyle && (!colors.isDark || glassDetail)) cardPal.page
@@ -335,7 +337,9 @@ fun MatchDetailScreen(
         containerColor = if (skin != null) Color.Transparent else detailPage,
         bottomBar = {
             if (cardStyle && match != null && !match.isLive && !TipStore.isFinishedStatus(match.status)) {
-                com.example.tippscores.ui.components.CardDetailBottomBar(match = match, onOpenSlip = onOpenSlip)
+                if (selectedTab == 6 && oddsBoard != null) {
+                    com.example.tippscores.ui.components.OddsBoardBar(oddsBoard, preview?.odds, onOpenSlip)
+                } else com.example.tippscores.ui.components.CardDetailBottomBar(match = match, onOpenSlip = onOpenSlip)
             }
         },
         topBar = {
@@ -876,12 +880,9 @@ fun MatchDetailScreen(
                             } else {
                                 // Kezdés előtt (és a meccs után): meccs előtti szorzók
                                 if (cardStyle && !TipStore.isFinishedStatus(match.status)) {
-                                    com.example.tippscores.ui.components.CardGroupedOdds(
-                                        match = match,
-                                        odds = preview?.odds,
-                                        loading = previewLoading,
-                                        onOpenSlip = onOpenSlip
-                                    )
+                                    if (oddsBoard != null) {
+                                        com.example.tippscores.ui.components.OddsBoardView(oddsBoard, preview?.odds, previewLoading, onOpenSlip)
+                                    }
                                 } else {
                                     PrematchOddsSection(
                                         odds = preview?.odds,
@@ -899,20 +900,32 @@ fun MatchDetailScreen(
                                         Spacer(Modifier.height(10.dp))
                                         com.example.tippscores.ui.components.CorrectScoreCard(match, preview?.odds, previewLoading)
                                     }
-                                    Spacer(Modifier.height(10.dp))
-                                    OddsAlertCard(
-                                        matchId = match.id,
-                                        leagueId = match.leagueId,
-                                        homeTeam = match.homeTeam,
-                                        awayTeam = match.awayTeam,
-                                        odds = preview?.odds
-                                    )
+                                    // Kártyás nézetben összecsukva, hogy a szorzók legyenek elöl
+                                    var extrasOpen by remember(match.id) { mutableStateOf(!cardStyle) }
+                                    if (cardStyle) {
+                                        Text(
+                                            if (extrasOpen) "Szorzóriasztás és szorzómozgás  ▾" else "Szorzóriasztás és szorzómozgás  ▸",
+                                            modifier = Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(14.dp))
+                                                .background(colors.cardBackground).clickable { extrasOpen = !extrasOpen }.padding(16.dp),
+                                            color = colors.primaryText, fontSize = 15.sp, fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    if (extrasOpen) {
+                                        Spacer(Modifier.height(10.dp))
+                                        OddsAlertCard(
+                                            matchId = match.id,
+                                            leagueId = match.leagueId,
+                                            homeTeam = match.homeTeam,
+                                            awayTeam = match.awayTeam,
+                                            odds = preview?.odds
+                                        )
 
-                                    Spacer(Modifier.height(10.dp))
-                                    OddsMovementCard(
-                                        matchId = match.id,
-                                        odds = preview?.odds
-                                    )
+                                        Spacer(Modifier.height(10.dp))
+                                        OddsMovementCard(
+                                            matchId = match.id,
+                                            odds = preview?.odds
+                                        )
+                                    }
                                 }
                             }
                         }
