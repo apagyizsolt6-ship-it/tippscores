@@ -141,6 +141,26 @@ class PreviewRepository(
         }
     }
 
+    /**
+     * Az összes megadott élő meccs pályaadata egyetlen kérésből, meccsazonosító szerint. Amelyikhez nincs adat, kimarad.
+     * null: a kérés nem sikerült.
+     */
+    suspend fun fetchAllPitches(matches: List<com.example.tippscores.data.model.Match>): Map<String, com.example.tippscores.data.model.PitchFrame>? {
+        val key = statpalKeyProvider().trim()
+        if (key.isEmpty() || matches.isEmpty()) return null
+        return try {
+            val root = com.example.tippscores.data.local.ApiCallBreakdown.tag("Rendező") {
+                NetworkModule.statpalMatchDetailsApi.getDetails(url = "$BASE/odds/live", accessKey = key)
+            }
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { LivePitch.parseAll(root, matches) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AppLog.warn("PreviewRepository", e)
+            null
+        }
+    }
+
     /** Egy odds/live meccs-objektum értelmezése (egy meccsnél és az összes élő meccsnél is ez fut). */
     private fun parseLiveOdds(match: JsonObject): LiveOdds {
         val info = JsonX.obj(match.get("match_info"))
@@ -450,7 +470,8 @@ class PreviewRepository(
         fun home(label: String): Boolean? = when (label.trim().lowercase()) { "home", "1" -> true; "away", "2" -> false; else -> null }
 
         for ((label, line, value) in entries) {
-            if (value <= 1.01 || value > 500.0) continue
+            // A ritka pontos végeredmény (0-5) szorzója 500 fölött is lehet
+            if (value <= 1.01 || value > (if (name == "correct score") 1001.0 else 500.0)) continue
             val halfNo = when {
                 name.endsWith("1st half") || name.endsWith("first half") -> 1
                 name.endsWith("2nd half") -> 2
