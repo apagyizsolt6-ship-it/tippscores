@@ -62,7 +62,10 @@ object BackupManager {
         "tippscores_strong_alerts",
         // Megjelenés (rejtett elemek, saját nézetek) és az utoljára használt szorzók
         "tippscores_ui_layout",
-        "tippscores_recent_odds"
+        "tippscores_recent_odds",
+        // Meccsest: családi tippbajnokság és Meccsalbum
+        "tippscores_cup",
+        "tippscores_album"
     )
 
     /** Az API-kulcs és a gépfüggő állapotok kimaradnak. */
