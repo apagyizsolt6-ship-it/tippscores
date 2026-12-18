@@ -1180,7 +1180,8 @@ fun MatchListScreen(
                     actions = rowActions,
                     onToggleFavorite = onToggleFavorite,
                     onOpenSlip = { selectedTab = BottomTab.SLIP },
-                    dayLoader = dayLoader
+                    dayLoader = dayLoader,
+                    active = !isCovered
                 )
             }
         } else

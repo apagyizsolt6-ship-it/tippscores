@@ -258,7 +258,9 @@ fun CardHomeScreen(
     actions: RowActions,
     onToggleFavorite: (String) -> Unit,
     onOpenSlip: () -> Unit = {},
-    dayLoader: (suspend (Int, Boolean) -> List<Match>)? = null
+    dayLoader: (suspend (Int, Boolean) -> List<Match>)? = null,
+    /** false, ha egy másik képernyő takarja: ilyenkor a Stúdió élő képe áll. */
+    active: Boolean = true
 ) {
     val context = LocalContext.current
     val pal = CardHomeSettings.palette
@@ -654,18 +656,19 @@ fun CardHomeScreen(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // gyors kapcsolók: kompakt sorok és sportos téma (Ki → Pálya → Eredményjelző → Ki)
+                // gyors kapcsolók: kompakt sorok és sportos téma (Ki → Pálya → Eredményjelző → Stúdió → Ki)
                 SmallChip("▤", CardHomeSettings.compact, pal.selected) { CardHomeSettings.updateCompact(context, !CardHomeSettings.compact) }
                 SmallChip(
                     when (CardHomeSettings.sport) {
                         CardHomeSettings.SPORT_PITCH -> "⚽ Pálya"
                         CardHomeSettings.SPORT_SCOREBOARD -> "⚽ Jelző"
+                        CardHomeSettings.SPORT_STUDIO -> "⚽ Stúdió"
                         else -> "⚽ Téma"
                     },
                     CardHomeSettings.sport != CardHomeSettings.SPORT_OFF,
                     pal.selected
                 ) {
-                    CardHomeSettings.updateSport(context, (CardHomeSettings.sport + 1) % 3)
+                    CardHomeSettings.updateSport(context, (CardHomeSettings.sport + 1) % 4)
                 }
                 when (tab) {
                     0 -> {
@@ -736,6 +739,12 @@ fun CardHomeScreen(
                 SummaryBar("Tippek: ${doneSum.legsWon} nyert, ${doneSum.legsLost} bukott$slipsPart", pal.tint)
             }
 
+            // Stúdió: élőben futó meccs a lista első elemeként (a listával együtt görgethető)
+            val heroOn = CardHomeSettings.studioOn && (tab == 0 || tab == 1) && !searching && matches.any { it.isLive }
+            if (heroOn && rows.isEmpty()) {
+                com.example.tippscores.ui.components.StudioHero(matches, myData.slips, active, onMatchClick)
+            }
+
             when {
                 isLoading && matches.isEmpty() ->
                     CenterNote("Betöltés…")
@@ -775,6 +784,9 @@ fun CardHomeScreen(
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(bottom = if (draft.isNotEmpty()) 72.dp else 0.dp)
                         ) {
+                            if (heroOn) item(key = "studio-hero") {
+                                com.example.tippscores.ui.components.StudioHero(matches, myData.slips, active, onMatchClick)
+                            }
                             items(rows, key = { "${it.dayOffset}:${it.match.id}" }) { item ->
                                 CardMatchRow(
                                     m = item.match,
@@ -1245,7 +1257,21 @@ private fun CardMatchRow(
             else -> sportPal.mid
         }
         Column(modifier = Modifier.fillMaxWidth().sportStripe(stripeColor).goalPulseFrame(goalPulse.asState()).combinedClickable(onClick = onClick, onLongClick = { menu = true })) {
-            Row(
+            if (CardHomeSettings.studioOn && m.isLive && hasScore) {
+                val placed = legs.filter { it.placed }
+                com.example.tippscores.ui.components.StudioLiveRow(
+                    m = m,
+                    league = (if (m.leagueCountry.isNotBlank()) "${m.leagueName}, ${m.leagueCountry}" else m.leagueName) +
+                        (koText?.let { ", kezdés $it" } ?: ""),
+                    good = placed.isNotEmpty() && placed.all {
+                        val st = SlipLive.state(it.leg.market, it.leg.outcome, m.homeScore ?: 0, m.awayScore ?: 0, false)
+                        st == LegLive.WINNING || st == LegLive.WON
+                    },
+                    scorerSide = scorerSide,
+                    reds = com.example.tippscores.data.local.LiveReds.get(m.id),
+                    pop = popModifier
+                )
+            } else Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = if (CardHomeSettings.compact) 4.dp else 9.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
