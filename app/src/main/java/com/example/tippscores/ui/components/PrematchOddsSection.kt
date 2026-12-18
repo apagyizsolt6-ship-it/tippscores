@@ -149,7 +149,8 @@ fun PrematchOddsSection(
 
                     val extras = odds.extraMarkets.orEmpty()
                     val grouped = remember(odds) {
-                        (odds.markets + extras).groupBy { marketSection(it.title) }
+                        // A pontos végeredménynek kezdés előtt saját kártyája van
+                        (odds.markets + extras.filter { finished || it.title != BetMarkets.CORRECT_MARKET }).groupBy { marketSection(it.title) }
                             .mapValues { (_, list) -> MarketOrder.sort(list) { it.title } }
                     }
                     val soloList = remember(grouped) { MARKET_SECTIONS.flatMap { grouped[it].orEmpty() } }

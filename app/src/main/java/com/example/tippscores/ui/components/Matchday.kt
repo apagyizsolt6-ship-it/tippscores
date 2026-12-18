@@ -210,7 +210,7 @@ private fun Hub(today: List<Match>) {
     Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
         PageTitle("Meccsest", SimpleDateFormat("MMMM d.", Locale("hu", "HU")).format(Date()))
         Tile(
-            "Rendező mód", if (live > 0) "$live élő meccs között kapcsolgat, ahol történik valami" else "Most nincs élő meccs",
+            "Rendező mód", if (live > 0) "$live élő meccs közül oda kapcsol, ahol történik valami" else "Most nincs élő meccs",
             Color(0xFFFFB020), big = true
         ) {
             Matchday.direct()
@@ -220,7 +220,7 @@ private fun Hub(today: List<Match>) {
             Color(0xFF3D7BFF)
         ) { Matchday.open(Matchday.Page.GUIDE) }
         Tile(
-            "Esti összefoglaló", if (done > 0) "$done véget ért meccs góljai, másfél percben" else "A tegnapi gólok, másfél percben", Color(0xFFE23A43)
+            "Esti összefoglaló", if (done > 0) "$done véget ért meccs közül a legjobb ${minOf(done, REEL_GAMES)} góljai" else "A tegnap este legjobb meccseinek góljai", Color(0xFFE23A43)
         ) { Matchday.open(Matchday.Page.REEL) }
         Tile("Tippbajnokság", facts?.cup ?: "", Color(0xFF17924F)) { Matchday.open(Matchday.Page.CUP) }
         Tile(

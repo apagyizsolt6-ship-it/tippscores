@@ -70,6 +70,9 @@ import kotlinx.coroutines.withContext
 /** Honnan jön az élő pályaadat; a MainActivity adja meg. */
 object PitchSource {
     var fetch: (suspend (Match) -> PitchResult)? = null
+
+    /** Az összes élő meccs egy kérésből (a Rendezőnek); null, ha nem sikerült. */
+    var fetchAll: (suspend (List<Match>) -> Map<String, PitchFrame>?)? = null
 }
 
 /** A csapatok színe a címerükből; csapatonként egyszer számolódik ki, és megmarad. */

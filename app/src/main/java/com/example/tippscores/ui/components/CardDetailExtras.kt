@@ -252,7 +252,8 @@ fun CardGroupedOdds(match: Match, odds: OddsInfo?, loading: Boolean, onOpenSlip:
 
     val extras = odds?.extraMarkets.orEmpty()
     val grouped = remember(odds) {
-        (odds?.markets.orEmpty() + extras).groupBy { marketSection(it.title) }
+        // A pontos végeredménynek saját csoportja van
+        (odds?.markets.orEmpty() + extras.filter { it.title != BetMarkets.CORRECT_MARKET }).groupBy { marketSection(it.title) }
             .mapValues { (_, list) -> MarketOrder.sort(list) { it.title } }
     }
 
@@ -274,6 +275,14 @@ fun CardGroupedOdds(match: Match, odds: OddsInfo?, loading: Boolean, onOpenSlip:
 
         // A Tippmix / PRO részletes kártya (gólvonalak, G/G) rögtön a Népszerű alatt
         TippmixOddsCard(match = match, onAdded = { slipVersion++ })
+
+        // Pontos végeredmény: a Tippmix szorzóival, ha ad ilyet; különben a StatPaléval
+        val scoreBusy = loading || (tmAvailable && tmState == null)
+        val scoreFrom = if (tmAvailable && tmState == null) null else remember(odds, tmState) { correctScoreSources(odds, tmState) }.firstOrNull()
+        CardOddsGroup("Pontos végeredmény", scoreFrom?.name ?: if (scoreBusy) "töltés" else "nincs szorzó", startOpen = false) {
+            if (tmAvailable && tmState == null) Text("Szorzók betöltése…", color = colors.secondaryText, fontSize = 13.sp)
+            else CorrectScoreBody(match, odds, tmState, loading, slipVersion) { slipVersion++ }
+        }
 
         // Fogadáskészítő: több kimenetel ugyanarról a meccsről egy szelvény-lábként; mindig az aktuális szorzókból
         // (Tippmix / PRO, ha van; különben StatPal)

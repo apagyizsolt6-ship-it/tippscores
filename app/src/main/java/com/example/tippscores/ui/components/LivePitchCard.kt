@@ -100,6 +100,8 @@ fun LivePitchCard(match: Match, fetch: suspend (Match) -> PitchResult) {
     LivePitchCard(match, watch)
 }
 
+internal fun pitchKey(match: Match) = "pitch:${match.id}:${match.homeTeam}"
+
 /** Egy meccs élő pályájának figyelője: lekérdezés, szelvények, nyomásminták. Egy vagy több meccs képernyője is használja. */
 class PitchWatch(
     private val match: Match,
@@ -162,8 +164,19 @@ class PitchWatch(
     private var lastGoals = -1
     private var lastCorners = -1
 
+    /**
+     * Kiinduló kép a Rendezőtől, hogy ne üresen induljon. [before]: az állás a gól előtt; ha most gól miatt kapcsoltunk
+     * ide, az első lekérés már gólként jelzi.
+     */
+    internal fun seed(now: PitchFrame, before: PitchFrame) {
+        result = PitchResult(now)
+        lastGoals = before.homeGoals + before.awayGoals
+        lastHome = before.homeGoals
+        lastCorners = now.record?.corners ?: -1
+    }
+
     // A main_id két meccsnél is lehet azonos, ezért a hazai csapat neve is a kulcs része
-    private val pressureKey = "pitch:${match.id}:${match.homeTeam}"
+    private val pressureKey = pitchKey(match)
 
     private suspend fun poll(context: Context, fetch: suspend (Match) -> PitchResult, startDelayMs: Long) {
         val stamps = ArrayList<Long>()

@@ -22,7 +22,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -34,6 +36,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -42,15 +45,24 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.tippscores.data.local.AppLog
+import com.example.tippscores.data.local.Slip
 import com.example.tippscores.data.local.SlipStatus
+import com.example.tippscores.data.local.SlipStore
 import com.example.tippscores.data.localization.TeamNames
 import com.example.tippscores.data.model.Match
+import com.example.tippscores.data.model.PitchFrame
+import com.example.tippscores.data.model.PitchResult
 import com.example.tippscores.domain.Director
 import com.example.tippscores.domain.LiveCountsCache
 import com.example.tippscores.domain.LivePitch
 import com.example.tippscores.domain.PitchHeat
 import com.example.tippscores.domain.ShowGoal
+import com.example.tippscores.notifications.AppForeground
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 private val Gold = Color(0xFFFFB020)
 private val Night = Color(0xFF0B1A14)
@@ -60,23 +72,72 @@ private val Pale = Color(0xFFC9DAD1)
 /** Egy kapcsolás adatai az átvezetőhöz. */
 private class Wipe(val match: Match, val look: ShowLook, val score: String, val reason: String, val goal: Boolean)
 
+/** Egy figyelt pálya legutóbbi képe. [before]: az utolsó gól előtti kép, [goalAt]: mikor láttuk a gólt. */
+private class Scout(val frame: PitchFrame, val heat: PitchHeat.Heat?, val before: PitchFrame?, val goalAt: Long, val at: Long)
+
+/** Ennél régebbi kép már nem élő: ilyen pályára nem kapcsolunk. */
+private const val STALE_MS = 70_000L
+private const val GOAL_NEWS_MS = 60_000L
+
+private fun fresh(s: Scout?, now: Long) = s != null && now - s.at < STALE_MS
+
 /**
- * Rendező mód: mint a tévés körkapcsolás. Magától mindig arra a pályára vált, ahol történik valami; gólnál
- * visszajátszást is ad. A meccsek figyelői az Élő pályák képernyőéi, ezért külön lekérdezés nincs.
+ * Rendező mód: mint a tévés körkapcsolás. Egyetlen lekéréssel az összes élő meccset figyeli, és magától arra a pályára
+ * vált, ahol történik valami; gólnál visszajátszást is ad. Sűrűbben csak az adásban lévő meccset kérdezi.
  */
 @Composable
 fun DirectorView(
-    shown: List<Match>, watches: Map<String, PitchWatch>, active: Boolean, onStop: () -> Unit, onOpenMatch: (Match) -> Unit
+    matches: List<Match>,
+    /** Ha nem null, csak ezek a meccsek (az Esti műsorból). */
+    only: Set<String>?,
+    active: Boolean, fetch: suspend (Match) -> PitchResult, onStop: () -> Unit, onOpenMatch: (Match) -> Unit
 ) {
+    val context = LocalContext.current
+    val live = remember(matches, only) { matches.filter { it.isLive && (only == null || it.id in only) }.distinctBy { it.id } }
+    val slips by produceState(initialValue = emptyList<Slip>(), active) {
+        while (active) {
+            value = try {
+                withContext(Dispatchers.IO) { SlipStore(context).slips() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLog.warn("Director", e)
+                value
+            }
+            delay(30_000L)
+        }
+    }
+    val mine = remember(slips, live) {
+        val onSlip = slips.filter { it.status == SlipStatus.OPEN }.flatMap { it.legs }.map { it.matchId }.toSet()
+        live.filter { it.isFavorite || it.id in onSlip }.map { it.id }.toSet()
+    }
     val director = remember { Director() }
+    val scouts = remember { mutableStateMapOf<String, Scout>() }
+    var tries by remember { mutableStateOf(0) }
     var onAir by remember { mutableStateOf<String?>(null) }
+    var goalFor by remember { mutableStateOf<String?>(null) }
     var reason by remember { mutableStateOf("") }
     var locked by remember { mutableStateOf(false) }
     var wipe by remember { mutableStateOf<Wipe?>(null) }
     var replay by remember { mutableStateOf<String?>(null) }
-    val list by rememberUpdatedState(shown)
+    var order by remember { mutableStateOf<List<String>>(emptyList()) }
+    val list by rememberUpdatedState(live)
+    val own by rememberUpdatedState(mine)
+    val open by rememberUpdatedState(slips)
     val portrait = LocalConfiguration.current.orientation != Configuration.ORIENTATION_LANDSCAPE
     val upright by rememberUpdatedState(portrait)
+
+    fun accept(m: Match, frame: PitchFrame) {
+        val old = scouts[m.id]
+        // A két forrás közül mindig a frissebb számít, különben az állás ide-oda ugrálna
+        if (old == null || frame.updatedTs <= 0L || frame.updatedTs >= old.frame.updatedTs) {
+            val now = System.currentTimeMillis()
+            val goal = old != null && frame.homeGoals + frame.awayGoals > old.frame.homeGoals + old.frame.awayGoals
+            scouts[m.id] = Scout(
+                frame, PitchHeat.track(pitchKey(m), frame), if (goal) old?.frame else old?.before, if (goal) now else old?.goalAt ?: 0L, now
+            )
+        }
+    }
 
     // A telefon letéve se sötétüljön el; a visszajátszás a végén kikapcsolná, ezért utána újra kérjük
     val view = LocalView.current
@@ -84,17 +145,37 @@ fun DirectorView(
     LaunchedEffect(show, active) { if (show == null) view.keepScreenOn = active }
     DisposableEffect(view) { onDispose { view.keepScreenOn = false } }
 
+    // Felderítés: az összes élő meccs egy lekéréssel; ha az nem megy, a hat legfontosabb egyenként
+    LaunchedEffect(active) {
+        var misses = 0
+        while (active) {
+            if (AppForeground.inForeground && list.isNotEmpty()) {
+                val now = list
+                val all = PitchSource.fetchAll?.invoke(now)
+                if (!all.isNullOrEmpty()) {
+                    misses = 0
+                    now.forEach { m -> all[m.id]?.let { accept(m, it) } }
+                } else if (++misses >= 2) {
+                    LivePitch.choose(now, open, true).forEach { m -> fetch(m).frame?.let { accept(m, it) } }
+                }
+                tries++
+            }
+            delay(if (list.isEmpty()) 3_000L else if (BatterySaver.active) 24_000L else 12_000L)
+        }
+    }
+
     LaunchedEffect(active) {
         while (active) {
             // Amíg egy jelenet megy, nem vágunk alá
             if (MatchShow.item == null && FullStadium.item == null && wipe == null) {
-                val feeds = list.mapNotNull { m ->
-                    val w = watches[m.id] ?: return@mapNotNull null
-                    Director.Feed(m.id, w.result?.frame, w.heat?.rate ?: 0f, isMine(m, w))
+                val now = System.currentTimeMillis()
+                val feeds = list.map { m ->
+                    val s = scouts[m.id]
+                    Director.Feed(m.id, if (fresh(s, now)) s?.frame else null, s?.heat?.rate ?: 0f, m.id in own)
                 }
-                val cut = director.step(System.currentTimeMillis(), feeds, locked)
+                val cut = director.step(now, feeds, locked)
                 val match = cut?.let { c -> list.firstOrNull { it.id == c.id } }
-                val frame = match?.let { watches[it.id]?.result?.frame }
+                val frame = match?.let { scouts[it.id]?.frame }
                 if (cut != null && match != null && frame != null) {
                     reason = cut.reason
                     if (cut.id != onAir) {
@@ -109,18 +190,41 @@ fun DirectorView(
             delay(500L)
         }
     }
+
+    // A többi pálya sorrendje ritkán változik, hogy ne koppints mellé
+    LaunchedEffect(active) {
+        var round = 0
+        while (active) {
+            order = list.map { it.id }.sortedWith(compareBy({ if (it in own) 0 else 1 }, { -(scouts[it]?.heat?.level ?: 0) }))
+            round++
+            delay(if (round < 5) 3_000L else 45_000L)
+        }
+    }
+
+    val match = matches.firstOrNull { it.id == onAir }
+    // Minden kapcsolásnál új figyelő indul a már ismert képpel; gólnál a gól előtti állásból, így azt is megünnepli
+    val watch = remember(match?.id) {
+        match?.let { m ->
+            PitchWatch(m).also { w -> scouts[m.id]?.let { s -> w.seed(s.frame, if (goalFor == m.id) s.before ?: s.frame else s.frame) } }
+        }
+    }
+    LaunchedEffect(watch, active) { if (active && watch != null) watch.run(context, fetch, if (goalFor == onAir) 1_300L else 200L) }
+    val frame = watch?.result?.frame
+    LaunchedEffect(frame) { if (match != null && frame != null) accept(match, frame) }
+    val onWatch by rememberUpdatedState(watch)
+
     LaunchedEffect(replay) {
         val id = replay
         if (id != null) {
             // Előbb a gólrobbanás és az ünneplés, utána a visszajátszás
             delay(6_500L)
             while (GoalBlast.item != null || wipe != null) delay(300L)
-            val match = list.firstOrNull { it.id == id }
-            val watch = watches[id]
-            val frame = watch?.result?.frame
-            val known = frame != null && ShowGoal.latest(frame, watch.goalSide) != null
-            if (active && upright && onAir == id && match != null && watch != null && known && PitchStyle.broadcast && MatchShow.item == null) {
-                MatchShow.show(match, watch, MatchShow.Kind.REPLAY, seconds = 8f)
+            val m = list.firstOrNull { it.id == id }
+            val w = onWatch
+            val f = w?.result?.frame
+            val known = f != null && ShowGoal.latest(f, w.goalSide) != null
+            if (active && upright && onAir == id && m != null && w != null && known && PitchStyle.broadcast && MatchShow.item == null) {
+                MatchShow.show(m, w, MatchShow.Kind.REPLAY, seconds = 8f)
             }
             replay = null
         }
@@ -128,18 +232,18 @@ fun DirectorView(
 
     fun choose(id: String) {
         director.pick(System.currentTimeMillis(), id)
+        goalFor = null
         onAir = id
         reason = "Te választottad"
         replay = null
     }
 
-    val match = shown.firstOrNull { it.id == onAir }
-    val watch = match?.let { watches[it.id] }
-    val frame = watch?.result?.frame
+    val now = System.currentTimeMillis()
+    val seen = live.filter { fresh(scouts[it.id], now) }
     Box(modifier = Modifier.fillMaxSize().background(Stage.Back).clipToBounds()) {
         if (portrait) {
             Column(modifier = Modifier.fillMaxSize()) {
-                TopLine(shown.size, onStop)
+                TopLine(seen.size, onStop)
                 Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
                     if (match != null && watch != null && frame != null) {
                         key(match.id) { LiveScene(match, watch, frame) }
@@ -159,30 +263,37 @@ fun DirectorView(
                         Tips(match, watch)
                     } else {
                         Text(
-                            if (shown.isEmpty()) "Most nincs élő meccs, amit kapcsolgatni lehetne. Ha elindul egy, itt magától adásba kerül."
-                            else "Felvesszük a kapcsolatot a pályákkal…",
+                            when {
+                                live.isEmpty() -> "Most nincs élő meccs, amit kapcsolgatni lehetne. Ha elindul egy, itt magától adásba kerül."
+                                tries >= 3 -> "Most egyik élő meccshez sincs pályaadat. Figyelek tovább, és ha jön, kapcsolok."
+                                else -> "Felvesszük a kapcsolatot a pályákkal…"
+                            },
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 90.dp),
                             color = Color.White, fontSize = 17.sp, textAlign = TextAlign.Center
                         )
                     }
-                    val rest = shown.filter { it.id != onAir }
+                    val rest = seen.filter { it.id != onAir }.sortedBy { m -> order.indexOf(m.id).let { if (it < 0) Int.MAX_VALUE else it } }
                     if (rest.isNotEmpty() && match != null) {
                         Text(
                             "A többi pályán", modifier = Modifier.padding(start = 16.dp, top = 18.dp, bottom = 6.dp),
                             color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold
                         )
-                        rest.forEach { m -> key(m.id) { Other(m, watches[m.id]) { choose(m.id) } } }
+                        rest.forEach { m ->
+                            key(m.id) { scouts[m.id]?.let { s -> Other(m, s, m.id in mine, now - s.goalAt < GOAL_NEWS_MS) { choose(m.id) } } }
+                        }
                     }
                     if (match != null) {
+                        val dark = live.size - seen.size
                         Text(
-                            "A Rendező a StatPal adataiból dolgozik, ezért a kapcsolás a valósághoz képest 15-30 másodpercet késhet.",
+                            (if (dark > 0) "További $dark élő meccshez a StatPal most nem ad pályaadatot. " else "") +
+                                "Az adat miatt a kapcsolás a valósághoz képest 15-30 másodpercet késhet.",
                             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp), color = Pale, fontSize = 12.sp
                         )
                     }
                 }
             }
         } else if (match != null && watch != null && frame != null) {
-            // Fekve tévéként: csak a kép, alul a vezérlés
+            // Fekve tévéként: csak a kép, felül a vezérlés
             key(match.id) { LiveScene(match, watch, frame, fill = true) }
             Row(modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 PlateButton(if (locked) "Itt maradunk" else "Maradj itt", locked, Modifier.width(150.dp)) { locked = !locked }
@@ -191,13 +302,17 @@ fun DirectorView(
         }
         val w = wipe
         if (w != null) {
-            WipeScene(w, onCovered = { onAir = w.match.id }, onDone = { if (wipe === w) wipe = null })
+            WipeScene(
+                w,
+                onCovered = {
+                    goalFor = if (w.goal) w.match.id else null
+                    onAir = w.match.id
+                },
+                onDone = { if (wipe === w) wipe = null }
+            )
         }
     }
 }
-
-private fun isMine(m: Match, w: PitchWatch) =
-    m.isFavorite || w.slips.any { s -> s.status == SlipStatus.OPEN && s.legs.any { it.matchId == m.id } }
 
 @Composable
 private fun TopLine(count: Int, onStop: () -> Unit) {
@@ -228,8 +343,8 @@ private fun Tips(match: Match, watch: PitchWatch) {
 
 /** Egy másik meccs sora; koppintásra oda kapcsolunk. */
 @Composable
-private fun Other(m: Match, watch: PitchWatch?, onClick: () -> Unit) {
-    val frame = watch?.result?.frame
+private fun Other(m: Match, scout: Scout, own: Boolean, goal: Boolean, onClick: () -> Unit) {
+    val frame = scout.frame
     val home = TeamNames.display(m.homeTeam)
     val away = TeamNames.display(m.awayTeam)
     Row(
@@ -237,21 +352,21 @@ private fun Other(m: Match, watch: PitchWatch?, onClick: () -> Unit) {
             .clickable(onClick = onClick),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Spacer(Modifier.width(22.dp).height(58.dp).background(Color(frame?.homeColor ?: 0xFF56636C.toInt())))
-        Spacer(Modifier.width(6.dp).height(58.dp).background(Color(frame?.awayColor ?: 0xFF39434A.toInt())))
+        Spacer(Modifier.width(22.dp).height(58.dp).background(Color(frame.homeColor)))
+        Spacer(Modifier.width(6.dp).height(58.dp).background(Color(frame.awayColor)))
         Column(modifier = Modifier.weight(1f).padding(start = 12.dp, end = 8.dp)) {
             Text("$home – $away", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                watch?.alert ?: if (frame == null) "Nincs élő kép" else PitchHeat.caption(frame, home, away),
-                color = if (watch?.alert != null) Gold else Pale, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                (if (own) "★ " else "") + if (goal) "Gól!" else PitchHeat.caption(frame, home, away),
+                color = if (goal) Gold else Pale, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
             )
         }
         Column(modifier = Modifier.padding(end = 24.dp), horizontalAlignment = Alignment.End) {
             Text(
-                "${frame?.homeGoals ?: m.homeScore ?: 0} : ${frame?.awayGoals ?: m.awayScore ?: 0}",
+                "${frame.homeGoals} : ${frame.awayGoals}",
                 color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black, maxLines = 1
             )
-            Text(if (frame == null) m.status else if (LivePitch.isSummary(frame)) frame.title else clockText(frame), color = Gold, fontSize = 12.sp, maxLines = 1)
+            Text(if (LivePitch.isSummary(frame)) frame.title else clockText(frame), color = Gold, fontSize = 12.sp, maxLines = 1)
         }
     }
 }

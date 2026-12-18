@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -31,6 +32,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -57,13 +61,15 @@ private const val MINUTE = 2.3f
 
 private fun nowMinute(): Int = Calendar.getInstance().let { it.get(Calendar.HOUR_OF_DAY) * 60 + it.get(Calendar.MINUTE) }
 
-/** Az Esti műsor: tévéújság a mai meccsekből. Koppintásra bekerül vagy kikerül egy meccs. */
+/** Az idősávon legfeljebb ennyi kiemelt meccs látszik; a többi a listában van. */
+private const val ON_LINE = 24
+
+/** Az Esti műsor: felül idősávon a kiemelt és a kiválasztott meccsek, alatta a többi mai meccs listája. */
 @Composable
 internal fun EveningGuide(today: List<Match>, slipIds: Set<String>) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var chosen by remember { mutableStateOf(EveningStore(context).ids()) }
-    var all by remember { mutableStateOf(false) }
     val now by produceState(initialValue = nowMinute()) {
         while (true) {
             delay(30_000L)
@@ -71,38 +77,50 @@ internal fun EveningGuide(today: List<Match>, slipIds: Set<String>) {
         }
     }
     val slots = remember(today, slipIds, now) { EveningPlan.slots(today, now, slipIds) }
-    val shown = remember(slots, all, chosen) {
-        val main = slots.filter { it.weight > 0 || it.match.id in chosen }
-        if (all || main.isEmpty()) slots else main
-    }
+    val line = remember(slots, chosen) { EveningPlan.onLine(slots, chosen, ON_LINE) }
+    val rest = remember(slots, line) { (slots - line.toSet()).sortedBy { if (it.live) 1 else 0 } }
     val picked = remember(slots, chosen) { slots.filter { it.match.id in chosen } }
 
     fun change(ids: Set<String>) {
         chosen = ids
         EveningStore(context).save(ids)
     }
+    fun tap(id: String) = change(if (id in chosen) chosen - id else chosen + id)
 
     Column(modifier = Modifier.fillMaxSize()) {
         PageTitle("Esti műsor", if (picked.isNotEmpty()) "${picked.size} kiválasztva" else null)
-        Text(
-            EveningPlan.summary(picked), modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 10.dp),
-            color = Evening.Pale, fontSize = 15.sp
-        )
-        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            PlateButton("Ajánlj estét", false, Modifier.weight(1f)) {
-                val best = EveningPlan.suggest(slots)
-                if (best.isEmpty()) Toast.makeText(context, "Most nincs mit ajánlani: kevés a kiemelt meccs.", Toast.LENGTH_LONG).show()
-                else change(best.map { it.match.id }.toSet())
+        LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f)) {
+            item(key = "head") {
+                Column {
+                    Text(
+                        EveningPlan.summary(picked), modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 10.dp),
+                        color = Evening.Pale, fontSize = 15.sp, lineHeight = 21.sp
+                    )
+                    Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        PlateButton("Ajánlj estét", picked.isEmpty(), Modifier.weight(1f)) {
+                            val best = EveningPlan.suggest(slots)
+                            if (best.isEmpty()) Toast.makeText(context, "Most nincs mit ajánlani: kevés a kiemelt meccs.", Toast.LENGTH_LONG).show()
+                            else change(best.map { it.match.id }.toSet())
+                        }
+                        if (picked.isNotEmpty()) PlateButton("Kiürítés", false, Modifier.weight(1f)) { change(emptySet()) }
+                    }
+                }
             }
-            PlateButton(if (all) "Minden meccs" else "Csak kiemelt", all, Modifier.weight(1f)) { all = !all }
+            if (line.isNotEmpty()) item(key = "line") { Timeline(line, chosen, now) { tap(it) } }
+            if (slots.isEmpty()) item(key = "none") {
+                Text(
+                    "Mára már nincs több meccs a listában.", modifier = Modifier.fillMaxWidth().padding(40.dp), color = Color.White, fontSize = 16.sp
+                )
+            }
+            if (rest.isNotEmpty()) item(key = "rest") {
+                Column(modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 6.dp)) {
+                    Text("További meccsek ma", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Black)
+                    Text("Koppintásra felkerül az idősávra.", color = Evening.Pale, fontSize = 14.sp)
+                }
+            }
+            items(rest, key = { it.match.id }) { More(it) { tap(it.match.id) } }
+            item(key = "end") { Spacer(Modifier.height(18.dp)) }
         }
-        if (shown.isEmpty()) {
-            Text(
-                "Mára már nincs több meccs a listában.", modifier = Modifier.fillMaxWidth().padding(40.dp),
-                color = Color.White, fontSize = 16.sp
-            )
-            Spacer(Modifier.weight(1f))
-        } else Timeline(shown, chosen, now, Modifier.weight(1f)) { id -> change(if (id in chosen) chosen - id else chosen + id) }
 
         if (picked.isNotEmpty()) {
             Row(
@@ -121,8 +139,54 @@ internal fun EveningGuide(today: List<Match>, slipIds: Set<String>) {
                 val live = picked.count { it.live }
                 PlateButton(if (live > 0) "Rendező ($live élő)" else "Rendező", live > 0, Modifier.weight(1f)) {
                     if (live == 0) Toast.makeText(context, "Még egyik kiválasztott meccs sem kezdődött el.", Toast.LENGTH_LONG).show()
-                    else {
-                        Matchday.direct(chosen)
+                    else Matchday.direct(chosen)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Timeline(shown: List<EveningPlan.Slot>, chosen: Set<String>, now: Int, onTap: (String) -> Unit) {
+    val from = Math.floorDiv(minOf(shown.minOf { it.start }, now) - 10, 30) * 30
+    val to = Math.floorDiv(shown.maxOf { it.end } + 40, 30) * 30
+    val scroll = rememberScrollState()
+    val density = LocalDensity.current
+    // Kevés meccsnél nagyobb sáv, címerekkel
+    val big = shown.size <= 8
+    val tall = if (big) 88 else 62
+    LaunchedEffect(Unit) {
+        // Először a mostani időpont környéke látszik
+        val start = maxOf(now - 25, shown.minOf { it.start } - 15)
+        delay(60L)
+        scroll.scrollTo(with(density) { ((start - from) * MINUTE).dp.toPx() }.toInt().coerceAtLeast(0))
+    }
+    Box(modifier = Modifier.fillMaxWidth().padding(top = 10.dp).horizontalScroll(scroll)) {
+        val width = ((to - from) * MINUTE).dp
+        Column(
+            modifier = Modifier.width(width).drawWithContent {
+                // Óravonalak a sávok mögött, a mostani idő fölöttük
+                val one = MINUTE.dp.toPx()
+                for (t in from until to step 60) drawRect(Color(0xFF1D4030), Offset((t - from) * one, 0f), Size(1.dp.toPx(), size.height))
+                drawContent()
+                if (now in from..to) drawRect(Evening.Gold, Offset((now - from) * one, 0f), Size(3.dp.toPx(), size.height))
+            }
+        ) {
+            Box(modifier = Modifier.width(width).height(26.dp)) {
+                for (t in from until to step 60) {
+                    Text(
+                        EveningPlan.clock(t), modifier = Modifier.offset(x = ((t - from) * MINUTE).dp).padding(start = 6.dp),
+                        color = Evening.Pale, fontSize = 14.sp, fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+            shown.forEach { slot ->
+                key(slot.match.id) {
+                    Box(modifier = Modifier.width(width).height((tall + 5).dp)) {
+                        Block(
+                            slot, slot.match.id in chosen, big,
+                            Modifier.offset(x = ((slot.start - from) * MINUTE).dp).width((EveningPlan.LENGTH * MINUTE).dp).height(tall.dp)
+                        ) { onTap(slot.match.id) }
                     }
                 }
             }
@@ -131,56 +195,24 @@ internal fun EveningGuide(today: List<Match>, slipIds: Set<String>) {
 }
 
 @Composable
-private fun Timeline(shown: List<EveningPlan.Slot>, chosen: Set<String>, now: Int, modifier: Modifier, onTap: (String) -> Unit) {
-    val from = Math.floorDiv(minOf(shown.minOf { it.start }, now) - 10, 30) * 30
-    val to = Math.floorDiv(shown.maxOf { it.end } + 40, 30) * 30
-    val scroll = rememberScrollState()
-    val density = LocalDensity.current
-    LaunchedEffect(Unit) {
-        // Először a mostani időpont környéke látszik
-        val start = maxOf(now - 25, shown.minOf { it.start } - 15)
-        delay(60L)
-        scroll.scrollTo(with(density) { ((start - from) * MINUTE).dp.toPx() }.toInt().coerceAtLeast(0))
-    }
-    Box(modifier = modifier.fillMaxWidth().padding(top = 10.dp).horizontalScroll(scroll)) {
-        val width = ((to - from) * MINUTE).dp
-        for (t in from until to step 60) {
-            Text(
-                EveningPlan.clock(t), modifier = Modifier.offset(x = ((t - from) * MINUTE).dp).padding(start = 6.dp),
-                color = Evening.Pale, fontSize = 14.sp, fontWeight = FontWeight.Bold
-            )
-            Box(Modifier.offset(x = ((t - from) * MINUTE).dp).width(1.dp).fillMaxHeight().background(Color(0xFF1D4030)))
-        }
-        LazyColumn(modifier = Modifier.width(width).fillMaxHeight().padding(top = 26.dp)) {
-            items(shown, key = { it.match.id }) { slot ->
-                Box(modifier = Modifier.width(width).height(62.dp)) {
-                    Block(
-                        slot, slot.match.id in chosen,
-                        Modifier.offset(x = ((slot.start - from) * MINUTE).dp).width((EveningPlan.LENGTH * MINUTE).dp).height(58.dp)
-                    ) { onTap(slot.match.id) }
-                }
-            }
-        }
-        if (now in from..to) Box(Modifier.offset(x = ((now - from) * MINUTE).dp).width(3.dp).fillMaxHeight().background(Evening.Gold))
-    }
-}
-
-@Composable
-private fun Block(slot: EveningPlan.Slot, on: Boolean, modifier: Modifier, onTap: () -> Unit) {
+private fun Block(slot: EveningPlan.Slot, on: Boolean, big: Boolean, modifier: Modifier, onTap: () -> Unit) {
     val m = slot.match
     val (home, away) = teamColors(m)
     val names = TeamNames.display(m.homeTeam) to TeamNames.display(m.awayTeam)
-    val box = if (on) Color.White else Evening.Plate
+    val ink = if (on) Evening.Night else Color.White
     Row(
-        modifier = modifier.clip(Skewed(9.dp)).background(box).clickable(onClick = onTap)
+        modifier = modifier.clip(Skewed(if (big) 13.dp else 9.dp)).background(if (on) Color.White else Evening.Plate).clickable(onClick = onTap)
             .semantics { contentDescription = "${names.first} – ${names.second}, ${if (on) "a műsorodban" else "nincs a műsorodban"}" },
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.width(20.dp).fillMaxHeight().background(Color(home)))
+        Box(Modifier.width(if (big) 26.dp else 20.dp).fillMaxHeight().background(Color(home)))
         Box(Modifier.width(9.dp).fillMaxHeight().background(Color(away)))
-        Column(modifier = Modifier.weight(1f).padding(start = 10.dp, end = 12.dp)) {
-            Text(
-                names.first + " – " + names.second, color = if (on) Evening.Night else Color.White,
+        Column(modifier = Modifier.weight(1f).padding(start = 10.dp, end = 14.dp)) {
+            if (big) {
+                Side(m.homeTeam, m.homeTeamLogo, m.homeTeamId, m.leagueCountry, names.first, ink)
+                Side(m.awayTeam, m.awayTeamLogo, m.awayTeamId, m.leagueCountry, names.second, ink)
+            } else Text(
+                names.first + " – " + names.second, color = ink,
                 fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis
             )
             Text(
@@ -189,5 +221,38 @@ private fun Block(slot: EveningPlan.Slot, on: Boolean, modifier: Modifier, onTap
                 fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis
             )
         }
+    }
+}
+
+@Composable
+private fun Side(raw: String, logo: String, id: String?, country: String, name: String, ink: Color) {
+    Row(modifier = Modifier.padding(bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+        TeamBadge(raw, logo, 22.dp, country = country, teamId = id)
+        Spacer(Modifier.width(8.dp))
+        Text(name, color = ink, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Egy további meccs a listában. */
+@Composable
+private fun More(slot: EveningPlan.Slot, onTap: () -> Unit) {
+    val m = slot.match
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp).background(Evening.Plate).clickable(onClick = onTap)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(if (slot.live) "Élő" else m.status, modifier = Modifier.width(56.dp), color = Evening.Gold, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                TeamNames.display(m.homeTeam) + " – " + TeamNames.display(m.awayTeam), color = Color.White, fontSize = 15.sp,
+                fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                (if (slot.live) "${m.homeScore ?: 0} : ${m.awayScore ?: 0}, ${m.status}, " else "") + m.leagueName + if (m.leagueCountry.isNotBlank()) ", ${m.leagueCountry}" else "",
+                color = Evening.Pale, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+        }
+        Text("+", modifier = Modifier.padding(start = 10.dp), color = Evening.Gold, fontSize = 22.sp, fontWeight = FontWeight.Black)
     }
 }

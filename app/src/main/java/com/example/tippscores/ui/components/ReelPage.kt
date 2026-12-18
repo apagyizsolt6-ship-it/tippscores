@@ -55,7 +55,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-private const val GAMES = 6
+/** Ennyi meccs fér a műsorba. */
+internal const val REEL_GAMES = 6
 
 private class Reel(val parts: List<EveningReel.Part>, val looks: Map<String, ShowLook>, val date: String)
 
@@ -109,7 +110,7 @@ private suspend fun load(
     if (list.isEmpty()) return null
     val top = list.sortedWith(
         compareBy({ -EveningPlan.weight(it, mine) }, { -((it.homeScore ?: 0) + (it.awayScore ?: 0)) })
-    ).take(GAMES)
+    ).take(REEL_GAMES)
     val looks = HashMap<String, ShowLook>()
     val games = top.map { m ->
         val events = try {
