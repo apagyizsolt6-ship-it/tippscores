@@ -263,6 +263,10 @@ class MainActivity : ComponentActivity() {
         // Az élő "Közvetítés" képhez: időjárás és felállás, meccsenként egyszer
         com.example.tippscores.ui.components.PitchStyle.load(this)
         com.example.tippscores.ui.components.CrowdSoundSetting.load(this)
+        com.example.tippscores.ui.components.BatterySaver.load(this)
+        com.example.tippscores.ui.components.GoalBuzz.load(this)
+        com.example.tippscores.ui.components.GoalBlast.load(this)
+        com.example.tippscores.ui.components.PitchSource.fetch = { m -> previewRepository.fetchPitch(m) }
         com.example.tippscores.ui.components.TvExtras.source = { m ->
             // Közös azonosítójú meccsnél a másik meccs adatát is kaphatnánk, ezért ott nem kérdezünk
             if (m.id.contains("~")) {
@@ -1086,8 +1090,14 @@ class MainActivity : ComponentActivity() {
                     androidx.compose.runtime.SideEffect {
                         com.example.tippscores.ui.components.FullStadium.screen = screenKey
                     }
+                    com.example.tippscores.ui.components.SlipStageScreen(matches) { m ->
+                        com.example.tippscores.ui.components.SlipStageRequest.close()
+                        selectedMatchId = m.id
+                        viewModel.openMatchDetails(m)
+                    }
                     com.example.tippscores.ui.components.FullStadiumScreen(this@MainActivity)
                     com.example.tippscores.ui.components.MatchShowScreen(this@MainActivity)
+                    com.example.tippscores.ui.components.GoalBlastScreen()
 
                     // Indító animáció: a háttérben közben már tölt a főképernyő
                     val splashPrefs = remember { ApiPreferences(this@MainActivity) }
