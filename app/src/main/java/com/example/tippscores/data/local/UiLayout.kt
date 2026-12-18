@@ -118,6 +118,7 @@ object UiLayout {
     const val NAV_SLIP = "nav_slip"
     const val NAV_FIB = "nav_fib"
     const val FIB_STRIP = "fib_strip"
+    const val FIB_BRAKE = "fib_brake"
     const val FIB_INFO = "fib_info"
     const val FIB_RISK = "fib_risk"
     const val FIB_LIMITS = "fib_limits"
@@ -261,6 +262,7 @@ object UiLayout {
             "🏦 Fogadóirodák", "🏷 Címkék", "🏆 Ligák", "👕 Csapatok",
             "🧩 Mentett fogadáskészítő-kombók", "📌 Mentett sablonok"), scope = "slip", fixed = setOf(SLIP_QUICK)),
         UiGroup("🔢 Fibonacci fül – szakaszok (sorrend)", listOf(
+            UiItem(FIB_BRAKE, "Fibonacci-fék"),
             UiItem(FIB_INFO, "Leírás a tetején"),
             UiItem(FIB_RISK, "Együttes kockázat"),
             UiItem(FIB_LIMITS, "Korlátok (szint / kitettség)"),

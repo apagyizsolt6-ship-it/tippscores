@@ -38,7 +38,11 @@ object TabOrder {
         @Suppress("UNUSED_VARIABLE")
         val dependOnVersion = version
         val s = saved[scope].orEmpty()
-        return s.filter { it in defaults }.distinct() + defaults.filter { it !in s }
+        val known = s.filter { it in defaults }.distinct()
+        // Ami az alapsorrendben az első mentett elem elé való (pl. egy új kártya a fül tetején), az mentett sorrendnél is elöl marad
+        val first = defaults.indexOfFirst { it in known }.coerceAtLeast(0)
+        val missing = defaults.filter { it !in known }
+        return missing.filter { defaults.indexOf(it) < first } + known + missing.filter { defaults.indexOf(it) >= first }
     }
 
     private fun persist(context: Context, scope: String, list: List<String>?) {
