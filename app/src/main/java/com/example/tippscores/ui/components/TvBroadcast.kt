@@ -128,6 +128,9 @@ object TvExtras {
 internal fun LiveScene(
     match: Match, watch: PitchWatch, frame: PitchFrame, fill: Boolean = false, overlay: @Composable BoxScope.() -> Unit = {}
 ) {
+    // A nézett idő a Meccsalbumhoz
+    val context = LocalContext.current
+    LaunchedEffect(match.id, watch) { AlbumKeeper.follow(context, match, watch) }
     if (PitchStyle.broadcast) TvBroadcast(match, watch, frame, fill, overlay)
     else Stadium(match, watch, frame, fill, overlay)
 }

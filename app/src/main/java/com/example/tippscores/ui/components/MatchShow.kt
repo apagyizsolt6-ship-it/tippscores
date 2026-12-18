@@ -97,7 +97,8 @@ private val Pale = Color(0xFFC9DAD1)
 object MatchShow {
     enum class Kind { INTRO, REPLAY, CARD, SUMMARY }
 
-    class Item(val match: Match, val watch: PitchWatch, val kind: Kind)
+    /** [seconds]: ennyi idő után magától bezárul (a Rendező visszajátszása). */
+    class Item(val match: Match, val watch: PitchWatch, val kind: Kind, val seconds: Float? = null)
 
     var item: Item? by mutableStateOf(null)
         private set
@@ -105,9 +106,9 @@ object MatchShow {
     private val greeted = HashSet<String>()
     private val ended = HashSet<String>()
 
-    fun show(match: Match, watch: PitchWatch, kind: Kind) {
+    fun show(match: Match, watch: PitchWatch, kind: Kind, seconds: Float? = null) {
         if (kind == Kind.INTRO) greeted += match.id + match.homeTeam
-        item = Item(match, watch, kind)
+        item = Item(match, watch, kind, seconds)
     }
 
     /** A meccs első perceiben egyszer magától elindul a nyitó, ha megvan a két kezdőcsapat. */
@@ -177,6 +178,13 @@ fun MatchShowScreen(activity: Activity) {
     if (item != null) {
         val view = LocalView.current
         BackHandler { MatchShow.close() }
+        LaunchedEffect(item) {
+            val seconds = item.seconds
+            if (seconds != null) {
+                delay((seconds * 1000).toLong())
+                if (MatchShow.item === item) MatchShow.close()
+            }
+        }
         DisposableEffect(item) {
             val bars = WindowCompat.getInsetsController(activity.window, view)
             bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE

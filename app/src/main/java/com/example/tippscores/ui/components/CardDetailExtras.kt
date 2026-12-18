@@ -68,19 +68,20 @@ private fun fmt(v: Double): String =
 
 /** A kártyás stílusú meccs-részletek fejléce: vissza, bajnokság + időpont, csapatok, állás / kezdés, kedvenc. */
 @Composable
-fun CardDetailHeader(
+internal fun CardDetailHeader(
     match: Match?,
     finished: Boolean,
     onBack: () -> Unit,
     onToggleFavorite: (String) -> Unit,
-    onColor: () -> Unit
+    onColor: () -> Unit,
+    skin: SkinLook? = null
 ) {
     val pal = CardHomeSettings.palette
     val upcoming = match != null && !match.isLive && !finished
     val sport = SportStyle.on
     Column(
-        modifier = Modifier.fillMaxWidth().background(pal.dark)
-            .then(if (sport) Modifier.drawBehind { drawRect(pal.accent, topLeft = Offset(0f, size.height - 3.dp.toPx()), size = Size(size.width, 3.dp.toPx())) } else Modifier)
+        modifier = Modifier.fillMaxWidth().then(if (skin != null) Modifier.teamHeader(skin) else Modifier.background(pal.dark))
+            .then(if (sport && skin == null) Modifier.drawBehind { drawRect(pal.accent, topLeft = Offset(0f, size.height - 3.dp.toPx()), size = Size(size.width, 3.dp.toPx())) } else Modifier)
             .padding(start = 14.dp, end = 10.dp, top = 12.dp, bottom = 14.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -133,7 +134,7 @@ fun CardDetailHeader(
             }
             if (sport && (match.isLive || finished) && h != null && a != null) {
                 // sportos témánál óriás eredményjelző
-                Text("$h : $a", color = pal.accent, fontSize = 38.sp, fontWeight = FontWeight.ExtraBold, fontStyle = FontStyle.Italic, modifier = Modifier.padding(top = 4.dp))
+                Text("$h : $a", color = if (skin != null) Color.White else pal.accent, fontSize = 38.sp, fontWeight = FontWeight.ExtraBold, fontStyle = FontStyle.Italic, modifier = Modifier.padding(top = 4.dp))
                 Text(if (match.isLive) "● ${match.status}" else "Végeredmény", color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
             } else {
                 Text(sub, color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))

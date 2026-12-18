@@ -194,6 +194,7 @@ class PitchWatch(
                     result = fresh
                     watchEvents(context, frame)
                     heat = PitchHeat.track(pressureKey, frame)
+                    SkinPulse.put(match, frame, heat?.level ?: 0)
                     ball = BallMap.track(pressureKey, frame)
                     val counts = LivePitch.merge(frame.record, LiveCountsCache.get(match.id))
                     val good = SignalCheck.signals(

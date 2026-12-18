@@ -84,16 +84,16 @@ internal class ShowRenderer(private val w: Float, private val h: Float) {
 
     private fun n(i: Int) = noise[i and 8191]
 
-    private fun argb(a: Float, rgb: Int): Int = ((a.coerceIn(0f, 1f) * 255).toInt() shl 24) or (rgb and 0xFFFFFF)
+    internal fun argb(a: Float, rgb: Int): Int = ((a.coerceIn(0f, 1f) * 255).toInt() shl 24) or (rgb and 0xFFFFFF)
 
-    private fun mix(a: Int, b: Int, k: Float): Int {
+    internal fun mix(a: Int, b: Int, k: Float): Int {
         fun ch(s: Int) = (((a shr s) and 255) + (((b shr s) and 255) - ((a shr s) and 255)) * k).toInt()
         return (0xFF shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
     }
 
-    private fun dark(c: Int, k: Float = 0.4f) = mix(c, 0xFF000000.toInt(), k)
-    private fun bright(c: Int) = 0.299f * ((c shr 16) and 255) + 0.587f * ((c shr 8) and 255) + 0.114f * (c and 255) > 150f
-    private fun ink(c: Int) = if (bright(c)) 0xFF0A1838.toInt() else 0xFFFFFFFF.toInt()
+    internal fun dark(c: Int, k: Float = 0.4f) = mix(c, 0xFF000000.toInt(), k)
+    internal fun bright(c: Int) = 0.299f * ((c shr 16) and 255) + 0.587f * ((c shr 8) and 255) + 0.114f * (c and 255) > 150f
+    internal fun ink(c: Int) = if (bright(c)) 0xFF0A1838.toInt() else 0xFFFFFFFF.toInt()
 
     // ------------------------------------------------------------ jelenetek
 
@@ -166,7 +166,7 @@ internal class ShowRenderer(private val w: Float, private val h: Float) {
         }
     }
 
-    private fun goalStadium(c: Canvas, time: Float, party: Boolean, goal: ShowGoal, look: ShowLook) {
+    internal fun goalStadium(c: Canvas, time: Float, party: Boolean, goal: ShowGoal, look: ShowLook) {
         val team = if (goal.home) look.homeCrowd else look.awayCrowd
         palette(team, team)
         stadium(c, time, party, true) { _, _, _, q ->
@@ -274,7 +274,7 @@ internal class ShowRenderer(private val w: Float, private val h: Float) {
     }
 
     /** Hosszú csapatnév két sorban. */
-    private fun teamName(c: Canvas, name: String, x: Float, top: Float, bar: Float, color: Int, room: Float, u: Float = this.u) {
+    internal fun teamName(c: Canvas, name: String, x: Float, top: Float, bar: Float, color: Int, room: Float, u: Float = this.u) {
         text.textSize = 24f * u
         val cut = name.indices.filter { name[it] == ' ' }.minByOrNull { abs(it - name.length / 2) }
         if (cut != null && text.measureText(name) > room * 1.25f) {
@@ -284,7 +284,7 @@ internal class ShowRenderer(private val w: Float, private val h: Float) {
     }
 
     /** Felirat; ha nem fér ki a [room] szélességbe, arányosan kisebb lesz, végül rövidül. */
-    private fun write(c: Canvas, words: String, x: Float, y: Float, size: Float, color: Int, align: Paint.Align, room: Float) {
+    internal fun write(c: Canvas, words: String, x: Float, y: Float, size: Float, color: Int, align: Paint.Align, room: Float) {
         text.textAlign = align
         text.color = color
         text.textSize = size
@@ -296,7 +296,7 @@ internal class ShowRenderer(private val w: Float, private val h: Float) {
         text.textAlign = Paint.Align.CENTER
     }
 
-    private fun slab(c: Canvas, x0: Float, y0: Float, x1: Float, y1: Float, lean: Float, color: Int) {
+    internal fun slab(c: Canvas, x0: Float, y0: Float, x1: Float, y1: Float, lean: Float, color: Int) {
         path.rewind()
         path.moveTo(x0 + lean, y0)
         path.lineTo(x1 + lean, y0)
@@ -554,7 +554,7 @@ internal class ShowRenderer(private val w: Float, private val h: Float) {
     }
 
     /** A győztesek ünnepelnek; döntetlennél a két csapat kezet fogni gyűlik össze. */
-    private fun party(c: Canvas, time: Float, winner: Boolean?, look: ShowLook, tall: Float) {
+    internal fun party(c: Canvas, time: Float, winner: Boolean?, look: ShowLook, tall: Float) {
         cam = FreeCamera(w / 2, tall * 0.42f)
         zoom = 400f * u * (tall / (320f * u)).coerceIn(0.7f, 1.15f)
         val q = GoalScene.smooth((time % 24f) / 12f).let { if (time % 24f > 12f) GoalScene.smooth(2f - (time % 24f) / 12f) else it }
@@ -840,7 +840,7 @@ internal class ShowRenderer(private val w: Float, private val h: Float) {
     }
 
     /** Függőleges átmenet [y0]-tól [y1]-ig. */
-    private fun shade(c: Canvas, y0: Float, color: Int, a0: Float, y1: Float, a1: Float) {
+    internal fun shade(c: Canvas, y0: Float, color: Int, a0: Float, y1: Float, a1: Float) {
         soft.color = 0xFF000000.toInt()
         soft.shader = LinearGradient(0f, y0, 0f, y1, argb(a0, color), argb(a1, color), Shader.TileMode.CLAMP)
         c.drawRect(0f, y0, w, y1, soft)
