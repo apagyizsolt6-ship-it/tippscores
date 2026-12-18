@@ -16,6 +16,9 @@ object Meetings {
         val year: String get() = YEAR.find(date)?.value?.takeLast(2).orEmpty()
     }
 
+    /** Az év négy számjeggyel; 0, ha nincs a dátumban. */
+    fun yearOf(m: Meeting): Int = YEAR.find(m.date)?.value?.toIntOrNull() ?: 0
+
     private val YEAR = Regex("\\d{4}")
     private val MARKS = Regex("\\p{M}+")
     private val SPLIT = Regex("[^\\p{L}\\d]+")

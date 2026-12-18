@@ -45,6 +45,8 @@ object Balance {
         val o = l.outcome
         return when {
             m == BetMarkets.BUILDER -> "Több tipp egyben"
+            m == BetMarkets.PART_SINGLE && !o.startsWith("Pontos eredmény") && !BetMarkets.isHalfPart(o) && !BetMarkets.isCountPart(o) -> single(o)
+            m == BetMarkets.PART_SINGLE && BetMarkets.isCountPart(o) -> if (BetMarkets.kindOf(o).contains(BetMarkets.CARD)) "Lapok" else "Szögletek"
             BetMarkets.isCountMarket(m) -> if (BetMarkets.isCardMarket(m)) "Lapok" else "Szögletek"
             m.contains("félidő") || m.startsWith("Félidő") || BetMarkets.isHalfPart(o) -> "Félidő"
             m == BetMarkets.ASIAN || m.contains("endikep") -> "Hendikep"
@@ -55,6 +57,17 @@ object Balance {
             m.startsWith("Gólok száma") || BetMarkets.isLineMarket(m) -> "Gólszám"
             else -> "Egyéb"
         }
+    }
+
+    /** Az önálló részpiacok a kimenetelük alapján. */
+    private fun single(o: String): String = when {
+        o == "Hazai" || o == "Vendég" || o == "Döntetlen" -> "Ki nyer"
+        o == "Igen" || o == "Nem" -> "Mindkettő lő gólt"
+        o == BetMarkets.DC_HOME || o == BetMarkets.DC_AWAY || o == BetMarkets.DC_NO_DRAW -> "Kétesélyes"
+        o.startsWith("Több mint") || o.startsWith("Kevesebb mint") || o.startsWith("Pontos gólszám") || o == BetMarkets.EVEN || o == BetMarkets.ODD -> "Gólszám"
+        o.contains("nyer") -> "Gólkülönbség"
+        o.startsWith("Hazai") || o.startsWith("Vendég") -> "Egy csapat góljai"
+        else -> "Egyéb"
     }
 
     /** A legjobbtól a leggyengébbig; a napok és a szorzósávok a saját sorrendjükben. */
@@ -90,15 +103,31 @@ object Balance {
 
     /** Egy mondat a legjobb és a leggyengébb piacról; null, ha még kevés a tipp ([MIN] kell mindegyikhez). */
     fun verdict(markets: List<Slice>): String? {
-        val sure = markets.filter { it.count >= MIN }
-        val best = sure.maxByOrNull { it.per100 }?.takeIf { it.per100 >= 3.0 }
-        val worst = sure.minByOrNull { it.per100 }?.takeIf { it.per100 <= -3.0 }
+        // Az összes hozott, illetve elvitt pénz számít, nem a tippenkénti arány: 59 gyenge tipp többe kerül, mint 9
+        val sure = markets.filter { it.count >= MIN && it.label != "Egyéb" }
+        val best = sure.maxByOrNull { it.per100 * it.count }?.takeIf { it.per100 >= 3.0 }
+        val worst = sure.minByOrNull { it.per100 * it.count }?.takeIf { it.per100 <= -3.0 }
         return when {
-            best != null && worst != null -> "Eddig a „${best.label}” megy a legjobban, a „${worst.label}” viszi a legtöbbet."
-            best != null -> "Eddig a „${best.label}” megy a legjobban."
-            worst != null -> "Eddig a „${worst.label}” viszi a legtöbbet."
+            best != null && worst != null -> "A legtöbb pénzt a „${best.label}” hozza, és a „${worst.label}” viszi el."
+            best != null -> "A legtöbb pénzt a „${best.label}” hozza."
+            worst != null -> "A legtöbb pénzt a „${worst.label}” viszi el."
             else -> null
         }
+    }
+
+    class Lucky(val wins: Int, val without: Double)
+
+    /** Hány legnagyobb nyereményen áll a plusz: ha legfeljebb öt nélkül mínusz lenne, megmondja, mennyi. Különben null. */
+    fun lucky(slips: List<Slip>): Lucky? {
+        val p = slips.mapNotNull { it.profit }
+        val total = p.sum()
+        if (total <= 0.0 || p.size < 10) return null
+        var rest = total
+        p.filter { it > 0 }.sortedDescending().take(5).forEachIndexed { i, v ->
+            rest -= v
+            if (rest < 0.0) return Lucky(i + 1, rest)
+        }
+        return null
     }
 
     const val MIN = 5

@@ -86,13 +86,16 @@ object MatchIntro {
     /** Legfeljebb három mondat arról, mire érdemes figyelni. Üres, ha nincs elég adat. */
     fun sentences(
         home: String, away: String, meetings: List<Meetings.Meeting>, homeForm: List<FormMatch>, awayForm: List<FormMatch>,
-        homeOut: List<Absent>, awayOut: List<Absent>, homePlayers: List<LeaguePlayerStat>, awayPlayers: List<LeaguePlayerStat>
+        homeOut: List<Absent>, awayOut: List<Absent>, homePlayers: List<LeaguePlayerStat>, awayPlayers: List<LeaguePlayerStat>,
+        /** Az idei év; az ennél öt évvel régebbi egymás elleni meccsekből már nem von le következtetést. 0: nem szűr. */
+        thisYear: Int = 0
     ): List<String> {
         val out = ArrayList<String>()
-        if (meetings.size >= 3) {
-            val n = meetings.size
-            val w = meetings.count { it.home > it.away }
-            val l = meetings.count { it.home < it.away }
+        val fresh = meetings.filter { thisYear == 0 || Meetings.yearOf(it).let { y -> y == 0 || thisYear - y <= 5 } }
+        if (fresh.size >= 3) {
+            val n = fresh.size
+            val w = fresh.count { it.home > it.away }
+            val l = fresh.count { it.home < it.away }
             val d = n - w - l
             val start = "Az utolsó $n egymás elleni meccsből "
             out += start + when {
