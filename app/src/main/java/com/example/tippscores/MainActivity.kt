@@ -266,6 +266,7 @@ class MainActivity : ComponentActivity() {
         com.example.tippscores.ui.components.BatterySaver.load(this)
         com.example.tippscores.ui.components.GoalBuzz.load(this)
         com.example.tippscores.ui.components.GoalBlast.load(this)
+        com.example.tippscores.ui.components.TeamSkinSetting.load(this)
         com.example.tippscores.ui.components.PitchSource.fetch = { m -> previewRepository.fetchPitch(m) }
         com.example.tippscores.ui.components.TvExtras.source = { m ->
             // Közös azonosítójú meccsnél a másik meccs adatát is kaphatnánk, ezért ott nem kérdezünk
@@ -1095,6 +1096,10 @@ class MainActivity : ComponentActivity() {
                         selectedMatchId = m.id
                         viewModel.openMatchDetails(m)
                     }
+                    com.example.tippscores.ui.components.MatchdayScreen(
+                        matches, selectedOffset, dayLoader = { offset, force -> viewModel.loadMatchesForDay(offset, force) },
+                        onToday = { viewModel.selectOffset(0) }
+                    )
                     com.example.tippscores.ui.components.FullStadiumScreen(this@MainActivity)
                     com.example.tippscores.ui.components.MatchShowScreen(this@MainActivity)
                     com.example.tippscores.ui.components.GoalBlastScreen()
