@@ -521,6 +521,7 @@ fun MatchDetailScreen(
                 com.example.tippscores.ui.components.CardDetailTabs(
                     selected = selectedTab,
                     tabs = order.map { it to names[it] },
+                    plain = skin != null,
                     onSelect = { selectedTab = it }
                 )
             } else {
