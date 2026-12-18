@@ -311,7 +311,9 @@ private fun LegPlate(item: SlipStage.Leg, onOpenMatch: (Match) -> Unit) {
         }
         // Fogadáskészítőnél minden rész külön sor; amíg nincs élő állás, a tipp neve látszik
         if (item.tracks.isEmpty() || item.leg.won != null) {
-            LegTitle(item.leg.label, "", item.state)
+            // „Igen” helyett „Mindkét csapat szerez gólt”: ugyanaz a név, mint élőben
+            val names = remember(item.leg) { LivePitch.legTracks(item.leg, 0, 0, null).map { it.label } }
+            names.ifEmpty { listOf(item.leg.label) }.take(MAX_PARTS).forEach { LegTitle(it, "", item.state) }
         } else {
             item.tracks.take(MAX_PARTS).forEach { t -> TrackLine(t, item) }
         }

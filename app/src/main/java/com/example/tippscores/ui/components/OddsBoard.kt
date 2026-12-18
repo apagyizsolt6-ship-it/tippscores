@@ -1,0 +1,176 @@
+package com.example.tippscores.ui.components
+
+import com.example.tippscores.data.model.OddsInfo
+import com.example.tippscores.data.repository.TippmixOdds
+import com.example.tippscores.domain.BetMarkets
+import com.example.tippscores.domain.CorrectScore
+
+/** Melyik iroda szorzói látszanak az egész Szorzók oldalon. */
+internal enum class Book(val label: String) { PRO("TippmixPRO"), TIPPMIX("Tippmix"), BEST("Legjobb"), STATPAL("StatPal") }
+
+/** Egy koppintható szorzó. [market]/[outcome] a szelvény nyelvén; null: az app nem tudja kiértékelni. */
+internal class BoardCell(
+    val market: String?, val outcome: String?, val label: String,
+    val pro: Double? = null, val tippmix: Double? = null,
+    /** Csak akkor számít, ha egyik Tippmix sem adja. */
+    val other: Double? = null,
+    /** A modell esélye, ahol nincs irodai szorzó. */
+    val model: Double? = null
+) {
+    val key = "$market|$outcome"
+
+    /** A fogadáskészítőben használt rész; null, ha ez a piac oda nem tehető. */
+    val part: String? = partOf(market, outcome)
+
+    fun odd(book: Book): Double? = when {
+        pro == null && tippmix == null -> other
+        book == Book.PRO -> pro
+        book == Book.TIPPMIX -> tippmix
+        else -> maxOf(pro ?: 0.0, tippmix ?: 0.0)
+    }
+
+    private fun partOf(market: String?, outcome: String?): String? {
+        if (market == null || outcome == null || market == BetMarkets.ASIAN || market == BetMarkets.BUILDER) return null
+        val p = if (BetMarkets.isCountMarket(market)) BetMarkets.countMarketPart(market, outcome) else outcome
+        return p.takeIf { !BetMarkets.isHalfPart(it) && (BetMarkets.isCountPart(it) || BetMarkets.partWins(it, 0, 0) != null) }
+    }
+}
+
+/** Egy vonal két oldala: több és kevesebb. */
+internal class BoardPair(val line: String, val over: BoardCell?, val under: BoardCell?)
+
+internal class BoardSection(val title: String, val cells: List<BoardCell>) {
+    /** Ha minden kimenetel „Több/Kevesebb mint …”, soronként egy vonal; különben üres. */
+    val pairs: List<BoardPair> = pairsOf(cells)
+
+    private fun pairsOf(cells: List<BoardCell>): List<BoardPair> {
+        val found = cells.map { c -> c to SIDE.matchEntire(c.outcome.orEmpty()) }
+        if (found.isEmpty() || found.any { it.second == null }) return emptyList()
+        val groups = LinkedHashMap<Pair<String, String>, Array<BoardCell?>>()
+        found.forEach { (c, m) ->
+            val side = groups.getOrPut(m!!.groupValues[1] to m.groupValues[3]) { arrayOfNulls(2) }
+            side[if (m.groupValues[2] == "Több") 0 else 1] = c
+        }
+        // Két külön csapat vonala nem keverhető egy táblába
+        if (groups.keys.map { it.first }.distinct().size > 1) return emptyList()
+        return groups.entries.sortedBy { it.key.second.replace(',', '.').toDoubleOrNull() ?: 0.0 }
+            .map { BoardPair(it.key.second, it.value[0], it.value[1]) }
+    }
+
+    private companion object {
+        val SIDE = Regex("^(.*?)(Több|Kevesebb) mint (\\d{1,2}(?:,\\d+)?)$")
+    }
+}
+
+/** A Szorzók oldal összes adata egy meccshez, fülekre rendezve. */
+internal class OddsBoard(
+    val books: List<Book>,
+    val result: List<BoardCell>, val goals: List<BoardPair>, val both: List<BoardCell>, val double: List<BoardCell>,
+    val half: List<BoardSection>, val handicap: List<BoardSection>, val counts: List<BoardSection>, val more: List<BoardSection>,
+    private val scores: List<CorrectScore.Source>
+) {
+    val empty get() = result.isEmpty() && goals.isEmpty() && both.isEmpty()
+
+    fun scoreSource(book: Book): CorrectScore.Source? = when (book) {
+        Book.PRO -> scores.firstOrNull { it.name == "TippmixPRO" }
+        Book.TIPPMIX -> scores.firstOrNull { it.name == "Tippmix" }
+        else -> null
+    } ?: scores.firstOrNull()
+
+    fun score(book: Book, score: Pair<Int, Int>): BoardCell = BoardCell(
+        BetMarkets.PART_SINGLE, BetMarkets.scorePart(score.first, score.second), "${score.first}-${score.second}",
+        other = scoreSource(book)?.odds?.get(score)
+    )
+
+    fun all(): List<BoardCell> = result + goals.flatMap { listOfNotNull(it.over, it.under) } + both + double +
+        (half + handicap + counts + more).flatMap { it.cells }
+
+    companion object {
+        private const val X12 = "Mérkőzés kimenetele (1X2)"
+        private const val BOTH = "Mindkét csapat szerez gólt"
+        private val DC = mapOf(BetMarkets.DC_HOME to "1X", BetMarkets.DC_NO_DRAW to "12", BetMarkets.DC_AWAY to "X2")
+
+        /** [odds]: a StatPal szorzói; csak akkor kellenek, ha a Tippmix semmit sem ad (a pontos végeredménynél piaconként). */
+        fun of(tm: TippmixOdds?, odds: OddsInfo?): OddsBoard {
+            val own = tm?.takeIf { it.hasAny }
+            val sections = if (own != null) {
+                buildTippmixTickets(own.tippmix, own.pro).map { t ->
+                    Piece(t.title, t.category, t.rows.map { BoardCell(it.market, it.outcome, it.label, it.pro, it.tippmix) })
+                }
+            } else {
+                (odds?.markets.orEmpty() + odds?.extraMarkets.orEmpty()).map { m ->
+                    Piece(m.title, marketSection(m.title), m.outcomes.map { o ->
+                        BoardCell(if (m.partMarket) BetMarkets.PART_SINGLE else m.title, o.label, o.label.substringAfter(": ", o.label), other = o.best)
+                    })
+                }
+            }
+            val result = ArrayList<BoardCell>()
+            val both = ArrayList<BoardCell>()
+            val double = ArrayList<BoardCell>()
+            val goals = ArrayList<BoardCell>()
+            val half = ArrayList<BoardSection>()
+            val handicap = ArrayList<BoardSection>()
+            val counts = ArrayList<BoardSection>()
+            val more = ArrayList<BoardSection>()
+            sections.forEach { s ->
+                val market = s.cells.firstOrNull()?.market.orEmpty()
+                fun section() = BoardSection(s.title, s.cells)
+                when {
+                    s.cells.isEmpty() -> {}
+                    s.category == TM_CAT_HALF -> half += section()
+                    market == X12 && result.isEmpty() -> result += s.cells
+                    market == BOTH && both.isEmpty() -> both += s.cells
+                    market == BetMarkets.DOUBLE_CHANCE && double.isEmpty() ->
+                        double += DC.mapNotNull { (o, short) -> s.cells.firstOrNull { it.outcome == o }?.let { BoardCell(it.market, o, short, it.pro, it.tippmix, it.other) } }
+                    market.startsWith("Gólok száma") || market.startsWith(BetMarkets.LINE_PREFIX) -> goals += s.cells
+                    s.title == BetMarkets.CORRECT_MARKET || s.title == "Pontos eredmény" -> {}
+                    s.category == TM_CAT_HCP || market == BetMarkets.ASIAN -> handicap += section()
+                    marketSection(s.title).let { it == "Szögletek" || it == "Büntetőlapok" } -> counts += section()
+                    else -> more += section()
+                }
+            }
+            val books = when {
+                own == null -> if (result.isEmpty() && goals.isEmpty()) emptyList() else listOf(Book.STATPAL)
+                own.pro?.isEmpty == false && own.tippmix?.isEmpty == false -> listOf(Book.PRO, Book.TIPPMIX, Book.BEST)
+                own.pro?.isEmpty == false -> listOf(Book.PRO)
+                else -> listOf(Book.TIPPMIX)
+            }
+            return OddsBoard(
+                books, result, BoardSection("", goals).pairs, both, double, half, handicap, counts, more, correctScoreSources(odds, tm)
+            )
+        }
+
+        private class Piece(val title: String, val category: String, val cells: List<BoardCell>)
+
+        /** A piac esélyei árrés nélkül; null, ha valamelyik szorzó hiányzik. */
+        fun chances(odds: List<Double?>): List<Double>? {
+            if (odds.isEmpty() || odds.any { it == null || it <= 1.0 }) return null
+            val inverse = odds.map { 1.0 / it!! }
+            val sum = inverse.sum()
+            return inverse.map { it / sum }
+        }
+
+        /** Melyik gólvonal a legkiegyenlítettebb. */
+        fun tightest(goals: List<BoardPair>, book: Book): String? = goals.mapNotNull { p ->
+            chances(listOf(p.over?.odd(book), p.under?.odd(book)))?.let { p.line to kotlin.math.abs(it[0] - 0.5) }
+        }.minByOrNull { it.second }?.first
+
+        /**
+         * A szöglet- és lapsorok: a modell vonalai és esélyei, és ahol az iroda ad szorzót, ott a szorzója is. Az iroda olyan
+         * sorai, amelyek a modellben nincsenek, elöl maradnak.
+         */
+        fun withModel(own: List<BoardSection>, model: List<BetMarkets.ModelMarket>): List<BoardSection> {
+            val known = own.flatMap { it.cells }.associateBy { it.part }
+            val used = HashSet<String>()
+            val merged = model.map { mm ->
+                BoardSection(mm.title.substringBefore(" (modell"), mm.options.map { o ->
+                    val k = known[o.part]
+                    if (k != null) used += o.part
+                    BoardCell(BetMarkets.PART_SINGLE, o.part, o.part, k?.pro, k?.tippmix, k?.other, o.probability)
+                })
+            }
+            val left = own.map { s -> BoardSection(s.title, s.cells.filter { it.part == null || it.part !in used }) }.filter { it.cells.isNotEmpty() }
+            return left + merged
+        }
+    }
+}

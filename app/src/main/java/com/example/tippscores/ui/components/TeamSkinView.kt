@@ -15,12 +15,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import com.example.tippscores.data.model.Match
 import com.example.tippscores.data.model.PitchFrame
 import com.example.tippscores.domain.TeamSkin
@@ -119,29 +116,4 @@ internal fun Modifier.teamBackdrop(skin: SkinLook, page: Color, dark: Boolean): 
     }
     val f = skin.flash.value
     if (f > 0.01f) drawRect((if (skin.scorer.value) skin.home else skin.away).copy(alpha = f * 0.85f))
-}
-
-/** A fejléc a két csapat színeivel, ferde határral; a szín annyira sötét, hogy a fehér felirat olvasható. */
-internal fun Modifier.teamHeader(skin: SkinLook): Modifier {
-    val home = Color(TeamSkin.header(skin.home.argb()))
-    val away = Color(TeamSkin.header(skin.away.argb()))
-    return drawBehind {
-        drawRect(away)
-        val lean = 26.dp.toPx()
-        val mid = size.width * 0.62f
-        val p = Path().apply {
-            moveTo(0f, 0f)
-            lineTo(mid + lean, 0f)
-            lineTo(mid - lean, size.height)
-            lineTo(0f, size.height)
-            close()
-        }
-        drawPath(p, home)
-        drawRect(Color.White.copy(alpha = 0.35f), topLeft = Offset(0f, size.height - 2.dp.toPx()), size = Size(size.width, 2.dp.toPx()))
-    }
-}
-
-private fun Color.argb(): Int {
-    fun ch(v: Float) = Math.round(v * 255f).coerceIn(0, 255)
-    return (0xFF shl 24) or (ch(red) shl 16) or (ch(green) shl 8) or ch(blue)
 }

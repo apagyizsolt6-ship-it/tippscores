@@ -97,7 +97,7 @@ private fun builderMarketsFromTippmix(odds: TippmixOdds?): List<BuilderMarket> {
 }
 
 /** A közös esély illesztéséhez a Tippmix 1X2 és 2,5-es gólvonal (ha van), különben a StatPal piacok. */
-private fun lambdaMarketsOf(odds: TippmixOdds?, fallback: List<OddsMarket>): List<OddsMarket> {
+internal fun lambdaMarketsOf(odds: TippmixOdds?, fallback: List<OddsMarket>): List<OddsMarket> {
     val b = odds?.tippmix?.takeIf { !it.isEmpty } ?: odds?.pro?.takeIf { !it.isEmpty } ?: return fallback
     val x = b.x12?.takeIf { it.size == 3 } ?: return fallback
     fun outs(labels: List<String>, vals: List<Double>): List<OddsOutcome> {
