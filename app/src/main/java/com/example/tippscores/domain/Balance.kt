@@ -64,7 +64,7 @@ object Balance {
         o == "Hazai" || o == "Vendég" || o == "Döntetlen" -> "Ki nyer"
         o == "Igen" || o == "Nem" -> "Mindkettő lő gólt"
         o == BetMarkets.DC_HOME || o == BetMarkets.DC_AWAY || o == BetMarkets.DC_NO_DRAW -> "Kétesélyes"
-        o.startsWith("Több mint") || o.startsWith("Kevesebb mint") || o.startsWith("Pontos gólszám") || o == BetMarkets.EVEN || o == BetMarkets.ODD -> "Gólszám"
+        o.startsWith("Több mint") || o.startsWith("Kevesebb mint") || o.startsWith("Pontos gólszám") || o.startsWith("Gólszám: ") || o == BetMarkets.EVEN || o == BetMarkets.ODD -> "Gólszám"
         o.contains("nyer") -> "Gólkülönbség"
         o.startsWith("Hazai") || o.startsWith("Vendég") -> "Egy csapat góljai"
         else -> "Egyéb"

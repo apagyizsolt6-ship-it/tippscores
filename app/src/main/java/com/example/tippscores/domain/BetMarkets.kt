@@ -88,6 +88,7 @@ object BetMarkets {
     private val TEAMEXACT_RE = Regex("^(Hazai|Vendég) gólszám: (\\d)(\\+?)$")
     private val MARGIN_RE = Regex("^(Hazai|Vendég) pontosan (\\d)(\\+?) góllal nyer$")
     private val EXACT_RE = Regex("^Pontos gólszám: (\\d)(\\+?)$")
+    private val RANGE_RE = Regex("^Gólszám: (\\d)(?:-(\\d)|\\+) gól$")
     private val EURO_RE = Regex("^Európai hendikep ([+-]?\\d+): (Hazai|Döntetlen|Vendég)$")
     private val AHCP_RE = Regex("^(Hazai|Vendég) ([+-]?\\d+(?:,\\d+)?)$")
     private val ATOT_RE = Regex("^(Több|Kevesebb) mint (\\d{1,2}(?:,\\d+)?)$")
@@ -103,6 +104,12 @@ object BetMarkets {
         market == DOUBLE_CHANCE || isLineMarket(market) || market == BUILDER || isCountMarket(market) || market == CORRECT_MARKET || market == PART_SINGLE || market == ASIAN
 
     fun exactPart(goals: Int): String = "Pontos gólszám: " + if (goals >= 4) "4+" else goals.toString()
+
+    /** Gólszám sávban: „Gólszám: 2-3 gól”; [to] nélkül „Gólszám: 6+ gól”. */
+    fun rangePart(from: Int, to: Int?): String = "Gólszám: $from" + (if (to == null) "+" else "-$to") + " gól"
+
+    /** A Tippmix négy gólsávja. */
+    val RANGES: List<String> = listOf(rangePart(0, 1), rangePart(2, 3), rangePart(4, 5), rangePart(6, null))
 
     fun halfPart(half: Int, inner: String): String = "$half. félidő: $inner"
     fun htftPart(ht: String, ft: String): String = "Félidő/végeredmény: $ht/$ft"
@@ -125,6 +132,7 @@ object BetMarkets {
         part == HOME_BY_2 || part == AWAY_BY_2 -> "Nyerési különbség"
         EURO_RE.matches(part) -> "Európai hendikep"
         EXACT_RE.matches(part) -> "Pontos gólszám"
+        RANGE_RE.matches(part) -> "Gólszám"
         SCORE_RE.matches(part) -> "Pontos eredmény"
         HALF_RE.matches(part) -> "Félidő"
         HTFT_RE.matches(part) -> "Félidő/végeredmény"
@@ -278,6 +286,10 @@ object BetMarkets {
         }
         SCORE_RE.matchEntire(part)?.let { m ->
             return h == m.groupValues[1].toInt() && a == m.groupValues[2].toInt()
+        }
+        RANGE_RE.matchEntire(part)?.let { m ->
+            val to = m.groupValues[2].toIntOrNull()
+            return h + a >= m.groupValues[1].toInt() && (to == null || h + a <= to)
         }
         EXACT_RE.matchEntire(part)?.let { m ->
             val n = m.groupValues[1].toInt()

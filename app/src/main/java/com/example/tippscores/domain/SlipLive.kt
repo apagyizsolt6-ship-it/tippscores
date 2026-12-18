@@ -26,8 +26,8 @@ object SlipLive {
         /** Az élő szöglet-/lapszám (ha le van kérve): a szögletre / lapra szóló tippekhez. */
         rec: MatchStatRecord? = null
     ): LegLive? {
-        // Fogadáskészítő: ha egy rész már semmilyen folytatással nem teljesülhet, a láb elbukott
-        if (market == BetMarkets.BUILDER && BetMarkets.anyImpossible(outcome, home, away, rec)) return LegLive.LOST
+        // Fogadáskészítő és egyedi piac (pl. gólsáv): ha egy rész már semmilyen folytatással nem teljesülhet, a láb elbukott
+        if ((market == BetMarkets.BUILDER || market == BetMarkets.PART_SINGLE) && BetMarkets.anyImpossible(outcome, home, away, rec)) return LegLive.LOST
         // Önálló szöglet-/lappiac: a „kevesebb mint” vonalat átlépve a láb véglegesen elbukott
         if (BetMarkets.isCountMarket(market) &&
             BetMarkets.anyImpossible(BetMarkets.countMarketPart(market, outcome), home, away, rec)
