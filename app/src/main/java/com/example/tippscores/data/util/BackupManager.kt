@@ -65,7 +65,23 @@ object BackupManager {
         "tippscores_recent_odds",
         // Meccsest: családi tippbajnokság és Meccsalbum
         "tippscores_cup",
-        "tippscores_album"
+        "tippscores_album",
+        "tippscores_evening",
+        // Fibonacci-sorozatok, mentett szelvények, kézzel beírt szorzók, napi tippek naplója
+        "tippscores_fib",
+        "tippscores_saved_slips",
+        "tippscores_manual_odds",
+        "tippscores_dailytips",
+        // Kinézet és élő nézet
+        "tippscores_card_home",
+        "tippscores_tab_order",
+        "tippscores_slip_card_style",
+        "tippscores_slip_header_color",
+        "tippscores_team_skin",
+        "tippscores_pitch_style",
+        "tippscores_live_comfort",
+        "tippscores_goal_blast",
+        "tippscores_shared_warning"
     )
 
     /** Az API-kulcs és a gépfüggő állapotok kimaradnak. */
