@@ -487,7 +487,7 @@ object LivePitch {
             .flatMap { legTracks(it, h, a, rec) }
             .distinctBy { it.label }
 
-    private fun legTracks(leg: SlipLeg, h: Int, a: Int, rec: MatchStatRecord?): List<Track> {
+    fun legTracks(leg: SlipLeg, h: Int, a: Int, rec: MatchStatRecord?): List<Track> {
         val m = leg.market
         val parts = when {
             m == BetMarkets.BUILDER || m == BetMarkets.PART_SINGLE -> BetMarkets.parts(leg.outcome)
