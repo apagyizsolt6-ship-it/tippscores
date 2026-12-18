@@ -103,7 +103,42 @@ class MatchIntroTest {
         assertEquals(listOf("Ki nyer", "Gólszám", "Szögletek"), m.map { it.label })
         assertEquals(listOf(100.0, 50.0, -100.0), m.map { it.per100 })
         assertNull(Balance.verdict(m))
-        assertEquals("Eddig a „Gólszám” megy a legjobban, a „Lapok” viszi a legtöbbet.", Balance.verdict(listOf(Balance.Slice("Gólszám", 9, 6, 24.0), Balance.Slice("Lapok", 6, 1, -20.0), Balance.Slice("Ki nyer", 2, 2, 90.0))))
+        assertEquals("A legtöbb pénzt a „Gólszám” hozza, és a „Lapok” viszi el.", Balance.verdict(listOf(Balance.Slice("Gólszám", 9, 6, 24.0), Balance.Slice("Lapok", 6, 1, -20.0), Balance.Slice("Ki nyer", 2, 2, 90.0))))
         assertEquals(listOf("1,50–1,99", "2,00–2,99"), Balance.slices(slips, Balance.By.ODDS).map { it.label })
+    }
+
+    @Test fun verdictCountsTheMoneyNotTheRate() {
+        // A valódi december: az „Egyéb” aránya a legrosszabb, de a „Ki nyer” vitte a legtöbbet
+        val m = listOf(Balance.Slice("Több tipp egyben", 53, 23, 59.0), Balance.Slice("Gólszám", 77, 33, -13.0), Balance.Slice("Ki nyer", 59, 19, -22.0), Balance.Slice("Egyéb", 9, 4, -30.0))
+        assertEquals("A legtöbb pénzt a „Több tipp egyben” hozza, és a „Ki nyer” viszi el.", Balance.verdict(m))
+        assertEquals("Gólszám", Balance.kind(leg(BetMarkets.PART_SINGLE, "Több mint 2,5", 1.9, true)))
+        assertEquals("Egy csapat góljai", Balance.kind(leg(BetMarkets.PART_SINGLE, BetMarkets.HOME_SCORES, 1.3, true)))
+        assertEquals("Végeredmény", Balance.kind(leg(BetMarkets.PART_SINGLE, "Pontos eredmény: 1:1", 6.0, true)))
+    }
+
+    @Test fun bigWinsAreNamed() {
+        fun s(i: Int, odd: Double, won: Boolean) = Slip("$i", 0L, 1000, listOf(leg("Mérkőzés kimenetele (1X2)", "Hazai", odd, won)))
+        val slips = (1..12).map { s(it, 2.0, false) } + s(20, 11.0, true) + s(21, 9.0, true)
+        val l = Balance.lucky(slips)!!
+        assertEquals(1, l.wins)
+        assertEquals(-4000.0, l.without, 0.01)
+        assertNull(Balance.lucky((1..12).map { s(it, 2.0, true) }))
+    }
+
+    @Test fun oldMeetingsDoNotMakeHeadlines() {
+        val old = Meetings.of(listOf(h2h("01.01.2016", "A", "B", 2, 1), h2h("01.01.2015", "B", "A", 2, 1), h2h("01.01.2014", "A", "B", 0, 1)), "A", "B")
+        assertTrue(MatchIntro.sentences("A", "B", old, emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), 2026).isEmpty())
+        assertEquals(1, MatchIntro.sentences("A", "B", old, emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), 2017).size)
+    }
+
+    @Test fun sharedMatchesAndOneGoal() {
+        fun l(id: String, won: Boolean? = null) = SlipLeg(id, "H$id", "A$id", "", "Gólok száma (2,5)", "Kevesebb mint 2,5", 1.8, 0.5, 0.5, won)
+        val open = listOf(Slip("a", 0, 5000, listOf(l("1"), l("2"))), Slip("b", 0, 5000, listOf(l("1"), l("2"))), Slip("c", 0, 5000, listOf(l("1"), l("2", true))))
+        val s = SlipWarn.shared(open)
+        assertEquals(listOf(3, 2), s.map { it.slips })
+        assertEquals(15000.0, s.first().stake, 0.01)
+        assertTrue(SlipWarn.oneGoalAway("Gólok száma (2,5)", "Kevesebb mint 2,5", 2, 0))
+        assertFalse(SlipWarn.oneGoalAway("Gólok száma (2,5)", "Kevesebb mint 2,5", 1, 0))
+        assertFalse(SlipWarn.oneGoalAway("Mérkőzés kimenetele (1X2)", "Hazai", 1, 0))
     }
 }
