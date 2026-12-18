@@ -160,12 +160,12 @@ private fun TipsSection(
     val mode = if (allModes.any { it.first == modeRaw }) modeRaw else allModes.firstOrNull()?.first ?: modeRaw
 
     Column(modifier = Modifier.fillMaxSize()) {
-        if (allModes.size > 1) com.example.tippscores.ui.components.PremiumSegmentedTabs(
-            titles = allModes.map { it.second },
+        if (allModes.size > 1) com.example.tippscores.ui.components.SlantTabs(
+            names = allModes.map { com.example.tippscores.domain.SettingFind.title(it.second) },
             selected = allModes.indexOfFirst { it.first == mode }.coerceAtLeast(0),
-            onSelect = { modeRaw = allModes[it].first },
-            modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp)
-        )
+            tone = com.example.tippscores.ui.components.PageTone.now(),
+            modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp)
+        ) { modeRaw = allModes[it].first }
 
         Box(modifier = Modifier.weight(1f)) {
           androidx.compose.animation.Crossfade(

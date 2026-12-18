@@ -204,7 +204,9 @@ fun MatchListScreen(
     val viewContext = androidx.compose.ui.platform.LocalContext.current
     com.example.tippscores.data.local.UiLayout.ensureLoaded(viewContext)
     com.example.tippscores.ui.theme.CardHomeSettings.ensureLoaded(viewContext)
-    val cardHome = com.example.tippscores.ui.theme.CardHomeSettings.isCard && selectedTab == BottomTab.ALL
+    val newStyle = CardHomeSettings.isNew
+    val newHome = newStyle && (selectedTab == BottomTab.ALL || selectedTab == BottomTab.LEAGUES)
+    val cardHome = CardHomeSettings.isCard && !newStyle && selectedTab == BottomTab.ALL
     var showTabColor by remember { mutableStateOf(false) }
     var showTabEdit by remember { mutableStateOf(false) }
     var statusFilter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(com.example.tippscores.domain.ListStatus.ALL) }
@@ -215,6 +217,8 @@ fun MatchListScreen(
     var marksVersion by remember { mutableStateOf(0) }
     var showOdds by remember { mutableStateOf(com.example.tippscores.data.local.ListViewPrefs.showOdds(viewContext)) }
     var compactRows by remember { mutableStateOf(com.example.tippscores.data.local.ListViewPrefs.compact(viewContext)) }
+    // A kártyás és az új főképernyőn mindig vannak szorzók; a kapcsoló a klasszikus listáé
+    val oddsOn = showOdds || cardHome || newHome
     val oddsVersion = com.example.tippscores.data.repository.ListOddsService.version
 
     // Jelvények az alsó sávon: a szelvény-piszkozat tippjei + nyitott szelvények, és az élő meccsek száma.
@@ -547,8 +551,8 @@ fun MatchListScreen(
     // 1 / X / 2 szorzók a sorokon: először a tárolt szorzótörténetből (nincs API-hívás), utána a
     // hiányzó bajnokságok egyesével (a kiemeltek és a „nálam” lévők előre). Csak látható listánál.
     val oddsKey = remember(matches) { matches.joinToString(",") { it.id }.hashCode() }
-    LaunchedEffect(oddsKey, showOdds, isCovered, selectedTab) {
-        if (showOdds && !isCovered && (selectedTab == BottomTab.ALL || selectedTab == BottomTab.FAVORITES)) {
+    LaunchedEffect(oddsKey, oddsOn, isCovered, selectedTab) {
+        if (oddsOn && !isCovered && (selectedTab == BottomTab.ALL || selectedTab == BottomTab.FAVORITES || newHome)) {
             val marksNow = marks
             val ordered = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                 com.example.tippscores.data.repository.ListOddsService.seed(viewContext, matches)
@@ -563,8 +567,8 @@ fun MatchListScreen(
     }
 
     // A Tippmix szorzók újrapróbálása: ami az első kérésnél még nem volt kint (vagy nem párosodott), 20 percenként újra megy
-    LaunchedEffect(oddsKey, showOdds, isCovered, selectedTab) {
-        if (showOdds && !isCovered && (selectedTab == BottomTab.ALL || selectedTab == BottomTab.FAVORITES)) {
+    LaunchedEffect(oddsKey, oddsOn, isCovered, selectedTab) {
+        if (oddsOn && !isCovered && (selectedTab == BottomTab.ALL || selectedTab == BottomTab.FAVORITES || newHome)) {
             while (true) {
                 kotlinx.coroutines.delay(21 * 60 * 1000L)
                 com.example.tippscores.data.repository.ListOddsService.loadTippmix(viewContext, matches)
@@ -593,17 +597,17 @@ fun MatchListScreen(
     fun rowExtrasFor(match: Match, leagueLabel: String?): com.example.tippscores.ui.components.RowExtras =
         com.example.tippscores.ui.components.RowExtras(
             marks = marks[match.id] ?: com.example.tippscores.domain.RowMarks(),
-            oddsMove = if (showOdds && oddsVersion >= 0) {
+            oddsMove = if (oddsOn && oddsVersion >= 0) {
                 com.example.tippscores.data.repository.ListOddsService.move(match.id)
             } else {
                 null
             },
-            odds = if (showOdds && oddsVersion >= 0) {
+            odds = if (oddsOn && oddsVersion >= 0) {
                 com.example.tippscores.data.repository.ListOddsService.get(match.id)
             } else {
                 null
             },
-            edge = if (showOdds && oddsVersion >= 0) {
+            edge = if (oddsOn && oddsVersion >= 0) {
                 com.example.tippscores.data.repository.ListOddsService.edge(match.id)
             } else {
                 null
@@ -722,8 +726,13 @@ fun MatchListScreen(
 
         topBar = {
 
-            if (cardHome) {
-                // a kártyás főképernyő saját fejlécet rajzol
+            if (cardHome || newHome) {
+                // a kártyás és az új főképernyő saját fejlécet rajzol
+            } else if (newStyle && selectedTab.isSection()) {
+                com.example.tippscores.ui.components.NewHead(com.example.tippscores.domain.SettingFind.title(selectedTab.sectionTitle()), "") {
+                    com.example.tippscores.ui.components.HeadButton(com.example.tippscores.ui.components.LineIcon.EDIT, "Az oldal testreszabása") { showTabEdit = true }
+                    com.example.tippscores.ui.components.HeadButton(com.example.tippscores.ui.components.LineIcon.TUNE, "Beállítások") { showSettingsDialog = true }
+                }
             } else if (selectedTab.isSection()) {
                 // A Szelvény / Tippek / Áttekintő / Statisztika fülek egyszerű fejléce
                 Row(
@@ -907,6 +916,36 @@ fun MatchListScreen(
         // ====================================================
 
         bottomBar = {
+            if (newStyle) {
+                val go: (BottomTab) -> Unit = {
+                    selectedTab = it
+                    leagueFilter = null
+                }
+                val entries = ArrayList<com.example.tippscores.ui.components.NavEntry>()
+                fun add(icon: com.example.tippscores.ui.components.LineIcon, label: String, badge: Int, vararg tabs: BottomTab) {
+                    entries += com.example.tippscores.ui.components.NavEntry(icon, label, selectedTab in tabs, badge) { go(tabs.first()) }
+                }
+                val layout = com.example.tippscores.data.local.UiLayout
+                layout.ordered("nav").forEach { navKey ->
+                    when (navKey) {
+                        // A Kedvencek és az Élő ebben a stílusban a Meccsek oldal fülei
+                        layout.NAV_ALL -> {
+                            add(com.example.tippscores.ui.components.LineIcon.DAY, "Ma", 0, BottomTab.ALL)
+                            add(com.example.tippscores.ui.components.LineIcon.LIST, "Meccsek", 0, BottomTab.LEAGUES, BottomTab.LIVE, BottomTab.FAVORITES)
+                        }
+                        layout.NAV_SLIP -> if (layout.visible(navKey)) add(com.example.tippscores.ui.components.LineIcon.TICKET, "Szelvény", slipBadge, BottomTab.SLIP)
+                        layout.NAV_FIB -> if (layout.visible(navKey)) add(com.example.tippscores.ui.components.LineIcon.STEPS, "Fibonacci", fibBadge, BottomTab.FIB)
+                        layout.NAV_TIPS -> if (layout.visible(navKey)) add(com.example.tippscores.ui.components.LineIcon.STAR, "Tippek", 0, BottomTab.TIPS)
+                        layout.NAV_DASH -> if (layout.visible(navKey)) add(com.example.tippscores.ui.components.LineIcon.BARS, "Egyenleg", 0, BottomTab.DASH, BottomTab.STATS)
+                        layout.NAV_STATS -> if (layout.visible(navKey) && !layout.visible(layout.NAV_DASH)) {
+                            add(com.example.tippscores.ui.components.LineIcon.BARS, "Statisztika", 0, BottomTab.STATS)
+                        }
+                        else -> {}
+                    }
+                    Unit
+                }
+                com.example.tippscores.ui.components.NewNavBar(entries)
+            } else {
 
             val navAccent = if (CardHomeSettings.isCard) CardHomeSettings.palette.accent else ThemeSettings.accent
             val navItemColors = NavigationBarItemDefaults.colors(
@@ -1090,6 +1129,7 @@ fun MatchListScreen(
                     Unit
                 }
             }
+            }
         }
 
     ) { paddingValues ->
@@ -1111,6 +1151,26 @@ fun MatchListScreen(
                         leagueFilter = null
                     },
                     onMatchClick
+                )
+            }
+        } else if (newHome) {
+            Box(modifier = Modifier.fillMaxSize().padding(paddingValues)) {
+                com.example.tippscores.ui.components.NewHomeScreen(
+                    all = selectedTab == BottomTab.LEAGUES,
+                    data = com.example.tippscores.ui.components.NewHomeData(
+                        matches = matches, offset = selectedOffset, lastUpdated = lastUpdated, loading = isLoading, error = errorMessage,
+                        extras = { m -> rowExtrasFor(m, null) }, actions = rowActions, leagueKey = { groupKey(it) },
+                        leagueOrder = { featuredSortBucket(groupKey(it), it.presetOrder) }
+                    ),
+                    go = com.example.tippscores.ui.components.NewHomeActions(
+                        onDay = onDateSelected, onRefresh = onRefresh, onSettings = { showSettingsDialog = true }, onMatch = onMatchClick,
+                        onFavorite = onToggleFavorite, onSlip = { selectedTab = BottomTab.SLIP }, onAll = { selectedTab = BottomTab.LEAGUES },
+                        onLive = { selectedTab = BottomTab.LIVE },
+                        onLeague = { m ->
+                            m.leagueId?.let { id -> onLeagueClick(id, m.leagueName, m.leagueCountry, m.leagueCountryFlag) }
+                        }
+                    ),
+                    active = !isCovered
                 )
             }
         } else if (cardHome) {

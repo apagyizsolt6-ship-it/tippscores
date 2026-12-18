@@ -215,7 +215,10 @@ private val LIST_MARKETS: List<ListMarketDef> = listOf(
     ListMarketDef("Gólok 2,5", "Gólok száma (2,5)", "2.5", listOf("Több", "Kev."), listOf("Több mint 2,5", "Kevesebb mint 2,5")),
     ListMarketDef("Gólok 3,5", "Gólszám 3,5", "3.5", listOf("Több", "Kev."), listOf("Több mint 3,5", "Kevesebb mint 3,5")),
     ListMarketDef("G/G + 2,5 igen", "Fogadáskészítő", "yo2.5", listOf("G/G+2,5"), listOf("Igen + Több mint 2,5")),
-    ListMarketDef("G/G + 3,5 igen", "Fogadáskészítő", "yo3.5", listOf("G/G+3,5"), listOf("Igen + Több mint 3,5"))
+    ListMarketDef("G/G + 3,5 igen", "Fogadáskészítő", "yo3.5", listOf("G/G+3,5"), listOf("Igen + Több mint 3,5")),
+    // A sorszám a mentett választás, ezért új piac csak a végére kerülhet
+    ListMarketDef("Gólok 4,5", "Gólszám 4,5", "4.5", listOf("Több", "Kev."), listOf("Több mint 4,5", "Kevesebb mint 4,5")),
+    ListMarketDef("Gólok 5,5", "Gólszám 5,5", "5.5", listOf("Több", "Kev."), listOf("Több mint 5,5", "Kevesebb mint 5,5"))
 )
 
 private fun leagueKeyOf(m: Match): String = m.leagueCountry + "|" + m.leagueName
@@ -1340,7 +1343,7 @@ private fun CardMatchRow(
                         else -> book?.totals?.get(def.line)
                     }
                     if (vals == null) {
-                        Text("nincs adat", color = colors.secondaryText, fontSize = 10.sp)
+                        if (!finished && !m.isLive) TypedChips(m, def, draftLeg, actions)
                     } else {
                         CardMarketChips(
                             labels = def.labels,
@@ -1362,6 +1365,8 @@ private fun CardMatchRow(
                         onPick = { idx -> onQuickPick(odds, idx) },
                         onOpen = onAlert
                     )
+                } else if (!finished && !m.isLive) {
+                    TypedChips(m, LIST_MARKETS[0], draftLeg, actions)
                 }
             }
             if (tag != null) {
@@ -1651,6 +1656,42 @@ private fun OddsAlertDialog(match: Match, idx: Int, odds: ListOdds, onDismiss: (
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Bezár") } }
     )
+}
+
+/** Ha a választott piacra nincs szorzó: ugyanazok a mezők „+” jellel, kézi beíráshoz. A beírt szorzó megmarad. */
+@Composable
+private fun TypedChips(m: Match, def: ListMarketDef, draftLeg: SlipLeg?, actions: RowActions) {
+    val context = LocalContext.current
+    val pal = CardHomeSettings.palette
+    val version = com.example.tippscores.ui.components.TypedOdds.version
+    val typed = remember(m.id, version) { com.example.tippscores.ui.components.TypedOdds.of(context, m.id) }
+    var asking by remember(m.id) { mutableStateOf<Int?>(null) }
+    asking?.let { i ->
+        com.example.tippscores.ui.components.TypeOddDialog(
+            m, def.market, def.outcomes[i], if (def.line == null) def.outcomes[i] else def.label + ": " + def.labels[i], onDismiss = { asking = null }
+        ) { actions.onAddManualLeg(m, def.market, def.outcomes[i], it) }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        def.labels.forEachIndexed { i, label ->
+            val v = typed[def.market + "|" + def.outcomes[i]]
+            val sel = draftLeg != null && draftLeg.market == def.market && draftLeg.outcome == def.outcomes[i]
+            Column(
+                modifier = Modifier
+                    .width(46.dp)
+                    .height(if (CardHomeSettings.compact) 36.dp else 44.dp)
+                    .background(if (sel) pal.selected else pal.tint, com.example.tippscores.ui.theme.SportStyle.shape(RoundedCornerShape(10.dp)))
+                    .clickable { if (v == null || sel) asking = i else actions.onAddManualLeg(m, def.market, def.outcomes[i], v) },
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text(label, color = if (sel) pal.onSelected else pal.sub, fontSize = 9.sp, lineHeight = 11.sp, maxLines = 1)
+                Text(
+                    v?.let { String.format(Locale.US, if (it >= 10.0) "%.1f" else "%.2f", it) } ?: "+",
+                    color = if (sel) pal.onSelected else pal.text, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1
+                )
+            }
+        }
+    }
 }
 
 /** Két kimenetelű piac (G/G, gólvonal) chipjei: ugyanaz a megjelenés, mint az 1X2 chipeké. */
