@@ -1130,6 +1130,9 @@ fun SlipTab(
                 if (fibMode) com.example.tippscores.data.local.UiLayout.FIB_OPEN else com.example.tippscores.data.local.UiLayout.SLIP_OPEN
             )) {
             item { OpenSlipsStrip(openSum, colors) }
+            openLive.firstOrNull()?.let { first ->
+                item(key = "slip-stage") { SlipStageButton(first, Modifier.padding(top = 4.dp, bottom = 4.dp)) }
+            }
             item(key = "card-style-picker") { SlipCardStylePicker(colors) }
             listOf(Triple("Élő", openLive, Color(0xFFD64545)), Triple("Hamarosan", openSoon, Color(0xFFE08A00))).forEach { (groupName, groupSlips, groupColor) ->
               if (groupSlips.isNotEmpty()) {
@@ -1746,6 +1749,7 @@ private fun PlacedSlipCard(
                 if (skinOn()) SkinSummaryBlock(slip, matches, now, next, colors)
                 else SlipSummaryBlock(slip = slip, matches = matches, now = now, next = next, colors = colors)
                 if (status == SlipStatus.OPEN && !slip.isCashedOut) {
+                    if (insight.anyLive) SlipStageButton(slip, Modifier.padding(top = 8.dp))
                     SlipLivePanel(slip = slip, insight = insight, matches = matches, colors = colors)
                 }
                 com.example.tippscores.domain.WhatIf.forSlip(slip)?.let {

@@ -9,9 +9,11 @@ import android.graphics.Shader
 import android.graphics.Typeface
 import com.example.tippscores.domain.Actor
 import com.example.tippscores.domain.FreeCamera
+import com.example.tippscores.domain.GoalBlastPlan
 import com.example.tippscores.domain.GoalScene
 import com.example.tippscores.domain.IntroScene
 import com.example.tippscores.domain.LivePitch
+import com.example.tippscores.domain.MatchFinale
 import com.example.tippscores.domain.ShowGoal
 import com.example.tippscores.domain.TvMatch
 import kotlin.math.abs
@@ -272,7 +274,7 @@ internal class ShowRenderer(private val w: Float, private val h: Float) {
     }
 
     /** Hosszú csapatnév két sorban. */
-    private fun teamName(c: Canvas, name: String, x: Float, top: Float, bar: Float, color: Int, room: Float) {
+    private fun teamName(c: Canvas, name: String, x: Float, top: Float, bar: Float, color: Int, room: Float, u: Float = this.u) {
         text.textSize = 24f * u
         val cut = name.indices.filter { name[it] == ' ' }.minByOrNull { abs(it - name.length / 2) }
         if (cut != null && text.measureText(name) > room * 1.25f) {
@@ -320,6 +322,269 @@ internal class ShowRenderer(private val w: Float, private val h: Float) {
         line.strokeWidth = s * 0.05f
         c.drawPath(path, line)
         write(c, code, x + s / 2, y + s * 0.66f, s * 0.36f, ink(team), Paint.Align.CENTER, s * 0.84f)
+    }
+
+    // ------------------------------------------------------------ gólrobbanás
+
+    class BlastText(
+        val home: String, val away: String, val name: String, val number: String?, val line: String,
+        val homeGoals: Int, val awayGoals: Int
+    )
+
+    /** Gól pillanata: ferde sávok söpörnek végig a csapat színében, aztán visszaadják az alattuk lévő képet. */
+    fun blast(c: Canvas, t: Float, homeScored: Boolean, look: ShowLook, words: BlastText) {
+        // Fekve a magassághoz igazodik minden
+        val s = min(w / 390f, h / 560f)
+        val team = if (homeScored) look.home else look.away
+        val deep = dark(team, 0.45f)
+        val lean = h * 0.13f
+        val colors = intArrayOf(0xFFFFB020.toInt(), 0xFFFFFFFF.toInt(), deep, team)
+        for (i in 0 until GoalBlastPlan.BANDS) {
+            val (tail, head) = GoalBlastPlan.band(i, t)
+            if (head - tail < 0.002f) continue
+            slab(c, tail * w, 0f, head * w, h, lean, colors[i])
+        }
+        val fade = GoalBlastPlan.fade(t)
+        val pop = GoalBlastPlan.show(GoalBlastPlan.TITLE, t)
+        if (pop > 0f && fade > 0f) {
+            val ink = ink(team)
+            // Úszó csíkok a háttérben
+            for (i in 0 until 8) {
+                val x = ((i * 0.19f - t * 0.12f) % 1.5f + 1.5f) % 1.5f * w - 0.2f * w
+                slab(c, x, 0f, x + 0.07f * w, h, lean, argb(0.08f * fade, 0xFFFFFF))
+            }
+            val mid = w / 2
+            text.textAlign = Paint.Align.CENTER
+            text.textSkewX = -0.2f
+            text.textSize = 170f * s
+            val fit = min(1f, 330f * s / text.measureText("GÓL!"))
+            text.textSize = 170f * s * fit * (2.4f - 1.4f * pop)
+            val alpha = min(1f, (t - GoalBlastPlan.TITLE) * 8f) * fade
+            text.color = argb(alpha, deep)
+            c.drawText("GÓL!", mid + 7f * s, h * 0.37f + 8f * s, text)
+            text.color = argb(alpha, ink)
+            c.drawText("GÓL!", mid, h * 0.37f, text)
+            text.textSkewX = 0f
+
+            val slide = GoalBlastPlan.show(GoalBlastPlan.NAME, t)
+            if (slide > 0f) {
+                val a = slide * fade
+                if (words.number != null) {
+                    text.textSize = 210f * s
+                    text.textAlign = Paint.Align.RIGHT
+                    text.color = argb(0.2f * a, ink)
+                    c.drawText(words.number, w - 22f * s, h * 0.80f, text)
+                }
+                val off = -(1f - slide) * 150f * s
+                write(c, words.name, 24f * s + off, h * 0.67f, 56f * s, argb(a, ink), Paint.Align.LEFT, w - 48f * s)
+                write(c, words.line, 25f * s + off, h * 0.67f + 34f * s, 22f * s, argb(a, ink), Paint.Align.LEFT, w - 48f * s)
+                if (fade > 0.5f) blastScore(c, t, homeScored, look, words, s, h * 0.43f)
+            }
+            confetti(c, t, 0xFFFFFFFF.toInt(), 0f, h)
+        }
+    }
+
+    private fun blastScore(c: Canvas, t: Float, homeScored: Boolean, look: ShowLook, words: BlastText, s: Float, top: Float) {
+        val bar = 70f * s
+        val half = 60f * s
+        val lean = 7f * s
+        val mid = w / 2
+        slab(c, -2 * lean, top, mid - half, top + bar, lean, look.home)
+        slab(c, mid + half, top, w + 2 * lean, top + bar, lean, look.away)
+        slab(c, mid - half, top, mid + half, top + bar, lean, 0xFFFFFFFF.toInt())
+        val room = mid - half - 20f * s
+        teamName(c, words.home, (mid - half) / 2, top, bar, ink(look.home), min(room, 170f * s), s)
+        teamName(c, words.away, w - (mid - half) / 2, top, bar, ink(look.away), min(room, 170f * s), s)
+        val dark = 0xFF0B1A14.toInt()
+        val base = top + bar * 0.72f
+        val turn = GoalBlastPlan.turn(t)
+        text.textAlign = Paint.Align.CENTER
+        text.textSize = 44f * s
+        text.color = dark
+        c.drawText(":", mid, base - 3f * s, text)
+        for (home in listOf(true, false)) {
+            val now = if (home) words.homeGoals else words.awayGoals
+            val x = if (home) mid - 29f * s else mid + 29f * s
+            if (home != homeScored) {
+                c.drawText("$now", x, base, text)
+            } else {
+                // A régi szám lefelé kifordul, az új felülről érkezik
+                c.save()
+                c.clipRect(x - 27f * s, top, x + 27f * s, top + bar)
+                c.drawText("${now - 1}", x, base + turn * bar, text)
+                c.drawText("$now", x, base - (1f - turn) * bar, text)
+                c.restore()
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ meccs vége
+
+    class FinaleText(val home: String, val away: String, val league: String)
+
+    /** [bars]: perctől, percig, érték (-1..1). Legalább 3 kell, hogy ív rajzolódjon. */
+    class FinaleWave(val bars: List<Triple<Int, Int, Float>>, val end: Int)
+
+    /**
+     * Meccs végi összefoglaló. A [bottom] egység alul szabadon marad a gomboknak; [share] esetén a liga és az app neve
+     * kerül oda, a tippek pedig nem látszanak.
+     */
+    fun finale(c: Canvas, time: Float, data: MatchFinale, look: ShowLook, words: FinaleText, wave: FinaleWave, bottom: Float, share: Boolean) {
+        val white = 0xFFFFFFFF.toInt()
+        val night = 0xFF06140F.toInt()
+        val pale = 0xFFC9DAD1.toInt()
+        val hasWave = wave.bars.size >= 3
+        val tips = if (share) null else data.tips
+        val statTall = 50f * u
+        val names = data.homeScorers.isNotEmpty() || data.awayScorers.isNotEmpty()
+        val need = 72f * u + (if (names) 46f * u else 10f * u) + (if (hasWave) 100f * u else 0f) +
+            data.stats.size * statTall + (if (tips != null) 72f * u else 0f) + 14f * u
+        val sceneTall = (h - bottom * u - need).coerceIn(150f * u, 420f * u)
+        party(c, time, data.winner, look, sceneTall)
+
+        fill.color = night
+        c.drawRect(0f, sceneTall, w, h, fill)
+        slab(c, 14f * u, 14f * u, 96f * u, 46f * u, 4f * u, 0xFFFFB020.toInt())
+        write(c, "Vége", 55f * u, 37f * u, 19f * u, 0xFF0B1A14.toInt(), Paint.Align.CENTER, 74f * u)
+
+        val bar = 72f * u
+        val top = sceneTall
+        val half = 62f * u
+        val lean = 7.5f * u
+        val mid = w / 2
+        slab(c, -2 * lean, top, mid - half, top + bar, lean, look.home)
+        slab(c, mid + half, top, w + 2 * lean, top + bar, lean, look.away)
+        slab(c, mid - half, top, mid + half, top + bar, lean, white)
+        val room = mid - half - 20f * u
+        teamName(c, words.home, (mid - half) / 2, top, bar, ink(look.home), room, u)
+        teamName(c, words.away, w - (mid - half) / 2, top, bar, ink(look.away), room, u)
+        write(c, "${data.homeGoals} : ${data.awayGoals}", mid, top + bar * 0.73f, 46f * u, 0xFF0B1A14.toInt(), Paint.Align.CENTER, 2 * half - 20f * u)
+
+        var y = top + bar
+        if (names) {
+            scorers(c, data.homeScorers, 14f * u, y, Paint.Align.LEFT, white)
+            scorers(c, data.awayScorers, w - 14f * u, y, Paint.Align.RIGHT, white)
+            y += 46f * u
+        } else y += 10f * u
+
+        val run = if (share) 1f else GoalScene.smooth((time - 0.3f) / 2.4f)
+        if (hasWave) {
+            waves(c, wave, data.goals, look, y, 88f * u, run)
+            y += 100f * u
+        }
+        data.stats.forEachIndexed { i, st ->
+            val k = if (share) 1f else GoalScene.smooth((time - 1.2f - i * 0.25f) / 1f)
+            val line = y + 24f * u
+            write(c, Math.round(st.home * k).toString(), 18f * u, line, 23f * u, white, Paint.Align.LEFT, 90f * u)
+            write(c, Math.round(st.away * k).toString(), w - 18f * u, line, 23f * u, white, Paint.Align.RIGHT, 90f * u)
+            write(c, st.label, mid, line, 16f * u, pale, Paint.Align.CENTER, 170f * u)
+            val sum = st.home + st.away
+            val part = if (sum > 0) st.home / sum.toFloat() else 0.5f
+            val cut = 18f * u + (w - 36f * u) * (0.5f + (part - 0.5f) * k).coerceIn(0.02f, 0.98f)
+            slab(c, 18f * u, line + 8f * u, cut - 1.5f * u, line + 18f * u, 1.2f * u, look.homeCrowd)
+            slab(c, cut + 1.5f * u, line + 8f * u, w - 18f * u, line + 18f * u, 1.2f * u, look.awayCrowd)
+            y += statTall
+        }
+        if (tips != null) {
+            y += 8f * u
+            slab(c, 18f * u, y, w - 18f * u, y + 52f * u, 5.5f * u, white)
+            write(c, "Tippjeid a meccsen", 38f * u, y + 33f * u, 17f * u, 0xFF0B1A14.toInt(), Paint.Align.LEFT, 190f * u)
+            val good = tips.first > 0
+            write(
+                c, "${tips.first}/${tips.second} bejött", w - 38f * u, y + 34f * u, 23f * u,
+                if (good) 0xFF0B7A3B.toInt() else 0xFFB3202A.toInt(), Paint.Align.RIGHT, 135f * u
+            )
+        }
+        if (share) {
+            write(c, words.league, 18f * u, h - 16f * u, 15f * u, pale, Paint.Align.LEFT, w * 0.62f)
+            write(c, "Tippscores", w - 18f * u, h - 16f * u, 15f * u, pale, Paint.Align.RIGHT, w * 0.3f)
+        }
+    }
+
+    /** A góllövők egy vagy két sorban, a képernyő felén belül. */
+    private fun scorers(c: Canvas, words: String, x: Float, top: Float, align: Paint.Align, color: Int) {
+        if (words.isNotEmpty()) {
+            val room = w / 2 - 24f * u
+            text.textSize = 14f * u
+            val cuts = words.indices.filter { words[it] == ' ' }
+            val cut = if (text.measureText(words) > room) cuts.lastOrNull { text.measureText(words.substring(0, it)) <= room } else null
+            if (cut != null) {
+                write(c, words.substring(0, cut), x, top + 20f * u, 14f * u, color, align, room)
+                write(c, words.substring(cut + 1), x, top + 38f * u, 14f * u, color, align, room)
+            } else write(c, words, x, top + 28f * u, 14f * u, color, align, room)
+        }
+    }
+
+    private fun waves(c: Canvas, wave: FinaleWave, goals: List<Pair<Int, Boolean>>, look: ShowLook, top: Float, tall: Float, run: Float) {
+        val mid = top + tall / 2
+        val reach = tall / 2 - 4f * u
+        fun x(minute: Float) = (minute / wave.end).coerceIn(0f, 1f) * w
+        c.save()
+        c.clipRect(0f, top - 8f * u, w * run, top + tall + 8f * u)
+        for (sign in intArrayOf(1, -1)) {
+            path.rewind()
+            path.moveTo(0f, mid)
+            var lastX = 0f
+            var lastY = mid - sign * (wave.bars.first().third * sign).coerceIn(0f, 1f) * reach
+            path.lineTo(0f, lastY)
+            wave.bars.forEach { (from, to, value) ->
+                val nx = x((from + to) / 2f)
+                val ny = mid - sign * (value * sign).coerceIn(0f, 1f) * reach
+                path.cubicTo((lastX + nx) / 2, lastY, (lastX + nx) / 2, ny, nx, ny)
+                lastX = nx
+                lastY = ny
+            }
+            path.lineTo(x(wave.bars.last().second.toFloat()), lastY)
+            path.lineTo(x(wave.bars.last().second.toFloat()), mid)
+            path.close()
+            fill.color = if (sign > 0) look.homeCrowd else look.awayCrowd
+            c.drawPath(path, fill)
+        }
+        fill.color = argb(0.35f, 0xFFFFFF)
+        c.drawRect(x(45f) - 0.7f * u, top, x(45f) + 0.7f * u, top + tall, fill)
+        goals.forEach { (minute, home) ->
+            val gx = x(minute.toFloat()).coerceIn(10f * u, w - 10f * u)
+            val gy = if (home) top + 9f * u else top + tall - 9f * u
+            fill.color = 0xFFFFFFFF.toInt()
+            c.drawCircle(gx, gy, 8.5f * u, fill)
+            fill.color = if (home) look.homeCrowd else look.awayCrowd
+            c.drawCircle(gx, gy, 4.8f * u, fill)
+        }
+        c.restore()
+    }
+
+    /** A győztesek ünnepelnek; döntetlennél a két csapat kezet fogni gyűlik össze. */
+    private fun party(c: Canvas, time: Float, winner: Boolean?, look: ShowLook, tall: Float) {
+        cam = FreeCamera(w / 2, tall * 0.42f)
+        zoom = 400f * u * (tall / (320f * u)).coerceIn(0.7f, 1.15f)
+        val q = GoalScene.smooth((time % 24f) / 12f).let { if (time % 24f > 12f) GoalScene.smooth(2f - (time % 24f) / 12f) else it }
+        eye[0] = 48f + 9f * q; eye[1] = 20f; eye[2] = 1.5f
+        target[0] = 50f + 5f * q; target[1] = 30f; target[2] = 1.5f
+        cam.look(eye, target, zoom)
+        val fans = if (winner == false) look.awayCrowd else look.homeCrowd
+        palette(fans, look.awayCrowd)
+        stadium(c, time, winner != null, false) { along, _, _, q0 ->
+            when {
+                q0 > 0.8f -> if (winner == null && along > 0.5f) AWAY_SOFT else HOME_SOFT
+                q0 > 0.5f -> if (winner == null && along > 0.5f) AWAY else HOME
+                else -> (q0 * 97).toInt() % 3
+            }
+        }
+        pitch(c)
+        for (i in 7 downTo 0) {
+            val home = winner ?: (i % 2 == 0)
+            val shirt = if (home) look.home else look.away
+            val jump = if (winner != null) abs(sin(time * 3.8f + i * 1.3f)) * 0.28f else 0f
+            player(
+                c,
+                Actor(
+                    0, 47f + i * 1.5f, 29f + (i * 5 % 4) * 1.4f, i, NUMBERS[i],
+                    if (winner != null) Actor.Pose.CHEER else Actor.Pose.STAND, time * 6.6f + i, jump
+                ),
+                shirt, shorts(shirt), false
+            )
+        }
+        if (winner != null) confetti(c, time, fans, 0f, tall)
     }
 
     // ------------------------------------------------------------ felállás
@@ -599,7 +864,7 @@ internal class ShowRenderer(private val w: Float, private val h: Float) {
         }
     }
 
-    private fun confetti(c: Canvas, time: Float, team: Int, top: Float, bottom: Float) {
+    fun confetti(c: Canvas, time: Float, team: Int, top: Float, bottom: Float) {
         for (i in 0 until 90) {
             val t = (time / (2.6f + n(i) * 2.2f) + n(i + 50)) % 1f
             val x = n(i + 99) * w + sin(t * 8f + i) * 22f * u
@@ -865,6 +1130,7 @@ internal class ShowRenderer(private val w: Float, private val h: Float) {
 
     private companion object {
         const val ROWS = 27
+        val NUMBERS = listOf("9", "10", "7", "4", "11", "8", "5", "3")
         const val COLORS = 11
         const val HOME = 3
         const val HOME_SOFT = 4

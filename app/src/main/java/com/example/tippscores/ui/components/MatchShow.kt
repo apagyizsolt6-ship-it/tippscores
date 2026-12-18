@@ -72,11 +72,14 @@ import androidx.core.view.WindowInsetsControllerCompat
 import com.example.tippscores.data.local.AppLog
 import com.example.tippscores.data.localization.TeamNames
 import com.example.tippscores.data.model.Match
+import com.example.tippscores.data.model.MatchEvent
 import com.example.tippscores.data.model.PitchFrame
 import com.example.tippscores.data.remote.StatpalLogoCache
 import com.example.tippscores.domain.GoalScene
 import com.example.tippscores.domain.IntroScene
+import com.example.tippscores.domain.LiveComfort
 import com.example.tippscores.domain.LivePitch
+import com.example.tippscores.domain.MatchFinale
 import com.example.tippscores.domain.ShowGoal
 import com.example.tippscores.ui.theme.AppColorScheme
 import java.io.File
@@ -92,7 +95,7 @@ private val Pale = Color(0xFFC9DAD1)
 
 /** A látványos, teljes képernyős jelenetek kérése: meccsnyitó, gól-visszajátszás, gólkártya. */
 object MatchShow {
-    enum class Kind { INTRO, REPLAY, CARD }
+    enum class Kind { INTRO, REPLAY, CARD, SUMMARY }
 
     class Item(val match: Match, val watch: PitchWatch, val kind: Kind)
 
@@ -100,6 +103,7 @@ object MatchShow {
         private set
 
     private val greeted = HashSet<String>()
+    private val ended = HashSet<String>()
 
     fun show(match: Match, watch: PitchWatch, kind: Kind) {
         if (kind == Kind.INTRO) greeted += match.id + match.homeTeam
@@ -110,11 +114,18 @@ object MatchShow {
     suspend fun welcome(match: Match, watch: PitchWatch, owner: String) {
         val key = match.id + match.homeTeam
         val minute = watch.result?.frame?.minute ?: return
-        if (minute > WELCOME_MINUTE || !PitchStyle.broadcast || key in greeted) return
+        if (minute > WELCOME_MINUTE || !PitchStyle.broadcast || BatterySaver.active || key in greeted) return
         if (TvExtras.of(match)?.complete != true) return
         if (item == null && FullStadium.item == null && FullStadium.screen == owner && greeted.add(key)) {
             item = Item(match, watch, Kind.INTRO)
         }
+    }
+
+    /** Meccs végén egyszer magától megjelenik az összefoglaló, ha nincs más a képernyőn. */
+    fun finale(match: Match, watch: PitchWatch, owner: String) {
+        if (PitchStyle.broadcast && item == null && FullStadium.item == null && FullStadium.screen == owner &&
+            ended.add(match.id + match.homeTeam)
+        ) item = Item(match, watch, Kind.SUMMARY)
     }
 
     fun close() {
@@ -139,7 +150,9 @@ internal fun ShowButtons(match: Match, watch: PitchWatch, frame: PitchFrame, col
                     MatchShow.show(match, watch, MatchShow.Kind.CARD)
                 }
             }
-            if (!frame.finished) {
+            if (frame.finished) {
+                ShowButton("Összefoglaló", Gold, Night) { MatchShow.show(match, watch, MatchShow.Kind.SUMMARY) }
+            } else {
                 ShowButton(if (goal != null) "Nyitó" else "Meccsnyitó", colors.chipBackground, colors.primaryText) {
                     MatchShow.show(match, watch, MatchShow.Kind.INTRO)
                 }
@@ -184,6 +197,7 @@ fun MatchShowScreen(activity: Activity) {
                         MatchShow.Kind.INTRO -> Intro(item.match, frame)
                         MatchShow.Kind.REPLAY -> GoalView(item, frame, replay = true)
                         MatchShow.Kind.CARD -> GoalView(item, frame, replay = false)
+                        MatchShow.Kind.SUMMARY -> Finale(item, frame)
                     }
                 }
                 if (item.kind != MatchShow.Kind.INTRO) {
@@ -208,7 +222,7 @@ private fun CloseButton(modifier: Modifier) {
 
 /** A jelenet órája másodpercben; a [turn] változásakor újraindul, [loop] másodpercenként ismétlődik. */
 @Composable
-private fun sceneClock(turn: Any?, loop: Float?): State<Float> {
+internal fun sceneClock(turn: Any?, loop: Float?): State<Float> {
     val time = remember(turn) { mutableStateOf(0f) }
     LaunchedEffect(turn) {
         var start = 0L
@@ -219,7 +233,9 @@ private fun sceneClock(turn: Any?, loop: Float?): State<Float> {
         while (true) {
             withFrameNanos { now ->
                 if (start == 0L) start = now
-                if (last == 0L || now - last >= gap) {
+                val saving = BatterySaver.active
+                if (last == 0L || now - last >= LiveComfort.frameGap(gap, saving, still = false)) {
+                    if (saving) frames = 0
                     if (frames == 0) since = now
                     // Ha a telefon nem bírja a 60 képet, 30-ra vált, hogy egyenletes maradjon
                     if (++frames > 60) {
@@ -236,7 +252,7 @@ private fun sceneClock(turn: Any?, loop: Float?): State<Float> {
     return time
 }
 
-private class ShowHolder {
+internal class ShowHolder {
     private var renderer: ShowRenderer? = null
     private var width = 0f
     private var height = 0f
@@ -576,7 +592,7 @@ private fun Card(item: MatchShow.Item, goal: ShowGoal, spot: Pair<Float, Float>?
         }
         Row(modifier = Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(0.dp)) {
             Choice("Küldés", true, Modifier.weight(1f)) {
-                picture?.let { p -> scope.launch { share(context, p) } }
+                picture?.let { p -> scope.launch { share(context, p, "golkartya.png") } }
             }
             if (Build.VERSION.SDK_INT >= 29) {
                 Choice("Mentés képként", false, Modifier.weight(1f)) {
@@ -587,6 +603,73 @@ private fun Card(item: MatchShow.Item, goal: ShowGoal, spot: Pair<Float, Float>?
     }
 }
 
+// ================================================================
+// MECCS VÉGE
+// ================================================================
+
+/** Ennyi hely marad alul a gomboknak (390 egység széles képhez mérve). */
+private const val FINALE_BUTTONS = 92f
+
+@Composable
+private fun Finale(item: MatchShow.Item, frame: PitchFrame) {
+    val context = LocalView.current.context
+    val scope = rememberCoroutineScope()
+    val match = item.match
+    val events by produceState(initialValue = emptyList<MatchEvent>(), item) {
+        try {
+            value = withContext(Dispatchers.IO) { TvExtras.events?.invoke(match) }.orEmpty()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AppLog.warn("Finale", e)
+        }
+    }
+    val data = remember(frame, events, item.watch.slips) { MatchFinale.of(frame, match, events, item.watch.slips) }
+    val look = remember(frame.homeColor, frame.awayColor) { ShowLook(frame.homeColor, frame.awayColor) }
+    val words = remember(match) {
+        ShowRenderer.FinaleText(TeamNames.display(match.homeTeam), TeamNames.display(match.awayTeam), match.leagueName)
+    }
+    val wave = remember(item.watch.samples, frame) {
+        val bars = LivePitch.momentum(item.watch.samples).map { Triple(it.start, it.end, it.value) }
+        ShowRenderer.FinaleWave(bars, maxOf(90, bars.lastOrNull()?.second ?: 0, data.goals.maxOfOrNull { it.first } ?: 0))
+    }
+    val time = sceneClock(item, null)
+    val holder = remember { ShowHolder() }
+    Box(modifier = Modifier.fillMaxSize().clipToBounds()) {
+        Canvas(
+            modifier = Modifier.fillMaxSize().semantics {
+                contentDescription = "Vége: ${words.home} ${data.homeGoals} : ${data.awayGoals} ${words.away}"
+            }
+        ) {
+            val t = time.value
+            val renderer = holder.of(size.width, size.height)
+            drawIntoCanvas { renderer.finale(it.nativeCanvas, t, data, look, words, wave, FINALE_BUTTONS, share = false) }
+        }
+        Row(modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 18.dp)) {
+            Choice("Kép küldése", true, Modifier.weight(1f)) {
+                scope.launch {
+                    val picture = withContext(Dispatchers.Default) {
+                        try {
+                            Bitmap.createBitmap(CARD_W, STORY_H, Bitmap.Config.ARGB_8888).also {
+                                ShowRenderer(CARD_W.toFloat(), STORY_H.toFloat())
+                                    .finale(android.graphics.Canvas(it), 5f, data, look, words, wave, 34f, share = true)
+                            }
+                        } catch (e: Throwable) {
+                            AppLog.warn("Finale", e)
+                            null
+                        }
+                    }
+                    if (picture != null) share(context, picture, "meccsvege.png")
+                }
+            }
+            if (ShowGoal.latest(frame, item.watch.goalSide) != null) {
+                Choice("Gól újra", false, Modifier.weight(1f)) { MatchShow.show(match, item.watch, MatchShow.Kind.REPLAY) }
+            }
+        }
+    }
+}
+
+private const val STORY_H = 1920
 private const val CARD_W = 1080
 private const val CARD_H = 1500
 
@@ -613,11 +696,11 @@ private fun drawCard(context: Context, match: Match, goal: ShowGoal, spot: Pair<
     return bitmap
 }
 
-private suspend fun share(context: Context, picture: Bitmap) {
+private suspend fun share(context: Context, picture: Bitmap, name: String) {
     try {
         val uri = withContext(Dispatchers.IO) {
             val dir = File(context.cacheDir, "shared").apply { mkdirs() }
-            val file = File(dir, "golkartya.png")
+            val file = File(dir, name)
             file.outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
             FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
         }
@@ -626,12 +709,12 @@ private suspend fun share(context: Context, picture: Bitmap) {
             putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        context.startActivity(Intent.createChooser(send, "Gólkártya küldése"))
+        context.startActivity(Intent.createChooser(send, "Kép küldése"))
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
         AppLog.warn("GoalCard", e)
-        Toast.makeText(context, "A kártyát most nem sikerült elküldeni.", Toast.LENGTH_LONG).show()
+        Toast.makeText(context, "A képet most nem sikerült elküldeni.", Toast.LENGTH_LONG).show()
     }
 }
 

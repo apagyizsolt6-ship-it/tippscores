@@ -69,12 +69,12 @@ fun CardHomeStyleSection() {
         Spacer(Modifier.height(10.dp))
         Text("⚽ Sportos téma", fontWeight = FontWeight.Bold, fontSize = 12.sp)
         Spacer(Modifier.height(4.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf(
-                CardHomeSettings.SPORT_OFF to "Ki",
-                CardHomeSettings.SPORT_PITCH to "Pálya",
-                CardHomeSettings.SPORT_SCOREBOARD to "Eredményjelző"
-            ).forEach { (v, label) ->
+        listOf(
+            listOf(CardHomeSettings.SPORT_OFF to "Ki", CardHomeSettings.SPORT_STUDIO to "Stúdió"),
+            listOf(CardHomeSettings.SPORT_PITCH to "Pálya", CardHomeSettings.SPORT_SCOREBOARD to "Eredményjelző")
+        ).forEach { line ->
+        Row(modifier = Modifier.padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            line.forEach { (v, label) ->
                 val on = CardHomeSettings.sport == v
                 Surface(
                     modifier = Modifier.weight(1f).clickable { CardHomeSettings.updateSport(context, v) },
@@ -92,6 +92,7 @@ fun CardHomeStyleSection() {
                     )
                 }
             }
+        }
         }
         Text(
             "A világos / sötét változat az app témáját követi. Bekapcsolt sportos témánál a szín a témából jön, a lenti színválasztó csak „Ki” állásnál számít.",

@@ -54,6 +54,7 @@ import com.example.tippscores.data.model.PitchResult
 import com.example.tippscores.data.model.PitchStat
 import com.example.tippscores.domain.BallMap
 import com.example.tippscores.domain.BetMarkets
+import com.example.tippscores.domain.LiveComfort
 import com.example.tippscores.domain.LiveCountsCache
 import com.example.tippscores.domain.LiveInsight
 import com.example.tippscores.domain.LivePitch
@@ -71,7 +72,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-private const val POLL_MS = 5_000L
 private const val MAX_TRACKS = 8
 
 /** Ennyi ideig emeli ki a több meccses képernyő a gólt, szögletet. */
@@ -90,7 +90,7 @@ private val PanelColors = LightAppColors.copy(
 
 /**
  * "Pálya" fül: az élő meccs egy kompakt kártyán. Felül az élő kép (Közvetítés vagy Stadion nézetben), alatta a forróság, egy sor statisztika, a nyitott szelvények
- * erre a meccsre szóló tippjei, a nyomásgrafikon és az utolsó események. Szünetben az első félidő összképe látszik. Amíg a fül látható és az app előtérben van, 5 mp-enként frissül.
+ * erre a meccsre szóló tippjei, a nyomásgrafikon és az utolsó események. Szünetben az első félidő összképe látszik. Amíg a fül látható és az app előtérben van, 5 mp-enként frissül (akkukímélőben 10).
  */
 @Composable
 fun LivePitchCard(match: Match, fetch: suspend (Match) -> PitchResult) {
@@ -101,7 +101,11 @@ fun LivePitchCard(match: Match, fetch: suspend (Match) -> PitchResult) {
 }
 
 /** Egy meccs élő pályájának figyelője: lekérdezés, szelvények, nyomásminták. Egy vagy több meccs képernyője is használja. */
-class PitchWatch(private val match: Match) {
+class PitchWatch(
+    private val match: Match,
+    /** true: gólnál nem rezeg és nem robban (a főképernyő kis képe ilyen). */
+    private val quiet: Boolean = false
+) {
     var result by mutableStateOf<PitchResult?>(null)
         private set
     var slips by mutableStateOf<List<Slip>>(emptyList())
@@ -167,6 +171,7 @@ class PitchWatch(private val match: Match) {
         while (true) {
             if (alert != null && System.currentTimeMillis() > alertUntil) alert = null
             if (AppForeground.inForeground) {
+                BatterySaver.refresh(context)
                 slips = try {
                     withContext(Dispatchers.IO) { SlipStore(context).slips() }
                 } catch (e: CancellationException) {
@@ -187,7 +192,7 @@ class PitchWatch(private val match: Match) {
                 if (frame != null) {
                     failures = 0
                     result = fresh
-                    watchEvents(frame)
+                    watchEvents(context, frame)
                     heat = PitchHeat.track(pressureKey, frame)
                     ball = BallMap.track(pressureKey, frame)
                     val counts = LivePitch.merge(frame.record, LiveCountsCache.get(match.id))
@@ -226,11 +231,11 @@ class PitchWatch(private val match: Match) {
                     if (result?.frame == null) result = fresh
                 }
             }
-            delay(POLL_MS)
+            delay(LiveComfort.pollMs(BatterySaver.active))
         }
     }
 
-    private fun watchEvents(frame: PitchFrame) {
+    private fun watchEvents(context: Context, frame: PitchFrame) {
         val goals = frame.homeGoals + frame.awayGoals
         val corners = frame.record?.corners ?: -1
         val news = LivePitch.news(lastGoals, goals, lastCorners, corners)
@@ -253,6 +258,11 @@ class PitchWatch(private val match: Match) {
         lastHome = frame.homeGoals
         if (corners >= 0) lastCorners = corners
         if (news != null) {
+            val score = "$pressureKey ${frame.homeGoals}:${frame.awayGoals}"
+            if (!quiet && news == "Gól!") {
+                GoalBuzz.goal(context, score)
+                goalSide?.let { GoalBlast.fire(match, frame, it, score) }
+            } else if (!quiet && news == LivePitch.GOAL_CANCELLED) GoalBuzz.cancelled(context, score)
             alert = news
             alertUntil = System.currentTimeMillis() + if (news == LivePitch.GOAL_CANCELLED) 2 * ALERT_MS else ALERT_MS
         }
@@ -319,6 +329,12 @@ fun LivePitchCard(match: Match, watch: PitchWatch, stage: Boolean = false) {
                 ShowButtons(match, watch, frame, colors, if (stage) Modifier.padding(horizontal = 12.dp) else Modifier)
                 // A meccs elején egyszer magától lejátszódik a nyitó, ha megvan a két kezdőcsapat
                 LaunchedEffect(match.id) { MatchShow.welcome(match, watch, owner) }
+                // Ha nézés közben lett vége, magától megjelenik az összefoglaló
+                var sawLive by remember(match.id) { mutableStateOf(false) }
+                LaunchedEffect(match.id, frame.finished) {
+                    if (!frame.finished) sawLive = true
+                    else if (sawLive) MatchShow.finale(match, watch, owner)
+                }
                 Column(modifier = if (stage) Modifier.padding(horizontal = 12.dp) else Modifier) {
                 val record = LivePitch.merge(frame.record, LiveCountsCache.get(match.id))
                 BigChances(frame, home, away, colors, Modifier.padding(start = 2.dp, end = 2.dp, top = 14.dp))
@@ -429,6 +445,10 @@ fun LivePitchCard(match: Match, watch: PitchWatch, stage: Boolean = false) {
                 StoryRibbon(watch.samples, frame, Modifier.padding(top = 14.dp))
 
                 SceneSwitch(LocalContext.current, colors.primaryText, if (stage) Stage.Row else colors.chipBackground)
+                ComfortSettings(
+                    LocalContext.current, colors.primaryText, colors.secondaryText,
+                    if (stage) Stage.Row else colors.chipBackground
+                )
 
                 rhythm?.let {
                     Text(

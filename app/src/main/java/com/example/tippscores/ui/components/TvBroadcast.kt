@@ -55,6 +55,7 @@ import com.example.tippscores.data.model.MatchEvent
 import com.example.tippscores.data.model.PitchFrame
 import com.example.tippscores.data.model.PitchPhase
 import com.example.tippscores.data.model.WeatherInfo
+import com.example.tippscores.domain.LiveComfort
 import com.example.tippscores.domain.LivePitch
 import com.example.tippscores.domain.PitchHeat
 import com.example.tippscores.domain.TvMatch
@@ -218,7 +219,10 @@ internal fun TvBroadcast(
         var since = 0L
         while (running) {
             withFrameNanos { now ->
-                if (last == 0L || now - last >= gap) {
+                val saving = BatterySaver.active
+                if (last == 0L || now - last >= LiveComfort.frameGap(gap, saving, look.empty)) {
+                    // Takarékosan a ritkább kép szándékos, ilyenkor nem mérünk sebességet
+                    if (saving) frames = 0
                     if (frames == 0) since = now
                     frames++
                     if (frames > 90) {
@@ -297,7 +301,7 @@ internal fun TvBroadcast(
 }
 
 /** A rajzolót csak méretváltozáskor hozza létre újra. */
-private class RendererHolder {
+internal class RendererHolder {
     private var renderer: TvRenderer? = null
     private var width = 0f
     private var height = 0f
@@ -345,7 +349,7 @@ private fun SoundButton(modifier: Modifier) {
 
 /** Széles eredménysáv a kép tetején, a csapatok színeivel. */
 @Composable
-private fun ScoreBar(home: String, away: String, watch: PitchWatch, frame: PitchFrame, modifier: Modifier) {
+internal fun ScoreBar(home: String, away: String, watch: PitchWatch, frame: PitchFrame, modifier: Modifier) {
     Column(modifier = modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(modifier = Modifier.fillMaxWidth().height(48.dp)) {
             Row(modifier = Modifier.fillMaxSize()) {
