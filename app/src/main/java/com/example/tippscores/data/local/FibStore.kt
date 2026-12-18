@@ -90,11 +90,26 @@ class FibStore(context: Context) {
     val LEVEL_CAPS = listOf(0, 8, 10, 12, 15)
     val EXPOSURE_CAPS = listOf(0, 10, 20, 30, 50)
 
+    /** Fibonacci-fék: a legnagyobb tét forintban, amit az app még ajánl (0 = kikapcsolva). */
+    fun brake(): Int = prefs.getInt("brake", com.example.tippscores.domain.FibBrake.DEFAULT)
+
+    fun setBrake(value: Int) {
+        prefs.edit().putInt("brake", value.coerceAtLeast(0)).apply()
+    }
+
     /** Legnagyobb megengedett szint (0 = nincs korlát). */
     fun maxLevel(): Int = prefs.getInt("max_level", 0)
 
     /** Legnagyobb együttes tét a bankroll százalékában (0 = nincs korlát). */
     fun maxExposurePct(): Int = prefs.getInt("max_exposure", 0)
+
+    fun setMaxLevel(value: Int) {
+        prefs.edit().putInt("max_level", value).apply()
+    }
+
+    fun setMaxExposure(value: Int) {
+        prefs.edit().putInt("max_exposure", value).apply()
+    }
 
     fun cycleMaxLevel() {
         val i = LEVEL_CAPS.indexOf(maxLevel())

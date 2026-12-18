@@ -316,7 +316,7 @@ class ApiPreferences(context: Context) {
         get() = prefs.getBoolean("realtime_goal_service", false)
         set(value) = prefs.edit().putBoolean("realtime_goal_service", value).apply()
 
-    // Indító animáció (~12 mp) bekapcsolva?
+    // Indító animáció (~15 mp) bekapcsolva?
     var startupAnimation: Boolean
         get() = prefs.getBoolean("startup_animation", true)
         set(value) = prefs.edit().putBoolean("startup_animation", value).apply()
