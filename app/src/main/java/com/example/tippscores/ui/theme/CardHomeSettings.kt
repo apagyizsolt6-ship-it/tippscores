@@ -35,6 +35,9 @@ object CardHomeSettings {
 
     const val STYLE_CLASSIC = 0
     const val STYLE_CARD = 1
+
+    /** Új: saját Ma és Meccsek oldal, ferde fülek, éjzöld fejléc. */
+    const val STYLE_NEW = 2
     const val CUSTOM_INDEX = 12
     const val AUTO_INDEX = 13
 
@@ -65,16 +68,16 @@ object CardHomeSettings {
         CardPalette("Grafit", c(0xFF1B1E23), c(0xFF3A3F47), c(0xFF2B2F36), c(0xFFE6E8EB), c(0xFFF3F4F5), c(0xFF2B2F36), Color.White)
     )
 
-    var style by mutableIntStateOf(STYLE_CLASSIC)
+    var style by mutableIntStateOf(STYLE_CARD)
         private set
 
     /** Sportos téma: 0 = ki, 1 = Pálya, 2 = Eredményjelző, 3 = Stúdió (világos / sötét az app témája szerint). */
     var sport by mutableIntStateOf(SPORT_OFF)
         private set
 
-    val sportOn: Boolean get() = isCard && sport != SPORT_OFF
+    val sportOn: Boolean get() = style == STYLE_CARD && sport != SPORT_OFF
 
-    val studioOn: Boolean get() = isCard && sport == SPORT_STUDIO
+    val studioOn: Boolean get() = style == STYLE_CARD && sport == SPORT_STUDIO
 
     var colorIndex by mutableIntStateOf(0)
         private set
@@ -103,7 +106,7 @@ object CardHomeSettings {
     var glass by mutableStateOf(false)
         private set
 
-    val glassOn: Boolean get() = isCard && glass
+    val glassOn: Boolean get() = style == STYLE_CARD && glass
 
     /** Az áttetszőség (0 = áttetsző, 1 = kevésbé átlátszó kártya). */
     var glassAlpha by mutableFloatStateOf(0.5f)
@@ -149,12 +152,16 @@ object CardHomeSettings {
     private var cachePal: CardPalette? = null
     private var cacheSolid: CardPalette? = null
 
-    val isCard: Boolean get() = style == STYLE_CARD
+    val isCard: Boolean get() = style != STYLE_CLASSIC
+
+    /** Az új stílus a kártyás oldalaira épül, de a színei kötöttek: a sportos téma, a színválasztó és az üveghatás rá nem hat. */
+    val isNew: Boolean get() = style == STYLE_NEW
 
     /** Az aktuális színkészlet (a sötét téma szerint); a számolt változat gyorsítótárban van. */
     val palette: CardPalette get() = paletteFor(dark)
 
     fun paletteFor(isDark: Boolean): CardPalette {
+        if (isNew) return if (isDark) STUDIO_DARK else STUDIO_LIGHT
         val key = (if (colorIndex in PALETTES.indices) colorIndex
         else if (colorIndex == AUTO_INDEX) 2000 + autoHue.toInt()
         else 10_000_000 + customHue.toInt() * 10201 + Math.round(customSat * 100) * 101 + Math.round(customVal * 100)).toLong() * 4L + (if (isDark) 1 else 0) + (if (glassOn) 2 else 0) + (if (sportOn) sport else 0) * 100_000_000_000L
@@ -171,6 +178,7 @@ object CardHomeSettings {
 
     /** A tömör (nem áttetsző) színkészlet: az üveghatás háttere és a felugró ablakok ebből dolgoznak. */
     fun backdropPalette(isDark: Boolean): CardPalette {
+        if (isNew) return paletteFor(isDark)
         paletteFor(isDark)
         return cacheSolid ?: paletteFor(isDark)
     }
@@ -271,7 +279,7 @@ object CardHomeSettings {
     fun ensureLoaded(context: Context) {
         if (loaded) return
         val p = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        style = p.getInt("style", STYLE_CLASSIC)
+        style = p.getInt("style", STYLE_CARD)
         sport = p.getInt("sport", SPORT_OFF)
         colorIndex = p.getInt("color", 0)
         customHue = p.getFloat("hue", 262f)
