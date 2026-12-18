@@ -178,7 +178,12 @@ private fun PinMatchButton(
 }
 
 // Azok a fülek, amelyek maguk töltik / jelzik az állapotukat (nem a meccs-részletek betöltését várják).
-private val SELF_LOADED_TABS = setOf(3, 4, 6, 7, 8, 9, DetailTabRequest.PITCH)
+private val SELF_LOADED_TABS = setOf(3, 4, 6, 7, 8, 9, DetailTabRequest.PITCH, DetailTabRequest.INTRO)
+
+// Kártyás stílusban ezek a régi fülek a Felvezető, illetve a Meccs oldal alól nyílnak.
+private val UNDER_INTRO = listOf(8, 9, 4, 5, 7, 3)
+private val UNDER_NOW = listOf(0, 1)
+private val TAB_NAMES = listOf("Statisztika", "Események", "Kezdők", "Előzetes", "Előkészítő", "Forma és egymás ellen", "Szorzók", "Történetek", "Tabella", "Előrejelzés", "Pálya", "Felvezető", "Meccs")
 
 private fun detailsDiagnosticsText(): String {
     val t = com.example.tippscores.data.repository.DetailsDiagnostics.text()
@@ -213,11 +218,12 @@ fun MatchDetailScreen(
     val colors = LocalAppColors.current
     com.example.tippscores.ui.theme.CardHomeSettings.ensureLoaded(androidx.compose.ui.platform.LocalContext.current)
     val cardStyle = com.example.tippscores.ui.theme.CardHomeSettings.isCard
-    // Kártyás stílusban a még el nem kezdődött meccs a Szorzók fülön nyílik
+    // Kártyás stílusban a még el nem kezdődött meccs a Felvezetőn, az élő és a lejátszott a Meccs oldalon nyílik
     var selectedTab by remember {
         mutableIntStateOf(
             DetailTabRequest.pending
-                ?: if (cardStyle && match != null && !match.isLive && !TipStore.isFinishedStatus(match.status)) 6 else 0
+                ?: if (!cardStyle || match == null) 0
+                else if (!match.isLive && !TipStore.isFinishedStatus(match.status)) DetailTabRequest.INTRO else DetailTabRequest.NOW
         )
     }
     // Másik képernyőről kért fül (pl. a lista szorzóira koppintva a Szorzók)
@@ -229,6 +235,11 @@ fun MatchDetailScreen(
         }
     }
 
+    // A részletoldalról a visszagomb előbb az összefoglaló oldalra lép
+    androidx.activity.compose.BackHandler(enabled = cardStyle && (selectedTab in UNDER_INTRO || selectedTab in UNDER_NOW)) {
+        selectedTab = if (selectedTab in UNDER_NOW) DetailTabRequest.NOW else DetailTabRequest.INTRO
+    }
+
     // A kezdőcsapat-pálya szezonstatisztikái (a bajnoki statisztikából, játékos-azonosító szerint).
     var pitchStats by remember(match?.id) {
         mutableStateOf<Map<String, LeaguePlayerStat>>(emptyMap())
@@ -236,7 +247,7 @@ fun MatchDetailScreen(
 
     LaunchedEffect(match?.id, selectedTab) {
         val leagueId = match?.leagueId
-        if (selectedTab == 2 && teamRepository != null && !leagueId.isNullOrBlank() && pitchStats.isEmpty()) {
+        if ((selectedTab == 2 || selectedTab == DetailTabRequest.INTRO) && teamRepository != null && !leagueId.isNullOrBlank() && pitchStats.isEmpty()) {
             pitchStats = try {
                 teamRepository.fetchLeagueStats(leagueId)
                     ?.players
@@ -260,7 +271,7 @@ fun MatchDetailScreen(
     var standings by remember(match?.leagueId) { mutableStateOf<List<StandingRow>?>(null) }
 
     LaunchedEffect(match?.leagueId, selectedTab) {
-        if ((selectedTab == 1 || selectedTab == 4 || selectedTab == 8 || selectedTab == 9) && match != null && standings == null) {
+        if ((selectedTab == 1 || selectedTab == 4 || selectedTab == 8 || selectedTab == 9 || selectedTab == DetailTabRequest.INTRO) && match != null && standings == null) {
             standings = if (standingsRepository == null) {
                 emptyList()
             } else {
@@ -276,7 +287,7 @@ fun MatchDetailScreen(
     LaunchedEffect(match?.id, selectedTab, match?.isLive) {
         val wantsPreview =
             selectedTab == 3 || selectedTab == 7 || selectedTab == 9 ||
-                (selectedTab == 6 && match?.isLive == false)
+                ((selectedTab == 6 || selectedTab == DetailTabRequest.INTRO || selectedTab == 2) && match?.isLive == false)
 
         if (wantsPreview && match != null && preview == null && previewRepository != null) {
             previewLoading = true
@@ -339,7 +350,11 @@ fun MatchDetailScreen(
             if (cardStyle && match != null && !match.isLive && !TipStore.isFinishedStatus(match.status)) {
                 if (selectedTab == 6 && oddsBoard != null) {
                     com.example.tippscores.ui.components.OddsBoardBar(oddsBoard, preview?.odds, onOpenSlip)
-                } else com.example.tippscores.ui.components.CardDetailBottomBar(match = match, onOpenSlip = onOpenSlip)
+                } else if (oddsBoard != null) {
+                    com.example.tippscores.ui.components.MatchIntroBar(oddsBoard, preview?.odds, onPick = { selectedTab = 6 }) {
+                        com.example.tippscores.ui.components.CardDetailBottomBar(match = match, onOpenSlip = onOpenSlip)
+                    }
+                }
             }
         },
         topBar = {
@@ -515,15 +530,15 @@ fun MatchDetailScreen(
             val showPitch = previewRepository != null && (match.isLive || selectedTab == DetailTabRequest.PITCH)
             if (cardStyle) {
                 val upcomingNow = !match.isLive && !TipStore.isFinishedStatus(match.status)
-                val base = if (upcomingNow) listOf(6, 4, 5, 8, 3, 2, 7, 9, 0, 1) else listOf(1, 0, 2, 6, 4, 5, 8, 9, 3, 7)
-                val order = if (showPitch) listOf(DetailTabRequest.PITCH) + base else base
-                val names = listOf("Statisztika", "Események", "Összeállítás", "Előzetes", "Előkészítő", "Forma / H2H", "Szorzók", "Történetek", "Tabella", "Előrejelzés", "Pálya")
-                com.example.tippscores.ui.components.CardDetailTabs(
-                    selected = selectedTab,
-                    tabs = order.map { it to names[it] },
-                    plain = skin != null,
-                    onSelect = { selectedTab = it }
-                )
+                val base = if (upcomingNow) listOf(DetailTabRequest.INTRO, 6, 2) else listOf(DetailTabRequest.NOW, 6, 2, DetailTabRequest.INTRO)
+                val order = if (showPitch) listOf(base.first(), DetailTabRequest.PITCH) + base.drop(1) else base
+                val under = selectedTab in UNDER_INTRO || selectedTab in UNDER_NOW
+                val parent = if (selectedTab in UNDER_NOW) DetailTabRequest.NOW else if (under) DetailTabRequest.INTRO else selectedTab
+                val tone = com.example.tippscores.ui.components.PageTone.now()
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    com.example.tippscores.ui.components.SlantTabs(order.map { TAB_NAMES[it] }, order.indexOf(parent), tone) { selectedTab = order[it] }
+                    if (under) com.example.tippscores.ui.components.PageBack(TAB_NAMES[selectedTab], TAB_NAMES[parent]) { selectedTab = parent }
+                }
             } else {
             val titles = listOf("Statisztika", "Események", "Összeállítás", "Előzetes", "Előkészítő", "Forma / H2H", "Szorzók", "Történetek", "Tabella", "Előrejelzés", "Pálya")
             val tabs = (if (showPitch) listOf(DetailTabRequest.PITCH) else emptyList()) + (0..9)
@@ -611,7 +626,7 @@ fun MatchDetailScreen(
                 }
             } else {
                 // Automatikus frissítés állapotsáv (statisztika, események, összeállítás fülön).
-                if (selectedTab <= 2 && !TipStore.isFinishedStatus(match.status)) {
+                if ((selectedTab <= 2 || selectedTab == DetailTabRequest.NOW) && !TipStore.isFinishedStatus(match.status)) {
                     item {
                         LiveRefreshBar(
                             isLive = match.isLive,
@@ -624,6 +639,37 @@ fun MatchDetailScreen(
                 }
 
                 when (selectedTab) {
+                    DetailTabRequest.INTRO -> {
+                        item(key = "matchIntro") {
+                            com.example.tippscores.ui.components.MatchIntroPage(
+                                match = match, details = details, loading = detailsLoading, preview = preview, standings = standings,
+                                players = pitchStats.values.toList(), onOpen = { selectedTab = it },
+                                links = listOf(
+                                    com.example.tippscores.ui.components.PageLink(8, "Tabella", "A bajnokság állása"),
+                                    com.example.tippscores.ui.components.PageLink(9, "Előrejelzés", "Mit mond a modell?"),
+                                    com.example.tippscores.ui.components.PageLink(4, "Előkészítő", "Szorzómozgás, tippek"),
+                                    com.example.tippscores.ui.components.PageLink(5, "Forma és egymás ellen", "Minden meccs listában"),
+                                    com.example.tippscores.ui.components.PageLink(7, "Történetek", "Hírek, idézetek"),
+                                    com.example.tippscores.ui.components.PageLink(3, "Előzetes", "Irodák szorzói, időjárás")
+                                )
+                            )
+                        }
+                    }
+
+                    DetailTabRequest.NOW -> {
+                        item(key = "matchNow") {
+                            Column {
+                                com.example.tippscores.ui.components.MatchNowPage(
+                                    match = match, details = details, finished = TipStore.isFinishedStatus(match.status), onOpen = { selectedTab = it },
+                                    links = listOf(
+                                        com.example.tippscores.ui.components.PageLink(0, "Statisztika", "Minden mutató"),
+                                        com.example.tippscores.ui.components.PageLink(1, "Események", "Esélygörbe, visszajátszás")
+                                    )
+                                )
+                            }
+                        }
+                    }
+
                     DetailTabRequest.PITCH -> {
                         item(key = "livePitch") {
                             if (previewRepository != null) {
@@ -2285,14 +2331,9 @@ private fun HeadToHeadSection(
         return
     }
 
-    val homeWins = matches.count {
-        it.homeTeam.equals(homeTeam, true) && (it.homeScore.toIntOrNull() ?: -1) > (it.awayScore.toIntOrNull() ?: -1) ||
-            it.awayTeam.equals(homeTeam, true) && (it.awayScore.toIntOrNull() ?: -1) > (it.homeScore.toIntOrNull() ?: -1)
-    }
-    val awayWins = matches.count {
-        it.homeTeam.equals(awayTeam, true) && (it.homeScore.toIntOrNull() ?: -1) > (it.awayScore.toIntOrNull() ?: -1) ||
-            it.awayTeam.equals(awayTeam, true) && (it.awayScore.toIntOrNull() ?: -1) > (it.homeScore.toIntOrNull() ?: -1)
-    }
+    val sides = com.example.tippscores.domain.Meetings.of(matches, homeTeam, awayTeam)
+    val homeWins = sides.count { it.home > it.away }
+    val awayWins = sides.count { it.home < it.away }
     val draws = matches.count {
         val h = it.homeScore.toIntOrNull()
         val a = it.awayScore.toIntOrNull()

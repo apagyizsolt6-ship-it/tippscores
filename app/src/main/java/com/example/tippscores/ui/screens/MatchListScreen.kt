@@ -132,7 +132,7 @@ private fun BottomTab.sectionTitle(): String = when (this) {
     BottomTab.SLIP -> "🎟 Szelvény"
     BottomTab.FIB -> "🔢 Fibonacci"
     BottomTab.TIPS -> "💎 Tippek"
-    BottomTab.DASH -> "📊 Áttekintő"
+    BottomTab.DASH -> "📊 Egyenleg"
     BottomTab.STATS -> "📈 Statisztika"
     else -> "⚽ Foci"
 }
@@ -1108,19 +1108,20 @@ fun MatchListScreen(
 
                         com.example.tippscores.data.local.UiLayout.NAV_DASH ->
                         if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.NAV_DASH)) NavigationBarItem(
-                            selected = selectedTab == BottomTab.DASH,
+                            selected = selectedTab == BottomTab.DASH || selectedTab == BottomTab.STATS,
                             onClick = {
                                 selectedTab = BottomTab.DASH
                                 leagueFilter = null
                             },
                             icon = { Text("📊") },
-                            label = { Text("Áttekintő", fontSize = 9.sp, maxLines = 1) },
+                            label = { Text("Egyenleg", fontSize = 9.sp, maxLines = 1) },
                             alwaysShowLabel = true,
                             colors = navItemColors
                         )
 
                         com.example.tippscores.data.local.UiLayout.NAV_STATS ->
-                        if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.NAV_STATS)) NavigationBarItem(
+                        // Az Egyenleg fülön belül is elérhető, ezért csak akkor külön gomb, ha az Egyenleg el van rejtve
+                        if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.NAV_STATS) && !com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.NAV_DASH)) NavigationBarItem(
                             selected = selectedTab == BottomTab.STATS,
                             onClick = {
                                 selectedTab = BottomTab.STATS

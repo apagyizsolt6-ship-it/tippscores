@@ -65,7 +65,7 @@ object MainSection {
 }
 
 /**
- * Az alsó sáv új fülei egy helyen: Szelvény, Tippek, Áttekintő és Statisztika.
+ * Az alsó sáv új fülei egy helyen: Szelvény, Tippek és Egyenleg (benne az Áttekintő és a Statisztika).
  * [navigate] egy másik fülre ugrik (MainSection kulcsokkal), [openMatch] megnyitja a meccs részleteit.
  */
 @Composable
@@ -121,17 +121,13 @@ fun MainSectionHost(
             )
         }
 
-        MainSection.DASH -> {
-            DashboardSection(
-                matches = matches,
-                tipStore = tipStore,
-                navigate = navigate,
-                openMatch = openMatch
+        MainSection.DASH, MainSection.STATS -> {
+            com.example.tippscores.ui.components.BalanceHost(
+                start = if (section == MainSection.STATS) 2 else 0,
+                version = slipVersion,
+                dashboard = { DashboardSection(matches = matches, tipStore = tipStore, navigate = navigate, openMatch = openMatch) },
+                report = { ReportTab(slipVersion = slipVersion) }
             )
-        }
-
-        MainSection.STATS -> {
-            ReportTab(slipVersion = slipVersion)
         }
 
         else -> {

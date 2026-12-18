@@ -15,5 +15,11 @@ object DetailTabRequest {
     /** Az élő "Pálya" fül (csak futó meccsnél látszik, a sor elején). */
     const val PITCH = 10
 
+    /** Felvezető: a meccs előtti tudnivalók egy oldalon (kártyás stílus). */
+    const val INTRO = 11
+
+    /** Meccs: események és számok egy oldalon (kártyás stílus). */
+    const val NOW = 12
+
     var pending: Int? by mutableStateOf(null)
 }
