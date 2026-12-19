@@ -146,13 +146,13 @@ object SlipReader {
             val m = ODD_END.matchEntire(r[i].text)!!
             val stop = starts.getOrNull(n + 1) ?: end
             val body = (i + 1 until stop).map { r[it] }
+            if (near(r[i].key, "fogadaskeszito")) return@mapIndexedNotNull builder(r[i], body, number(m.groupValues[2]))
             val at = body.indexOfLast { pair(clean(it.text)) != null && !isMarket(it.key) }
             if (at < 0) return@mapIndexedNotNull null
             val p = pair(clean(body[at].text))!!
             val market = body.take(at).joinToString(" ") { clean(it.text) }
             val outcome = clean(m.groupValues[1])
-            val tips = if (near(squash("$market $outcome"), "fogadaskeszito")) body.take(at).map { clean(it.text) }.filter { !near(squash(it), "fogadaskeszito") && it.length > 2 }.map { inOne(it, p.first, p.second) }.ifEmpty { listOf(ReadTip("$market: $outcome", null)) }
-            else listOf(tip(market, outcome, p.first, p.second))
+            val tips = listOf(tip(market, outcome, p.first, p.second))
             ReadLeg(p.first, p.second, null, null, number(m.groupValues[2]), tips, r[i].top, body[at].bottom)
         }
         val foot = r.drop(end)
@@ -167,9 +167,36 @@ object SlipReader {
     /** A sor elejére és végére olvasott gombok (×, ✓) levágása. */
     private fun clean(s: String): String = s.trim().replace(Regex("^(?:[xX×✕✖*•|]\\s+)(?=.{2})"), "").replace(Regex("\\s+[✓√vV☑|]$"), "").trim()
 
-    private fun inOne(s: String, home: String, away: String): ReadTip {
-        val cut = s.lastIndexOf(':')
-        return if (cut > 0) tip(s.substring(0, cut), s.substring(cut + 1), home, away).copy(raw = s) else ReadTip(s, tip(s, s, home, away).part)
+    /** Pipa, pont vagy × a tipp két szélén; külön cellaként vagy a szöveghez tapadva is jöhet. */
+    private fun bare(row: Row): String {
+        val cells = row.cells.map { it.text.trim() }.filter { c -> c.count { it.isLetterOrDigit() } > 2 || (row.cells.size == 1 && c.isNotEmpty()) }
+        return cells.joinToString(" ").replace(Regex("^(?:[^\\p{L}\\d]+|[A-Za-z\\d]{1,2}\\s+(?=\\p{L}{3}))+"), "").replace(Regex("\\s+(?:[^\\p{L}\\d\\s]+|[xXvV])$"), "").trim()
+    }
+
+    /** TippmixPro fogadáskészítő: a fejléc alatt a meccs, aztán tippenként két sor, elöl a kimenetel, alatta a piac. */
+    private fun builder(head: Row, body: List<Row>, odd: Double?): ReadLeg? {
+        val at = body.indexOfFirst { pair(clean(it.text)) != null && !isMarket(it.key) }
+        if (at < 0) return null
+        val (home, away) = pair(clean(body[at].text))!!
+        val found = ArrayList<Pair<String, String>>()
+        val outcome = ArrayList<String>()
+        var bottom = body[at].bottom
+        body.drop(at + 1).forEach { row ->
+            val text = bare(row)
+            if (text.none { it.isLetterOrDigit() } || near(row.key, "koraikifizetes")) return@forEach
+            when {
+                !isMarket(row.key) -> outcome += text
+                // Két sorba tört piacnév folytatása
+                outcome.isEmpty() && found.isNotEmpty() -> found[found.size - 1] = found.last().let { it.first to it.second + " " + text }
+                else -> {
+                    found += outcome.joinToString(" ") to text
+                    outcome.clear()
+                }
+            }
+            bottom = row.bottom
+        }
+        val tips = found.map { (o, m) -> tip(m, o, home, away) } + (if (outcome.isEmpty()) emptyList() else listOf(ReadTip(outcome.joinToString(" "), null)))
+        return ReadLeg(home, away, null, null, odd, tips, head.top, bottom)
     }
 
     // ================================================================ tippek
