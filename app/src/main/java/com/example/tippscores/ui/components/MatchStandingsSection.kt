@@ -17,6 +17,10 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -27,6 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.tippscores.data.model.StandingRow
+import com.example.tippscores.domain.StandingGroups
 import com.example.tippscores.ui.theme.AppColorScheme
 import com.example.tippscores.ui.theme.LocalAppColors
 
@@ -49,6 +54,10 @@ fun MatchStandingsSection(
     leagueName: String
 ) {
     val colors = LocalAppColors.current
+    val groups = remember(rows) { StandingGroups.names(rows) }
+    var picked by remember(groups, homeTeam, awayTeam) {
+        mutableStateOf(StandingGroups.ofTeam(rows, leagueName, homeTeam, homeTeamId) ?: StandingGroups.ofTeam(rows, leagueName, awayTeam, awayTeamId) ?: groups.firstOrNull())
+    }
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -59,7 +68,7 @@ fun MatchStandingsSection(
         Column(modifier = Modifier.padding(vertical = 14.dp, horizontal = 10.dp)) {
 
             Text(
-                "Tabella • $leagueName",
+                "Tabella, " + if (groups.isEmpty()) leagueName else StandingGroups.baseName(leagueName),
                 color = colors.primaryText,
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 15.sp,
@@ -85,9 +94,10 @@ fun MatchStandingsSection(
                     modifier = Modifier.padding(horizontal = 4.dp)
                 )
             } else {
+                if (groups.isNotEmpty()) GroupChips(groups, picked) { picked = it }
                 HeaderRow(colors)
 
-                rows.forEach { row ->
+                StandingGroups.only(rows, picked).forEach { row ->
                     val isHome = isSameTeam(row, homeTeam, homeTeamId)
                     val isAway = !isHome && isSameTeam(row, awayTeam, awayTeamId)
                     StandingLine(row, isHome, isAway, colors)

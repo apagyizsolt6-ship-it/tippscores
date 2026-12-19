@@ -172,7 +172,7 @@ private fun TeamCard(
             row?.let { r ->
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "${r.position}. hely • ${r.points} pont • ${r.played} meccs",
+                    (r.group?.let { "$it • " } ?: "") + "${r.position}. hely • ${r.points} pont • ${r.played} meccs",
                     color = colors.secondaryText,
                     fontSize = 11.sp
                 )
