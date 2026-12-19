@@ -106,7 +106,6 @@ import com.example.tippscores.ui.components.StoriesSection
 import com.example.tippscores.data.model.MatchPreview
 import com.example.tippscores.data.repository.PreviewRepository
 import com.example.tippscores.ui.components.EventTimeline
-import com.example.tippscores.ui.components.FullPitchLineupCard
 import com.example.tippscores.ui.components.LiveRefreshBar
 import com.example.tippscores.ui.components.LiveStatisticsSection
 import com.example.tippscores.ui.components.PreviewSection
@@ -806,12 +805,11 @@ fun MatchDetailScreen(
                         if (hasStarters) {
                             // Egy közös pálya: hazai felül, vendég alul.
                             item {
-                                FullPitchLineupCard(
-                                    homeTeam = match.homeTeam,
-                                    awayTeam = match.awayTeam,
-                                    home = homeLineup,
-                                    away = awayLineup,
-                                    events = details?.events.orEmpty(),
+                                com.example.tippscores.ui.components.LineupPage(
+                                    match = match,
+                                    details = details ?: com.example.tippscores.data.model.MatchDetails(),
+                                    playerStats = pitchStats,
+                                    news = preview?.storylines.orEmpty().map { it.text },
                                     onPlayerClick = { player, teamName ->
                                         val playerId = player.id
                                         if (!playerId.isNullOrBlank()) {
@@ -822,8 +820,7 @@ fun MatchDetailScreen(
                                             selectedPlayerTeam = teamName
                                         }
                                     },
-                                    onCoachClick = onCoachClick,
-                                    playerStats = pitchStats
+                                    onCoachClick = onCoachClick
                                 )
                             }
                         } else if (details?.hasLineups == true) {
