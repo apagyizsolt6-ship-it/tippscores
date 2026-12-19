@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.tippscores.data.local.AppLog
+import com.example.tippscores.data.local.KickoffClock
 import com.example.tippscores.data.local.Slip
 import com.example.tippscores.data.local.SlipLeg
 import com.example.tippscores.data.local.SlipStatus
@@ -169,11 +170,29 @@ private fun AnyRow(m: Match, tools: RowTools, tone: PageTone) {
     if (!m.isLive && ListFilter.isUpcoming(m)) NextRow(m, tools, tone) else ScoreRow(m, tools, tone)
 }
 
+/** Percenként lép, hogy az elkezdődött meccs frissítés nélkül is kikerüljön a hátralévők közül. */
+@Composable
+private fun rememberClock(data: NewHomeData): TodayPlan.Clock {
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(60_000L - System.currentTimeMillis() % 60_000L)
+            now = System.currentTimeMillis()
+        }
+    }
+    return remember(now, data.offset, data.matches) {
+        val c = java.util.Calendar.getInstance()
+        c.add(java.util.Calendar.DAY_OF_YEAR, data.offset)
+        listOf(java.util.Calendar.HOUR_OF_DAY, java.util.Calendar.MINUTE, java.util.Calendar.SECOND, java.util.Calendar.MILLISECOND).forEach { c.set(it, 0) }
+        TodayPlan.Clock(c.timeInMillis, System.currentTimeMillis(), KickoffClock::get)
+    }
+}
+
 // ================================================================ Ma
 
 @Composable
 private fun TodayPage(data: NewHomeData, go: NewHomeActions, tools: RowTools, tone: PageTone, open: List<Slip>, modifier: Modifier) {
-    val plan = TodayPlan.day(data.matches, { isMineMatch(it, data.extras(it).marks) }, { data.leagueOrder(it) < 200 })
+    val plan = TodayPlan.day(data.matches, { isMineMatch(it, data.extras(it).marks) }, { data.leagueOrder(it) < 200 }, rememberClock(data))
     val slips = remember(open, data.matches) { TodayPlan.slips(open, data.matches) }
     LazyColumn(modifier = modifier, contentPadding = PaddingValues(bottom = 84.dp)) {
         items(plan.live, key = { "l" + it.id }) { LiveBand(it, tools) }
@@ -231,12 +250,13 @@ private fun AllPage(data: NewHomeData, go: NewHomeActions, tools: RowTools, tone
     val changed = remember(flipped) { flipped.split("\u0001").filter { it.isNotEmpty() }.toSet() }
     val names = remember { Collator.getInstance(Locale("hu", "HU")).let { c -> Comparator<String> { x, y -> c.compare(x, y) } } }
     val live = data.matches.count { it.isLive }
+    val clock = rememberClock(data)
     Column(modifier = modifier) {
         SlantTabs(
             listOf("Ligák", "Idő szerint", if (live > 0) "Élő $live" else "Élő", "Kedvenc"), NewListTab.tab, tone, Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 10.dp)
         ) { NewListTab.tab = it }
         val list = when (NewListTab.tab) {
-            1 -> data.matches.sortedBy { if (it.isLive) -1 else if (ListFilter.isFinished(it)) 9999 else TodayPlan.minuteOf(it.status) ?: 9998 }
+            1 -> TodayPlan.ahead(data.matches, clock)
             2 -> data.matches.filter { it.isLive }.sortedByDescending(mine)
             3 -> data.matches.filter(mine).sortedBy { TodayPlan.minuteOf(it.status) ?: if (it.isLive) -1 else 9999 }
             else -> emptyList()
@@ -255,7 +275,7 @@ private fun AllPage(data: NewHomeData, go: NewHomeActions, tools: RowTools, tone
                 }
             }
         } else if (list.isEmpty()) {
-            Note(if (NewListTab.tab == 2) "Most nincs élő meccs." else "Még nincs kedvenc meccsed ezen a napon. Nyomj hosszan egy meccsre, és jelöld kedvencnek.", tone)
+            Note(if (NewListTab.tab == 1) "Ezen a napon már nincs hátralévő meccs." else if (NewListTab.tab == 2) "Most nincs élő meccs." else "Még nincs kedvenc meccsed ezen a napon. Nyomj hosszan egy meccsre, és jelöld kedvencnek.", tone)
         } else LazyColumn(modifier = Modifier.weight(1f), contentPadding = PaddingValues(bottom = 84.dp)) {
             if (NewListTab.tab == 2) {
                 items(list, key = { it.id }) { LiveBand(it, tools) }
