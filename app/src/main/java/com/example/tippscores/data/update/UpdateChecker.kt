@@ -13,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -40,7 +41,7 @@ sealed class UpdateCheckResult {
 }
 
 /**
- * Appon belüli frissítés: a GitHub legfrissebb Release-ét nézi, és ha újabb verziót talál,
+ * Appon belüli frissítés: a GitHub legnagyobb sorszámú Release-ét nézi, és ha újabb verziót talál,
  * letölti az APK-t, majd elindítja a telepítést. A verziószámot a GitHub Actions
  * futásszáma adja (versionCode = futásszám), ebből tudja, mi az újabb.
  */
@@ -83,7 +84,7 @@ object UpdateChecker {
         val (currentCode, currentName) = currentVersion(appContext)
 
         try {
-            val url = "https://api.github.com/repos/${UpdateConfig.OWNER}/${UpdateConfig.REPO}/releases/latest"
+            val url = "https://api.github.com/repos/${UpdateConfig.OWNER}/${UpdateConfig.REPO}/releases?per_page=30"
 
             client.newCall(request(url, token, "application/vnd.github+json")).execute().use { response ->
                 when {
@@ -118,8 +119,21 @@ object UpdateChecker {
         }
     }
 
+    private fun hasApk(release: JSONObject): Boolean {
+        val assets = release.optJSONArray("assets") ?: return false
+        return (0 until assets.length()).any { assets.optJSONObject(it)?.optString("name").orEmpty().endsWith(".apk", ignoreCase = true) }
+    }
+
     private fun parse(body: String, currentCode: Long, currentName: String): UpdateCheckResult {
-        val json = JSONObject(body)
+        // Nem a GitHub „latest” jelölését követjük: az a legutoljára ELKÉSZÜLT build, és ha több fut egyszerre,
+        // egy régebbi is végezhet utoljára. A legnagyobb sorszámú, telepíthető kiadás kell.
+        val list = JSONArray(body)
+        val json = (0 until list.length()).mapNotNull { list.optJSONObject(it) }
+            .filter { !it.optBoolean("draft") && !it.optBoolean("prerelease") && hasApk(it) }
+            .maxByOrNull { Regex("(\\d+)$").find(it.optString("tag_name"))?.value?.toLongOrNull() ?: 0L }
+            ?: return UpdateCheckResult.Failed(
+                "Nem található telepíthető kiadás. Ha még nem készült, várd meg az első sikeres buildet."
+            )
         val tag = json.optString("tag_name")
         val assets = json.optJSONArray("assets")
 
