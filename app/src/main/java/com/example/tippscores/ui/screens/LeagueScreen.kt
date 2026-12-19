@@ -83,6 +83,9 @@ fun LeagueScreen(
     var tab by remember { mutableIntStateOf(0) }
 
     var standings by remember(leagueId) { mutableStateOf<List<StandingRow>?>(null) }
+    val groups = remember(standings) { com.example.tippscores.domain.StandingGroups.names(standings) }
+    var group by remember(groups) { mutableStateOf(com.example.tippscores.domain.StandingGroups.ofLeague(standings, leagueName) ?: groups.firstOrNull()) }
+    val groupRows = remember(standings, group) { standings?.let { com.example.tippscores.domain.StandingGroups.only(it, group) } }
     var stats by remember(leagueId) { mutableStateOf<LeagueStats?>(null) }
     var statsLoading by remember(leagueId) { mutableStateOf(false) }
     var statsTried by remember(leagueId) { mutableStateOf(false) }
@@ -211,7 +214,7 @@ fun LeagueScreen(
                     }
 
                     1 -> {
-                        val rows = standings
+                        val rows = groupRows
                         when {
                             rows == null -> item { LoadingCard(colors) }
                             rows.isEmpty() -> item {
@@ -221,8 +224,9 @@ fun LeagueScreen(
                                 )
                             }
                             else -> {
+                                if (groups.isNotEmpty()) item { com.example.tippscores.ui.components.GroupChips(groups, group) { group = it } }
                                 item { StandingsHeader(colors) }
-                                items(rows, key = { it.team }) { row ->
+                                items(rows, key = { (it.teamId ?: "") + it.team }) { row ->
                                     StandingsRowView(row, colors)
                                 }
                             }
@@ -278,10 +282,11 @@ fun LeagueScreen(
                     }
 
                     5 -> {
+                        if (groups.isNotEmpty()) item { com.example.tippscores.ui.components.GroupChips(groups, group) { group = it } }
                         item {
                             SimulationSection(
                                 leagueId = leagueId,
-                                standings = standings
+                                standings = groupRows
                             )
                         }
                     }

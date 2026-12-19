@@ -287,7 +287,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.overviewSections(
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text(
-                            "${standing.points} pont • ${standing.played} mérkőzés",
+                            (standing.group?.let { "$it • " } ?: "") + "${standing.points} pont • ${standing.played} mérkőzés",
                             color = colors.primaryText,
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.sp

@@ -270,6 +270,14 @@ fun MatchDetailScreen(
     // Tabella (a meccs bajnokságáé)
     var standings by remember(match?.leagueId) { mutableStateOf<List<StandingRow>?>(null) }
 
+    // Több csoportos bajnokságnál csak a két csapat csoportja számít
+    val groupTable = remember(standings, match?.id) {
+        match?.let { com.example.tippscores.domain.StandingGroups.shared(standings, it.leagueName, it.homeTeam, it.homeTeamId, it.awayTeam, it.awayTeamId) }
+    }
+    val modelTable = remember(standings, match?.id) {
+        match?.let { m -> standings?.let { com.example.tippscores.domain.StandingGroups.forModel(it, m.leagueName, m.homeTeam, m.homeTeamId, m.awayTeam, m.awayTeamId) } }
+    }
+
     LaunchedEffect(match?.leagueId, selectedTab) {
         if ((selectedTab == 1 || selectedTab == 4 || selectedTab == 8 || selectedTab == 9 || selectedTab == DetailTabRequest.INTRO) && match != null && standings == null) {
             standings = if (standingsRepository == null) {
@@ -643,7 +651,7 @@ fun MatchDetailScreen(
                     DetailTabRequest.INTRO -> {
                         item(key = "matchIntro") {
                             com.example.tippscores.ui.components.MatchIntroPage(
-                                match = match, details = details, loading = detailsLoading, preview = preview, standings = standings,
+                                match = match, details = details, loading = detailsLoading, preview = preview, standings = groupTable,
                                 players = pitchStats.values.toList(), onOpen = { selectedTab = it },
                                 links = listOf(
                                     com.example.tippscores.ui.components.PageLink(8, "Tabella", "A bajnokság állása"),
@@ -731,8 +739,8 @@ fun MatchDetailScreen(
 
                             item {
                                 // Esélygörbe: a várható gólokat a modell adja (a tabella betöltése után)
-                                val curveBase = remember(standings, details?.form, details?.headToHead, match.id) {
-                                    standings?.takeIf { it.isNotEmpty() }?.let { rows ->
+                                val curveBase = remember(modelTable, details?.form, details?.headToHead, match.id) {
+                                    modelTable?.takeIf { it.isNotEmpty() }?.let { rows ->
                                         MatchPredictor.predict(
                                             PredictionInput(
                                                 homeTeam = match.homeTeam,
@@ -866,7 +874,7 @@ fun MatchDetailScreen(
                             com.example.tippscores.ui.components.MatchPrepSection(
                                 match = match,
                                 details = details,
-                                standings = standings,
+                                standings = groupTable,
                                 loading = detailsLoading
                             )
                         }
@@ -899,8 +907,8 @@ fun MatchDetailScreen(
                                 var liveOddsNow by remember(match.id) {
                                     mutableStateOf<com.example.tippscores.data.model.LiveOdds?>(null)
                                 }
-                                val liveBase = remember(standings, details?.form, details?.headToHead, match.id) {
-                                    standings?.let { rows ->
+                                val liveBase = remember(modelTable, details?.form, details?.headToHead, match.id) {
+                                    modelTable?.let { rows ->
                                         MatchPredictor.predict(
                                             PredictionInput(
                                                 homeTeam = match.homeTeam,
@@ -1006,8 +1014,8 @@ fun MatchDetailScreen(
                     9 -> {
                         item {
                             val explainContext = androidx.compose.ui.platform.LocalContext.current
-                            val predictionInput = remember(standings, details?.form, details?.headToHead, match.id) {
-                                standings?.let { rows ->
+                            val predictionInput = remember(modelTable, details?.form, details?.headToHead, match.id) {
+                                modelTable?.let { rows ->
                                     val leagueFactors = try {
                                         com.example.tippscores.data.local.CalibrationLogStore(explainContext)
                                             .leagueProfiles().lookup(match.leagueId)
@@ -1036,13 +1044,13 @@ fun MatchDetailScreen(
                             )
 
                             if (prediction != null && !TipStore.isFinishedStatus(match.status)) {
-                                val previewText = remember(prediction, standings, details?.headToHead, match.id) {
+                                val previewText = remember(prediction, groupTable, details?.headToHead, match.id) {
                                     com.example.tippscores.domain.MatchPreviewText.build(
                                         homeRaw = match.homeTeam,
                                         awayRaw = match.awayTeam,
                                         prediction = prediction,
-                                        homeRow = com.example.tippscores.domain.MatchPreviewText.findRow(standings, match.homeTeam, match.homeTeamId),
-                                        awayRow = com.example.tippscores.domain.MatchPreviewText.findRow(standings, match.awayTeam, match.awayTeamId),
+                                        homeRow = com.example.tippscores.domain.MatchPreviewText.findRow(groupTable, match.homeTeam, match.homeTeamId),
+                                        awayRow = com.example.tippscores.domain.MatchPreviewText.findRow(groupTable, match.awayTeam, match.awayTeamId),
                                         headToHead = details?.headToHead.orEmpty(),
                                         home = TeamNames.display(match.homeTeam),
                                         away = TeamNames.display(match.awayTeam)
