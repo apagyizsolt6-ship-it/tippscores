@@ -73,9 +73,9 @@ internal fun SlantTabs(names: List<String>, selected: Int, tone: PageTone, modif
             Text(
                 n,
                 modifier = Modifier.weight(0.6f + n.length * 0.07f).clip(Skewed(9.dp)).background(if (on) tone.pick else tone.line).clickable { onSelect(i) }
-                    .padding(vertical = 12.dp),
+                    .padding(horizontal = 5.dp, vertical = 12.dp),
                 color = if (on) tone.onPick else tone.ink, fontSize = if (names.size > 4) 13.sp else 15.sp, fontWeight = FontWeight.ExtraBold,
-                textAlign = TextAlign.Center, maxLines = 1
+                textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis
             )
         }
     }

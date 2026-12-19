@@ -1,1101 +1,326 @@
 package com.example.tippscores.ui.components
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.tippscores.data.localization.TeamNames
 import com.example.tippscores.data.model.LeaguePlayerStat
 import com.example.tippscores.data.model.LineupPlayer
-import com.example.tippscores.data.model.MatchEvent
-import com.example.tippscores.data.model.MatchLineup
-import com.example.tippscores.data.remote.StatpalImages
-import com.example.tippscores.ui.theme.AppColorScheme
-import com.example.tippscores.ui.theme.LocalAppColors
-import java.text.Normalizer
-import java.util.Locale
+import com.example.tippscores.data.model.Match
+import com.example.tippscores.data.model.MatchDetails
+import com.example.tippscores.domain.LineupBoard
+import com.example.tippscores.domain.MatchIntro
 
-private val HomeColor = Color(0xFF2563EB)
-private val AwayColor = Color(0xFFDC2626)
-private val KeeperColor = Color(0xFFF59E0B)
+/** Egy csapat minden adata az oldalhoz. */
+internal class LineupTeam(
+    val name: String, val color: Color, val side: LineupBoard.Side, val bench: List<LineupPlayer>, val formation: String, val coach: String?, val coachId: String?,
+    val squad: List<LeaguePlayerStat>, val home: Boolean
+) {
+    val mostMinutes = squad.maxOfOrNull { it.minutes } ?: 0
+}
 
-// ================================================================
-// PUBLIKUS BELÉPÉSI PONT
-// ================================================================
-
-/**
- * Egyetlen pályán mutatja mindkét csapat kezdőcsapatát (hazai felül,
- * vendég alul), a formációkkal, a kapcsolható hőtérképpel, a gól /
- * gólpassz / lap / csere jelzésekkel a játékosokon, az interaktív
- * gyors-kártyával, az edzőkkel és a cserepadokkal.
- */
+/** Az Összeállítás oldal: Pálya, Párharcok és Erőviszony. Az utóbbi kettő csak akkor látszik, ha van hozzá elég szezonadat. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun FullPitchLineupCard(
-    homeTeam: String,
-    awayTeam: String,
-    home: MatchLineup,
-    away: MatchLineup,
-    events: List<MatchEvent>,
+fun LineupPage(
+    match: Match,
+    details: MatchDetails,
+    playerStats: Map<String, LeaguePlayerStat>,
+    /** A meccsről szóló hírek; ezekből derül ki, ha egy hiányzónak írt játékos visszatérhet. */
+    news: List<String>,
     onPlayerClick: (LineupPlayer, String) -> Unit,
-    onCoachClick: (String, String) -> Unit,
-    playerStats: Map<String, LeaguePlayerStat> = emptyMap()
-) {
-    val colors = LocalAppColors.current
-
-    var showHeatMap by remember { mutableStateOf(false) }
-
-    // 0 = név, 1 = értékelés, 2 = gól, 3 = gólpassz, 4 = kor (szezonadat a bajnokságból)
-    var overlayMode by remember { mutableIntStateOf(0) }
-
-    val overlayText: (LineupPlayer) -> String? = { player ->
-        val stat = player.id?.let { playerStats[it] }
-        when (overlayMode) {
-            1 -> stat?.rating?.let { String.format(Locale.US, "%.1f", it) }
-            2 -> stat?.goals?.let { "$it gól" }
-            3 -> stat?.assists?.let { "$it assz." }
-            4 -> stat?.age?.takeIf { it.isNotBlank() }?.let { "$it év" }
-            else -> null
-        }
-    }
-    var selectedPlayerState by remember { mutableStateOf<Triple<LineupPlayer, String, PlayerBadges>?>(null) }
-
-    val homeRows = remember(home) { buildRows(home) }
-    val awayRows = remember(away) { buildRows(away) }
-
-    val homeBadges = remember(home, events) { badgesFor(home, events, homeTeam, true) }
-    val awayBadges = remember(away, events) { badgesFor(away, events, awayTeam, false) }
-
-    selectedPlayerState?.let { (player, teamName, badges) ->
-        PlayerQuickMatchSheet(
-            player = player,
-            teamName = teamName,
-            badges = badges,
-            colors = colors,
-            seasonStat = player.id?.let { playerStats[it] },
-            onDismiss = { selectedPlayerState = null },
-            onOpenFullProfile = {
-                selectedPlayerState = null
-                onPlayerClick(player, teamName)
-            }
-        )
-    }
-
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = colors.cardBackground,
-        border = androidx.compose.foundation.BorderStroke(0.8.dp, colors.divider.copy(alpha = 0.55f))
-    ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                TeamHeader(
-                    name = homeTeam,
-                    formation = home.formation,
-                    color = HomeColor,
-                    alignEnd = false,
-                    colors = colors,
-                    modifier = Modifier.weight(1f)
-                )
-                Spacer(Modifier.width(8.dp))
-                FilterChip(
-                    selected = showHeatMap,
-                    onClick = { showHeatMap = !showHeatMap },
-                    label = {
-                        Text(
-                            text = if (showHeatMap) "🔥 Hőtérkép: BE" else "🔥 Hőtérkép",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                )
-                Spacer(Modifier.width(8.dp))
-                TeamHeader(
-                    name = awayTeam,
-                    formation = away.formation,
-                    color = AwayColor,
-                    alignEnd = true,
-                    colors = colors,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            if (home.isProjected || away.isProjected) {
-                Spacer(Modifier.height(8.dp))
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = Color(0xFFFEF3C7)
-                ) {
-                    Text(
-                        "Várható összeállítás – a hivatalos kezdőcsapat még változhat",
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        color = Color(0xFF92400E),
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
-
-            if (playerStats.isNotEmpty()) {
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("Név", "Ért.", "Gól", "Assz.", "Kor").forEachIndexed { index, label ->
-                        FilterChip(
-                            selected = overlayMode == index,
-                            onClick = { overlayMode = index },
-                            label = { Text(label, fontSize = 10.sp) }
-                        )
-                    }
-                }
-                Spacer(Modifier.height(6.dp))
-                LineupSummaryStrip(homeTeam, awayTeam, home, away, playerStats, colors)
-            }
-
-            Spacer(Modifier.height(10.dp))
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(if (overlayMode != 0) 0.46f else 0.54f)
-                    .clip(RoundedCornerShape(14.dp))
-            ) {
-                PitchBackground()
-
-                if (showHeatMap) {
-                    PitchHeatMapLayer(
-                        homeRows = homeRows,
-                        awayRows = awayRows.asReversed(),
-                        homeBadges = homeBadges,
-                        awayBadges = awayBadges
-                    )
-                }
-
-                Column(modifier = Modifier.fillMaxSize()) {
-                    PitchHalf(
-                        rows = homeRows,
-                        baseColor = HomeColor,
-                        badges = homeBadges,
-                        emptyText = "$homeTeam: nincs kezdőcsapat",
-                        overlayText = overlayText,
-                        onPlayerClick = { p ->
-                            selectedPlayerState = Triple(p, homeTeam, homeBadges[p] ?: PlayerBadges())
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-
-                    PitchHalf(
-                        rows = awayRows.asReversed(),
-                        baseColor = AwayColor,
-                        badges = awayBadges,
-                        emptyText = "$awayTeam: nincs kezdőcsapat",
-                        overlayText = overlayText,
-                        onPlayerClick = { p ->
-                            selectedPlayerState = Triple(p, awayTeam, awayBadges[p] ?: PlayerBadges())
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(8.dp))
-            Legend(colors)
-
-            CoachLine(homeTeam, home, HomeColor, colors, onCoachClick)
-            CoachLine(awayTeam, away, AwayColor, colors, onCoachClick)
-
-            BenchSection(homeTeam, home, HomeColor, homeBadges, colors) { p ->
-                selectedPlayerState = Triple(p, homeTeam, homeBadges[p] ?: PlayerBadges())
-            }
-            BenchSection(awayTeam, away, AwayColor, awayBadges, colors) { p ->
-                selectedPlayerState = Triple(p, awayTeam, awayBadges[p] ?: PlayerBadges())
-            }
-        }
-    }
-}
-
-// ================================================================
-// GYORS JÁTÉKOS MECCS-KÁRTYA (BOTTOM SHEET)
-// ================================================================
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun PlayerQuickMatchSheet(
-    player: LineupPlayer,
-    teamName: String,
-    badges: PlayerBadges,
-    colors: AppColorScheme,
-    seasonStat: LeaguePlayerStat? = null,
-    onDismiss: () -> Unit,
-    onOpenFullProfile: () -> Unit
-) {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = colors.cardBackground
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                val imageUrl = player.photoUrl?.takeIf { it.isNotBlank() }
-                    ?: StatpalImages.player(player.id)
-
-                RemoteImage(
-                    url = imageUrl,
-                    contentDescription = player.name,
-                    modifier = Modifier
-                        .size(54.dp)
-                        .clip(CircleShape)
-                        .border(2.dp, HomeColor, CircleShape),
-                    contentScale = ContentScale.Crop,
-                    fallback = {
-                        NumberCircle(
-                            number = player.number,
-                            fill = HomeColor,
-                            isKeeper = roleOf(player.position) == 0
-                        )
-                    }
-                )
-                Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = buildString {
-                            if (!player.number.isNullOrBlank()) append("#${player.number} ")
-                            append(player.name)
-                            if (player.isCaptain) append(" (C)")
-                        },
-                        color = colors.primaryText,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 16.sp
-                    )
-                    Text(
-                        text = "$teamName • ${positionLabel(player.position)}",
-                        color = colors.secondaryText,
-                        fontSize = 12.sp
-                    )
-                }
-            }
-
-            HorizontalDivider(color = colors.divider)
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceAround
-            ) {
-                QuickStatPill("⚽ Gól", "${badges.goals}", colors)
-                QuickStatPill("👟 Gólpassz", "${badges.assists}", colors)
-                QuickStatPill("🟨 Sárga", "${badges.yellow}", colors)
-                QuickStatPill("🟥 Piros", "${badges.red}", colors)
-                QuickStatPill("⏱ Csere", badges.subMinute?.let { "$it'" } ?: "–", colors)
-            }
-
-            if (seasonStat != null) {
-                HorizontalDivider(color = colors.divider)
-                Text(
-                    "Szezon a bajnokságban",
-                    color = colors.tertiaryText,
-                    fontSize = 10.sp
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceAround
-                ) {
-                    QuickStatPill("Mérkőzés", "${seasonStat.appearances}", colors)
-                    QuickStatPill("Gól", "${seasonStat.goals}", colors)
-                    QuickStatPill("Gólpassz", "${seasonStat.assists}", colors)
-                    QuickStatPill(
-                        "Átl. értékelés",
-                        seasonStat.rating?.let { String.format(Locale.US, "%.2f", it) } ?: "–",
-                        colors
-                    )
-                }
-            }
-
-            Button(
-                onClick = onOpenFullProfile,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = HomeColor)
-            ) {
-                Text(
-                    "Teljes játékos profil megnyitása",
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-            Spacer(Modifier.height(14.dp))
-        }
-    }
-}
-
-@Composable
-private fun QuickStatPill(label: String, value: String, colors: AppColorScheme) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, color = colors.primaryText, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
-        Text(label, color = colors.tertiaryText, fontSize = 10.sp)
-    }
-}
-
-// ================================================================
-// HŐTÉRKÉP RÉTEG
-// ================================================================
-
-@Composable
-private fun PitchHeatMapLayer(
-    homeRows: List<List<LineupPlayer>>,
-    awayRows: List<List<LineupPlayer>>,
-    homeBadges: Map<LineupPlayer, PlayerBadges>,
-    awayBadges: Map<LineupPlayer, PlayerBadges>
-) {
-    Canvas(modifier = Modifier.fillMaxSize()) {
-        val halfH = size.height / 2f
-
-        fun drawHalfHeat(rows: List<List<LineupPlayer>>, topY: Float, badges: Map<LineupPlayer, PlayerBadges>) {
-            if (rows.isEmpty()) return
-            val rowStep = halfH / (rows.size + 1)
-            rows.forEachIndexed { rIdx, row ->
-                val y = topY + rowStep * (rIdx + 1)
-                val colStep = size.width / (row.size + 1)
-                row.forEachIndexed { cIdx, player ->
-                    val x = colStep * (cIdx + 1)
-                    val b = badges[player]
-                    val boost = 1f + ((b?.goals ?: 0) * 0.25f) + ((b?.assists ?: 0) * 0.15f)
-                    val radius = (size.width * 0.16f * boost).coerceAtMost(size.width * 0.26f)
-
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                Color(0xFFFF3D00).copy(alpha = 0.45f),
-                                Color(0xFFFFEA00).copy(alpha = 0.24f),
-                                Color.Transparent
-                            ),
-                            center = Offset(x, y),
-                            radius = radius
-                        ),
-                        radius = radius,
-                        center = Offset(x, y)
-                    )
-                }
-            }
-        }
-
-        drawHalfHeat(homeRows, 0f, homeBadges)
-        drawHalfHeat(awayRows, halfH, awayBadges)
-    }
-}
-
-// ================================================================
-// FEJLÉC, LEGENDA, EDZŐ, CSEREPAD
-// ================================================================
-
-@Composable
-private fun TeamHeader(
-    name: String,
-    formation: String?,
-    color: Color,
-    alignEnd: Boolean,
-    colors: AppColorScheme,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier,
-        horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (!alignEnd) {
-                Box(Modifier.size(10.dp).clip(CircleShape).background(color))
-                Spacer(Modifier.width(6.dp))
-            }
-            Text(
-                name,
-                color = colors.primaryText,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 13.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false)
-            )
-            if (alignEnd) {
-                Spacer(Modifier.width(6.dp))
-                Box(Modifier.size(10.dp).clip(CircleShape).background(color))
-            }
-        }
-        if (!formation.isNullOrBlank()) {
-            Text(formation, color = colors.secondaryText, fontSize = 11.sp)
-        }
-    }
-}
-
-@Composable
-private fun Legend(colors: AppColorScheme) {
-    Text(
-        "⚽ gól   👟 gólpassz   🟨/🟥 lap   🔻/🔺 csere   Ⓒ kapitány",
-        color = colors.tertiaryText,
-        fontSize = 10.sp,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth()
-    )
-}
-
-@Composable
-private fun CoachLine(
-    teamName: String,
-    lineup: MatchLineup,
-    teamColor: Color,
-    colors: AppColorScheme,
     onCoachClick: (String, String) -> Unit
 ) {
-    val coach = lineup.coach?.takeIf { it.isNotBlank() } ?: return
-    val coachId = lineup.coachId?.takeIf { it.isNotBlank() }
+    val tone = PageTone.now()
+    val (hc, ac) = teamColors(match)
+    val everyone = remember(playerStats) { playerStats.values.toList() }
+    val stat: (LineupPlayer) -> LeaguePlayerStat? = { p -> p.id?.let { playerStats[it] } }
+    val home = remember(details.homeLineup, details.events, everyone, hc) {
+        val l = details.homeLineup
+        LineupTeam(
+            TeamNames.display(match.homeTeam), Color(hc), LineupBoard.side(l, details.events, match.homeTeam, true), l.substitutePlayers, l.formation.orEmpty(), l.coach, l.coachId,
+            MatchIntro.squad(everyone, match.homeTeam, match.homeTeamId), true
+        )
+    }
+    val away = remember(details.awayLineup, details.events, everyone, ac) {
+        val l = details.awayLineup
+        LineupTeam(
+            TeamNames.display(match.awayTeam), Color(ac), LineupBoard.side(l, details.events, match.awayTeam, false), l.substitutePlayers, l.formation.orEmpty(), l.coach, l.coachId,
+            MatchIntro.squad(everyone, match.awayTeam, match.awayTeamId), false
+        )
+    }
+    var now by rememberSaveable(match.id) { mutableStateOf(true) }
+    val hs = if (now) home.side.now else home.side.shape
+    val aw = if (now) away.side.now else away.side.shape
+    val duels = remember(hs, aw, playerStats) { LineupBoard.duels(hs, aw, stat) to LineupBoard.duels(aw, hs, stat) }
+    val parts = remember(hs, aw, playerStats) { LineupBoard.parts(hs, aw, stat) }
+    val scorers = remember(hs, aw, playerStats) { LineupBoard.scorers(hs, aw, stat) }
+    val gone = remember(details, news, home, away) {
+        val (h, a) = MatchIntro.absents(details.injuries, match.homeTeam, match.awayTeam, news, home.squad, away.squad)
+        (LineupBoard.missing(true, h, home.squad, details.homeLineup.startingPlayers) + LineupBoard.missing(false, a, away.squad, details.awayLineup.startingPlayers))
+            .sortedByDescending { it.percent }
+    }
+    val pages = listOfNotNull(
+        "Pálya", "Párharcok".takeIf { duels.first.isNotEmpty() || duels.second.isNotEmpty() }, "Erőviszony".takeIf { parts.size >= 2 || scorers.size >= 2 }
+    )
+    var page by rememberSaveable(match.id) { mutableStateOf("Pálya") }
+    val shown = if (page in pages) page else "Pálya"
+    var card by remember(match.id) { mutableStateOf<Pair<LineupPlayer, LineupTeam>?>(null) }
+    val open: (LineupPlayer, LineupTeam) -> Unit = { p, t -> card = p to t }
 
+    Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(tone.page)) {
+        if (pages.size > 1) Box(Modifier.background(PageTone.NIGHT).padding(horizontal = 12.dp, vertical = 9.dp)) { NightTabs(pages, shown) { page = it } }
+        if (details.homeLineup.isProjected || details.awayLineup.isProjected) Text(
+            "Várható összeállítás, a hivatalos kezdő még változhat.", modifier = Modifier.fillMaxWidth().background(PageTone.GOLD).padding(horizontal = 14.dp, vertical = 8.dp),
+            color = PageTone.NIGHT, fontSize = 14.sp, fontWeight = FontWeight.Bold
+        )
+        when (shown) {
+            "Párharcok" -> DuelsView(home, away, duels, tone, open)
+            "Erőviszony" -> PowerView(home, away, parts, gone, scorers, tone, open)
+            else -> PitchView(home, away, now, { now = it }, details.hasEvents, stat, tone, open, onCoachClick)
+        }
+    }
+
+    card?.let { (p, t) ->
+        val rival = (duels.first + duels.second).firstNotNullOfOrNull { d -> if (d.a == p) d.b else if (d.b == p) d.a else null }
+        ModalBottomSheet(onDismissRequest = { card = null }, containerColor = tone.box) {
+            PlayerCard(p, t, stat(p), rival?.let { LineupBoard.lastName(it.name) }, tone) {
+                card = null
+                onPlayerClick(p, t.name)
+            }
+        }
+    }
+}
+
+// ================================================================ Pálya
+
+private val MODES = listOf("Mez", "Értékelés", "Gól", "Játékidő")
+
+@Composable
+private fun PitchView(
+    home: LineupTeam, away: LineupTeam, now: Boolean, onNow: (Boolean) -> Unit, events: Boolean, stat: (LineupPlayer) -> LeaguePlayerStat?, tone: PageTone,
+    open: (LineupPlayer, LineupTeam) -> Unit, onCoach: (String, String) -> Unit
+) {
+    var view by rememberSaveable { mutableStateOf(0) }
+    var mode by rememberSaveable { mutableStateOf(0) }
+    SlantTabs(listOf(home.name, away.name, "Együtt"), view, tone, Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) { view = it }
+
+    val marked = events && (home.side.tags.isNotEmpty() || away.side.tags.isNotEmpty())
+    val starters = remember(home, away) { home.side.shape.rows.flatten() + away.side.shape.rows.flatten() }
+    // Csak az a jelzés választható, amelyikhez legalább a kezdők felénél van adat
+    val modes = remember(starters, stat(starters.firstOrNull() ?: LineupPlayer(name = "")), home, away) {
+        val half = starters.size / 2
+        val rated = starters.count { (stat(it)?.rating ?: 0.0) > 0 } >= half
+        val played = starters.count { stat(it) != null } >= half && half > 0
+        listOfNotNull(0, 1.takeIf { rated && played }, 2.takeIf { played }, 3.takeIf { played })
+    }
+    val m = if (mode in modes) mode else 0
+    val tags: (LineupPlayer, LineupTeam) -> List<LineupBoard.Tag> = { p, t ->
+        when (m) {
+            1 -> listOfNotNull(LineupBoard.ratingTag(stat(p)))
+            2 -> listOfNotNull(LineupBoard.goalTag(stat(p)))
+            3 -> listOfNotNull(LineupBoard.timeTag(stat(p), t.mostMinutes))
+            else -> if (marked) t.side.tags[p].orEmpty() else listOfNotNull(p.number?.takeIf { it.isNotBlank() }?.let { LineupBoard.Tag(it, LineupBoard.TagKind.DARK) })
+        }
+    }
+    val one = if (view == 1) away else home
+    if (view < 2) TeamPitch(one, if (now) one.side.now else one.side.shape, now, onNow, { tags(it, one) }) { open(it, one) }
+    else BothPitch(home, away, if (now) home.side.now else home.side.shape, if (now) away.side.now else away.side.shape, tags, open)
+
+    if (modes.size > 1) SlantTabs(
+        modes.map { if (it == 0 && marked) "Esemény" else MODES[it] }, modes.indexOf(m), tone, Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp)
+    ) { mode = modes[it] }
+    Text(
+        when (m) {
+            1 -> "Szezonátlag. Arany: 7,3 vagy jobb, sötét: 6,8 alatt."
+            2 -> "Gólok ebben a szezonban. Arany: 5 vagy több."
+            3 -> "A csapat legtöbbet játszó tagjához mérve. Sötét: keveset játszott."
+            else -> if (marked) "Gól, lap és csere a játékoson. Koppints rá a számaiért." else "A jelzés a mezszám. Koppints egy játékosra a számaiért."
+        }, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp), color = tone.soft, fontSize = 14.sp, lineHeight = 19.sp
+    )
+    (if (view == 2) listOf(home, away) else listOf(one)).forEach { t -> Bench(t, if (view == 2) t.name else null, now, { tags(it, t) }, tone, { open(it, t) }, onCoach) }
+    Spacer(Modifier.height(8.dp))
+}
+
+@Composable
+private fun Bench(
+    t: LineupTeam, name: String?, now: Boolean, tags: (LineupPlayer) -> List<LineupBoard.Tag>, tone: PageTone, onOpen: (LineupPlayer) -> Unit, onCoach: (String, String) -> Unit
+) {
+    // A „Most” nézetben a lecserélt játékos a pad végére kerül, a beállt lekerül róla
+    val field = (if (now) t.side.now else t.side.shape).rows.flatten()
+    val list = (t.bench + t.side.shape.rows.flatten()).filter { it !in field }
+    if (list.isNotEmpty()) {
+        Text(
+            listOfNotNull(name, "Kispad").joinToString(", "), modifier = Modifier.padding(start = 14.dp, top = 8.dp), color = tone.ink, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold
+        )
+        Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 14.dp)) {
+            list.forEach { p -> PlayerTile(p, t.color, 46.dp, 80.dp, 14, tone.ink, tags(p), false) { onOpen(p) } }
+        }
+    }
+    val coach = t.coach?.takeIf { it.isNotBlank() } ?: return
+    val id = t.coachId?.takeIf { it.isNotBlank() }
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 8.dp),
+        modifier = Modifier.fillMaxWidth().then(if (id != null) Modifier.clickable { onCoach(id, coach) } else Modifier).padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(teamColor))
-        Spacer(Modifier.width(6.dp))
-        Text("${com.example.tippscores.data.localization.TeamNames.display(teamName)} – edző: ", color = colors.secondaryText, fontSize = 11.sp)
-        if (coachId != null) {
-            Text(
-                "$coach ›",
-                color = HomeColor,
-                fontWeight = FontWeight.Bold,
-                fontSize = 11.sp,
-                modifier = Modifier.clickable { onCoachClick(coachId, coach) }
-            )
-        } else {
-            Text(coach, color = colors.primaryText, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-        }
+        Text("Edző", modifier = Modifier.width(62.dp), color = tone.soft, fontSize = 15.sp)
+        Text(coach, modifier = Modifier.weight(1f), color = tone.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (id != null) Text("›", color = tone.soft, fontSize = 22.sp)
     }
 }
 
+// ================================================================ Párharcok
+
 @Composable
-private fun BenchSection(
-    teamName: String,
-    lineup: MatchLineup,
-    teamColor: Color,
-    badges: Map<LineupPlayer, PlayerBadges>,
-    colors: AppColorScheme,
-    onPlayerClick: (LineupPlayer) -> Unit
+private fun DuelsView(
+    home: LineupTeam, away: LineupTeam, duels: Pair<List<LineupBoard.Duel>, List<LineupBoard.Duel>>, tone: PageTone, open: (LineupPlayer, LineupTeam) -> Unit
 ) {
-    if (lineup.substitutePlayers.isEmpty()) return
-
-    Spacer(Modifier.height(12.dp))
-    HorizontalDivider(color = colors.divider)
-    Spacer(Modifier.height(8.dp))
-
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(teamColor))
-        Spacer(Modifier.width(6.dp))
-        Text(
-            "Cserepad – $teamName",
-            color = colors.primaryText,
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = 12.sp
-        )
-    }
-
-    lineup.substitutePlayers.forEach { player ->
-        val b = badges[player]
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { onPlayerClick(player) }
-                .padding(vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                player.number ?: "–",
-                modifier = Modifier.width(26.dp),
-                color = colors.tertiaryText,
-                fontWeight = FontWeight.Bold,
-                fontSize = 11.sp
-            )
-            Text(
-                player.name + if (player.isCaptain) " (C)" else "",
-                modifier = Modifier.weight(1f),
-                color = colors.primaryText,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 12.sp
-            )
-            if (b != null) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(end = 6.dp)
-                ) {
-                    if (b.subbedIn && b.subMinute != null) {
-                        Text("🔺${b.subMinute}'", fontSize = 10.sp, color = Color(0xFF16A34A), fontWeight = FontWeight.Bold)
-                    }
-                    if (b.goals > 0) Text("⚽${if (b.goals > 1) b.goals else ""}", fontSize = 10.sp)
-                    if (b.assists > 0) Text("👟", fontSize = 10.sp)
-                    if (b.yellow > 0) Text("🟨", fontSize = 10.sp)
-                    if (b.red > 0) Text("🟥", fontSize = 10.sp)
-                }
-            }
-            Text(positionLabel(player.position), color = colors.tertiaryText, fontSize = 10.sp)
-        }
-    }
-}
-
-// ================================================================
-// PÁLYA
-// ================================================================
-
-@Composable
-private fun PitchBackground() {
-    Canvas(modifier = Modifier.fillMaxSize()) {
-        val stripes = 12
-        val stripeHeight = size.height / stripes
-        for (i in 0 until stripes) {
-            drawRect(
-                color = if (i % 2 == 0) Color(0xFF1F8A4C) else Color(0xFF1A7A42),
-                topLeft = Offset(0f, i * stripeHeight),
-                size = Size(size.width, stripeHeight + 1f)
-            )
-        }
-
-        val lineColor = Color.White.copy(alpha = 0.55f)
-        val stroke = Stroke(width = 1.5.dp.toPx())
-        val margin = 8.dp.toPx()
-        val w = size.width
-        val h = size.height
-
-        drawRect(
-            color = lineColor,
-            topLeft = Offset(margin, margin),
-            size = Size(w - margin * 2, h - margin * 2),
-            style = stroke
-        )
-        drawLine(lineColor, Offset(margin, h / 2f), Offset(w - margin, h / 2f), stroke.width)
-        drawCircle(lineColor, radius = w * 0.14f, center = Offset(w / 2f, h / 2f), style = stroke)
-        drawCircle(lineColor, radius = 3.dp.toPx(), center = Offset(w / 2f, h / 2f))
-
-        val boxW = w * 0.58f
-        val boxH = h * 0.15f
-        val sixW = w * 0.28f
-        val sixH = h * 0.055f
-
-        drawRect(lineColor, Offset((w - boxW) / 2f, margin), Size(boxW, boxH), style = stroke)
-        drawRect(lineColor, Offset((w - sixW) / 2f, margin), Size(sixW, sixH), style = stroke)
-        drawCircle(lineColor, 2.dp.toPx(), Offset(w / 2f, margin + boxH * 0.72f))
-
-        drawRect(lineColor, Offset((w - boxW) / 2f, h - margin - boxH), Size(boxW, boxH), style = stroke)
-        drawRect(lineColor, Offset((w - sixW) / 2f, h - margin - sixH), Size(sixW, sixH), style = stroke)
-        drawCircle(lineColor, 2.dp.toPx(), Offset(w / 2f, h - margin - boxH * 0.72f))
-    }
-}
-
-@Composable
-private fun PitchHalf(
-    rows: List<List<LineupPlayer>>,
-    baseColor: Color,
-    badges: Map<LineupPlayer, PlayerBadges>,
-    emptyText: String,
-    onPlayerClick: (LineupPlayer) -> Unit,
-    overlayText: (LineupPlayer) -> String? = { null },
-    modifier: Modifier = Modifier
-) {
-    if (rows.isEmpty()) {
-        Box(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Text(
-                emptyText,
-                color = Color.White.copy(alpha = 0.8f),
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-        }
-        return
-    }
-
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 12.dp, horizontal = 4.dp),
-        verticalArrangement = Arrangement.SpaceEvenly
-    ) {
-        rows.forEach { row ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                row.forEach { player ->
-                    PitchMarker(
-                        player = player,
-                        baseColor = baseColor,
-                        badges = badges[player] ?: PlayerBadges(),
-                        overlayText = overlayText(player),
-                        onClick = { onPlayerClick(player) }
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PitchMarker(
-    player: LineupPlayer,
-    baseColor: Color,
-    badges: PlayerBadges,
-    overlayText: String? = null,
-    onClick: () -> Unit
-) {
-    val isKeeper = roleOf(player.position) == 0
-    val fill = if (isKeeper) KeeperColor else baseColor
-
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier
-            .width(64.dp)
-            .clickable(onClick = onClick)
-    ) {
-        Box(modifier = Modifier.size(40.dp)) {
-            val imageUrl = player.photoUrl?.takeIf { it.isNotBlank() }
-                ?: StatpalImages.player(player.id)
-
-            RemoteImage(
-                url = imageUrl,
-                contentDescription = "${player.name} fotója",
-                modifier = Modifier
-                    .size(34.dp)
-                    .align(Alignment.Center)
-                    .clip(CircleShape)
-                    .border(2.dp, fill, CircleShape),
-                contentScale = ContentScale.Crop,
-                fallback = {
-                    NumberCircle(
-                        number = player.number,
-                        fill = fill,
-                        isKeeper = isKeeper,
-                        modifier = Modifier.align(Alignment.Center)
-                    )
-                }
-            )
-
-            if (player.isCaptain) {
-                Surface(
-                    modifier = Modifier
-                        .size(14.dp)
-                        .align(Alignment.TopEnd),
-                    shape = CircleShape,
-                    color = Color(0xFFFBBF24)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text("C", fontSize = 8.sp, fontWeight = FontWeight.Black, color = Color(0xFF422006))
-                    }
-                }
-            }
-
-            if (badges.goals > 0 || badges.assists > 0) {
-                Row(modifier = Modifier.align(Alignment.TopStart)) {
-                    if (badges.goals > 0) {
-                        Text(
-                            text = if (badges.goals > 1) "⚽${badges.goals}" else "⚽",
-                            fontSize = 10.sp
-                        )
-                    }
-                    if (badges.assists > 0) {
-                        Text(
-                            text = if (badges.assists > 1) "👟${badges.assists}" else "👟",
-                            fontSize = 10.sp
-                        )
-                    }
-                }
-            }
-
-            if (badges.subbedOut) {
-                Surface(
-                    color = Color(0xCC000000),
-                    shape = RoundedCornerShape(4.dp),
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .offset(x = (-4).dp)
-                ) {
-                    Text(
-                        text = "🔻${badges.subMinute ?: ""}'",
-                        color = Color(0xFFFCA5A5),
-                        fontSize = 8.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 2.dp)
-                    )
-                }
-            }
-
-            val cards = buildString {
-                if (badges.yellow > 0) append("🟨")
-                if (badges.red > 0) append("🟥")
-            }
-            if (cards.isNotEmpty()) {
+    var turn by rememberSaveable { mutableStateOf(0) }
+    var zone by rememberSaveable { mutableStateOf(LineupBoard.Zone.LEFT.name) }
+    val homeTurn = if (duels.first.isEmpty()) false else duels.second.isEmpty() || turn == 0
+    val list = if (homeTurn) duels.first else duels.second
+    val (atk, def) = if (homeTurn) home to away else away to home
+    if (duels.first.isNotEmpty() && duels.second.isNotEmpty()) SlantTabs(
+        listOf("${home.name} támad", "${away.name} támad"), turn, tone, Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp)
+    ) { turn = it }
+    val d = list.firstOrNull { it.zone.name == zone } ?: list.first()
+    ZonePitch(list.map { it.zone }, d.zone, Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) { zone = it.name }
+    Column(modifier = Modifier.padding(horizontal = 14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Rival(d.a, atk, tone, Modifier.weight(1f)) { open(d.a, atk) }
+            Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (d.edge != 0) Text("Előnyben", color = tone.soft, fontSize = 14.sp)
                 Text(
-                    text = cards,
-                    fontSize = 9.sp,
-                    modifier = Modifier.align(Alignment.BottomEnd)
+                    if (d.edge > 0) LineupBoard.lastName(d.a.name) else if (d.edge < 0) LineupBoard.lastName(d.b.name) else "Kiegyenlített", color = tone.ink,
+                    fontSize = if (d.edge == 0) 16.sp else 20.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
             }
+            Rival(d.b, def, tone, Modifier.weight(1f)) { open(d.b, def) }
         }
-
-        Spacer(Modifier.height(2.dp))
-
+        Spacer(Modifier.height(12.dp))
+        d.lines.forEach { TugRow(MatchIntro.Compare(it.label, it.a, it.b, it.barA, it.barB), atk.color, def.color, tone) }
+        Text(d.text, modifier = Modifier.padding(top = 6.dp), color = tone.ink, fontSize = 17.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold)
         Text(
-            text = lastName(player.name),
-            color = Color.White,
-            fontSize = 9.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .background(Color(0x99000000), RoundedCornerShape(4.dp))
-                .padding(horizontal = 4.dp, vertical = 1.dp)
+            "A felállásból számolt becslés: a két csapat a pályán helyet is cserélhet. A számok a szezon átlagai.", modifier = Modifier.padding(top = 8.dp, bottom = 16.dp),
+            color = tone.soft, fontSize = 13.sp, lineHeight = 18.sp
         )
-
-        if (!overlayText.isNullOrBlank()) {
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = overlayText,
-                color = Color(0xFF0F172A),
-                fontSize = 9.sp,
-                fontWeight = FontWeight.ExtraBold,
-                maxLines = 1,
-                modifier = Modifier
-                    .background(Color(0xFFFBBF24), RoundedCornerShape(4.dp))
-                    .padding(horizontal = 5.dp, vertical = 1.dp)
-            )
-        }
-    }
-}
-
-/** Mindkét kezdőcsapat szezonadatainak összesítése (átlagértékelés, gólok, gólpasszok, átlagéletkor). */
-@Composable
-private fun LineupSummaryStrip(
-    homeTeam: String,
-    awayTeam: String,
-    home: MatchLineup,
-    away: MatchLineup,
-    playerStats: Map<String, LeaguePlayerStat>,
-    colors: AppColorScheme
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        SummaryColumn(homeTeam, home, HomeColor, playerStats, colors, Modifier.weight(1f))
-        SummaryColumn(awayTeam, away, AwayColor, playerStats, colors, Modifier.weight(1f))
     }
 }
 
 @Composable
-private fun SummaryColumn(
-    teamName: String,
-    lineup: MatchLineup,
-    teamColor: Color,
-    playerStats: Map<String, LeaguePlayerStat>,
-    colors: AppColorScheme,
-    modifier: Modifier = Modifier
+private fun Rival(p: LineupPlayer, t: LineupTeam, tone: PageTone, modifier: Modifier, onClick: () -> Unit) {
+    Column(modifier = modifier.clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
+        PlayerPhoto(p, t.color, 70.dp, 76.dp)
+        Text(LineupBoard.lastName(p.name), modifier = Modifier.padding(top = 5.dp), color = tone.ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(t.name, color = tone.soft, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+// ================================================================ Erőviszony
+
+@Composable
+private fun PowerView(
+    home: LineupTeam, away: LineupTeam, parts: List<LineupBoard.Line>, gone: List<LineupBoard.Missing>, scorers: List<LineupBoard.Scorer>, tone: PageTone,
+    open: (LineupPlayer, LineupTeam) -> Unit
 ) {
-    val stats = lineup.startingPlayers.mapNotNull { player -> player.id?.let { playerStats[it] } }
-
-    val rating = stats.mapNotNull { it.rating }.takeIf { it.isNotEmpty() }?.average()
-    val age = stats.mapNotNull { it.age?.toIntOrNull() }.takeIf { it.isNotEmpty() }?.average()
-
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(10.dp),
-        color = teamColor.copy(alpha = 0.10f)
-    ) {
-        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
-            Text(
-                teamName,
-                color = teamColor,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 11.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "Átl. értékelés: " + (rating?.let { String.format(Locale.US, "%.2f", it) } ?: "–"),
-                color = colors.secondaryText,
-                fontSize = 10.sp
-            )
-            Text(
-                "Gól / gólpassz: ${stats.sumOf { it.goals }} / ${stats.sumOf { it.assists }}",
-                color = colors.secondaryText,
-                fontSize = 10.sp
-            )
-            Text(
-                "Átl. életkor: " + (age?.let { String.format(Locale.US, "%.1f", it) } ?: "–"),
-                color = colors.secondaryText,
-                fontSize = 10.sp
-            )
+    Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp)) {
+        val text = LineupBoard.summary(home.name, away.name, parts, gone)
+        if (text.isNotEmpty()) Text(text, color = tone.ink, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold)
+        if (parts.isNotEmpty()) {
+            PageTitle("Csapatrészek", "átlagos értékelés", tone, text.isEmpty())
+            parts.forEach { TugRow(MatchIntro.Compare(it.label, it.a, it.b, it.barA, it.barB), home.color, away.color, tone) }
         }
-    }
-}
-
-// ================================================================
-// SORBA RENDEZÉS
-// ================================================================
-
-private fun roleOf(position: String?): Int {
-    val p = position?.trim()?.lowercase(Locale.ROOT).orEmpty()
-    return when {
-        p.isEmpty() -> 4
-        p == "g" || p == "gk" || p.contains("keeper") || p.contains("kapus") -> 0
-        p == "d" || p.contains("defen") || p.contains("back") || p.contains("véd") -> 1
-        p == "m" || p.contains("mid") || p.contains("közép") -> 2
-        p == "f" || p == "a" || p.contains("forw") || p.contains("attack") ||
-            p.contains("strik") || p.contains("wing") || p.contains("támad") -> 3
-        else -> 4
-    }
-}
-
-private fun positionLabel(position: String?): String =
-    when (roleOf(position)) {
-        0 -> "Kapus"
-        1 -> "Védő"
-        2 -> "Középpályás"
-        3 -> "Támadó"
-        else -> position.orEmpty()
-    }
-
-private fun buildRows(lineup: MatchLineup): List<List<LineupPlayer>> {
-    val players = lineup.startingPlayers
-    if (players.isEmpty()) return emptyList()
-
-    val keeperIndex = players.indexOfFirst { roleOf(it.position) == 0 }
-        .let { if (it >= 0) it else 0 }
-    val keeper = players[keeperIndex]
-    val outfield = players.filterIndexed { index, _ -> index != keeperIndex }
-
-    val rows = mutableListOf<List<LineupPlayer>>()
-    rows.add(listOf(keeper))
-
-    val sizes = lineup.formation
-        ?.split("-", "–", ":", "/")
-        ?.mapNotNull { it.trim().toIntOrNull() }
-        ?.filter { it > 0 }
-        .orEmpty()
-
-    if (sizes.isNotEmpty() && sizes.sum() == outfield.size) {
-        var cursor = 0
-        sizes.forEach { size ->
-            rows.add(outfield.subList(cursor, cursor + size).toList())
-            cursor += size
-        }
-        return rows
-    }
-
-    val groups = outfield.groupBy { roleOf(it.position) }
-    if (groups.isNotEmpty() && groups.keys.all { it in 1..3 }) {
-        listOf(1, 2, 3).forEach { role -> groups[role]?.let { rows.add(it) } }
-        return rows
-    }
-
-    outfield.chunked(4).forEach { rows.add(it) }
-    return rows
-}
-
-// ================================================================
-// GÓL / GÓLPASSZ / LAP / CSERE JELZÉSEK A JÁTÉKOSOKON
-// ================================================================
-
-private data class PlayerBadges(
-    val goals: Int = 0,
-    val assists: Int = 0,
-    val yellow: Int = 0,
-    val red: Int = 0,
-    val subbedOut: Boolean = false,
-    val subbedIn: Boolean = false,
-    val subMinute: String? = null
-)
-
-private fun badgesFor(
-    lineup: MatchLineup,
-    events: List<MatchEvent>,
-    teamName: String,
-    isHome: Boolean
-): Map<LineupPlayer, PlayerBadges> {
-    if (events.isEmpty()) return emptyMap()
-
-    val teamEvents = events.filter { eventBelongs(it, teamName, isHome) }
-    if (teamEvents.isEmpty()) return emptyMap()
-
-    val everyone = lineup.startingPlayers + lineup.substitutePlayers
-    val result = mutableMapOf<LineupPlayer, PlayerBadges>()
-
-    everyone.forEach { player ->
-        var goals = 0
-        var assists = 0
-        var yellow = 0
-        var red = 0
-        var subbedOut = false
-        var subbedIn = false
-        var subMinute: String? = null
-
-        teamEvents.forEach { event ->
-            val kind = eventKind(event)
-            if (samePlayer(event.player, player, everyone)) {
-                when (kind) {
-                    1 -> goals++
-                    2 -> yellow++
-                    3 -> red++
-                    4 -> {
-                        subbedOut = true
-                        subMinute = event.minute.filter { it.isDigit() }
+        if (gone.isNotEmpty()) {
+            PageTitle("Akik hiányoznak", if (gone.size > 8) "${gone.size} játékos" else "", tone)
+            gone.take(8).forEach { g ->
+                val t = if (g.home) home else away
+                Row(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.width(12.dp).height(38.dp).clip(Skewed(4.dp)).background(t.color))
+                    Column(modifier = Modifier.weight(1f).padding(horizontal = 11.dp)) {
+                        Text(g.name, color = tone.ink, fontSize = 17.sp, lineHeight = 20.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("${t.name}, ${g.note}", color = tone.soft, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
+                    Text(g.weight, color = tone.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 }
-            }
-            val assistName = event.assist.orEmpty()
-            if (assistName.isNotBlank() && samePlayer(assistName, player, everyone)) {
-                when (kind) {
-                    1 -> assists++
-                    4 -> {
-                        subbedIn = true
-                        subMinute = event.minute.filter { it.isDigit() }
-                    }
-                }
+                Box(Modifier.fillMaxWidth().height(1.dp).background(tone.line))
             }
         }
-        if (goals + assists + yellow + red > 0 || subbedOut || subbedIn) {
-            result[player] = PlayerBadges(goals, assists, yellow, red, subbedOut, subbedIn, subMinute)
+        if (scorers.isNotEmpty()) {
+            PageTitle("Ki lőhet gólt?", "gól 90 percenként", tone)
+            val top = scorers.first().per90
+            scorers.forEach { s ->
+                val t = if (s.home) home else away
+                Row(modifier = Modifier.fillMaxWidth().clickable { open(s.player, t) }.padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(LineupBoard.lastName(s.player.name), modifier = Modifier.width(104.dp), color = tone.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Box(Modifier.weight(1f).height(14.dp).clip(Skewed(3.dp)).background(tone.line)) {
+                        Box(Modifier.fillMaxWidth((s.per90 / top).toFloat().coerceIn(0.04f, 1f)).height(14.dp).background(t.color))
+                    }
+                    Text(s.text, modifier = Modifier.width(54.dp), color = tone.ink, fontSize = 17.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.End)
+                }
+            }
+            Text("A szezon eddigi góljaiból, legalább 270 játszott perc után.", modifier = Modifier.padding(top = 4.dp), color = tone.soft, fontSize = 13.sp)
         }
     }
-    return result
 }
 
-private fun eventKind(event: MatchEvent): Int {
-    val type = event.type.lowercase(Locale.ROOT)
-    val detail = event.detail.orEmpty().lowercase(Locale.ROOT)
-    return when {
-        type.contains("sub") || type.contains("csere") -> 4
-        type.contains("own") || type.contains("öngól") || detail.contains("own") -> 0
-        type.contains("sárga") || type.contains("yellow") ->
-            if (type.contains("red") || type.contains("piros") || type.contains("yellowred")) 3 else 2
-        type.contains("piros") || type.contains("red") -> 3
-        type.contains("gól") || type.contains("goal") -> 1
-        type.contains("penalty") || type.contains("tizenegyes") ->
-            if (detail.contains("miss") || detail.contains("kihagy") ||
-                detail.contains("saved") || detail.contains("véd")
-            ) 0 else 1
-        else -> 0
-    }
-}
-
-private fun eventBelongs(event: MatchEvent, teamName: String, isHome: Boolean): Boolean {
-    val t = normalize(event.team)
-    if (t.isEmpty()) return true
-    if (t == "home") return isHome
-    if (t == "away") return !isHome
-    val name = normalize(teamName)
-    return t.contains(name) || name.contains(t)
-}
-
-private fun samePlayer(
-    eventName: String,
-    player: LineupPlayer,
-    everyone: List<LineupPlayer>
-): Boolean {
-    val eventFull = normalize(eventName)
-    val playerFull = normalize(player.name)
-    if (eventFull.isNotEmpty() && eventFull == playerFull) return true
-
-    val eventLast = normalize(lastName(eventName))
-    val playerLast = normalize(lastName(player.name))
-    if (eventLast.isEmpty() || eventLast != playerLast) return false
-
-    val sameLastCount = everyone.count { normalize(lastName(it.name)) == playerLast }
-    if (sameLastCount > 1) {
-        val eventInitial = eventName.trim().firstOrNull()?.lowercaseChar()
-        val playerInitial = player.name.trim().firstOrNull()?.lowercaseChar()
-        return eventInitial != null && eventInitial == playerInitial
-    }
-    return true
-}
-
-private fun normalize(value: String): String =
-    Normalizer.normalize(value, Normalizer.Form.NFD)
-        .replace(Regex("\\p{Mn}+"), "")
-        .lowercase(Locale.ROOT)
-        .filter { it.isLetterOrDigit() }
-
-private fun lastName(fullName: String): String {
-    val parts = fullName.trim().split(" ").filter { it.isNotBlank() }
-    return if (parts.isEmpty()) fullName else parts.last()
-}
+// ================================================================ a játékos kártyája
 
 @Composable
-private fun NumberCircle(
-    number: String?,
-    fill: Color,
-    isKeeper: Boolean,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier
-            .size(34.dp)
-            .border(1.5.dp, Color.White, CircleShape),
-        shape = CircleShape,
-        color = fill
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(
-                text = number?.takeIf { it.isNotBlank() } ?: "·",
-                color = if (isKeeper) Color(0xFF422006) else Color.White,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.ExtraBold
-            )
+private fun PlayerCard(p: LineupPlayer, t: LineupTeam, s: LeaguePlayerStat?, rival: String?, tone: PageTone, onProfile: () -> Unit) {
+    Column(modifier = Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 30.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            PlayerPhoto(p, t.color, 66.dp, 72.dp)
+            Column(modifier = Modifier.weight(1f).padding(start = 16.dp)) {
+                Text(p.name, color = tone.ink, fontSize = 22.sp, lineHeight = 26.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                val facts = listOfNotNull(
+                    t.name, LineupBoard.roleName(p.position ?: s?.position).takeIf { it.isNotEmpty() }, p.number?.takeIf { it.isNotBlank() }?.let { "$it. mez" }, "csapatkapitány".takeIf { p.isCaptain }
+                )
+                Text(facts.joinToString(", "), color = tone.soft, fontSize = 14.sp, lineHeight = 19.sp)
+            }
         }
+        val today = t.side.tags[p].orEmpty()
+        if (today.isNotEmpty()) Text("Ezen a meccsen: " + today.joinToString(", ") { it.text }, modifier = Modifier.padding(top = 12.dp), color = tone.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        if (s != null) Row(modifier = Modifier.fillMaxWidth().padding(top = 14.dp)) {
+            listOfNotNull(s.rating?.takeIf { it > 0 }?.let { LineupBoard.one(it) to "értékelés" }, "${s.goals}" to "gól", "${s.assists}" to "gólpassz", "${s.minutes}" to "perc").forEach { (v, n) ->
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(v, color = tone.ink, fontSize = 24.sp, lineHeight = 27.sp, fontWeight = FontWeight.Black, maxLines = 1)
+                    Text(n, color = tone.soft, fontSize = 14.sp, maxLines = 1)
+                }
+            }
+        } else Text("Ehhez a játékoshoz itt nincs szezonadat.", modifier = Modifier.padding(top = 14.dp), color = tone.soft, fontSize = 15.sp)
+        val about = LineupBoard.about(s, t.squad, rival)
+        if (about.isNotEmpty()) Text(about, modifier = Modifier.padding(top = 14.dp), color = tone.ink, fontSize = 16.sp, lineHeight = 22.sp)
+        Text(
+            "Teljes profil", modifier = Modifier.padding(top = 18.dp).fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(tone.pick).clickable(onClick = onProfile).padding(vertical = 14.dp),
+            color = tone.onPick, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center
+        )
     }
 }
