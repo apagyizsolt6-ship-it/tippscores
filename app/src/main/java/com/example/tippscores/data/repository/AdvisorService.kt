@@ -161,7 +161,7 @@ object AdvisorService {
                             awayTeam = m.awayTeam,
                             homeTeamId = m.homeTeamId,
                             awayTeamId = m.awayTeamId,
-                            standings = standings,
+                            standings = com.example.tippscores.domain.StandingGroups.forModel(standings, m.leagueName, m.homeTeam, m.homeTeamId, m.awayTeam, m.awayTeamId),
                             leagueFactors = factors,
                             homeAbsence = side?.home?.load ?: 0.0,
                             awayAbsence = side?.away?.load ?: 0.0,
