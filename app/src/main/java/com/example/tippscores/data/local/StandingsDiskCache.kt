@@ -16,7 +16,10 @@ object StandingsDiskCache {
     private const val MAX_ENTRIES = 60
     const val TTL_MS = 8 * 60 * 60 * 1000L
 
-    private data class Entry(val at: Long, val rows: List<StandingRow>)
+    private data class Entry(val at: Long, val rows: List<StandingRow>, val v: Int = 0)
+
+    /** A csoportok nélkül mentett régi tabellák már nem érvényesek. */
+    private const val VERSION = 2
 
     private val gson = Gson()
     private val type = object : TypeToken<Entry>() {}.type
@@ -27,7 +30,7 @@ object StandingsDiskCache {
         return try {
             val json = prefs(context).getString(leagueId, null) ?: return null
             val entry: Entry = gson.fromJson(json, type) ?: return null
-            if (entry.rows.isEmpty() || System.currentTimeMillis() - entry.at > maxAgeMs) null else entry.rows
+            if (entry.v < VERSION || entry.rows.isEmpty() || System.currentTimeMillis() - entry.at > maxAgeMs) null else entry.rows
         } catch (_: Exception) {
             null
         }
@@ -38,7 +41,7 @@ object StandingsDiskCache {
         try {
             val p = prefs(context)
             val editor = p.edit()
-            editor.putString(leagueId, gson.toJson(Entry(System.currentTimeMillis(), rows)))
+            editor.putString(leagueId, gson.toJson(Entry(System.currentTimeMillis(), rows, VERSION)))
             // Régi bejegyzések törlése, hogy a tároló ne nőjön végtelenre.
             val all = p.all
             if (all.size >= MAX_ENTRIES) {
