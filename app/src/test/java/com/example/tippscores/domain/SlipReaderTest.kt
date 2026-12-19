@@ -60,6 +60,24 @@ class SlipReaderTest {
     }
 
     @Test
+    fun tippmixProFogadaskeszito() {
+        val s = SlipReader.read(file("szelveny_pro_keszito.txt"))
+        val l = s.legs.single()
+        assertEquals("Ujpest" to "FTC", l.home to l.away)
+        assertEquals(3.12, l.odd!!, 0.001)
+        assertEquals(listOf("Több mint 2,5", "Igen", "Szöglet: Több mint 9,5"), l.tips.map { it.part })
+        // Két mix és egy sima tipp egy szelvényen, a szöveghez tapadt pipával és ×-szel
+        val v = SlipReader.read(lines(
+            "Fogadáskészítő 3,12", "Újpest - FTC", "✓ • Több, mint 2,5 ×", "Gólszám 2,5 - Rendes játékidő", "4 Igen X", "Mindkét csapat szerez gólt - Rendes játékidő", "Vasas 2,80 ✓",
+            "1X2 - Rendes játékidő", "Nyíregyháza - Vasas", "Korai kifizetés", "Fogadáskészítő 4,50", "DVSC - Paks", "☑ Paks ×", "1X2 - Rendes játékidő", "Több, mint 4,5", "Büntetőlap-szám 4,5 -", "Rendes játékidő",
+            "Isak", "Gólszerző - Rendes játékidő", "Tét összesen 1000", "(1 Fogadás)", "Odds összesen 39,31", "FOGADOK 1000", "MAX. NYEREMÉNY 39 312"
+        ))
+        assertEquals(listOf(listOf("Több mint 2,5", "Igen"), listOf("Vendég"), listOf("Vendég", "Lap: Több mint 4,5", null)), v.legs.map { x -> x.tips.map { it.part } })
+        assertEquals(listOf("Újpest", "Nyíregyháza", "DVSC"), v.legs.map { it.home })
+        assertEquals(1000, v.stake)
+    }
+
+    @Test
     fun piacok() {
         assertEquals("Nem", part("Mindkét csapat szerez gólt", "Nem"))
         assertEquals("Vendég", part("1X2 - Rendes játékidő", "Newcastle"))
