@@ -339,6 +339,7 @@ object ValueTipFinder {
                 for ((match, odds) in oddsList) {
 
                     onOdds(match, odds)
+                    val table = StandingGroups.forModel(standings, match.leagueName, match.homeTeam, match.homeTeamId, match.awayTeam, match.awayTeamId)
 
                     val sidelined = try {
                         sidelinedLookup(match)
@@ -355,7 +356,7 @@ object ValueTipFinder {
                             awayTeam = match.awayTeam,
                             homeTeamId = match.homeTeamId,
                             awayTeamId = match.awayTeamId,
-                            standings = standings,
+                            standings = table,
                             homeAbsence = sidelined?.home?.load ?: 0.0,
                             awayAbsence = sidelined?.away?.load ?: 0.0,
                             leagueFactors = factors
@@ -369,7 +370,7 @@ object ValueTipFinder {
                     found += Candidate(
                         match = match,
                         odds = odds,
-                        standings = standings,
+                        standings = table,
                         prediction = prediction,
                         tips = evaluate(
                             match, odds, prediction, false, trustLookup, oddsMovement, sidelined,
