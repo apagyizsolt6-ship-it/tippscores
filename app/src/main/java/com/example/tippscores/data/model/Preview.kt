@@ -105,7 +105,9 @@ data class StandingRow(
     /** Utolsó meccsek betűkkel, pl. "LWWWWW" (W = győzelem, D = döntetlen, L = vereség). */
     val form: String? = null,
     /** Pl. "Promotion - Premier League" vagy "Relegation". */
-    val description: String? = null
+    val description: String? = null,
+    /** A csoport neve, ha a bajnokságnak több külön tabellája van; a helyezés ezen belül értendő. */
+    val group: String? = null
 ) {
     val goalDifference: Int get() = goalsFor - goalsAgainst
 }
