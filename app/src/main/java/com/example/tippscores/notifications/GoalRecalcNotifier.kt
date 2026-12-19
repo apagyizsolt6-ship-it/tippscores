@@ -67,7 +67,7 @@ object GoalRecalcNotifier {
                     awayTeam = awayName,
                     homeTeamId = homeTeamId,
                     awayTeamId = awayTeamId,
-                    standings = rows
+                    standings = com.example.tippscores.domain.StandingGroups.forModel(rows, "", homeName, homeTeamId, awayName, awayTeamId)
                 )
             )
             val value = LiveModel.evaluate(prediction, odds) ?: return

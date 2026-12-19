@@ -94,7 +94,7 @@ object LiveValueNotifier {
                         awayTeam = away,
                         homeTeamId = match.home?.id,
                         awayTeamId = match.away?.id,
-                        standings = rows
+                        standings = com.example.tippscores.domain.StandingGroups.forModel(rows, league.name.orEmpty(), home, match.home?.id, away, match.away?.id)
                     )
                 )
                 val value = LiveModel.evaluate(prediction, odds) ?: continue
