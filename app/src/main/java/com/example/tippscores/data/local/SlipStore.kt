@@ -233,6 +233,9 @@ class SlipStore(context: Context) {
         return slip
     }
 
+    /** Kész (pl. képről beolvasott) szelvény felvétele; a készülő szelvényt nem érinti. */
+    fun add(slip: Slip) = writeSlips(listOf(slip) + slips())
+
     // ---- Leadott szelvények ----
 
     /**
