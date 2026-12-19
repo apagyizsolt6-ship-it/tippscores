@@ -157,6 +157,9 @@ fun SlipTab(
         }
     }
 
+    // Képről beolvasott szelvény érkezett: a lista újraolvasása
+    LaunchedEffect(ScanSignal.saved) { if (ScanSignal.saved > 0) localVersion++ }
+
     val draft = remember(slipVersion, localVersion) { store.draft() }
     val slipsAll = remember(slipVersion, localVersion) { store.slips() }
     // Nézet: 0 = Szelvények (élő / hamarosan), 1 = Fibonacci-sorozatok, 2 = Előzmény, 3 = Eszközök.
@@ -1000,6 +1003,8 @@ fun SlipTab(
                 }
             }
         }
+
+        if (!fibMode && viewMode == 0) item { ScanEntry() }
 
         if (viewMode == 1) {
             item {
@@ -1922,6 +1927,7 @@ private fun PlacedSlipCard(
 
                 Spacer(Modifier.height(12.dp))
                 val context = LocalContext.current
+                SlipPictureButton(slip.id)
                 SlipActionRow(
                     colors = colors,
                     expanded = expanded,
