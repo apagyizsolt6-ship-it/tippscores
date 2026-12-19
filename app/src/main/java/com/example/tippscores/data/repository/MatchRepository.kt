@@ -990,6 +990,10 @@ class MatchRepository(
                             info.leagueName
                         )
 
+                utcKickoffMillis(match.date, match.time, offsetDays)?.let {
+                    com.example.tippscores.data.local.KickoffClock.put(matchId, it)
+                }
+
                 val newHomeScore =
                     match.home
                         ?.goals
