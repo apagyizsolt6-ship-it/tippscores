@@ -531,6 +531,24 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            // Beolvasott szelvény után a megnyitott részletek bezárulnak, hogy a Szelvény fül látszódjon
+            val scanned = com.example.tippscores.ui.components.ScanSignal.saved
+            LaunchedEffect(scanned) {
+                if (scanned > com.example.tippscores.ui.components.ScanSignal.seenByApp) {
+                    com.example.tippscores.ui.components.ScanSignal.seenByApp = scanned
+                    if (selectedMatchId != null) viewModel.clearMatchDetails()
+                    selectedMatchId = null
+                    calendarMatch = null
+                    selectedTeamName = null
+                    selectedCoachId = null
+                    selectedPlayerId = null
+                    selectedLeagueId = null
+                    com.example.tippscores.ui.screens.LivePitchesRequest.open = false
+                    showTips = false
+                    showCalendar = false
+                }
+            }
+
             // A nagy tárak feldolgozása háttérszálon, még a fülek megnyitása előtt
             LaunchedEffect(Unit) {
                 com.example.tippscores.data.local.StoreWarmup.run(applicationContext)
