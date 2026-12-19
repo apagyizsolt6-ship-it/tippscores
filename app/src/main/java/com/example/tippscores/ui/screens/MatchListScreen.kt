@@ -198,6 +198,15 @@ fun MatchListScreen(
             mutableStateOf(BottomTab.ALL)
         }
 
+    // Képről beolvasott szelvény mentése után a Szelvény fül nyílik meg
+    val scanned = com.example.tippscores.ui.components.ScanSignal.saved
+    LaunchedEffect(scanned) {
+        if (scanned > com.example.tippscores.ui.components.ScanSignal.seenByList) {
+            com.example.tippscores.ui.components.ScanSignal.seenByList = scanned
+            selectedTab = BottomTab.SLIP
+        }
+    }
+
     val saveableStateHolder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
 
     // Lista-nézet állapotok: állapot-szűrő, Élő rendezés, ugrás, szorzók és kompakt nézet
