@@ -25,17 +25,31 @@ object TodayPlan {
         return h * 60 + m
     }
 
-    fun day(matches: List<Match>, mine: (Match) -> Boolean, featured: (Match) -> Boolean): Day {
+    /**
+     * Mi van még hátra. [midnight]: a megnyitott nap helyi éjfele, [now]: a mostani pillanat, [kickoff]: a pontos kezdés, ha ismert
+     * (enélkül a kiírt óra:perc a megnyitott napra értendő).
+     */
+    class Clock(private val midnight: Long, private val now: Long, private val kickoff: (String) -> Long?) {
+        fun at(m: Match): Long? = minuteOf(m.status)?.let { kickoff(m.id) ?: (midnight + it * 60_000L) }
+
+        /** Nem él, nincs vége, nem marad el, és a kezdése még nem múlt el (a mostani perc még belefér). */
+        fun isAhead(m: Match): Boolean = ListFilter.isUpcoming(m) && (at(m) ?: 0L) > now - 60_000L
+    }
+
+    /** Az időrendi lista: csak a hátralévő meccsek, a legközelebbi elöl. */
+    fun ahead(matches: List<Match>, clock: Clock): List<Match> = matches.filter(clock::isAhead).sortedBy { clock.at(it) }
+
+    fun day(matches: List<Match>, mine: (Match) -> Boolean, featured: (Match) -> Boolean, clock: Clock): Day {
         val live = matches.filter { it.isLive }.sortedWith(compareByDescending<Match> { mine(it) }.thenByDescending { featured(it) })
-        val ahead = matches.filter { ListFilter.isUpcoming(it) && minuteOf(it.status) != null }.sortedBy { minuteOf(it.status) }
+        val ahead = matches.filter { ListFilter.isUpcoming(it) && minuteOf(it.status) != null }.sortedBy { clock.at(it) }
         val own = ahead.filter(mine)
-        val rest = ahead.filterNot(mine)
+        val rest = ahead.filter { !mine(it) && clock.isAhead(it) }
         // Elöl a kiemelt bajnokságok; ha alig van ilyen, minden meccs jöhet
         val best = rest.filter(featured)
         val done = matches.filter { ListFilter.isFinished(it) && it.homeScore != null }
             .sortedWith(compareByDescending<Match> { mine(it) }.thenByDescending { featured(it) })
         return Day(
-            live.take(LIVE_SHOWN), live.size, own, (if (best.size >= 5) best else rest).take(NEXT_SHOWN), ahead.size, done.take(NEXT_SHOWN), done.size
+            live.take(LIVE_SHOWN), live.size, own, (if (best.size >= 5) best else rest).take(NEXT_SHOWN), own.size + rest.size, done.take(NEXT_SHOWN), done.size
         )
     }
 
