@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Az app ikonjának hosszú nyomására megjelenő menü. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="scan_camera"
+        android:enabled="true"
+        android:icon="@drawable/ic_scan_shortcut"
+        android:shortcutShortLabel="@string/scan_short_camera"
+        android:shortcutLongLabel="@string/scan_long_camera">
+        <intent
+            android:action="com.example.tippscores.SCAN_CAMERA"
+            android:targetPackage="com.example.tippscores"
+            android:targetClass="com.example.tippscores.ScanSlipActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="scan_gallery"
+        android:enabled="true"
+        android:icon="@drawable/ic_scan_shortcut"
+        android:shortcutShortLabel="@string/scan_short_gallery"
+        android:shortcutLongLabel="@string/scan_long_gallery">
+        <intent
+            android:action="com.example.tippscores.SCAN_GALLERY"
+            android:targetPackage="com.example.tippscores"
+            android:targetClass="com.example.tippscores.ScanSlipActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="scan_check"
+        android:enabled="true"
+        android:icon="@drawable/ic_scan_shortcut"
+        android:shortcutShortLabel="@string/scan_short_check"
+        android:shortcutLongLabel="@string/scan_long_check">
+        <intent
+            android:action="com.example.tippscores.SCAN_CHECK"
+            android:targetPackage="com.example.tippscores"
+            android:targetClass="com.example.tippscores.ScanSlipActivity" />
+    </shortcut>
+</shortcuts>
