@@ -22,33 +22,39 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** Egy beolvasott szelvény. [shown]: amiről az adatok leolvashatók (a helyek ezen értendők), [original]: a felhasználó képe. */
-class Scan(val shown: Bitmap?, val original: Bitmap?, val slip: ReadSlip, val pages: Int = 1)
+class Scan(val shown: Bitmap?, val original: Bitmap?, val slip: ReadSlip, val pages: Int = 1, val lines: List<OcrLine> = emptyList())
 
 /** A képek előkészítése: rossz fotó kijavítása, hosszú szelvény darabjainak összeillesztése. */
 object SlipPictures {
+    /** Az utoljára olvasott képek sorai; ha nem lett belőlük szelvény, ez kerül a jelentésbe. */
+    @Volatile var last: List<OcrLine> = emptyList()
+        private set
 
     /** A képekből a szelvények; több kép lehet egy hosszú szelvény vagy több külön szelvény is. Üres lista: nincs rajtuk szelvény. */
     suspend fun read(context: Context, uris: List<Uri>, onPicture: (Bitmap, Int) -> Unit): List<Scan> = withContext(Dispatchers.Default) {
+        last = emptyList()
         val pages = uris.mapIndexed { i, u ->
             val picture = SlipScanner.load(context, u)
             onPicture(picture, i)
-            one(picture, uris.size > 1)
+            one(picture, uris.size > 1).also { last = last + it.lines }
         }.filter { it.slip.legs.isNotEmpty() || it.slip.odd != null }
-        val all = if (pages.size <= 1) pages else SlipRepair.groups(pages.map { it.slip }).map { g -> if (g.size == 1) pages[g[0]].let { Scan(it.shown, it.original, SlipRepair.fill(it.slip)) } else stitch(g.map { pages[it] }) }
-        all.filter { it.slip.legs.isNotEmpty() }.map { Scan(it.shown, it.original, ScanLearn.tips(context, it.slip), it.pages) }
+        val all = if (pages.size <= 1) pages else SlipRepair.groups(pages.map { it.slip }).map { g -> if (g.size == 1) pages[g[0]].let { Scan(it.shown, it.original, SlipRepair.fill(it.slip), 1, it.lines) } else stitch(g.map { pages[it] }) }
+        all.filter { it.slip.legs.isNotEmpty() }.map { Scan(it.shown, it.original, ScanLearn.tips(context, it.slip), it.pages, it.lines) }
     }
 
     private suspend fun one(picture: Bitmap, part: Boolean): Scan {
         val lines = SlipScanner.lines(picture)
-        var best = Scan(picture, picture, SlipReader.read(lines, part))
+        var best = Scan(picture, picture, SlipReader.read(lines, part), 1, lines)
         if (best.slip.legs.isNotEmpty() && (SlipRepair.perfect(best.slip) || (part && PixelFix.tilt(lines) == 0f))) return best
         suspend fun attempt(make: () -> Bitmap?) {
             try {
                 val p = make() ?: return
-                val s = SlipReader.read(SlipScanner.lines(p), part)
+                val text = SlipScanner.lines(p)
+                val s = SlipReader.read(text, part)
                 if (s.legs.isEmpty()) return
                 val old = best
-                best = if (old.slip.legs.isEmpty()) Scan(p, picture, s) else Scan(if (SlipRepair.score(s) > SlipRepair.score(old.slip)) p else old.shown, picture, SlipRepair.better(old.slip, s))
+                val won = old.slip.legs.isEmpty() || SlipRepair.score(s) > SlipRepair.score(old.slip)
+                best = Scan(if (won) p else old.shown, picture, if (old.slip.legs.isEmpty()) s else SlipRepair.better(old.slip, s), 1, if (won) text else old.lines)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
@@ -115,6 +121,6 @@ object SlipPictures {
             val k = width / s.shown!!.width.toFloat()
             s.slip.copy(legs = s.slip.legs.map { it.copy(top = (it.top * k).toInt(), bottom = (it.bottom * k).toInt()) })
         }
-        return Scan(out, out, SlipRepair.join(slips, tops), list.size)
+        return Scan(out, out, SlipRepair.join(slips, tops), list.size, list.flatMap { it.lines })
     }
 }
