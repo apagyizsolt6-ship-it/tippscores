@@ -91,4 +91,17 @@ class LiveCountsTest {
         )
         assertEquals("Fogadáskészítő (gól)", MarketBalance.categoryOf(leg(BetMarkets.BUILDER, "Hazai" + BetMarkets.PART_SEP + "Igen")))
     }
+
+    @org.junit.Test
+    fun aMeccsLapjanakSzamaiASzelvenyenIsMegvannak() {
+        fun row(label: String, h: String, a: String) = com.example.tippscores.data.model.MatchStatistic(label, h, a)
+        val f = LiveCounts.withCounts(null, listOf(row("Lesek", "0", "1"), row("Szabálytalanságok", "2", "–")))
+        org.junit.Assert.assertEquals(mapOf("Les" to "0-1", "Szabálytalanság" to "2-0"), f!!.counts)
+        // Az élő pálya adata nem számít teljes lekérésnek
+        val rec = MatchStatRecord("teszt-1", "", "", "", "")
+        LiveCountsCache.put("teszt-1", rec)
+        org.junit.Assert.assertNull(LiveCountsCache.fullAgeMs("teszt-1"))
+        LiveCountsCache.put("teszt-1", rec, whole = true)
+        org.junit.Assert.assertNotNull(LiveCountsCache.fullAgeMs("teszt-1"))
+    }
 }

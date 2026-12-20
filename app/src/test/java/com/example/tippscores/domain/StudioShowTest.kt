@@ -67,6 +67,39 @@ class StudioShowTest {
         assertEquals("Mind bejött!", all.title)
     }
 
+    /** A 2026. 12. 20-i szelvény a 23. percben: a meccs lapján 2 les és 2 szabálytalanság volt, a szelvényen „nincs élő adat”. */
+    @Test
+    fun foulsAndOffsidesFollowTheMatchPage() {
+        fun rec(fouls: String, off: String) = MatchStatRecord(
+            matchId = "1", homeId = "", homeName = "", awayId = "", awayName = "", homeCorners = 2, awayCorners = 1, homeYellow = 0, awayYellow = 1, homeRed = 0, awayRed = 0,
+            facts = MatchFacts(counts = mapOf("Szabálytalanság" to fouls, "Les" to off))
+        )
+        // Az élő pálya csak szögletet és lapot ad: a többi szám nem veszhet el
+        val pitch = rec("9-9", "9-9").copy(facts = null, homeCorners = 3)
+        val merged = LivePitch.merge(pitch, rec("2-0", "1-1"))!!
+        assertEquals(3, merged.homeCorners)
+        assertEquals("1-1", merged.facts!!.counts!!["Les"])
+
+        val off = leg("1", BetMarkets.PART_SINGLE, "Les: Több mint 3,5")
+        val foul = leg("2", BetMarkets.PART_SINGLE, "Szabálytalanság: Több mint 21,5")
+        val slip = Slip("s", 0L, 1000, listOf(off, foul))
+        val ms = listOf(match("1", 1, 0, "24'", true), match("2", 0, 2, "23'", true))
+        val chances = listOf(off to 24, foul to 23).map { (l, min) -> BetMarkets.liveProbability(l.outcome, 1, 0, 1.0, 1.0, merged, min) }
+        val s = SlipStage.of(slip, ms.associateBy { it.id }, chances, listOf(null, null)) { merged }
+        assertEquals("2, még 2 kell", s.legs[0].tracks.single().status)
+        assertEquals("Les több mint 3,5", s.legs[0].tracks.single().label)
+        assertEquals("2, még 20 kell", s.legs[1].tracks.single().status)
+        assertTrue(s.legs[1].note!!, s.legs[1].note!!.startsWith("Ebben az ütemben a végére kb. 8, esély "))
+        assertTrue("les ${chances[0]}", chances[0]!! in 0.6..0.95)
+        assertTrue("szabálytalanság ${chances[1]}", chances[1]!! in 0.0..0.2)
+        val won = SlipStage.of(slip, ms.associateBy { it.id }, chances, listOf(null, null)) { rec("2-0", "3-1") }
+        assertEquals(SlipStage.State.WON, won.legs[0].state)
+        assertEquals("Már csak 1 kell", won.title)
+        println("eselyek $chances")
+        // Adat nélkül kimondja, hogy az esély régi
+        assertTrue(SlipStage.of(slip, ms.associateBy { it.id }, chances, listOf(null, null)) { null }.legs[0].note!!.startsWith("Feladáskor az esély"))
+    }
+
     private fun finalFrame() = PitchFrame(
         clock = "90:00", homeGoals = 2, awayGoals = 1, phase = PitchPhase.PAUSE, homeSide = null, title = "Vége",
         homeColor = 1, awayColor = 2, finished = true, events = listOf(
