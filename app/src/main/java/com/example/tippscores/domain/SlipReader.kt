@@ -15,14 +15,14 @@ class OcrLine(
 data class ReadTip(val raw: String, val part: String?)
 
 /** Egy meccs a szelvényről. [day]: „2026-12-19” vagy null, [minute]: a kezdés perce a napon belül, [top]/[bottom]: a helye a képen. */
-class ReadLeg(
+data class ReadLeg(
     val home: String, val away: String, val day: String?, val minute: Int?, val odd: Double?, val tips: List<ReadTip>, val top: Int, val bottom: Int,
     /** A csapatnevek más lehetséges kettéosztása, ha a kötőjelből nem egyértelmű („Al-Hilal-Al-Nassr”). */
     val splits: List<Pair<String, String>> = emptyList()
 )
 
 /** [odd]: a szelvényre írt eredő szorzó, [sizes]: a kombinációk méretei, [bets]: a fogadások száma, [sent]: a feladás napja és perce. */
-class ReadSlip(val legs: List<ReadLeg>, val stake: Int?, val odd: Double?, val sizes: List<Int>, val bets: Int, val pro: Boolean, val sent: Pair<String, Int>? = null)
+data class ReadSlip(val legs: List<ReadLeg>, val stake: Int?, val odd: Double?, val sizes: List<Int>, val bets: Int, val pro: Boolean, val sent: Pair<String, Int>? = null)
 
 /**
  * A TippSegéd papírszerű szelvényének és a TippmixPro szelvényének értelmezése a felismert szövegből.
@@ -127,7 +127,10 @@ object SlipReader {
 
     private fun isMarket(key: String): Boolean = key.endsWith("1felido") || key.endsWith("2felido") || MARKET_WORDS.any { near(key, it) }
 
-    fun read(lines: List<OcrLine>): ReadSlip {
+    /** [part]: hosszú szelvény egyik darabja; ilyenkor a hiányzó szorzó csak az összeillesztés után számolható ki. */
+    fun read(lines: List<OcrLine>, part: Boolean = false): ReadSlip = parse(lines).let { if (part) it else SlipRepair.fill(it) }
+
+    private fun parse(lines: List<OcrLine>): ReadSlip {
         val r = rows(lines)
         val pro = r.any { near(it.key, "oddsosszesen") || near(it.key, "tetosszesen") || near(it.key, "rendesjatekido") }
         val one = if (pro) readPro(r) else readPaper(r)
@@ -256,15 +259,7 @@ object SlipReader {
         val button = foot.firstOrNull { it.key.contains("fogadok") }?.let { amount(it.text) }
         val typed = foot.takeWhile { !near(it.key, "oddsosszesen") }.firstNotNullOfOrNull { amount(it.text.replace(Regex("\\(.*?\\)"), "").trim()) }?.takeIf { it >= 10 }
         val bets = Regex("\\((\\d{1,4})\\s*Fog", RegexOption.IGNORE_CASE).find(all)?.groupValues?.get(1)?.toIntOrNull() ?: 1
-        return ReadSlip(if (bets <= 1) fillOdd(legs, odd) else legs, button ?: typed, odd, emptyList(), bets.coerceAtLeast(1), true)
-    }
-
-    /** Ha pontosan egy meccs szorzója hiányzik, az eredő szorzóból kiszámolható. */
-    private fun fillOdd(legs: List<ReadLeg>, total: Double?): List<ReadLeg> {
-        val l = legs.singleOrNull { it.odd == null } ?: return legs
-        val v = (total ?: return legs) / legs.fold(1.0) { x, y -> x * (y.odd ?: 1.0) }
-        if (v < 1.01) return legs
-        return legs.map { if (it === l) ReadLeg(l.home, l.away, l.day, l.minute, (v * 100).roundToInt() / 100.0, l.tips, l.top, l.bottom, l.splits) else it }
+        return ReadSlip(legs, button ?: typed, odd, emptyList(), bets.coerceAtLeast(1), true)
     }
 
     /** Fogadáskészítő fejléce szorzó nélkül: kötéstiltásnál az iroda nem ír ki szorzót. */
