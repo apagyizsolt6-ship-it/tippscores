@@ -52,6 +52,7 @@ data class SlipLeg(
             }
             market == com.example.tippscores.domain.BetMarkets.BUILDER ||
                 market == com.example.tippscores.domain.BetMarkets.ASIAN ||
+                market == com.example.tippscores.domain.BetMarkets.PART_SINGLE ||
                 market == com.example.tippscores.domain.BetMarkets.DOUBLE_CHANCE ->
                 com.example.tippscores.domain.BetMarkets.describe(outcome, homeTeam, awayTeam)
             else -> outcome
@@ -373,6 +374,16 @@ class SlipStore(context: Context) {
         return ok
     }
 
+    /** A láb lezárása adat nélkül: a felhasználó mondja meg, bejött-e. Ugyanúgy visszavonható, mint a kézi végeredmény. */
+    fun setLegOutcome(id: String, matchId: String, won: Boolean) {
+        writeSlips(
+            slips().map { slip ->
+                if (slip.id != id) return@map slip
+                slip.copy(legs = slip.legs.map { if (it.matchId != matchId || it.voided) it else it.copy(won = won, score = it.score ?: "kézzel lezárva", manualResult = true) })
+            }
+        )
+    }
+
     /** A kézi végeredmény visszavonása: a láb újra „még nincs eldöntve”, és a meccs adatából értékelődik ki. */
     fun clearLegResult(id: String, matchId: String) {
         writeSlips(
@@ -415,7 +426,7 @@ class SlipStore(context: Context) {
                 // Szöglet- vagy lapszámot tartalmazó fogadáskészítő: a letöltött meccsrekord kell hozzá
                 val rec = if (com.example.tippscores.domain.BetMarkets.needsRecord(leg.market, leg.outcome)) {
                     TeamStatsStore.ensureLoaded(appContext)
-                    com.example.tippscores.domain.TeamStatPriors.recordFor(leg.matchId)
+                    com.example.tippscores.data.repository.SlipFacts.get(leg.matchId)
                 } else null
                 val settled = settledLeg(leg, home, away, rec) ?: return@map leg
                 changed = true
