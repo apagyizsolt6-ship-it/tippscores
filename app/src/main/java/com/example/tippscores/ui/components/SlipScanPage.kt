@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -48,9 +49,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.example.tippscores.data.local.AppLog
+import com.example.tippscores.data.local.ScanLearn
 import com.example.tippscores.data.local.SlipImages
+import com.example.tippscores.data.repository.Scan
+import com.example.tippscores.data.repository.SlipPictures
 import com.example.tippscores.data.repository.SlipScanner
 import com.example.tippscores.domain.ReadSlip
 import com.example.tippscores.domain.SlipReader
@@ -72,38 +77,52 @@ internal val ScanGreen = Color(0xFF1E9A63)
 
 private sealed class ScanStage {
     object Pick : ScanStage()
-    class Reading(val picture: Bitmap?, val slip: ReadSlip?) : ScanStage()
+    object Camera : ScanStage()
+    class Reading(val picture: Bitmap?, val slip: ReadSlip?, val note: String = "Olvasom a képet") : ScanStage()
     class Failed(val text: String) : ScanStage()
-    class Review(val picture: Bitmap?, val slip: ReadSlip, val result: SlipScanner.Result) : ScanStage()
+    class Review(val scan: Scan, val result: SlipScanner.Result) : ScanStage()
 }
 
-/** A beolvasás lépései: kép kiválasztása, felismerés, ellenőrzés. */
-@Composable
-internal fun SlipScanPage(uri: Uri?, text: String?, onClose: () -> Unit, onSaved: () -> Unit) {
-    val context = LocalContext.current
-    var picked by remember(uri, text) { mutableStateOf(uri) }
-    var attempt by remember { mutableStateOf(0) }
-    var stage by remember(uri, text) { mutableStateOf<ScanStage>(if (uri == null && text.isNullOrBlank()) ScanStage.Pick else ScanStage.Reading(null, null)) }
+/** Honnan jön a szelvény: képek, megosztott szöveg, vagy az élő kamerával már leolvasva. */
+private sealed class ScanInput {
+    class Pictures(val uris: List<Uri>) : ScanInput()
+    class Words(val text: String) : ScanInput()
+    class Ready(val scan: Scan) : ScanInput()
+}
 
-    LaunchedEffect(picked, text, attempt) {
-        val from = picked
-        if (from == null && text.isNullOrBlank()) return@LaunchedEffect
-        stage = ScanStage.Reading(null, null)
+/** A beolvasás lépései: kép kiválasztása vagy kamera, felismerés, ellenőrzés. Több szelvénynél egymás után. */
+@Composable
+internal fun SlipScanPage(uris: List<Uri>, text: String?, onClose: () -> Unit, onSaved: () -> Unit) {
+    val context = LocalContext.current
+    var input by remember(uris, text) { mutableStateOf(if (uris.isNotEmpty()) ScanInput.Pictures(uris) else if (!text.isNullOrBlank()) ScanInput.Words(text) else null) }
+    var scans by remember(input) { mutableStateOf<List<Scan>?>(null) }
+    var at by remember(input) { mutableStateOf(0) }
+    var attempt by remember { mutableStateOf(0) }
+    var stage by remember(uris, text) { mutableStateOf<ScanStage>(if (input == null) ScanStage.Pick else ScanStage.Reading(null, null)) }
+
+    LaunchedEffect(input, at, attempt) {
+        val from = input ?: return@LaunchedEffect
+        if (scans == null) stage = ScanStage.Reading(null, null)
         stage = try {
-            val picture = from?.let { SlipScanner.load(context, it) }
-            stage = ScanStage.Reading(picture, null)
-            val lines = if (picture != null) SlipScanner.lines(picture) else SlipScanner.linesOf(text.orEmpty())
-            val slip = withContext(Dispatchers.Default) { SlipReader.read(lines) }
-            if (slip.legs.isEmpty()) ScanStage.Failed(
-                if (from == null) "A megosztott szövegben nem találtam szelvényt. Ha csak linket kaptam, készíts képernyőképet a szelvényről, és azt oszd meg."
+            val all = scans ?: when (from) {
+                is ScanInput.Pictures -> SlipPictures.read(context, from.uris) { p, i ->
+                    stage = ScanStage.Reading(p, null, if (from.uris.size > 1) "Olvasom a(z) ${i + 1}. képet, összesen ${from.uris.size}" else "Olvasom a képet")
+                }
+                is ScanInput.Words -> listOf(Scan(null, null, withContext(Dispatchers.Default) { ScanLearn.tips(context, SlipReader.read(SlipScanner.linesOf(from.text))) })).filter { it.slip.legs.isNotEmpty() }
+                is ScanInput.Ready -> listOf(from.scan)
+            }
+            scans = all
+            val scan = all.getOrNull(at)
+            if (scan == null) ScanStage.Failed(
+                if (from is ScanInput.Words) "A megosztott szövegben nem találtam szelvényt. Ha csak linket kaptam, készíts képernyőképet a szelvényről, és azt oszd meg."
                 else "Ezen a képen nem találtam szelvényt. A TippSegéd megosztott szelvényét, a TippmixPro szelvény oldaláról készült képet és a Tippmix papírszelvényt ismerem. Papírnál simítsd ki, és az egész szelvény legyen a képen."
             ) else {
-                stage = ScanStage.Reading(picture, slip)
+                stage = ScanStage.Reading(scan.shown, scan.slip)
                 val started = System.currentTimeMillis()
-                val result = SlipScanner.match(context, slip.legs)
+                val result = SlipScanner.match(context, scan.slip.legs)
                 // Legalább egy pillanatig látszódjon, mit ismert fel a képen
-                if (picture != null) delay((900L - (System.currentTimeMillis() - started)).coerceAtLeast(0L))
-                ScanStage.Review(picture, slip, result)
+                if (scan.shown != null) delay((900L - (System.currentTimeMillis() - started)).coerceAtLeast(0L))
+                ScanStage.Review(scan, result)
             }
         } catch (e: CancellationException) {
             throw e
@@ -113,13 +132,22 @@ internal fun SlipScanPage(uri: Uri?, text: String?, onClose: () -> Unit, onSaved
         }
     }
 
+    fun start(i: ScanInput) {
+        input = i
+        attempt++
+    }
+
     val tone = PageTone.now()
     Column(modifier = Modifier.fillMaxSize().background(PageTone.NIGHT).statusBarsPadding().background(tone.page).navigationBarsPadding()) {
         when (val s = stage) {
-            is ScanStage.Pick -> PickView(null, tone, onClose) { picked = it; attempt++ }
-            is ScanStage.Failed -> PickView(s.text, tone, onClose) { picked = it; attempt++ }
-            is ScanStage.Reading -> ReadingView(s.picture, s.slip, onClose)
-            is ScanStage.Review -> ScanReview(s.picture, s.slip, s.result, tone, onClose, onRetry = { attempt++ }, onSaved = onSaved)
+            is ScanStage.Pick -> PickView(null, tone, onClose, onLive = { stage = ScanStage.Camera }) { start(ScanInput.Pictures(it)) }
+            is ScanStage.Failed -> PickView(s.text, tone, onClose, onLive = { stage = ScanStage.Camera }) { start(ScanInput.Pictures(it)) }
+            is ScanStage.Camera -> SlipCamera(onClose = { stage = ScanStage.Pick }, onFailed = { stage = ScanStage.Failed("Az élő kamera nem indult el ezen a telefonon. Készíts inkább fotót a szelvényről.") }) { start(ScanInput.Ready(it)) }
+            is ScanStage.Reading -> ReadingView(s.picture, s.slip, s.note, onClose)
+            is ScanStage.Review -> {
+                val count = scans?.size ?: 1
+                ScanReview(s.scan, s.result, if (count > 1) "${at + 1}. szelvény, összesen $count" else null, tone, onClose, onRetry = { attempt++ }) { if (at + 1 < count) at++ else onSaved() }
+            }
         }
     }
 }
@@ -146,30 +174,66 @@ internal fun ScanButton(text: String, back: Color, ink: Color, modifier: Modifie
 // ================================================================ kép kiválasztása
 
 @Composable
-private fun PickView(problem: String?, tone: PageTone, onClose: () -> Unit, onPicked: (Uri) -> Unit) {
+private fun PickView(problem: String?, tone: PageTone, onClose: () -> Unit, onLive: () -> Unit, onPicked: (List<Uri>) -> Unit) {
     val context = LocalContext.current
     val photo = remember { photoTarget(context) }
-    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { if (it != null) onPicked(it) }
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) onPicked(photo) }
     var note by remember { mutableStateOf<String?>(null) }
-    ScanHeader("Szelvény beolvasása", "TippSegéd, TippmixPro vagy papírszelvény képéről", onClose)
-    Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+    var wantLive by remember { mutableStateOf(true) }
+    var learned by remember { mutableStateOf(ScanLearn.all(context)) }
+    var showLearned by remember { mutableStateOf(false) }
+    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { if (it.isNotEmpty()) onPicked(it.take(10)) }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) onPicked(listOf(photo)) }
+    fun open(live: Boolean) {
+        if (live) onLive() else try { camera.launch(photo) } catch (_: Exception) { note = "Ezen a telefonon nem nyitható meg a kamera." }
+    }
+    val allow = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) open(wantLive) else note = "A kamerához engedély kell. Ha nem kérdez rá többet, a telefon beállításaiban, az app engedélyeinél kapcsolhatod be."
+    }
+    // A kameraengedély nélkül a fotózás sem indítható, mert az app a listájában feltünteti a kamerát
+    fun ask(live: Boolean) {
+        wantLive = live
+        if (ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) open(live) else allow.launch(android.Manifest.permission.CAMERA)
+    }
+    ScanHeader("Szelvény beolvasása", "TippSegéd, TippmixPro vagy papírszelvény", onClose)
+    Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
         if (problem != null) Text(
             problem, modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp).clip(RoundedCornerShape(8.dp)).background(tone.box).padding(14.dp), color = tone.ink, fontSize = 16.sp, lineHeight = 22.sp
         )
-        ScanButton("Kép a galériából", PageTone.GOLD, PageTone.NIGHT) {
+        ScanButton("Élő kamera", PageTone.GOLD, PageTone.NIGHT) { ask(true) }
+        Spacer(Modifier.height(10.dp))
+        ScanButton("Képek a galériából", tone.pick, tone.onPick) {
             try { gallery.launch("image/*") } catch (_: Exception) { note = "Ezen a telefonon nem nyitható meg a galéria." }
         }
         Spacer(Modifier.height(10.dp))
-        ScanButton("Fotó készítése", tone.pick, tone.onPick) {
-            try { camera.launch(photo) } catch (_: Exception) { note = "Ezen a telefonon nem nyitható meg a kamera." }
-        }
-        note?.let { Text(it, modifier = Modifier.padding(top = 12.dp), color = tone.ink, fontSize = 15.sp) }
+        ScanButton("Fotó készítése", tone.line, tone.ink) { ask(false) }
+        note?.let { Text(it, modifier = Modifier.padding(top = 12.dp), color = tone.ink, fontSize = 15.sp, lineHeight = 21.sp) }
         Text(
-            "Gyorsabb út: a másik appban a szelvény képének megosztásánál válaszd a TippScores-t. A TippmixProban készíts képernyőképet a szelvényről, és azt oszd meg.",
+            "Hosszú szelvénynél több képet is kijelölhetsz egyszerre, összeillesztem őket. Több különböző szelvényt is, azokat egymás után mutatom.",
             modifier = Modifier.padding(top = 18.dp), color = tone.soft, fontSize = 15.sp, lineHeight = 21.sp
         )
+        Text(
+            "Másik appból is jöhet: a szelvény képének megosztásánál válaszd a TippScores-t. A TippmixProban készíts képernyőképet, és azt oszd meg.",
+            modifier = Modifier.padding(top = 8.dp), color = tone.soft, fontSize = 15.sp, lineHeight = 21.sp
+        )
         Text("A szöveget a telefon ismeri fel, a kép nem megy fel sehová.", modifier = Modifier.padding(top = 8.dp), color = tone.soft, fontSize = 15.sp, lineHeight = 21.sp)
+        if (learned.isNotEmpty()) ScanButton("Amit megtanultam tőled: ${learned.size}", tone.box, tone.ink, Modifier.padding(top = 18.dp)) { showLearned = true }
+    }
+    if (showLearned) Dialog(onDismissRequest = { showLearned = false }) {
+        Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(tone.page).padding(16.dp)) {
+            Text("Amit megtanultam tőled", color = tone.ink, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
+            Text("Ha valamelyik rossz, töröld, és legközelebb újra rákérdezek.", modifier = Modifier.padding(top = 3.dp, bottom = 8.dp), color = tone.soft, fontSize = 15.sp, lineHeight = 20.sp)
+            Column(modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                learned.forEach { i ->
+                    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(i.means, color = tone.ink, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)
+                            Text("A szelvényen: " + i.read, color = tone.soft, fontSize = 14.sp, lineHeight = 18.sp)
+                        }
+                        Text("Törlés", modifier = Modifier.clickable { ScanLearn.forget(context, i.key); learned = ScanLearn.all(context); if (learned.isEmpty()) showLearned = false }.padding(12.dp), color = tone.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -181,8 +245,8 @@ private fun photoTarget(context: Context): Uri {
 // ================================================================ felismerés
 
 @Composable
-private fun ReadingView(picture: Bitmap?, slip: ReadSlip?, onClose: () -> Unit) {
-    ScanHeader("Szelvény beolvasása", if (slip == null) "Olvasom a képet" else "${slip.legs.size} meccs megvan, " + (if (slip.legs.any { l -> l.day?.let { SlipScanner.offsetOf(it) }?.let { it < -7 } == true }) "keresem a régi eredményeket" else "keresem a meccslistában"), onClose)
+private fun ReadingView(picture: Bitmap?, slip: ReadSlip?, note: String, onClose: () -> Unit) {
+    ScanHeader("Szelvény beolvasása", if (slip == null) note else "${slip.legs.size} meccs megvan, " + (if (slip.legs.any { l -> l.day?.let { SlipScanner.offsetOf(it) }?.let { it < -7 } == true }) "keresem a régi eredményeket" else "keresem a meccslistában"), onClose)
     LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(6.dp), color = PageTone.GOLD, trackColor = Color(0xFF1F4A39))
     Column(
         modifier = Modifier.fillMaxSize().background(Color(0xFF20302A)).verticalScroll(rememberScrollState()).padding(horizontal = 40.dp, vertical = 18.dp)
@@ -225,8 +289,8 @@ internal fun ScanEntry() {
             listOf(0.32f to 0.78f, 0.5f to 0.78f, 0.68f to 0.6f).forEach { (y, x) -> drawLine(PageTone.NIGHT, Offset(w * 0.22f, w * y), Offset(w * x, w * y), pen) }
         }
         Column(modifier = Modifier.padding(start = 14.dp)) {
-            Text("Szelvény beolvasása képről", color = PageTone.NIGHT, fontSize = 17.sp, lineHeight = 20.sp, fontWeight = FontWeight.ExtraBold)
-            Text("TippSegéd, TippmixPro vagy papír, régi is", color = PageTone.NIGHT, fontSize = 13.sp)
+            Text("Szelvény beolvasása", color = PageTone.NIGHT, fontSize = 17.sp, lineHeight = 20.sp, fontWeight = FontWeight.ExtraBold)
+            Text("Élő kamerával vagy képről, régi is", color = PageTone.NIGHT, fontSize = 13.sp)
         }
     }
 }
