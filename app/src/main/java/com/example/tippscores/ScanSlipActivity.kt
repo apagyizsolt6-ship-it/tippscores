@@ -21,7 +21,7 @@ import com.example.tippscores.ui.theme.TippScoresTheme
 
 /** Másik appból megosztott szelvény (kép vagy szöveg) fogadása, illetve a Szelvény fülről indított beolvasás. */
 class ScanSlipActivity : ComponentActivity() {
-    private var source by mutableStateOf<Pair<Uri?, String?>>(null to null)
+    private var source by mutableStateOf<Pair<List<Uri>, String?>>(emptyList<Uri>() to null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -56,10 +56,15 @@ class ScanSlipActivity : ComponentActivity() {
         source = read(intent)
     }
 
-    private fun read(i: Intent?): Pair<Uri?, String?> {
-        if (i?.action != Intent.ACTION_SEND) return null to null
+    private fun read(i: Intent?): Pair<List<Uri>, String?> {
+        if (i?.action == Intent.ACTION_SEND_MULTIPLE) {
+            @Suppress("DEPRECATION")
+            val all = i.getParcelableArrayListExtra<android.os.Parcelable>(Intent.EXTRA_STREAM).orEmpty().filterIsInstance<Uri>()
+            return all.take(10) to null
+        }
+        if (i?.action != Intent.ACTION_SEND) return emptyList<Uri>() to null
         @Suppress("DEPRECATION")
         val uri = i.getParcelableExtra<android.os.Parcelable>(Intent.EXTRA_STREAM) as? Uri
-        return uri to (if (uri == null) i.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString() else null)
+        return listOfNotNull(uri) to (if (uri == null) i.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString() else null)
     }
 }
