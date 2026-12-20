@@ -15,6 +15,7 @@ class LiveScan {
     private val stakes = HashMap<Int, Int>()
     private val totals = HashMap<Double, Int>()
     private val bets = HashMap<Int, Int>()
+    private val counts = HashMap<Int, Int>()
     private var last: ReadSlip? = null
     private var best: ReadSlip? = null
     private var lastNew = 0
@@ -25,7 +26,9 @@ class LiveScan {
     val found: Int get() = solid().size
 
     /** Egy képkocka leolvasása. Igaz, ha eddig ez a legjobb: ezt a képet érdemes megőrizni. */
-    fun add(s: ReadSlip): Boolean {
+    fun add(read: ReadSlip): Boolean {
+        // A félig látszó, név nélküli meccs a következő képkockán úgyis teljes lesz
+        val s = read.copy(legs = read.legs.filter { it.home.isNotBlank() })
         if (s.legs.isEmpty()) return false
         frames++
         s.legs.forEach { l ->
@@ -37,6 +40,7 @@ class LiveScan {
         }
         s.stake?.let { stakes[it] = (stakes[it] ?: 0) + 1 }
         s.odd?.let { totals[it] = (totals[it] ?: 0) + 1 }
+        s.count?.let { counts[it] = (counts[it] ?: 0) + 1 }
         bets[s.bets] = (bets[s.bets] ?: 0) + 1
         last = s
         val b = best
@@ -59,13 +63,14 @@ class LiveScan {
             val at = b.legs.firstOrNull { SlipRepair.same(it, e.leg) }
             b.legs.indexOf(at) to (at ?: e.leg.copy(top = 0, bottom = 0)).copy(odd = top(e.odds), tips = tips(e), day = e.leg.day ?: at?.day, minute = e.leg.minute ?: at?.minute)
         }.sortedBy { if (it.first < 0) 999 else it.first }.map { it.second }
-        return SlipRepair.fill(b.copy(legs = legs, stake = top(stakes), odd = top(totals), bets = top(bets) ?: 1))
+        return SlipRepair.fill(b.copy(legs = legs, stake = top(stakes), odd = top(totals), bets = top(bets) ?: 1, count = top(counts)))
     }
 
     val ready: Boolean get() {
         val legs = solid()
         if (frames < 3 || legs.isEmpty() || frames - lastNew < 2) return false
         val s = slip() ?: return false
+        if (s.missing > 0 && frames < 24) return false
         val calm = legs.all { e -> (e.odds.values.maxOrNull() ?: 0) >= 2 && tips(e).let { t -> t.isNotEmpty() && t.all { it.part != null } } }
         val sum = s.odd?.takeIf { s.bets <= 1 && s.legs.all { l -> l.odd != null } }?.let { SlipReader.oddsAgree(s.legs.map { l -> l.odd!! }, it) }
         return if (sum == true) calm && s.stake != null || frames >= 8 else if (sum == null) calm && frames >= 8 || frames >= 16 else frames >= 16

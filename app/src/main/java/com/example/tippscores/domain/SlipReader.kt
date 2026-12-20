@@ -21,8 +21,16 @@ data class ReadLeg(
     val splits: List<Pair<String, String>> = emptyList()
 )
 
-/** [odd]: a szelvényre írt eredő szorzó, [sizes]: a kombinációk méretei, [bets]: a fogadások száma, [sent]: a feladás napja és perce. */
-data class ReadSlip(val legs: List<ReadLeg>, val stake: Int?, val odd: Double?, val sizes: List<Int>, val bets: Int, val pro: Boolean, val sent: Pair<String, Int>? = null)
+/**
+ * [odd]: a szelvényre írt eredő szorzó, [sizes]: a kombinációk méretei, [bets]: a fogadások száma, [sent]: a feladás napja és perce,
+ * [count]: ennyi tételt ír a szelvény fejléce („SZELVÉNY 4”), ha látszik.
+ */
+data class ReadSlip(
+    val legs: List<ReadLeg>, val stake: Int?, val odd: Double?, val sizes: List<Int>, val bets: Int, val pro: Boolean, val sent: Pair<String, Int>? = null, val count: Int? = null
+) {
+    /** Ennyi meccs biztosan kimaradt a leolvasásból. */
+    val missing: Int get() = ((count ?: 0) - legs.sumOf { maxOf(1, it.tips.size) }).coerceAtLeast(0)
+}
 
 /**
  * A TippSegéd papírszerű szelvényének és a TippmixPro szelvényének értelmezése a felismert szövegből.
@@ -236,22 +244,22 @@ object SlipReader {
 
     private fun readPro(rows: List<Row>): ReadSlip {
         // „A szelvényen szereplő egyes kimenetelek között kötéstiltás van.”
-        val r = rows.filterNot { near(it.key, "kozottkotestiltas", 3) }
+        val r = rows.filterNot { near(it.key, "kozottkotestiltas", 3) }.map(::oddFixed)
         val end = r.indexOfFirst { near(it.key, "tetosszesen") || near(it.key, "oddsosszesen") || near(it.key, "maxnyeremeny") }.let { if (it < 0) r.size else it }
-        val starts = (0 until end).filter { i -> bareHead(r[i]) || ODD_END.matchEntire(r[i].text)?.let { m -> m.groupValues[1].any { it.isLetterOrDigit() } && (number(m.groupValues[2]) ?: 0.0) >= 1.01 && !(isMarket(r[i].key) && !near(r[i].key, "fogadaskeszito")) } == true }
+        val starts = (0 until end).filter { i -> bareHead(r[i]) || ODD_END.matchEntire(r[i].text)?.let { m -> m.groupValues[1].any { it.isLetterOrDigit() } && (number(m.groupValues[2]) ?: 0.0) >= 1.01 && !ownNumber(r[i], m.groupValues[1]) && !(isMarket(r[i].key) && !near(r[i].key, "fogadaskeszito")) } == true }
+            .let { known -> (known + lostHeads(r, known, end)).sorted() }
         val legs = starts.mapIndexedNotNull { n, i ->
             val stop = starts.getOrNull(n + 1) ?: end
             val body = (i + 1 until stop).map { r[it] }
             if (bareHead(r[i])) return@mapIndexedNotNull builder(r[i], body, null)
-            val m = ODD_END.matchEntire(r[i].text)!!
-            if (near(r[i].key, "fogadaskeszito")) return@mapIndexedNotNull builder(r[i], body, number(m.groupValues[2]))
-            val at = body.indexOfLast { pair(clean(it.text)) != null && !isMarket(it.key) }
-            if (at < 0) return@mapIndexedNotNull null
-            val p = pair(clean(body[at].text))!!
+            val m = ODD_END.matchEntire(r[i].text)?.takeIf { !ownNumber(r[i], it.groupValues[1]) }
+            if (m != null && near(r[i].key, "fogadaskeszito")) return@mapIndexedNotNull builder(r[i], body, number(m.groupValues[2]))
+            val (at, names) = namesIn(body) ?: return@mapIndexedNotNull null
+            val p = names.first()
             val market = body.take(at).joinToString(" ") { clean(it.text) }
-            val outcome = clean(m.groupValues[1])
+            val outcome = clean(m?.groupValues?.get(1) ?: r[i].text)
             val tips = tips(market, outcome, p.first, p.second)
-            ReadLeg(p.first, p.second, null, null, number(m.groupValues[2]), tips, r[i].top, body[at].bottom)
+            ReadLeg(p.first, p.second, null, null, m?.groupValues?.get(2)?.let(::number), tips, r[i].top, body[minOf(at, body.size - 1)].bottom, names.drop(1))
         }
         val foot = r.drop(end)
         val all = foot.joinToString(" ") { it.text }
@@ -259,7 +267,65 @@ object SlipReader {
         val button = foot.firstOrNull { it.key.contains("fogadok") }?.let { amount(it.text) }
         val typed = foot.takeWhile { !near(it.key, "oddsosszesen") }.firstNotNullOfOrNull { amount(it.text.replace(Regex("\\(.*?\\)"), "").trim()) }?.takeIf { it >= 10 }
         val bets = Regex("\\((\\d{1,4})\\s*Fog", RegexOption.IGNORE_CASE).find(all)?.groupValues?.get(1)?.toIntOrNull() ?: 1
-        return ReadSlip(legs, button ?: typed, odd, emptyList(), bets.coerceAtLeast(1), true)
+        val count = r.take(starts.firstOrNull() ?: 0).firstNotNullOfOrNull { COUNT.find(it.key)?.groupValues?.get(1)?.toIntOrNull() }?.takeIf { it in 1..40 }
+        return ReadSlip(legs, button ?: typed, odd, emptyList(), bets.coerceAtLeast(1), true, null, count)
+    }
+
+    private val COUNT = Regex("szelveny(\\d{1,2})(?!\\d)")
+    private val GLUED = Regex("^(\\d{1,3})\\s?[.,]\\s?([\\dOo]{2})\\D{0,3}$")
+    private val BARE = Regex("^([1-9]\\d{0,2})(\\d{2})(?:\\s?[^\\d\\s]{1,2})?$")
+    private val GLUED_END = Regex("^(.*\\S)\\s+(\\d{1,3})[.,]([\\dOo]{2})[^\\d\\s]{0,2}$")
+    private val OVER_UNDER = Regex("^\\W*(?:tobb|kevesebb)\\W{0,3}mint\\W{0,3}\\d", RegexOption.IGNORE_CASE)
+
+    /** A pipával egybeolvasott vagy tizedesvessző nélküli szorzó kijavítása a sor végén: „1,50V”, „1,5O”, „150”. */
+    private fun oddFixed(row: Row): Row {
+        if (ODD_END.matches(row.text)) return row
+        val last = row.cells.last()
+        val rest = row.cells.dropLast(1)
+        val m = if (rest.any { c -> c.text.any { it.isLetterOrDigit() } }) last.text.trim().let { GLUED.matchEntire(it) ?: BARE.matchEntire(it) } else null
+        fun cell(t: String) = OcrLine(t, last.left, last.top, last.right, last.bottom, last.slope, last.tall)
+        if (m != null) return Row(rest + cell(m.groupValues[1] + "," + m.groupValues[2].replace('O', '0').replace('o', '0')))
+        val g = GLUED_END.matchEntire(last.text.trim()) ?: return row
+        return Row(rest + cell(g.groupValues[1] + " " + g.groupValues[2] + "," + g.groupValues[3].replace('O', '0').replace('o', '0')))
+    }
+
+    /** „Több, mint 2,25”: ha a szorzó nem látszik, itt a szám a tipp része. */
+    private fun ownNumber(row: Row, before: String): Boolean = row.cells.size == 1 && before.trim().endsWith("mint", true)
+
+    /** Azok a tippek, amelyeknek a szorzóját a szövegfelismerő nem látta: kimenetel, alatta piac, és az előző meccs már véget ért. */
+    private fun lostHeads(r: List<Row>, known: List<Int>, end: Int): List<Int> {
+        val out = ArrayList<Int>()
+        for (j in 1 until end) {
+            val i = j - 1
+            if (!isMarket(r[j].key) || isMarket(r[i].key) || i in known || pair(clean(r[i].text)) != null || r[i].key.length < 2) continue
+            val from = (known.filter { it < i } + out).maxOrNull()
+            // A fogadáskészítő tippjeinek nincs külön szorzója
+            if (from != null && near(r[from].key, "fogadaskeszito")) continue
+            val line = OVER_UNDER.containsMatchIn(Normalizer.normalize(r[i].text, Normalizer.Form.NFD).replace(MARKS, ""))
+            val after = (j + 1 until end).firstOrNull { !isMarket(r[it].key) }?.let { pair(clean(r[it].text)) != null } == true
+            val closed = from != null && (from + 1 until i).any { pair(clean(r[it].text)) != null && !isMarket(r[it].key) }
+            val market = from != null && (from + 1 until i).any { isMarket(r[it].key) }
+            if (if (from == null) line || after else closed && (line || after) || market && line) out += i
+        }
+        return out
+    }
+
+    /**
+     * A meccs neve a piac alatt: hányadik sor, és a lehetséges kettéosztásai. Ha a kötőjel elveszett vagy összeolvadt, a többi
+     * lehetőséget a meccslista dönti el; ha a név egyáltalán nem látszik, üres, és a felhasználó választ meccset.
+     */
+    private fun namesIn(body: List<Row>): Pair<Int, List<Pair<String, String>>>? {
+        val at = body.indexOfLast { pair(clean(it.text)) != null && !isMarket(it.key) }
+        if (at >= 0) return at to listOf(pair(clean(body[at].text))!!)
+        val market = body.indexOfLast { near(it.key, "rendesjatekido") }.takeIf { it >= 0 } ?: body.indexOfFirst { isMarket(it.key) }
+        if (market < 0) return null
+        val k = market + 1
+        val text = body.getOrNull(k)?.let { clean(it.text) }.orEmpty()
+        if (text.count { it.isLetter() } < 5) return k to listOf("" to "")
+        val cuts = Regex("\\s+[^\\p{L}\\d\\s(]{1,2}\\s*|\\s*[-–—−~=•·_:]{1,2}\\s+|[-–—−~=•·_:]").findAll(text).map { it.range }.toList().ifEmpty { Regex("\\s+").findAll(text).map { it.range }.toList() }
+        val all = cuts.map { text.substring(0, it.first).trim() to text.substring(it.last + 1).trim() }.filter { (a, b) -> a.count { it.isLetter() } >= 2 && b.count { it.isLetter() } >= 2 }
+        // A közepéhez legközelebbi vágás a legvalószínűbb
+        return k to all.sortedBy { (a, b) -> abs(a.length - b.length) }.ifEmpty { listOf("" to "") }
     }
 
     /** Fogadáskészítő fejléce szorzó nélkül: kötéstiltásnál az iroda nem ír ki szorzót. */

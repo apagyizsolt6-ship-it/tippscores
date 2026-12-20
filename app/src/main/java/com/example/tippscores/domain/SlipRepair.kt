@@ -50,6 +50,7 @@ object SlipRepair {
     fun fill(s: ReadSlip): ReadSlip {
         val l = s.legs.singleOrNull { it.odd == null } ?: return s
         if (s.bets > 1) return s
+        if (s.missing > 0) return s
         val v = (s.odd ?: return s) / s.legs.fold(1.0) { x, y -> x * (y.odd ?: 1.0) }
         return if (v < 1.01) s else s.copy(legs = s.legs.map { if (it === l) l.copy(odd = (v * 100).roundToInt() / 100.0) else it })
     }
@@ -59,10 +60,10 @@ object SlipRepair {
         val good = l.tips.count { it.part != null }
         val text: Int = 10 + (if (l.odd != null) 3 else 0) + good * 3 - (l.tips.size - good) * 2 - (if (l.tips.isEmpty()) 4 else 0)
         text
-    } + (if (s.stake != null) 2 else 0) + (if (s.odd != null) 2 else 0) + (when (agrees(s)) { true -> 8; false -> -4; null -> 0 })
+    } + (if (s.stake != null) 2 else 0) + (if (s.odd != null) 2 else 0) + (when (agrees(s)) { true -> 8; false -> -4; null -> 0 }) - s.legs.count { it.home.isBlank() } * 5
 
     /** Minden megvan, és a számok is egyeznek: nincs értelme még egyszer elolvasni. */
-    fun perfect(s: ReadSlip): Boolean = s.legs.isNotEmpty() && s.stake != null && s.legs.all { l -> l.odd != null && l.tips.isNotEmpty() && l.tips.all { it.part != null } } && agrees(s) != false
+    fun perfect(s: ReadSlip): Boolean = s.legs.isNotEmpty() && s.missing == 0 && s.stake != null && s.legs.all { l -> l.home.isNotBlank() && l.odd != null && l.tips.isNotEmpty() && l.tips.all { it.part != null } } && agrees(s) != false
 
     /**
      * Ugyanannak a képnek két leolvasásából a jobbik, a másikból pótolva, ami hiányzik vagy amivel a szorzók kijönnek.
@@ -72,9 +73,12 @@ object SlipRepair {
         val (x, y) = if (score(b) > score(a)) b to a else a to b
         val twin = x.legs.map { l -> y.legs.firstOrNull { same(l, it) } }
         var out = x.copy(
-            stake = x.stake ?: y.stake, odd = x.odd ?: y.odd,
+            stake = x.stake ?: y.stake, odd = x.odd ?: y.odd, count = x.count ?: y.count,
             legs = x.legs.mapIndexed { i, l -> l.copy(odd = l.odd ?: twin[i]?.odd, tips = tips(l, twin[i])) }
         )
+        // Ami az egyik leolvasásból kimaradt, a másikban meglehet; a helye a képen ilyenkor nem ismert
+        val extra = y.legs.filter { l -> l.home.isNotBlank() && l.tips.isNotEmpty() && l.tips.all { it.part != null } && x.legs.none { same(it, l) } }
+        if (out.missing > 0 && extra.size <= out.missing && x.legs.none { it.home.isBlank() }) out = out.copy(legs = out.legs + extra.map { it.copy(top = 0, bottom = 0) })
         if (agrees(out) == false) {
             val other = out.legs.indices.mapNotNull { i -> twin[i]?.odd?.let { o -> out.copy(legs = out.legs.mapIndexed { k, l -> if (k == i) l.copy(odd = o) else l }) } } + listOfNotNull(y.odd?.let { out.copy(odd = it) })
             other.firstOrNull { agrees(it) == true }?.let { out = it }
@@ -113,8 +117,10 @@ object SlipRepair {
                 if (at < 0) legs += l else legs[at] = richer(legs[at], l)
             }
         }
+        // A kép szélén félbevágott, név nélküli meccs a másik képen teljes
+        legs.removeAll { l -> l.home.isBlank() && legs.any { it.home.isNotBlank() && it.tips.map { t -> t.part } == l.tips.map { t -> t.part } && (l.odd == null || it.odd == l.odd) } }
         val foot = pages.lastOrNull { it.stake != null && it.odd != null } ?: pages.lastOrNull { it.odd != null } ?: pages.last()
-        return fill(foot.copy(legs = legs, stake = foot.stake ?: pages.firstNotNullOfOrNull { it.stake }, sent = pages.firstNotNullOfOrNull { it.sent }, pro = pages.any { it.pro }, bets = pages.maxOf { it.bets }, sizes = pages.maxByOrNull { it.sizes.size }!!.sizes))
+        return fill(foot.copy(legs = legs, stake = foot.stake ?: pages.firstNotNullOfOrNull { it.stake }, sent = pages.firstNotNullOfOrNull { it.sent }, pro = pages.any { it.pro }, bets = pages.maxOf { it.bets }, sizes = pages.maxByOrNull { it.sizes.size }!!.sizes, count = pages.mapNotNull { it.count }.maxOrNull()))
     }
 
     /** A kép szélén félbevágott meccsből a teljesebb példány. */

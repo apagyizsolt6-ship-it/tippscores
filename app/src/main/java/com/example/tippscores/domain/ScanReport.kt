@@ -31,7 +31,7 @@ object ScanReport {
             appendLine("${l.home} – ${l.away}, szorzó: ${l.odd ?: "nincs"}, nap: ${l.day ?: "nincs"}, perc: ${l.minute ?: "nincs"}")
             l.tips.forEach { appendLine("  ${clean(it.raw)} => ${it.part ?: "nem értette"}") }
         }
-        slip?.let { appendLine("Eredő szorzó: ${it.odd ?: "nincs"}, fogadások: ${it.bets}, TippmixPro: ${if (it.pro) "igen" else "nem"}") }
+        slip?.let { appendLine("Eredő szorzó: ${it.odd ?: "nincs"}, fogadások: ${it.bets}, TippmixPro: ${if (it.pro) "igen" else "nem"}, tétel a fejlécben: ${it.count ?: "nem látszik"}") }
         if (fixed.isNotEmpty()) {
             appendLine()
             appendLine("A javítás után")
