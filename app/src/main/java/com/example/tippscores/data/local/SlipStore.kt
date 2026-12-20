@@ -42,6 +42,9 @@ data class SlipLeg(
             if (i <= 0) null else part.substring(i + 1).toDoubleOrNull()?.let { part.substring(0, i) to it }
         }
 
+    /** Ugyanaz a tipp: egy meccs más tippel többször is lehet a szelvényen. */
+    fun isSame(o: SlipLeg): Boolean = matchId == o.matchId && market == o.market && outcome == o.outcome
+
     /** A modell és a piac súlyozott átlaga (a modell önmagában túl magabiztos lehet). */
     val blendedProb: Double get() = 0.7 * modelProb + 0.3 * marketProb
 
@@ -379,7 +382,8 @@ class SlipStore(context: Context) {
                 if (slip.id != id) return@map slip
                 slip.copy(
                     legs = slip.legs.map { leg ->
-                        if (leg.matchId != matchId || leg.voided) return@map leg
+                        // Ugyanannak a meccsnek a másik, már lezárt tippjéhez nem nyúl
+                        if (leg.matchId != matchId || leg.voided || (leg.won != null && !leg.manualResult)) return@map leg
                         val settled = settledLeg(leg, home, away, rec) ?: return@map leg
                         ok = true
                         settled.copy(manualResult = true)
@@ -391,23 +395,23 @@ class SlipStore(context: Context) {
     }
 
     /** A láb lezárása adat nélkül: a felhasználó mondja meg, bejött-e. Ugyanúgy visszavonható, mint a kézi végeredmény. */
-    fun setLegOutcome(id: String, matchId: String, won: Boolean) {
+    fun setLegOutcome(id: String, target: SlipLeg, won: Boolean) {
         synchronized(LOCK) { writeSlips(
             slips().map { slip ->
                 if (slip.id != id) return@map slip
-                slip.copy(legs = slip.legs.map { if (it.matchId != matchId || it.voided) it else it.copy(won = won, score = it.score ?: "kézzel lezárva", manualResult = true, why = null) })
+                slip.copy(legs = slip.legs.map { if (!it.isSame(target) || it.voided) it else it.copy(won = won, score = it.score ?: "kézzel lezárva", manualResult = true, why = null) })
             }
         ) }
     }
 
     /** A kézi végeredmény visszavonása: a láb újra „még nincs eldöntve”, és a meccs adatából értékelődik ki. */
-    fun clearLegResult(id: String, matchId: String) {
+    fun clearLegResult(id: String, target: SlipLeg) {
         synchronized(LOCK) { writeSlips(
             slips().map { slip ->
                 if (slip.id != id) return@map slip
                 slip.copy(
                     legs = slip.legs.map { leg ->
-                        if (leg.matchId != matchId || !leg.manualResult) return@map leg
+                        if (!leg.isSame(target) || !leg.manualResult) return@map leg
                         leg.copy(won = null, score = null, manualResult = false, why = null)
                     }
                 )
