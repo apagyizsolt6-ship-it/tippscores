@@ -1893,11 +1893,12 @@ private fun PlacedSlipCard(
                                 if (com.example.tippscores.domain.BetMarkets.needsStats(leg.market, leg.outcome)) {
                                     val minuteNow = com.example.tippscores.domain.LiveModel.parseMinute(m.status)
                                         ?: if (m.status.contains("HT", true) || m.status.contains("Szünet", true)) 45 else null
+                                    CountTrackBars(com.example.tippscores.domain.CountTracks.of(leg.market, leg.outcome, leg.homeTeam, leg.awayTeam, liveRec, minuteNow), colors)
                                     val tempo = com.example.tippscores.domain.LiveCounts.projection(liveRec, minuteNow)
                                     val pressure = com.example.tippscores.domain.LivePressure.describe(leg.matchId, leg.homeTeam, leg.awayTeam)
                                     Text(
                                         (com.example.tippscores.domain.LiveCounts.summary(liveRec)
-                                            ?: "📐 szöglet / 🟨 lap: az élő adat betöltése folyamatban…") +
+                                            ?: if (liveRec == null) "Az élő számok betöltése folyamatban…" else "") +
                                             (tempo?.let { "\n$it" } ?: "") +
                                             (pressure?.let { "\n$it" } ?: ""),
                                         modifier = Modifier.padding(start = 24.dp, bottom = 2.dp),
