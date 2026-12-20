@@ -21,12 +21,14 @@ import com.example.tippscores.ui.theme.TippScoresTheme
 
 /** Másik appból megosztott szelvény (kép vagy szöveg) fogadása, illetve a Szelvény fülről indított beolvasás. */
 class ScanSlipActivity : ComponentActivity() {
+    private var start by mutableStateOf<String?>(null)
     private var source by mutableStateOf<Pair<List<Uri>, String?>>(emptyList<Uri>() to null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ThemeSettings.init(this)
         source = read(intent)
+        start = intent?.action
         setContent {
             val dark = when (ThemeSettings.mode) {
                 ThemeSettings.MODE_LIGHT -> false
@@ -37,7 +39,7 @@ class ScanSlipActivity : ComponentActivity() {
                 TippScoresTheme(darkMode = dark) {
                     val base = LocalDensity.current
                     CompositionLocalProvider(LocalDensity provides Density(base.density, base.fontScale * ThemeSettings.fontScale)) {
-                        SlipScanPage(source.first, source.second, onClose = { finish() }) {
+                        SlipScanPage(source.first, source.second, start, onClose = { finish() }) {
                             startActivity(
                                 Intent(this@ScanSlipActivity, MainActivity::class.java)
                                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -54,6 +56,13 @@ class ScanSlipActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         source = read(intent)
+        start = intent.action
+    }
+
+    companion object {
+        const val CAMERA = "com.example.tippscores.SCAN_CAMERA"
+        const val GALLERY = "com.example.tippscores.SCAN_GALLERY"
+        const val CHECK = "com.example.tippscores.SCAN_CHECK"
     }
 
     private fun read(i: Intent?): Pair<List<Uri>, String?> {
