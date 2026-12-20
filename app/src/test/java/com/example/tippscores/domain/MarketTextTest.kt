@@ -231,7 +231,7 @@ class MarketTextTest {
         assertEquals(listOf(GoalFact(true, 45, 2, "Bellegarde", "Wolfe"), GoalFact(false, 82, 0, "Bruno Fernandes", null, penalty = true)), f.goals)
         assertEquals(1, f.missedPenalties)
         assertEquals(listOf(CardFact(true, 81, false, "Mosquera")), f.cards)
-        assertEquals(mapOf("Szabálytalanság" to "17-12", "Szöglet1" to "3-6"), f.counts)
+        assertEquals(mapOf("Szöglet" to "4-9", "Szöglet1" to "3-6", "Szabálytalanság" to "17-12"), f.counts)
         val r = MatchStatRecord(matchId = "1", homeId = "", homeName = "", awayId = "", awayName = "", facts = f)
         assertEquals(true, BetMarkets.partWins("Szabálytalanság: Több mint 28,5", 1, 1, r))
         assertEquals(true, BetMarkets.partWins("1. gól: Hazai", 1, 1, r))
