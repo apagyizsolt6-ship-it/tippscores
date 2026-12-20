@@ -71,13 +71,13 @@ object SlipRepair {
      */
     fun better(a: ReadSlip, b: ReadSlip): ReadSlip {
         val (x, y) = if (score(b) > score(a)) b to a else a to b
-        val twin = x.legs.map { l -> y.legs.firstOrNull { same(l, it) } }
+        val twin = x.legs.map { l -> pick(l, y.legs) }
         var out = x.copy(
             stake = x.stake ?: y.stake, odd = x.odd ?: y.odd, count = x.count ?: y.count,
             legs = x.legs.mapIndexed { i, l -> l.copy(odd = l.odd ?: twin[i]?.odd, tips = tips(l, twin[i])) }
         )
         // Ami az egyik leolvasásból kimaradt, a másikban meglehet; a helye a képen ilyenkor nem ismert
-        val extra = y.legs.filter { l -> l.home.isNotBlank() && l.tips.isNotEmpty() && l.tips.all { it.part != null } && x.legs.none { same(it, l) } }
+        val extra = y.legs.filter { l -> l.home.isNotBlank() && l.tips.isNotEmpty() && l.tips.all { it.part != null } && x.legs.none { sameLeg(it, l) } }
         if (out.missing > 0 && extra.size <= out.missing && x.legs.none { it.home.isBlank() }) out = out.copy(legs = out.legs + extra.map { it.copy(top = 0, bottom = 0) })
         if (agrees(out) == false) {
             val other = out.legs.indices.mapNotNull { i -> twin[i]?.odd?.let { o -> out.copy(legs = out.legs.mapIndexed { k, l -> if (k == i) l.copy(odd = o) else l }) } } + listOfNotNull(y.odd?.let { out.copy(odd = it) })
@@ -95,13 +95,28 @@ object SlipRepair {
     fun same(a: ReadLeg, b: ReadLeg): Boolean = SlipReader.likeness(a.home, b.home) >= 0.75 && SlipReader.likeness(a.away, b.away) >= 0.75
 
     /**
+     * Ugyanaz a tétel-e. Egy meccs többször is szerepelhet a szelvényen, más tippel (fogadáskészítő és mellette külön a lesszám):
+     * az két külön tétel, ezért a csapatokon kívül a tippnek vagy a szorzónak is egyeznie kell.
+     */
+    fun sameLeg(a: ReadLeg, b: ReadLeg): Boolean = same(a, b) && (parts(a).isEmpty() || parts(b).isEmpty() || common(a, b) > 0 || (a.odd != null && a.odd == b.odd))
+
+    /** A [leg]-nek megfelelő tétel a másik leolvasásban; ha a meccs többször is szerepel, a leginkább egyező. */
+    fun pick(leg: ReadLeg, list: List<ReadLeg>): ReadLeg? = list.filter { sameLeg(leg, it) }.maxByOrNull { common(leg, it) * 2 + (if (leg.odd != null && leg.odd == it.odd) 1 else 0) }
+
+    /** Igaz, ha ugyanaz a tipp ugyanarra a meccsre kétszer van a listában; a más tippek ugyanarra a meccsre rendben vannak. */
+    fun <T> repeated(legs: List<Pair<T, List<String>>>): Boolean = legs.indices.any { i -> (0 until i).any { k -> legs[i].first == legs[k].first && legs[i].second.any { it in legs[k].second } } }
+
+    private fun parts(l: ReadLeg) = l.tips.mapNotNull { it.part }.toSet()
+    private fun common(a: ReadLeg, b: ReadLeg) = parts(a).intersect(parts(b)).size
+
+    /**
      * Több kép közül melyek tartoznak egy szelvényhez (a képek sorszámai). Egy szelvény: van közös meccsük, ugyanaz az eredő
      * szorzójuk, vagy az előző képen még nem látszott a szelvény alja.
      */
     fun groups(pages: List<ReadSlip>): List<List<Int>> {
         val out = ArrayList<MutableList<Int>>()
         pages.forEachIndexed { i, p ->
-            val g = out.firstOrNull { l -> l.any { k -> pages[k].legs.any { x -> p.legs.any { same(x, it) } } } }
+            val g = out.firstOrNull { l -> l.any { k -> pages[k].legs.any { x -> p.legs.any { sameLeg(x, it) } } } }
                 ?: out.lastOrNull()?.takeIf { l -> l.all { pages[it].odd == null && pages[it].stake == null } || (p.odd != null && l.any { pages[it].odd == p.odd }) }
             if (g != null) g += i else out += arrayListOf(i)
         }
@@ -113,7 +128,7 @@ object SlipRepair {
         val legs = ArrayList<ReadLeg>()
         pages.forEachIndexed { i, p ->
             p.legs.map { it.copy(top = it.top + tops[i], bottom = it.bottom + tops[i]) }.forEach { l ->
-                val at = legs.indexOfFirst { same(it, l) }
+                val at = legs.indexOf(pick(l, legs))
                 if (at < 0) legs += l else legs[at] = richer(legs[at], l)
             }
         }

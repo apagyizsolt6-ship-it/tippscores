@@ -9,6 +9,10 @@ class LiveScan {
         val odds = HashMap<Double, Int>()
         val tips = HashMap<List<ReadTip>, Int>()
         var count = 0
+
+        /** Az utolsó olvasat a tippel együtt: ugyanaz a meccs más tippel külön tétel. */
+        var last: ReadLeg = leg
+        fun now(): ReadLeg = last
     }
 
     private val seen = ArrayList<Seen>()
@@ -32,9 +36,10 @@ class LiveScan {
         if (s.legs.isEmpty()) return false
         frames++
         s.legs.forEach { l ->
-            val e = seen.firstOrNull { SlipRepair.same(it.leg, l) } ?: Seen(l).also { seen += it; lastNew = frames }
+            val e = SlipRepair.pick(l, seen.map { it.now() }).let { p -> seen.firstOrNull { it.now() === p } } ?: Seen(l).also { seen += it; lastNew = frames }
             e.count++
             l.odd?.let { e.odds[it] = (e.odds[it] ?: 0) + 1 }
+            if (l.tips.any { it.part != null }) e.last = l
             if (l.tips.isNotEmpty()) e.tips[l.tips] = (e.tips[l.tips] ?: 0) + 1
             if (e.leg.day == null && l.day != null) e.leg = l
         }
@@ -60,7 +65,7 @@ class LiveScan {
         val b = best ?: return null
         val use = solid().ifEmpty { seen }
         val legs = use.map { e ->
-            val at = b.legs.firstOrNull { SlipRepair.same(it, e.leg) }
+            val at = SlipRepair.pick(e.leg.copy(odd = top(e.odds), tips = tips(e)), b.legs)
             b.legs.indexOf(at) to (at ?: e.leg.copy(top = 0, bottom = 0)).copy(odd = top(e.odds), tips = tips(e), day = e.leg.day ?: at?.day, minute = e.leg.minute ?: at?.minute)
         }.sortedBy { if (it.first < 0) 999 else it.first }.map { it.second }
         return SlipRepair.fill(b.copy(legs = legs, stake = top(stakes), odd = top(totals), bets = top(bets) ?: 1, count = top(counts)))
