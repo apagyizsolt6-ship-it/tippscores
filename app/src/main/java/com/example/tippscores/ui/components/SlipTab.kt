@@ -1224,7 +1224,7 @@ fun SlipTab(
                         if (set) {
                             resultTarget = slip to leg
                         } else {
-                            store.clearLegResult(slip.id, leg.matchId)
+                            store.clearLegResult(slip.id, leg)
                             changed()
                         }
                     },
@@ -1528,7 +1528,7 @@ fun SlipTab(
                         if (set) {
                             resultTarget = slip to leg
                         } else {
-                            store.clearLegResult(slip.id, leg.matchId)
+                            store.clearLegResult(slip.id, leg)
                             changed()
                         }
                     },
@@ -1628,7 +1628,7 @@ fun SlipTab(
                 changed()
             },
             onOutcome = { won ->
-                store.setLegOutcome(resSlip.id, resLeg.matchId, won)
+                store.setLegOutcome(resSlip.id, resLeg, won)
                 resultTarget = null
                 changed()
             },

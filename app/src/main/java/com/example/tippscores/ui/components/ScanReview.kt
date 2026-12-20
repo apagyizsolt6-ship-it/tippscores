@@ -152,8 +152,8 @@ internal fun ColumnScope.ScanReview(scan: Scan, result: SlipScanner.Result, plac
     }
     val questions = legs.sumOf { it.problems } + (if (stake == null) 1 else 0) + (if (system && sizes == null) 1 else 0)
     var asPicture by remember(slip) { mutableStateOf(mapped && (questions > 0 || maybeLost)) }
-    // Ugyanaz a meccs kétszer nem kerülhet egy szelvényre
-    val twice = legs.mapNotNull { if (it.sure) it.match?.id else null }.let { it.size != it.distinct().size }
+    // Ugyanaz a meccs többször is lehet a szelvényen, ha más a tipp (fogadáskészítő és mellette külön a lesszám); ugyanaz a tipp kétszer nem
+    val twice = tipsTwice(legs)
     val built = remember(legs) { legs.mapIndexed { i, l -> l.build("scan-$i", result.records) } }
     val done = questions == 0 && built.all { it?.won != null }
     val saved = remember(slip) { SlipStore(context).slips() }
@@ -268,7 +268,7 @@ internal fun ColumnScope.ScanReview(scan: Scan, result: SlipScanner.Result, plac
             }
         }
         if (checks.isNotEmpty()) LineCheckCard(legs, checks, tone)
-        if (twice) Verdict(false, "Ugyanaz a meccs kétszer szerepel", "Nézd meg, melyiket találtam el rosszul, és válaszd ki a jó meccset.", tone)
+        if (twice) Verdict(false, "Ugyanaz a tipp kétszer szerepel", "Egy meccsre több különböző tipp is lehet, de ez a kettő egyforma. Nézd meg, melyiknél rossz a meccs vagy a tipp, és javítsd ki.", tone)
         if (twin != null && questions == 0) TwinCard(twin, legs.sumOf { it.tips.size }, stake!!, if (system) null else total, separate, tone) { separate = !separate }
         error?.let { Verdict(false, "A mentés nem sikerült", it, tone) }
     }
@@ -285,7 +285,7 @@ internal fun ColumnScope.ScanReview(scan: Scan, result: SlipScanner.Result, plac
             when {
                 saving -> "Mentem"
                 questions > 0 -> "Még $questions kérdés van"
-                twice -> "Előbb válaszd ki a jó meccset"
+                twice -> "Előbb javítsd a dupla tippet"
                 lost > 0 || agree == false -> "Mentés így is"
                 twin != null && !separate -> "Frissítem a meglévőt"
                 else -> "Szelvény mentése"
@@ -379,15 +379,19 @@ private fun slipOf(read: ReadSlip, legs: List<ScanLeg>, records: Map<String, Mat
     )
 }
 
+private fun tipsTwice(legs: List<ScanLeg>) = SlipRepair.repeated(legs.filter { it.sure && it.match != null }.map { l -> l.match!!.id to l.tips.mapNotNull { it.part } })
+
 private fun nameKey(home: String, away: String) = SlipReader.squash(home) + "-" + SlipReader.squash(away)
 
 /** Egy korábban mentett szelvény ugyanezekkel a meccsekkel, ha a tétje vagy a tippjei nagy része is egyezik. */
 private fun twinOf(slips: List<Slip>, legs: List<ScanLeg>, stake: Int?): Slip? {
     fun mine(l: ScanLeg) = if (l.sure && l.match != null) l.match.id else nameKey(l.home, l.away)
     fun theirs(l: SlipLeg) = if (l.matchId.startsWith("scan-")) nameKey(l.homeTeam, l.awayTeam) else l.matchId
-    val tips = legs.associate { mine(it) to SlipReader.marketOf(it.tips.mapNotNull { t -> t.part }).second }
-    return slips.filter { s -> s.legs.size == legs.size && s.legs.map(::theirs).toSet() == tips.keys }
-        .map { s -> s to s.legs.count { tips[theirs(it)] == it.outcome } }.filter { (s, same) -> s.stake == stake || same * 2 >= legs.size }.maxByOrNull { it.second }?.first
+    // Párokban hasonlít, mert egy meccs más tippel többször is szerepelhet
+    val tips = legs.map { mine(it) to SlipReader.marketOf(it.tips.mapNotNull { t -> t.part }).second }
+    val matches = tips.map { it.first }.sorted()
+    return slips.filter { s -> s.legs.size == legs.size && s.legs.map(::theirs).sorted() == matches }
+        .map { s -> s to s.legs.count { (theirs(it) to it.outcome) in tips } }.filter { (s, same) -> s.stake == stake || same * 2 >= legs.size }.maxByOrNull { it.second }?.first
 }
 
 /** [twin]: ezt a korábban mentett szelvényt frissíti, új szelvény helyett. */
@@ -434,9 +438,8 @@ internal fun bulkItem(scan: Scan, result: SlipScanner.Result, saved: List<Slip>)
     val s = scan.slip
     val legs = scanLegs(scan, result)
     val odds = legs.mapNotNull { it.odd }
-    val ids = legs.mapNotNull { if (it.sure) it.match?.id else null }
     val questions = legs.sumOf { it.problems } + (if (s.stake == null) 1 else 0) + (if (s.bets > 1) 1 else 0) + s.missing + (if (scan.pages > 1) 1 else 0) +
-        (if (ids.size != ids.distinct().size) 1 else 0) + (if (s.odd != null && odds.size == legs.size && s.bets <= 1 && !SlipReader.oddsAgree(odds, s.odd)) 1 else 0)
+        (if (tipsTwice(legs)) 1 else 0) + (if (s.odd != null && odds.size == legs.size && s.bets <= 1 && !SlipReader.oddsAgree(odds, s.odd)) 1 else 0)
     return BulkItem(scan, result, questions, twinOf(saved, legs, s.stake) != null)
 }
 
