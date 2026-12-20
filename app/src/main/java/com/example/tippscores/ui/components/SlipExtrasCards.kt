@@ -69,14 +69,14 @@ fun SlipTrackerCard(openCount: Int, colors: AppColorScheme) {
                         "nyerésre vagy vesztésre, és rendszerszelvénynél hány fogadás él még. A lezárt képernyőn is " +
                         "látszik. Fogyasztja az API-keretet és az akkumulátort, amíg fut.",
                     color = colors.tertiaryText,
-                    fontSize = 10.sp
+                    fontSize = 12.sp
                 )
                 if (on && openCount == 0) {
                     Text(
                         "Most nincs nyitott szelvény: az értesítés a következő leadáskor indul.",
                         modifier = Modifier.padding(top = 4.dp),
                         color = colors.secondaryText,
-                        fontSize = 10.sp
+                        fontSize = 12.sp
                     )
                 }
             }
@@ -120,7 +120,7 @@ fun SlipCompareCard(slips: List<Slip>, draft: Slip?, colors: AppColorScheme) {
                 "Válassz ki kettőt (A és B), és egymás mellett látod a hozamot, az esélyt, a leggyengébb lábat " +
                     "és a közös meccseket.",
                 color = colors.tertiaryText,
-                fontSize = 10.sp
+                fontSize = 12.sp
             )
             Spacer(Modifier.height(6.dp))
 
@@ -141,7 +141,7 @@ fun SlipCompareCard(slips: List<Slip>, draft: Slip?, colors: AppColorScheme) {
                                 SlipStatus.LOST -> " • vesztett"
                             }
                     }
-                    Text(label, modifier = Modifier.weight(1f), color = colors.secondaryText, fontSize = 11.sp)
+                    Text(label, modifier = Modifier.weight(1f), color = colors.secondaryText, fontSize = 12.sp)
                     PickChip("A", selA == slip.id, accent, colors) {
                         selA = if (selA == slip.id) null else slip.id
                         if (selB == slip.id) selB = null
@@ -186,14 +186,14 @@ fun SlipCompareCard(slips: List<Slip>, draft: Slip?, colors: AppColorScheme) {
 
                 Spacer(Modifier.height(6.dp))
                 result.verdict.forEach {
-                    Text("• $it", modifier = Modifier.padding(top = 2.dp), color = colors.primaryText, fontSize = 10.sp)
+                    Text("• $it", modifier = Modifier.padding(top = 2.dp), color = colors.primaryText, fontSize = 12.sp)
                 }
                 if (result.sameTip.isNotEmpty()) {
                     Text(
                         "Közös tipp: " + result.sameTip.joinToString(", "),
                         modifier = Modifier.padding(top = 3.dp),
                         color = colors.tertiaryText,
-                        fontSize = 10.sp
+                        fontSize = 12.sp
                     )
                 }
                 if (result.oppositeTip.isNotEmpty()) {
@@ -201,7 +201,7 @@ fun SlipCompareCard(slips: List<Slip>, draft: Slip?, colors: AppColorScheme) {
                         "Eltérő tipp: " + result.oppositeTip.joinToString(", "),
                         modifier = Modifier.padding(top = 2.dp),
                         color = colors.tertiaryText,
-                        fontSize = 10.sp
+                        fontSize = 12.sp
                     )
                 }
             }
@@ -224,7 +224,7 @@ private fun PickChip(label: String, selected: Boolean, accent: Color, colors: Ap
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
             color = if (selected) Color.White else colors.secondaryText,
             fontWeight = FontWeight.Bold,
-            fontSize = 11.sp
+            fontSize = 12.sp
         )
     }
 }
@@ -240,13 +240,13 @@ private fun CompareRow(
     colorB: Color? = null
 ) {
     Row(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.Top) {
-        Text(label, modifier = Modifier.weight(1.2f), color = colors.tertiaryText, fontSize = 10.sp)
+        Text(label, modifier = Modifier.weight(1.2f), color = colors.tertiaryText, fontSize = 12.sp)
         Text(
             a,
             modifier = Modifier.weight(1f),
             color = colorA ?: colors.primaryText,
             fontWeight = if (header) FontWeight.ExtraBold else FontWeight.SemiBold,
-            fontSize = 10.sp,
+            fontSize = 12.sp,
             textAlign = TextAlign.End
         )
         Spacer(Modifier.width(8.dp))
@@ -255,7 +255,7 @@ private fun CompareRow(
             modifier = Modifier.weight(1f),
             color = colorB ?: colors.primaryText,
             fontWeight = if (header) FontWeight.ExtraBold else FontWeight.SemiBold,
-            fontSize = 10.sp,
+            fontSize = 12.sp,
             textAlign = TextAlign.End
         )
     }

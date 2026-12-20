@@ -79,7 +79,7 @@ fun LegNoteLine(
                 "＋ jegyzet",
                 modifier = Modifier.clickable(onClick = onClick),
                 color = colors.tertiaryText,
-                fontSize = 10.sp
+                fontSize = 12.sp
             )
         } else {
             Surface(
@@ -91,7 +91,7 @@ fun LegNoteLine(
                     "📝 $note",
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                     color = Color(0xFF92400E),
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold
                 )
             }
@@ -102,7 +102,7 @@ fun LegNoteLine(
                 "ⓘ elemzés",
                 modifier = Modifier.clickable(onClick = onInfo),
                 color = skinAccent(ThemeSettings.accent, colors),
-                fontSize = 10.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold
             )
         }
@@ -128,13 +128,13 @@ fun NoteDialog(
                     value = text,
                     onValueChange = { text = it.take(MatchNoteStore.MAX_LENGTH) },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("pl. sérült a csatár, fáradt a csapat", fontSize = 11.sp) },
+                    label = { Text("pl. sérült a csatár, fáradt a csapat", fontSize = 12.sp) },
                     maxLines = 3
                 )
                 Text(
                     "${text.length}/${MatchNoteStore.MAX_LENGTH}",
                     modifier = Modifier.padding(top = 4.dp),
-                    fontSize = 10.sp
+                    fontSize = 12.sp
                 )
             }
         },
@@ -163,7 +163,7 @@ fun SlipTagStatsCard(stats: List<TagStat>, colors: AppColorScheme) {
             Text(
                 "CÍMKÉK SZERINT",
                 color = colors.tertiaryText,
-                fontSize = 10.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 1.5.sp
             )
@@ -183,7 +183,7 @@ fun SlipTagStatsCard(stats: List<TagStat>, colors: AppColorScheme) {
                             "  ${stat.settled} db • ${stat.winRatePercent.roundToInt()}% • ROI " +
                                 (if (stat.roiPercent >= 0) "+" else "") + "${stat.roiPercent.roundToInt()}%",
                             color = colors.secondaryText,
-                            fontSize = 10.sp
+                            fontSize = 12.sp
                         )
                         Spacer(Modifier.weight(1f))
                         Text(
@@ -259,9 +259,9 @@ fun PresetList(
                                 "Most nincs elég megfelelő tipp"
                             },
                             color = colors.secondaryText,
-                            fontSize = 11.sp
+                            fontSize = 12.sp
                         )
-                        Text(preview.preset.blurb, color = colors.tertiaryText, fontSize = 10.sp)
+                        Text(preview.preset.blurb, color = colors.tertiaryText, fontSize = 12.sp)
                     }
                     if (ready) {
                         Text("Betöltés", color = accent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
@@ -273,7 +273,7 @@ fun PresetList(
             Text(
                 "Még nincs értékes tipp a mai listához: futtasd a keresést a Tippek fülön.",
                 color = colors.tertiaryText,
-                fontSize = 10.sp
+                fontSize = 12.sp
             )
         }
     }
@@ -320,7 +320,7 @@ fun SeasonSimCard(
             Text(
                 "🎲 SZEZONSZIMULÁTOR",
                 color = colors.tertiaryText,
-                fontSize = 10.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 1.5.sp
             )
@@ -329,7 +329,7 @@ fun SeasonSimCard(
                 else "Még kevés a lezárt szelvény, ezért általános alapértékekkel indul.",
                 modifier = Modifier.padding(top = 2.dp),
                 color = colors.secondaryText,
-                fontSize = 10.sp
+                fontSize = 12.sp
             )
             Spacer(Modifier.height(8.dp))
 
@@ -347,7 +347,7 @@ fun SeasonSimCard(
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Szelvények száma", color = colors.secondaryText, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                Text("Szelvények száma", color = colors.secondaryText, fontSize = 12.sp, modifier = Modifier.weight(1f))
                 listOf(25, 50, 100).forEach { n ->
                     val on = count == n
                     Surface(
@@ -360,7 +360,7 @@ fun SeasonSimCard(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                             color = if (on) Color.White else colors.primaryText,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp
+                            fontSize = 12.sp
                         )
                     }
                 }
@@ -372,7 +372,7 @@ fun SeasonSimCard(
                 "Induló keret: " + iMoney(start) + if (!bankrollConfigured) " (állítsd be a Bankroll kártyán)" else "",
                 modifier = Modifier.padding(top = 3.dp),
                 color = colors.tertiaryText,
-                fontSize = 9.sp
+                fontSize = 11.sp
             )
 
             Spacer(Modifier.height(8.dp))
@@ -402,14 +402,14 @@ fun SeasonSimCard(
                 },
                 modifier = Modifier.padding(top = 6.dp),
                 color = if (edgeOk) IGood else IBad,
-                fontSize = 10.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold
             )
             Text(
                 "2000 véletlen kimenetel átlaga: szemléltetés, nem előrejelzés.",
                 modifier = Modifier.padding(top = 2.dp),
                 color = colors.tertiaryText,
-                fontSize = 9.sp
+                fontSize = 11.sp
             )
         }
     }
@@ -427,7 +427,7 @@ private fun StepperRow(
         modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, color = colors.secondaryText, fontSize = 11.sp, modifier = Modifier.weight(1f))
+        Text(label, color = colors.secondaryText, fontSize = 12.sp, modifier = Modifier.weight(1f))
         StepButton("−", colors, onMinus)
         Text(
             value,

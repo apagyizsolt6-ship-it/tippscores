@@ -88,7 +88,7 @@ fun CashOutDialog(
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    label = { Text("Kapott összeg (Ft)", fontSize = 11.sp) }
+                    label = { Text("Kapott összeg (Ft)", fontSize = 12.sp) }
                 )
                 if (amount != null) {
                     val diff = (amount - slip.stake).toDouble()
@@ -124,7 +124,7 @@ fun CashOutDialog(
                         "Az app becslése: " + moneyText(estimate) + " (az iroda tényleges ajánlata eltérhet).",
                         modifier = Modifier.padding(top = 6.dp),
                         color = colors.tertiaryText,
-                        fontSize = 10.sp
+                        fontSize = 12.sp
                     )
                 }
                 Text(
@@ -132,7 +132,7 @@ fun CashOutDialog(
                         "Később visszavonhatod.",
                     modifier = Modifier.padding(top = 6.dp),
                     color = colors.tertiaryText,
-                    fontSize = 10.sp
+                    fontSize = 12.sp
                 )
             }
         },
@@ -169,7 +169,7 @@ fun VoidLegDialog(
                         "A szelvény a többi lábbal számolódik tovább. Később visszavonhatod.",
                     modifier = Modifier.padding(top = 6.dp),
                     color = colors.secondaryText,
-                    fontSize = 11.sp
+                    fontSize = 12.sp
                 )
             }
         },
@@ -293,7 +293,7 @@ fun ManualResultDialog(
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                         )
                     }
-                    Text("Félidei állás (gólok az első félidő végén).", modifier = Modifier.padding(top = 4.dp), color = colors.tertiaryText, fontSize = 10.sp)
+                    Text("Félidei állás (gólok az első félidő végén).", modifier = Modifier.padding(top = 4.dp), color = colors.tertiaryText, fontSize = 12.sp)
                 }
                 if (needCorners) {
                     Row(modifier = Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -342,7 +342,7 @@ fun ManualResultDialog(
                         "Szögletek és büntetőpontok csapatonként a mérkőzésen. Büntetőpont: sárga 1, piros 2, sárga majd piros 3.",
                         modifier = Modifier.padding(top = 4.dp),
                         color = colors.tertiaryText,
-                        fontSize = 10.sp
+                        fontSize = 12.sp
                     )
                 }
                 }
@@ -401,7 +401,7 @@ fun BookmakerChipRow(
                     color = if (on) skinOnAccent(colors) else colors.primaryText,
                     fontFamily = slipSkinFont(),
                     fontWeight = FontWeight.Bold,
-                    fontSize = 11.sp
+                    fontSize = 12.sp
                 )
             }
         }
@@ -421,7 +421,7 @@ fun SlipBookmakerCard(stats: List<SlipBookmakerStat>, missing: Int, colors: AppC
             Text(
                 "IRODÁK SZERINT",
                 color = colors.tertiaryText,
-                fontSize = 10.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 1.5.sp
             )
@@ -429,7 +429,7 @@ fun SlipBookmakerCard(stats: List<SlipBookmakerStat>, missing: Int, colors: AppC
                 "A rögzített szelvényeid tényleges eredménye (kiszállással együtt).",
                 modifier = Modifier.padding(top = 2.dp),
                 color = colors.tertiaryText,
-                fontSize = 9.sp
+                fontSize = 11.sp
             )
             stats.take(6).forEach { b ->
                 val tone = if (b.profit >= 0) MoneyGood else MoneyBad
@@ -444,7 +444,7 @@ fun SlipBookmakerCard(stats: List<SlipBookmakerStat>, missing: Int, colors: AppC
                         Text(
                             "${b.slips} szelvény • ${b.hitRatePercent.roundToInt()}% nyert • tét ${moneyText(b.staked)}",
                             color = colors.secondaryText,
-                            fontSize = 10.sp
+                            fontSize = 12.sp
                         )
                     }
                     Column(horizontalAlignment = Alignment.End) {
@@ -452,7 +452,7 @@ fun SlipBookmakerCard(stats: List<SlipBookmakerStat>, missing: Int, colors: AppC
                         Text(
                             "ROI " + (if (b.roiPercent >= 0) "+" else "") + b.roiPercent.roundToInt() + "%",
                             color = tone,
-                            fontSize = 10.sp
+                            fontSize = 12.sp
                         )
                     }
                 }
@@ -462,7 +462,7 @@ fun SlipBookmakerCard(stats: List<SlipBookmakerStat>, missing: Int, colors: AppC
                     "$missing lezárt szelvényhez nincs iroda megadva (✎ gomb a szelvényen).",
                     modifier = Modifier.padding(top = 8.dp),
                     color = colors.tertiaryText,
-                    fontSize = 10.sp
+                    fontSize = 12.sp
                 )
             }
         }
@@ -494,7 +494,7 @@ fun BankrollTxSection(colors: AppColorScheme, onChanged: () -> Unit) {
                 "Befizetve: ${moneyText(deposits.toDouble())} • Kivéve: ${moneyText(withdrawals.toDouble())}"
             },
             color = colors.secondaryText,
-            fontSize = 10.sp
+            fontSize = 12.sp
         )
         Spacer(Modifier.height(6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -514,13 +514,13 @@ fun BankrollTxSection(colors: AppColorScheme, onChanged: () -> Unit) {
                     Text(
                         if (tx.isDeposit) "Befizetés" else "Kivét",
                         color = colors.primaryText,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
                         df.format(Date(tx.at)) + if (tx.note.isNotEmpty()) "  •  ${tx.note}" else "",
                         color = colors.tertiaryText,
-                        fontSize = 9.sp,
+                        fontSize = 11.sp,
                         maxLines = 1
                     )
                 }
@@ -549,12 +549,12 @@ fun BankrollTxSection(colors: AppColorScheme, onChanged: () -> Unit) {
                 "… és még ${list.size - 4} korábbi mozgás",
                 modifier = Modifier.padding(top = 4.dp),
                 color = colors.tertiaryText,
-                fontSize = 9.sp
+                fontSize = 11.sp
             )
         }
         removed?.let { gone ->
             Row(modifier = Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Mozgás törölve.", color = colors.secondaryText, fontSize = 10.sp)
+                Text("Mozgás törölve.", color = colors.secondaryText, fontSize = 12.sp)
                 Spacer(Modifier.width(8.dp))
                 Text(
                     "Visszavonás",
@@ -566,7 +566,7 @@ fun BankrollTxSection(colors: AppColorScheme, onChanged: () -> Unit) {
                     },
                     color = ThemeSettings.accent,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 10.sp
+                    fontSize = 12.sp
                 )
             }
         }
@@ -610,7 +610,7 @@ private fun BankrollTxDialog(
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    label = { Text("Összeg (Ft)", fontSize = 11.sp) }
+                    label = { Text("Összeg (Ft)", fontSize = 12.sp) }
                 )
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
@@ -618,13 +618,13 @@ private fun BankrollTxDialog(
                     onValueChange = { note = it.take(40) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    label = { Text("Megjegyzés (nem kötelező)", fontSize = 11.sp) }
+                    label = { Text("Megjegyzés (nem kötelező)", fontSize = 12.sp) }
                 )
                 Text(
                     if (deposit) "A keret ezzel az összeggel nő." else "A keret ezzel az összeggel csökken.",
                     modifier = Modifier.padding(top = 6.dp),
                     color = colors.tertiaryText,
-                    fontSize = 10.sp
+                    fontSize = 12.sp
                 )
             }
         },

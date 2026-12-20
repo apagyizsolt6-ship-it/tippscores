@@ -130,7 +130,7 @@ fun SlipLivePanel(slip: Slip, insight: SlipInsight, matches: List<Match>, colors
                         Text(
                             "SZELVÉNY ESÉLYE",
                             color = colors.secondaryText,
-                            fontSize = 10.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.2.sp
                         )
@@ -139,7 +139,7 @@ fun SlipLivePanel(slip: Slip, insight: SlipInsight, matches: List<Match>, colors
                             Text(
                                 "🔴 ÉLŐ",
                                 color = Color.White,
-                                fontSize = 9.sp,
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 modifier = Modifier
                                     .background(LLive, RoundedCornerShape(50))
@@ -174,7 +174,7 @@ fun SlipLivePanel(slip: Slip, insight: SlipInsight, matches: List<Match>, colors
                         if (insight.anyLive) "élő állásból számolva" else "a feladáskori szorzókból",
                         modifier = Modifier.padding(top = 4.dp),
                         color = colors.tertiaryText,
-                        fontSize = 10.sp
+                        fontSize = 12.sp
                     )
                 }
             }
@@ -192,7 +192,7 @@ fun SlipLivePanel(slip: Slip, insight: SlipInsight, matches: List<Match>, colors
                         fontWeight = FontWeight.Bold
                     )
                     info.need?.let {
-                        Text("🎯 $it", color = colors.secondaryText, fontSize = 11.sp)
+                        Text("🎯 $it", color = colors.secondaryText, fontSize = 12.sp)
                     }
                 }
             }
@@ -223,11 +223,11 @@ private fun SkinLiveBox(slip: Slip, insight: SlipInsight, colors: AppColorScheme
         Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "SZELVÉNY ESÉLYE", modifier = Modifier.weight(1f), color = colors.secondaryText, fontSize = 10.sp,
+                    "SZELVÉNY ESÉLYE", modifier = Modifier.weight(1f), color = colors.secondaryText, fontSize = 12.sp,
                     fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, fontFamily = mono
                 )
                 if (insight.anyLive) {
-                    Text("● ÉLŐ", color = LLive, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, fontFamily = mono)
+                    Text("● ÉLŐ", color = LLive, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, fontFamily = mono)
                     Spacer(Modifier.width(10.dp))
                 }
                 Text(
@@ -237,7 +237,7 @@ private fun SkinLiveBox(slip: Slip, insight: SlipInsight, colors: AppColorScheme
             }
             Text(
                 if (insight.anyLive) "élő állásból számolva" else "a feladáskori szorzókból",
-                color = colors.tertiaryText, fontSize = 10.sp, fontFamily = mono
+                color = colors.tertiaryText, fontSize = 12.sp, fontFamily = mono
             )
             insight.criticalIndex?.let { ci ->
                 val leg = slip.legs.getOrNull(ci)
@@ -249,7 +249,7 @@ private fun SkinLiveBox(slip: Slip, insight: SlipInsight, colors: AppColorScheme
                         modifier = Modifier.padding(top = 6.dp),
                         color = colors.primaryText, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = mono
                     )
-                    info.need?.let { Text(it, color = colors.secondaryText, fontSize = 11.sp, fontFamily = mono) }
+                    info.need?.let { Text(it, color = colors.secondaryText, fontSize = 12.sp, fontFamily = mono) }
                 }
             }
             alert?.let {
@@ -273,7 +273,7 @@ fun LegInsightLine(info: LegInsight, colors: AppColorScheme) {
             Text(
                 "🎯 $it",
                 color = info.probability?.let { p -> probColor(p) } ?: colors.secondaryText,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold
             )
         }
@@ -287,7 +287,7 @@ fun LegInsightLine(info: LegInsight, colors: AppColorScheme) {
                 Text(
                     (if (info.live) "élő esély " else "esély ") + SlipLiveInsights.percent(p),
                     color = c,
-                    fontSize = 10.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier
                         .background(c.copy(alpha = 0.12f), skinShape(RoundedCornerShape(50)))
@@ -298,7 +298,7 @@ fun LegInsightLine(info: LegInsight, colors: AppColorScheme) {
                 Text(
                     "🔑 ez dönt",
                     color = Color(0xFF7C3AED),
-                    fontSize = 10.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.ExtraBold,
                     modifier = Modifier
                         .background(Color(0xFF7C3AED).copy(alpha = 0.12f), skinShape(RoundedCornerShape(50)))

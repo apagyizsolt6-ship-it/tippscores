@@ -66,7 +66,7 @@ fun SlipPill(text: String, color: Color, modifier: Modifier = Modifier, onClick:
                     color = color,
                     fontWeight = FontWeight.ExtraBold,
                     fontFamily = slipSkinFont(),
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     maxLines = 1,
                     textAlign = TextAlign.Center
                 )
@@ -87,7 +87,7 @@ fun SlipPill(text: String, color: Color, modifier: Modifier = Modifier, onClick:
                 text,
                 color = color,
                 fontWeight = FontWeight.Bold,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 maxLines = 1,
                 textAlign = TextAlign.Center
             )
@@ -154,13 +154,13 @@ fun SlipSectionHeader(
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                     color = colors.secondaryText,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 11.sp
+                    fontSize = 12.sp
                 )
             }
         }
         if (trailing != null) {
             Spacer(Modifier.weight(1f))
-            Text(trailing, color = colors.tertiaryText, fontSize = 11.sp)
+            Text(trailing, color = colors.tertiaryText, fontSize = 12.sp)
         }
         if (open != null) {
             Spacer(Modifier.weight(1f))
@@ -251,7 +251,7 @@ fun OpenSlipsStrip(summary: OpenSummary, colors: AppColorScheme) {
                     bits.joinToString("  ·  "),
                     modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
                     color = colors.secondaryText,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold
                 )
             }
@@ -263,7 +263,7 @@ fun OpenSlipsStrip(summary: OpenSummary, colors: AppColorScheme) {
 @Composable
 private fun StripCell(label: String, value: String, valueColor: Color, colors: AppColorScheme, modifier: Modifier) {
     Column(modifier = modifier) {
-        Text(label, color = colors.tertiaryText, fontSize = 10.sp, maxLines = 1)
+        Text(label, color = colors.tertiaryText, fontSize = 12.sp, maxLines = 1)
         Text(
             value,
             modifier = Modifier.padding(top = 2.dp),
@@ -318,7 +318,7 @@ private fun EmptyStep(number: Int, text: String, colors: AppColorScheme) {
                 .background(accent.copy(alpha = 0.14f), CircleShape),
             contentAlignment = Alignment.Center
         ) {
-            Text("$number", color = accent, fontWeight = FontWeight.ExtraBold, fontSize = 11.sp)
+            Text("$number", color = accent, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
         }
         Spacer(Modifier.width(10.dp))
         Text(text, color = colors.secondaryText, fontSize = 12.sp)
@@ -416,7 +416,7 @@ fun HistoryGroupModeRow(selected: Int, colors: AppColorScheme, onSelect: (Int) -
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text("Csoportosítás:", color = colors.tertiaryText, fontSize = 11.sp)
+        Text("Csoportosítás:", color = colors.tertiaryText, fontSize = 12.sp)
         Spacer(Modifier.width(8.dp))
         HISTORY_GROUP_MODES.forEachIndexed { index, label ->
             val chosen = selected == index
@@ -432,7 +432,7 @@ fun HistoryGroupModeRow(selected: Int, colors: AppColorScheme, onSelect: (Int) -
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                     color = if (chosen) Color.White else colors.primaryText,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     maxLines = 1
                 )
             }
@@ -487,7 +487,7 @@ fun HistoryGroupHeader(
                 Text(
                     stats,
                     color = colors.tertiaryText,
-                    fontSize = 11.sp
+                    fontSize = 12.sp
                 )
             }
             Text(

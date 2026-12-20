@@ -65,6 +65,7 @@ import com.example.tippscores.data.model.Match
 import com.example.tippscores.data.repository.Scan
 import com.example.tippscores.data.repository.SlipScanner
 import com.example.tippscores.domain.BetMarkets
+import com.example.tippscores.domain.LineCheck
 import com.example.tippscores.domain.MoreMarkets
 import com.example.tippscores.domain.MatchStatRecord
 import com.example.tippscores.domain.ReadLeg
@@ -161,6 +162,11 @@ internal fun ColumnScope.ScanReview(scan: Scan, result: SlipScanner.Result, plac
     var answer by remember(slip) { mutableStateOf(check) }
     var report by remember(slip) { mutableStateOf(false) }
     val ready = questions == 0 && !twice && !saving
+    val checks by androidx.compose.runtime.produceState(emptyMap<Pair<Int, Int>, LineCheck.Result>(), legs) {
+        value = withContext(Dispatchers.Default) { lineChecks(context, legs) }
+        // Ha a bajnokság szabálytalanság- és lesadata még hiányzik, egyszer letölti
+        if (questions == 0 && LineData.fetch(context, legs)) value = withContext(Dispatchers.Default) { lineChecks(context, legs) }
+    }
 
     fun store() {
         saving = true
@@ -261,6 +267,7 @@ internal fun ColumnScope.ScanReview(scan: Scan, result: SlipScanner.Result, plac
                 ScanButton("Legyen ${two(f.odd)}", if (n == 0) tone.pick else tone.line, if (n == 0) tone.onPick else tone.ink) { if (f.leg < 0) printed = f.odd else change(f.leg) { it.copy(odd = f.odd) } }
             }
         }
+        if (checks.isNotEmpty()) LineCheckCard(legs, checks, tone)
         if (twice) Verdict(false, "Ugyanaz a meccs kétszer szerepel", "Nézd meg, melyiket találtam el rosszul, és válaszd ki a jó meccset.", tone)
         if (twin != null && questions == 0) TwinCard(twin, legs.sumOf { it.tips.size }, stake!!, if (system) null else total, separate, tone) { separate = !separate }
         error?.let { Verdict(false, "A mentés nem sikerült", it, tone) }
@@ -384,7 +391,7 @@ private fun twinOf(slips: List<Slip>, legs: List<ScanLeg>, stake: Int?): Slip? {
 }
 
 /** [twin]: ezt a korábban mentett szelvényt frissíti, új szelvény helyett. */
-private fun save(context: android.content.Context, picture: Bitmap?, read: ReadSlip, legs: List<ScanLeg>, records: Map<String, MatchStatRecord>, stake: Int, sizes: List<Int>, twin: Slip?) {
+private fun save(context: android.content.Context, picture: Bitmap?, read: ReadSlip, legs: List<ScanLeg>, records: Map<String, MatchStatRecord>, stake: Int, sizes: List<Int>, twin: Slip?, wake: Boolean = true) {
     val store = SlipStore(context)
     val slip = slipOf(read, legs, records, stake, sizes).let { if (twin == null) it else it.copy(id = twin.id) }
     if (twin == null) store.add(slip) else store.refresh(twin.id, slip)
@@ -400,11 +407,109 @@ private fun save(context: android.content.Context, picture: Bitmap?, read: ReadS
     } catch (e: Exception) {
         AppLog.warn("SlipImages", e)
     }
+    if (wake) wakeTracker(context)
+}
+
+private fun wakeTracker(context: android.content.Context) {
     try {
         com.example.tippscores.notifications.OddsAlertChecker.ensureScheduled(context)
         if (ApiPreferences(context).slipTrackerOn) com.example.tippscores.notifications.LiveScoreService.start(context)
     } catch (e: Exception) {
         AppLog.warn("SlipScan", e)
+    }
+}
+
+// ================================================================ sok szelvény egyszerre
+
+/** Egy szelvény a tömeges beolvasásból. [questions]: ennyi dologra kellene rákérdezni; 0, ha magától menthető. */
+internal class BulkItem(val scan: Scan, val result: SlipScanner.Result, val questions: Int, val known: Boolean) {
+    val legs = scanLegs(scan, result)
+    val sure get() = questions == 0 && !known
+}
+
+private fun scanLegs(scan: Scan, result: SlipScanner.Result) = scan.slip.legs.mapIndexed { i, l -> result.found[i].let { f -> ScanLeg(l, f.item, f.sure, f.others, l.odd, l.tips) } }
+
+/** Magától csak az menthető, ahol minden megvan és a számok is egyeznek; a több képből illesztettet is látni kell. */
+internal fun bulkItem(scan: Scan, result: SlipScanner.Result, saved: List<Slip>): BulkItem {
+    val s = scan.slip
+    val legs = scanLegs(scan, result)
+    val odds = legs.mapNotNull { it.odd }
+    val ids = legs.mapNotNull { if (it.sure) it.match?.id else null }
+    val questions = legs.sumOf { it.problems } + (if (s.stake == null) 1 else 0) + (if (s.bets > 1) 1 else 0) + s.missing + (if (scan.pages > 1) 1 else 0) +
+        (if (ids.size != ids.distinct().size) 1 else 0) + (if (s.odd != null && odds.size == legs.size && s.bets <= 1 && !SlipReader.oddsAgree(odds, s.odd)) 1 else 0)
+    return BulkItem(scan, result, questions, twinOf(saved, legs, s.stake) != null)
+}
+
+/** A biztos szelvények mentése egymás után. A mentettek száma; ugyanazt a szelvényt két képről csak egyszer veszi fel. */
+internal suspend fun saveBulk(context: android.content.Context, items: List<BulkItem>, onStep: (Int) -> Unit): Int = withContext(Dispatchers.IO) {
+    var n = 0
+    items.filter { it.sure }.forEachIndexed { i, b ->
+        withContext(Dispatchers.Main) { onStep(i + 1) }
+        val stake = b.scan.slip.stake ?: return@forEachIndexed
+        if (twinOf(SlipStore(context).slips(), b.legs, stake) != null) return@forEachIndexed
+        val picture = try { b.scan.source.firstOrNull()?.let { SlipScanner.load(context, it) } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { null }
+        save(context, picture, b.scan.slip, b.legs, b.result.records, stake, emptyList(), null, wake = false)
+        n++
+        // Az azonosító ezredmásodperces
+        kotlinx.coroutines.delay(3)
+    }
+    wakeTracker(context)
+    n
+}
+
+// ================================================================ mennyire reális
+
+private fun lineChecks(context: android.content.Context, legs: List<ScanLeg>): Map<Pair<Int, Int>, LineCheck.Result> {
+    com.example.tippscores.data.local.TeamStatsStore.ensureLoaded(context)
+    val out = LinkedHashMap<Pair<Int, Int>, LineCheck.Result>()
+    legs.forEachIndexed { i, l ->
+        if (l.match == null || !l.sure || SlipScanner.isOver(l.match)) return@forEachIndexed
+        l.tips.forEachIndexed { k, t ->
+            val m = l.match
+            t.part?.let { LineCheck.of(it, com.example.tippscores.domain.TeamStatPriors.get(m.leagueId), m.homeTeam, m.awayTeam, m.homeTeamId, m.awayTeamId, l.odd.takeIf { l.tips.size == 1 }) }?.let { out[i to k] = it }
+        }
+    }
+    return out
+}
+
+/** A les- és szabálytalanságadat letöltése azokhoz a bajnokságokhoz, amelyekre a szelvényen ilyen tipp van; naponta egyszer. */
+private object LineData {
+    private val asked = HashMap<String, Long>()
+
+    suspend fun fetch(context: android.content.Context, legs: List<ScanLeg>): Boolean {
+        val now = System.currentTimeMillis()
+        val ids = legs.filter { l -> l.sure && l.match != null && !SlipScanner.isOver(l.match) && l.tips.any { t -> t.part?.let { MoreMarkets.line(it)?.kind } in WANTED } }
+            .mapNotNull { it.match?.leagueId }.distinct().filter { now - (asked[it] ?: 0L) > 24 * 3_600_000L }.take(2)
+        if (ids.isEmpty()) return false
+        ids.forEach { asked[it] = now }
+        return try {
+            com.example.tippscores.data.repository.TeamStatsService.refreshIfDue(context, ids, maxCalls = 20, withCounts = true) > 0
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            ids.forEach { asked.remove(it) }
+            throw e
+        } catch (e: Exception) {
+            AppLog.warn("LineData", e)
+            false
+        }
+    }
+
+    private val WANTED = setOf(MoreMarkets.Kind.FOUL, MoreMarkets.Kind.OFFSIDE, MoreMarkets.Kind.ON_TARGET)
+}
+
+@Composable
+private fun LineCheckCard(legs: List<ScanLeg>, checks: Map<Pair<Int, Int>, LineCheck.Result>, tone: PageTone) {
+    Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(tone.box).padding(12.dp)) {
+        Text("Mennyire reális?", color = tone.ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+        checks.forEach { (at, r) ->
+            val l = legs.getOrNull(at.first) ?: return@forEach
+            val part = l.tips.getOrNull(at.second)?.part ?: return@forEach
+            Text(
+                TeamNames.display(l.home) + " – " + TeamNames.display(l.away) + "\n" + BetMarkets.describePart(part, TeamNames.display(l.home), TeamNames.display(l.away)),
+                modifier = Modifier.padding(top = 10.dp), color = tone.ink, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold
+            )
+            Text(r.text, modifier = Modifier.padding(top = 2.dp), color = if (r.risky) (if (tone.dark) Color(0xFFFFC56B) else Color(0xFF9A5B00)) else tone.soft, fontSize = 15.sp, lineHeight = 20.sp)
+        }
+        Text("Becslés, nem biztos adat.", modifier = Modifier.padding(top = 10.dp), color = tone.soft, fontSize = 14.sp)
     }
 }
 

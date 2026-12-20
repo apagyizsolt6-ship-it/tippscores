@@ -87,7 +87,7 @@ fun SlipWeekSection(slips: List<Slip>, colors: AppColorScheme) {
                     fontWeight = FontWeight.Bold,
                     fontSize = 13.sp
                 )
-                Text("Napi tétek és eredmény", color = colors.tertiaryText, fontSize = 10.sp)
+                Text("Napi tétek és eredmény", color = colors.tertiaryText, fontSize = 12.sp)
                 Text(if (open) "  ▴" else "  ▾", color = colors.secondaryText, fontSize = 14.sp)
             }
         }
@@ -206,11 +206,11 @@ private fun WeekBody(slips: List<Slip>, weeksBack: Int, onWeek: (Int) -> Unit, c
             Row(modifier = Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (i in 0 until 7) {
                     Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(DAY_LABELS[i], color = colors.secondaryText, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                        Text(DAY_LABELS[i], color = colors.secondaryText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         Text(
                             if (dayCount[i] > 0) "${dayCount[i]} db" else "–",
                             color = colors.tertiaryText,
-                            fontSize = 9.sp
+                            fontSize = 11.sp
                         )
                     }
                 }
@@ -238,7 +238,7 @@ private fun WeekBody(slips: List<Slip>, weeksBack: Int, onWeek: (Int) -> Unit, c
                     "a halvány oszlop a még nem lezárt napi tét. A nap a szelvény leadásának napja.",
                 modifier = Modifier.padding(top = 8.dp),
                 color = colors.tertiaryText,
-                fontSize = 9.sp
+                fontSize = 11.sp
             )
         }
         }

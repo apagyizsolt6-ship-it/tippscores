@@ -108,17 +108,17 @@ fun SlipSummaryBlock(
                 modifier = Modifier.padding(top = 3.dp),
                 color = CBad,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 11.sp
+                fontSize = 12.sp
             )
         }
         next.nextText?.let {
-            Text("⏱ $it", modifier = Modifier.padding(top = 2.dp), color = colors.secondaryText, fontSize = 11.sp)
+            Text("⏱ $it", modifier = Modifier.padding(top = 2.dp), color = colors.secondaryText, fontSize = 12.sp)
         }
         next.endText?.let {
-            Text("🏁 $it", modifier = Modifier.padding(top = 2.dp), color = colors.secondaryText, fontSize = 11.sp)
+            Text("🏁 $it", modifier = Modifier.padding(top = 2.dp), color = colors.secondaryText, fontSize = 12.sp)
         }
         next.overdueText?.let {
-            Text("⏳ $it", modifier = Modifier.padding(top = 2.dp), color = colors.secondaryText, fontSize = 11.sp)
+            Text("⏳ $it", modifier = Modifier.padding(top = 2.dp), color = colors.secondaryText, fontSize = 12.sp)
         }
 
         if (slip.isSystem) {
@@ -127,7 +127,7 @@ fun SlipSummaryBlock(
                 "Életben lévő fogadások: $alive / ${slip.betCount}",
                 modifier = Modifier.padding(top = 2.dp),
                 color = if (alive > 0) CGood else CBad,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold
             )
         }
@@ -156,7 +156,7 @@ fun SlipSummaryBlock(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
                     color = color,
                     fontWeight = FontWeight.SemiBold,
-                    fontSize = 11.sp
+                    fontSize = 12.sp
                 )
             }
         }
@@ -192,7 +192,7 @@ fun SlipSummaryBlock(
                                 "Becslés, nem iroda által adott ajánlat.",
                             modifier = Modifier.padding(top = 4.dp),
                             color = colors.tertiaryText,
-                            fontSize = 9.sp
+                            fontSize = 11.sp
                         )
                     }
                     if (cash != null) {
@@ -202,7 +202,7 @@ fun SlipSummaryBlock(
                                 "az iroda tényleges ajánlata eltérhet.",
                             modifier = Modifier.padding(top = 2.dp),
                             color = colors.tertiaryText,
-                            fontSize = 9.sp
+                            fontSize = 11.sp
                         )
                     }
                 }
@@ -275,7 +275,7 @@ fun CollapsibleTools(
                 Text(
                     "Élő követés, összehasonlítás, szimulátor",
                     color = colors.tertiaryText,
-                    fontSize = 10.sp
+                    fontSize = 12.sp
                 )
                 val arrowRot = androidx.compose.animation.core.animateFloatAsState(
                     if (expanded) 180f else 0f,
@@ -321,7 +321,7 @@ fun SlipTagFilterRow(
             .horizontalScroll(rememberScrollState()),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text("Címke:", color = colors.tertiaryText, fontSize = 11.sp, modifier = Modifier.padding(end = 8.dp))
+        Text("Címke:", color = colors.tertiaryText, fontSize = 12.sp, modifier = Modifier.padding(end = 8.dp))
         (listOf("") + tags).forEach { tag ->
             val chosen = selected == tag
             Surface(
@@ -340,7 +340,7 @@ fun SlipTagFilterRow(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                     color = if (chosen) Color.White else colors.primaryText,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     maxLines = 1
                 )
             }
@@ -379,10 +379,10 @@ fun SlipMetaDialog(
                     onValueChange = { name = it.take(40) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    label = { Text("Név (pl. Hétvégi Canadian)", fontSize = 11.sp) }
+                    label = { Text("Név (pl. Hétvégi Canadian)", fontSize = 12.sp) }
                 )
                 Spacer(Modifier.height(10.dp))
-                Text("Iroda (hol adtad fel)", color = colors.secondaryText, fontSize = 11.sp)
+                Text("Iroda (hol adtad fel)", color = colors.secondaryText, fontSize = 12.sp)
                 BookmakerChipRow(
                     selected = bookmaker,
                     choices = (bookmakers + slip.bookmaker.orEmpty()).filter { it.isNotBlank() }.distinct(),
@@ -394,10 +394,10 @@ fun SlipMetaDialog(
                     onValueChange = { bookmaker = it.take(24) },
                     modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                     singleLine = true,
-                    label = { Text("Más iroda neve", fontSize = 11.sp) }
+                    label = { Text("Más iroda neve", fontSize = 12.sp) }
                 )
                 Spacer(Modifier.height(10.dp))
-                Text("Címkék", color = colors.secondaryText, fontSize = 11.sp)
+                Text("Címkék", color = colors.secondaryText, fontSize = 12.sp)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -418,7 +418,7 @@ fun SlipMetaDialog(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                 color = if (on) Color.White else colors.primaryText,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 11.sp
+                                fontSize = 12.sp
                             )
                         }
                     }
@@ -430,7 +430,7 @@ fun SlipMetaDialog(
                         onValueChange = { custom = it.filter { c -> c.isLetterOrDigit() }.take(16) },
                         modifier = Modifier.weight(1f),
                         singleLine = true,
-                        label = { Text("Új címke", fontSize = 11.sp) }
+                        label = { Text("Új címke", fontSize = 12.sp) }
                     )
                     TextButton(
                         onClick = {
@@ -539,7 +539,7 @@ fun CelebrationDialog(
                 Text(
                     "$title • ${slip.legs.size} tipp • szorzó ${String.format(Locale.US, "%.2f", slip.combinedOdd)}",
                     modifier = Modifier.padding(top = 6.dp),
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     textAlign = TextAlign.Center
                 )
             }

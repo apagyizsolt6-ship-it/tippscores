@@ -105,7 +105,7 @@ fun FibPanel(
             "Klasszikus mód: 1, 2, 3, 5, 8, 13 … egység (a második „1” kimarad). Van Fibo 5.5, Fibo 7.5 és egyéni táblázat is " +
                 "(kártya megnyitva → Mód). Nyer → vissza az 1. szintre, veszít → eggyel feljebb; táblázatnál az utolsó szint " +
                 "elvesztése után újraindul. A sorozatot a szelvény címkéje azonosítja.",
-            color = colors.secondaryText, fontSize = 11.sp
+            color = colors.secondaryText, fontSize = 12.sp
         )
         Spacer(Modifier.height(8.dp))
         }
@@ -123,22 +123,22 @@ fun FibPanel(
                     Text("⚖ Együttes kockázat", color = colors.primaryText, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
                     Text(
                         "Most kint: ${FibSeries.money(rk.openStake)} (${rk.openCount} nyitott szelvény)",
-                        color = colors.secondaryText, fontSize = 11.sp
+                        color = colors.secondaryText, fontSize = 12.sp
                     )
                     Text(
                         "Ha mind veszít, a következő tétek összesen: ${FibSeries.money(rk.nextIfLose)}",
-                        color = colors.secondaryText, fontSize = 11.sp
+                        color = colors.secondaryText, fontSize = 12.sp
                     )
                     Text(
                         "A sorozatokban elvesztett + kint lévő összeg: ${FibSeries.money(rk.totalLoss)}",
-                        color = colors.secondaryText, fontSize = 11.sp
+                        color = colors.secondaryText, fontSize = 12.sp
                     )
                     if (bankroll != null && bankroll > 0.0) {
                         val pct = rk.nextIfLose / bankroll * 100.0
                         Text(
                             "A következő körös tétek a keret ${String.format(java.util.Locale.US, "%.0f", pct)}%-a (${FibSeries.money(bankroll)})",
                             color = if (pct >= 25.0) FibBad else colors.secondaryText,
-                            fontSize = 11.sp, fontWeight = if (pct >= 25.0) FontWeight.Bold else FontWeight.Normal
+                            fontSize = 12.sp, fontWeight = if (pct >= 25.0) FontWeight.Bold else FontWeight.Normal
                         )
                     }
                 }
@@ -173,7 +173,7 @@ fun FibPanel(
                     }
                     Text(
                         "Ha egy új szelvény túllépné, a rögzítésnél piros figyelmeztetés jön, és a gomb „Mégis rögzítem” lesz. A keretkorláthoz Bankroll-beállítás kell.",
-                        color = colors.tertiaryText, fontSize = 10.sp, modifier = Modifier.padding(top = 2.dp)
+                        color = colors.tertiaryText, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp)
                     )
                 }
             }
@@ -219,7 +219,7 @@ fun FibPanel(
                                 Text(
                                     "${st.level}. SZINT",
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                    color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1
+                                    color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1
                                 )
                             }
                         } else if (sty >= 4) {
@@ -241,7 +241,7 @@ fun FibPanel(
                                 if (st.pending != null) "${st.level}. szint · függő: ${FibSeries.money(st.pending.stake.toDouble())}"
                                 else if (braked) "${st.level}. szint · megállt a féknél"
                                 else "${st.level}. szint · tét: " + (if (adv.recovery) "≥ " else "") + FibSeries.money(adv.stake.toDouble()),
-                                color = hdrSub, fontSize = 11.sp, maxLines = 1
+                                color = hdrSub, fontSize = 12.sp, maxLines = 1
                             )
                         }
                         Surface(
@@ -257,7 +257,7 @@ fun FibPanel(
                                 if (toolsOpen) "▾ Zár" else "▸ Nyit",
                                 modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
                                 color = if (toolsOpen) Color.White else colors.primaryText,
-                                fontSize = 11.sp, fontWeight = FontWeight.Bold
+                                fontSize = 12.sp, fontWeight = FontWeight.Bold
                             )
                         }
                         Text(
@@ -301,12 +301,12 @@ fun FibPanel(
                             Text(
                                 "Eddig elvesztett (a legutóbbi nyerés óta): ${FibSeries.money(st.cumLoss)} · " +
                                     "${st.wins} nyert, ${st.losses} vesztett",
-                                color = colors.secondaryText, fontSize = 11.sp
+                                color = colors.secondaryText, fontSize = 12.sp
                             )
                         if (st.level >= FibSeries.WARN_LEVEL) {
                             Text(
                                 adv.warning ?: "⚠ Magas szint!",
-                                color = FibBad, fontSize = 11.sp, fontWeight = FontWeight.Bold
+                                color = FibBad, fontSize = 12.sp, fontWeight = FontWeight.Bold
                             )
                         }
                             if (st.lastOdd > 1.0) {
@@ -314,11 +314,11 @@ fun FibPanel(
                                 Text(
                                     (if (pendSt != null) "Ha a függő szelvény nyer" else "Ha a következő nyer") + " (szorzó ${FibSeries.fmt(st.lastOdd)}): " +
                                         (if (net >= 0) "+" else "−") + FibSeries.money(Math.abs(net)),
-                                    color = if (net >= 0) FibGood else FibBad, fontSize = 11.sp
+                                    color = if (net >= 0) FibGood else FibBad, fontSize = 12.sp
                                 )
                             }
                             if (cfg.overrideLevel >= 1) {
-                                Text("✎ Kézi szint: ${cfg.overrideLevel} (az ezt követő szelvényeket számoljuk)", color = colors.tertiaryText, fontSize = 10.sp)
+                                Text("✎ Kézi szint: ${cfg.overrideLevel} (az ezt követő szelvényeket számoljuk)", color = colors.tertiaryText, fontSize = 12.sp)
                             }
                             Spacer(Modifier.height(6.dp))
                             if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.FIB_SETTINGS)) {
@@ -326,19 +326,19 @@ fun FibPanel(
                                 "Mód: ${FibSeries.modeName(cfg)}" +
                                     (FibSeries.table(cfg)?.let { " · ${it.size} szint" } ?: "") +
                                     (FibSeries.targetOdd(cfg).takeIf { it > 1.0 }?.let { " · célszorzó ${FibSeries.fmt(it)}" } ?: ""),
-                                color = colors.secondaryText, fontSize = 11.sp, fontWeight = FontWeight.SemiBold
+                                color = colors.secondaryText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold
                             )
                             Text(
                                 "Piac: ${FibSeries.marketLabel(cfg.market)} · ${if (cfg.maxLegs == 1) "csak egy meccses" else "bármennyi tipp"} · " +
                                     "emlékeztető: ${if (cfg.remind) "be" else "ki"}",
-                                color = colors.tertiaryText, fontSize = 10.sp
+                                color = colors.tertiaryText, fontSize = 12.sp
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 2.dp, bottom = 6.dp)) {
-                                Text("Piac ▸", color = colors.primaryText, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                                Text("Piac ▸", color = colors.primaryText, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                                     modifier = Modifier.clickable { store.cycleMarket(cfg.label); onChanged() })
-                                Text("Egy meccs ▸", color = colors.primaryText, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                                Text("Egy meccs ▸", color = colors.primaryText, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                                     modifier = Modifier.clickable { store.toggleSingle(cfg.label); onChanged() })
-                                Text("Emlékeztető ▸", color = colors.primaryText, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                                Text("Emlékeztető ▸", color = colors.primaryText, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                                     modifier = Modifier.clickable { store.toggleRemind(cfg.label); onChanged() })
                             }
                             }
@@ -406,18 +406,18 @@ fun FibPanel(
                                             value = calcOdd, onValueChange = { calcOdd = it.filter { c -> c.isDigit() || c == ',' || c == '.' }.take(6) },
                                             modifier = Modifier.fillMaxWidth(), singleLine = true,
                                             shape = slipSkinFieldShape(), colors = slipSkinFieldColors(colors),
-                label = { Text("Szorzó (üresen: ${FibSeries.fmt(odd)})", fontSize = 11.sp) },
+                label = { Text("Szorzó (üresen: ${FibSeries.fmt(odd)})", fontSize = 12.sp) },
                                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
                                         )
                                         if (odd <= 1.0) {
-                                            Text("A szorzónak 1,00-nál nagyobbnak kell lennie.", color = FibBad, fontSize = 11.sp)
+                                            Text("A szorzónak 1,00-nál nagyobbnak kell lennie.", color = FibBad, fontSize = 12.sp)
                                         } else {
                                             FibSeries.levelTable(st, cfg, odd).forEach { r ->
                                                 Text(
                                                     "${r.level}. szint: tét ${FibSeries.money(r.stake.toDouble())} · előtte elvesztett ${FibSeries.money(r.lossBefore)} · " +
                                                         "nyerve: " + (if (r.netIfWin >= 0) "+" else "−") + FibSeries.money(Math.abs(r.netIfWin)),
                                                     color = if (r.netIfWin >= 0) FibGood else FibBad,
-                                                    fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp)
+                                                    fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp)
                                                 )
                                             }
                                         }
@@ -464,14 +464,14 @@ fun FibPanel(
                 value = newLabel, onValueChange = { newLabel = it.take(20) },
                 modifier = Modifier.weight(1f), singleLine = true,
                 shape = slipSkinFieldShape(), colors = slipSkinFieldColors(colors),
-                label = { Text("Címke (pl. 1GG35)", fontSize = 11.sp) }
+                label = { Text("Címke (pl. 1GG35)", fontSize = 12.sp) }
             )
             Spacer(Modifier.width(6.dp))
             OutlinedTextField(
                 value = newUnit, onValueChange = { newUnit = it.filter { c -> c.isDigit() }.take(5) },
                 modifier = Modifier.width(96.dp), singleLine = true,
                 shape = slipSkinFieldShape(), colors = slipSkinFieldColors(colors),
-                label = { Text("Egység Ft", fontSize = 11.sp) },
+                label = { Text("Egység Ft", fontSize = 12.sp) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
             )
         }
@@ -485,7 +485,7 @@ fun FibPanel(
         )
         Text(
             "Egység: ${FibSeries.MIN_UNIT}–${FibSeries.MAX_UNIT} Ft. Az Aktív sorozat tétjét és címkéjét a gyors szelvény automatikusan átveszi.",
-            color = colors.tertiaryText, fontSize = 10.sp, modifier = Modifier.padding(top = 2.dp)
+            color = colors.tertiaryText, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp)
         )
         }
         }
@@ -498,7 +498,7 @@ fun FibPanel(
             Text(
                 "🎯 Meccsajánló: a(z) #${actCfg.label} sorozat piaca „Bármi”, ezért nincs mihez ajánlani. " +
                     "Nyisd ki a kártyát, és a Piac ▸ gombbal állítsd G/G + 3,5 vagy G/G + 2,5 igenre.",
-                color = colors.tertiaryText, fontSize = 11.sp, modifier = Modifier.padding(top = 10.dp)
+                color = colors.tertiaryText, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp)
             )
         }
         if (pickerOn && actCfg != null && actCfg.market.isNotEmpty()) {
@@ -535,7 +535,7 @@ fun FibPanel(
                 if (picks.isEmpty()) {
                     Text(
                         "Nincs betöltött G/G + $line szorzó a mai meccsekhez. Nyisd meg a Meccslistát (G/G + $line chip), hogy betöltődjenek.",
-                        color = colors.tertiaryText, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp)
+                        color = colors.tertiaryText, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp)
                     )
                 }
                 picks.forEach { pk ->
@@ -556,21 +556,21 @@ fun FibPanel(
                                 Text("${com.example.tippscores.data.localization.TeamNames.display(m.homeTeam)} – ${com.example.tippscores.data.localization.TeamNames.display(m.awayTeam)}", color = colors.primaryText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                                 Text(
                                     "${m.leagueName} · ${m.status} · nyerve: " + (if (net >= 0) "+" else "−") + FibSeries.money(Math.abs(net)),
-                                    color = colors.secondaryText, fontSize = 10.sp, maxLines = 1
+                                    color = colors.secondaryText, fontSize = 12.sp, maxLines = 1
                                 )
                                 if (pk.chance != null && value != null) {
                                     Text(
                                         "becsült esély ~" + String.format(java.util.Locale.US, "%.0f", pk.chance * 100) + "% (töréspont " +
                                             String.format(java.util.Locale.US, "%.0f", 100.0 / odd) + "%) · érték " +
                                             (if (value >= 0) "+" else "") + String.format(java.util.Locale.US, "%.0f", value * 100) + "%",
-                                        color = if (value >= 0) FibGood else FibBad, fontSize = 10.sp, maxLines = 1
+                                        color = if (value >= 0) FibGood else FibBad, fontSize = 12.sp, maxLines = 1
                                     )
                                 }
                                 if (lg != null && lg.n >= 3) {
                                     Text(
                                         (if (lg.bad) "⚠ " else "") + "ligád mérlege: ${lg.wins}/${lg.n} (" +
                                             String.format(java.util.Locale.US, "%.0f", lg.rate * 100) + "%)",
-                                        color = if (lg.bad) FibBad else colors.tertiaryText, fontSize = 10.sp, maxLines = 1
+                                        color = if (lg.bad) FibBad else colors.tertiaryText, fontSize = 12.sp, maxLines = 1
                                     )
                                 }
                             }
@@ -579,7 +579,7 @@ fun FibPanel(
                     }
                 }
                 if (picks.isNotEmpty()) {
-                    Text("Érték szerint rendezve. A becslés a piac gólvonalából és az 1X2 szorzókból jön (nem pontos modell). Koppintásra a meccs a szelvényre kerül.", color = colors.tertiaryText, fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp))
+                    Text("Érték szerint rendezve. A becslés a piac gólvonalából és az 1X2 szorzókból jön (nem pontos modell). Koppintásra a meccs a szelvényre kerül.", color = colors.tertiaryText, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
                 }
             }
         }
@@ -619,18 +619,18 @@ fun FibPanel(
                                 (if (modeSel == i) "● " else "○ ") + name,
                                 fontWeight = FontWeight.Bold, fontSize = 14.sp
                             )
-                            Text(sub, fontSize = 11.sp, color = colors.secondaryText)
+                            Text(sub, fontSize = 12.sp, color = colors.secondaryText)
                         }
                     }
                     if (modeSel == 1 || modeSel == 2) {
                         val units = if (modeSel == 1) FibSeries.PRESET_55 else FibSeries.PRESET_75
                         Text(
                             units.mapIndexed { i, u -> "${i + 1}. " + FibSeries.money((u * cfg.unit).toDouble()) }.joinToString(" · "),
-                            fontSize = 11.sp, color = colors.secondaryText, modifier = Modifier.padding(top = 4.dp)
+                            fontSize = 12.sp, color = colors.secondaryText, modifier = Modifier.padding(top = 4.dp)
                         )
                         Text(
                             "A tábla az egység (${cfg.unit} Ft) többszöröse, az Egység átállításával együtt skálázódik.",
-                            fontSize = 10.sp, color = colors.tertiaryText, modifier = Modifier.padding(top = 2.dp)
+                            fontSize = 12.sp, color = colors.tertiaryText, modifier = Modifier.padding(top = 2.dp)
                         )
                     }
                     if (modeSel == 3) {
@@ -642,7 +642,7 @@ fun FibPanel(
                                         value = customTexts[i],
                                         onValueChange = { v -> customTexts[i] = v.filter { c -> c.isDigit() }.take(7); modeError = "" },
                                         modifier = Modifier.weight(1f), singleLine = true,
-                                        label = { Text("${i + 1}. szint", fontSize = 10.sp) },
+                                        label = { Text("${i + 1}. szint", fontSize = 12.sp) },
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                                     )
                                 }
@@ -663,16 +663,16 @@ fun FibPanel(
                             value = targetText,
                             onValueChange = { v -> targetText = v.filter { c -> c.isDigit() || c == ',' || c == '.' }.take(6) },
                             modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true,
-                            label = { Text("Össz szorzó (opcionális)", fontSize = 11.sp) },
+                            label = { Text("Össz szorzó (opcionális)", fontSize = 12.sp) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
                         )
                         val nums = customTexts.map { it.toLongOrNull() ?: 0L }
                         if (nums.zipWithNext().any { (a, b) -> b < a }) {
-                            Text("Figyelem: valahol csökken a tét a következő szinten.", color = FibWarn, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+                            Text("Figyelem: valahol csökken a tét a következő szinten.", color = FibWarn, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
                         }
                         if (nums.all { it > 0L }) {
                             Text("Összes kitett tét az utolsó szintig: " + FibSeries.money(nums.sum().toDouble()),
-                                fontSize = 11.sp, color = colors.secondaryText, modifier = Modifier.padding(top = 4.dp))
+                                fontSize = 12.sp, color = colors.secondaryText, modifier = Modifier.padding(top = 4.dp))
                         }
                     }
                     if (modeError.isNotEmpty()) {
@@ -680,7 +680,7 @@ fun FibPanel(
                     }
                     Text(
                         "Mód váltásakor a kézi szint törlődik, a sorozat a szelvények alapján újraszámolódik.",
-                        fontSize = 10.sp, color = colors.tertiaryText, modifier = Modifier.padding(top = 8.dp)
+                        fontSize = 12.sp, color = colors.tertiaryText, modifier = Modifier.padding(top = 8.dp)
                     )
                 }
             },
@@ -773,7 +773,7 @@ internal fun addFibLeg(context: android.content.Context, m: Match, outcome: Stri
 @Composable
 private fun FibChart(points: List<FibSeries.Point>, colors: AppColorScheme) {
     if (points.size < 2) {
-        Text("A grafikonhoz legalább 2 lezárt szelvény kell.", color = colors.tertiaryText, fontSize = 11.sp)
+        Text("A grafikonhoz legalább 2 lezárt szelvény kell.", color = colors.tertiaryText, fontSize = 12.sp)
         return
     }
     val minB = minOf(0.0, points.minOf { it.balance })
@@ -805,16 +805,16 @@ private fun FibChart(points: List<FibSeries.Point>, colors: AppColorScheme) {
     Text(
         "Összesített eredmény: " + (if (last.balance >= 0) "+" else "−") + FibSeries.money(Math.abs(last.balance)) +
             " · mélypont: " + FibSeries.money(points.minOf { it.balance }) + " · legmagasabb szint: ${points.maxOf { it.level }}",
-        color = colors.secondaryText, fontSize = 10.sp
+        color = colors.secondaryText, fontSize = 12.sp
     )
-    Text("Vonal: eredmény, oszlopok: a szelvény utáni szint, vízszintes vonal: 0 Ft.", color = colors.tertiaryText, fontSize = 10.sp)
+    Text("Vonal: eredmény, oszlopok: a szelvény utáni szint, vízszintes vonal: 0 Ft.", color = colors.tertiaryText, fontSize = 12.sp)
 }
 
 /** A befejezett körök (az első tételtől a nyerésig) és az összesítésük. */
 @Composable
 private fun FibRounds(rounds: List<FibSeries.Round>, colors: AppColorScheme) {
     if (rounds.isEmpty()) {
-        Text("Még nincs lezárt szelvény ebben a sorozatban.", color = colors.tertiaryText, fontSize = 11.sp)
+        Text("Még nincs lezárt szelvény ebben a sorozatban.", color = colors.tertiaryText, fontSize = 12.sp)
         return
     }
     val done = rounds.filter { it.finished }
@@ -823,7 +823,7 @@ private fun FibRounds(rounds: List<FibSeries.Round>, colors: AppColorScheme) {
             "${done.size} befejezett kör · átlagos mélység ${String.format(java.util.Locale.US, "%.1f", done.map { it.levels }.average())} szint · " +
                 "legmélyebb ${done.maxOf { it.levels }} szint · összes nyereség " +
                 (if (done.sumOf { it.profit } >= 0) "+" else "−") + FibSeries.money(Math.abs(done.sumOf { it.profit })),
-            color = colors.primaryText, fontSize = 11.sp, fontWeight = FontWeight.SemiBold
+            color = colors.primaryText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold
         )
     }
     val df = java.text.SimpleDateFormat("MM.dd.", java.util.Locale.getDefault())
@@ -836,7 +836,7 @@ private fun FibRounds(rounds: List<FibSeries.Round>, colors: AppColorScheme) {
                 r.profit >= 0 -> FibGood
                 else -> FibBad
             },
-            fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp)
+            fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp)
         )
     }
 }
@@ -851,7 +851,7 @@ private fun FibAnalysisView(slips: List<Slip>, cfg: FibConfig, lastOdd: Double, 
     var sim by remember { mutableStateOf<FibAnalysis.SimResult?>(null) }
 
     if (hit.n == 0) {
-        Text("Még nincs lezárt szelvény ebben a sorozatban: a találati arányt nem tudom kiszámolni. A szimulációhoz megadhatsz saját értéket.", color = colors.tertiaryText, fontSize = 11.sp)
+        Text("Még nincs lezárt szelvény ebben a sorozatban: a találati arányt nem tudom kiszámolni. A szimulációhoz megadhatsz saját értéket.", color = colors.tertiaryText, fontSize = 12.sp)
     } else {
         val pct = { v: Double -> String.format(java.util.Locale.US, "%.1f", v * 100) + "%" }
         val ok = hit.rate >= hit.breakEven
@@ -863,25 +863,25 @@ private fun FibAnalysisView(slips: List<Slip>, cfg: FibConfig, lastOdd: Double, 
             if (hit.n < 20) "Kevés minta (${hit.n} szelvény): a találati arány még nem megbízható."
             else if (ok) "A találati arány a töréspont fölött van: ez eddig nyereséges."
             else "A találati arány a töréspont alatt van: ezzel a szorzóval hosszabb távon veszteség várható, a Fibonacci-lépcső ezt nem változtatja meg.",
-            color = colors.secondaryText, fontSize = 11.sp
+            color = colors.secondaryText, fontSize = 12.sp
         )
         val lg = remember(slips, cfg) { FibAnalysis.byLeague(slips, cfg) }
         val bands = remember(slips, cfg) { FibAnalysis.byOddBand(slips, cfg) }
         if (bands.isNotEmpty()) {
-            Text("Szorzósáv szerint", color = colors.primaryText, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
+            Text("Szorzósáv szerint", color = colors.primaryText, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
             bands.forEach {
                 Text(
                     "${it.label}: ${it.wins}/${it.n} (${pct(it.rate)}) · töréspont ${pct(it.breakEven)}",
-                    color = if (it.bad) FibBad else colors.secondaryText, fontSize = 11.sp
+                    color = if (it.bad) FibBad else colors.secondaryText, fontSize = 12.sp
                 )
             }
         }
         if (lg.isNotEmpty()) {
-            Text("Liga szerint", color = colors.primaryText, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
+            Text("Liga szerint", color = colors.primaryText, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
             lg.take(8).forEach {
                 Text(
                     (if (it.bad) "⚠ " else "") + "${it.label}: ${it.wins}/${it.n} (${pct(it.rate)})",
-                    color = if (it.bad) FibBad else colors.secondaryText, fontSize = 11.sp
+                    color = if (it.bad) FibBad else colors.secondaryText, fontSize = 12.sp
                 )
             }
         }
@@ -894,13 +894,13 @@ private fun FibAnalysisView(slips: List<Slip>, cfg: FibConfig, lastOdd: Double, 
         OutlinedTextField(
             value = pText, onValueChange = { pText = it.filter { c -> c.isDigit() || c == ',' || c == '.' }.take(5) },
             modifier = Modifier.weight(1f), singleLine = true,
-            label = { Text("Találati arány % (üresen: ${String.format(java.util.Locale.US, "%.1f", defP)})", fontSize = 10.sp) },
+            label = { Text("Találati arány % (üresen: ${String.format(java.util.Locale.US, "%.1f", defP)})", fontSize = 12.sp) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
         )
         OutlinedTextField(
             value = oddText, onValueChange = { oddText = it.filter { c -> c.isDigit() || c == ',' || c == '.' }.take(5) },
             modifier = Modifier.width(110.dp), singleLine = true,
-            label = { Text("Szorzó (${FibSeries.fmt(defOdd)})", fontSize = 10.sp) },
+            label = { Text("Szorzó (${FibSeries.fmt(defOdd)})", fontSize = 12.sp) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
         )
     }
@@ -915,14 +915,14 @@ private fun FibAnalysisView(slips: List<Slip>, cfg: FibConfig, lastOdd: Double, 
     )
     sim?.let { r ->
         val pc = { v: Double -> String.format(java.util.Locale.US, "%.1f", v * 100) + "%" }
-        Text("100 fogadás alatt az esély, hogy eléred a…", color = colors.secondaryText, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
-        Text("8. szintet: ${pc(r.pReach8)} · 10.: ${pc(r.pReach10)} · 12.: ${pc(r.pReach12)} · 15.: ${pc(r.pReach15)}", color = colors.primaryText, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-        Text("Tipikus legmagasabb szint: ${r.medianMaxLevel} · legrosszabb 5%-ban a körben elvesztett összeg ≥ ${FibSeries.money(r.p95MaxLoss)}", color = colors.primaryText, fontSize = 11.sp)
+        Text("100 fogadás alatt az esély, hogy eléred a…", color = colors.secondaryText, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+        Text("8. szintet: ${pc(r.pReach8)} · 10.: ${pc(r.pReach10)} · 12.: ${pc(r.pReach12)} · 15.: ${pc(r.pReach15)}", color = colors.primaryText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Text("Tipikus legmagasabb szint: ${r.medianMaxLevel} · legrosszabb 5%-ban a körben elvesztett összeg ≥ ${FibSeries.money(r.p95MaxLoss)}", color = colors.primaryText, fontSize = 12.sp)
         Text(
             "Eredmény 100 fogadás után: közép ${if (r.medianBalance >= 0) "+" else "−"}${FibSeries.money(Math.abs(r.medianBalance))} · veszteséggel zár: ${pc(r.pNegative)}",
-            color = if (r.medianBalance >= 0) FibGood else FibBad, fontSize = 11.sp, fontWeight = FontWeight.Bold
+            color = if (r.medianBalance >= 0) FibGood else FibBad, fontSize = 12.sp, fontWeight = FontWeight.Bold
         )
-        Text("A szimuláció véletlen: a valóság eltérhet. Kis mintából számolt találati aránynál különösen bizonytalan.", color = colors.tertiaryText, fontSize = 10.sp)
+        Text("A szimuláció véletlen: a valóság eltérhet. Kis mintából számolt találati aránynál különösen bizonytalan.", color = colors.tertiaryText, fontSize = 12.sp)
     }
 }
 
@@ -991,7 +991,7 @@ private fun SeriesLiveBadge(live: SeriesLive, modifier: Modifier = Modifier) {
         Text(
             live.text,
             modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-            color = fg, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+            color = fg, fontSize = 12.sp, fontWeight = FontWeight.Bold,
             maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
         )
     }
@@ -1006,7 +1006,7 @@ private fun FibLegLive(leg: com.example.tippscores.data.local.SlipLeg, m: Match?
         val h = m?.homeScore
         val a = m?.awayScore
         if (m == null) {
-            Text("$marketText · @${FibSeries.fmt(leg.odd)} · nincs élő adat (a meccs nem a megjelenített napon van)", color = colors.tertiaryText, fontSize = 11.sp)
+            Text("$marketText · @${FibSeries.fmt(leg.odd)} · nincs élő adat (a meccs nem a megjelenített napon van)", color = colors.tertiaryText, fontSize = 12.sp)
         } else {
         val finished = TipStore.isFinishedStatus(m.status)
         val score = if (h != null && a != null) "$h–$a" else "–"
@@ -1034,7 +1034,7 @@ private fun FibLegLive(leg: com.example.tippscores.data.local.SlipLeg, m: Match?
                 color = stateColor, fontSize = 12.sp, fontWeight = FontWeight.Bold
             )
         }
-        Text("$marketText · @${FibSeries.fmt(leg.odd)} · ${m.leagueName}", color = colors.secondaryText, fontSize = 11.sp)
+        Text("$marketText · @${FibSeries.fmt(leg.odd)} · ${m.leagueName}", color = colors.secondaryText, fontSize = 12.sp)
     }
     }
 }

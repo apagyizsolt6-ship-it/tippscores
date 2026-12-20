@@ -29,7 +29,8 @@ fun legNowStates(slip: Slip, matches: List<Match>): List<LegNow> =
             LegLive.WON -> LegNow.WON
             LegLive.LOST -> LegNow.LOST
             LegLive.WINNING -> LegNow.WINNING
-            LegLive.LOSING -> LegNow.LOSING
+            // Darabszámnál menet közben nincs „vesztésre áll”: amíg tartja az ütemet, csak nyitott
+            LegLive.LOSING -> if (!finished && com.example.tippscores.domain.CountTracks.open(leg.market, leg.outcome, leg.homeTeam, leg.awayTeam, h, a, LiveCountsCache.get(leg.matchId), m.status)) LegNow.PENDING else LegNow.LOSING
             null -> LegNow.PENDING
         }
     }

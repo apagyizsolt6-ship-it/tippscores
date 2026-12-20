@@ -65,6 +65,7 @@ import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Jelzés a főképernyőnek: új, beolvasott szelvény került a tárba, a Szelvény fület kell mutatni. */
@@ -83,6 +84,7 @@ private sealed class ScanStage {
     class Reading(val picture: Bitmap?, val slip: ReadSlip?, val note: String = "Olvasom a képet") : ScanStage()
     class Failed(val text: String) : ScanStage()
     class Review(val scan: Scan, val result: SlipScanner.Result) : ScanStage()
+    class Bulk(val items: List<BulkItem>) : ScanStage()
 }
 
 /** Honnan jön a szelvény: képek, megosztott szöveg, vagy az élő kamerával már leolvasva. */
@@ -99,6 +101,8 @@ internal fun SlipScanPage(uris: List<Uri>, text: String?, start: String?, onClos
     var input by remember(uris, text) { mutableStateOf(if (uris.isNotEmpty()) ScanInput.Pictures(uris) else if (!text.isNullOrBlank()) ScanInput.Words(text) else null) }
     var scans by remember(input) { mutableStateOf<List<Scan>?>(null) }
     var at by remember(input) { mutableStateOf(0) }
+    // Sok képnél előbb egy összesítő jön, onnan menthető egyszerre, ami biztos
+    var sorted by remember(input) { mutableStateOf(false) }
     var attempt by remember { mutableStateOf(0) }
     // „Nyertem-e?”: csak az eredmény érdekli, egymás után több szelvénynél is
     var check by remember(uris, text, start) { mutableStateOf(start == ScanSlipActivity.CHECK) }
@@ -110,14 +114,28 @@ internal fun SlipScanPage(uris: List<Uri>, text: String?, start: String?, onClos
         if (scans == null) stage = ScanStage.Reading(null, null)
         stage = try {
             val all = scans ?: when (from) {
-                is ScanInput.Pictures -> SlipPictures.read(context, from.uris) { p, i ->
+                is ScanInput.Pictures -> if (from.uris.size > MANY) SlipPictures.readMany(context, from.uris) { p, i ->
+                    stage = ScanStage.Reading(p, null, "Olvasom a(z) ${i + 1}. képet, összesen ${from.uris.size}")
+                } else SlipPictures.read(context, from.uris) { p, i ->
                     stage = ScanStage.Reading(p, null, if (from.uris.size > 1) "Olvasom a(z) ${i + 1}. képet, összesen ${from.uris.size}" else "Olvasom a képet")
                 }
                 is ScanInput.Words -> listOf(Scan(null, null, withContext(Dispatchers.Default) { ScanLearn.tips(context, SlipReader.read(SlipScanner.linesOf(from.text))) })).filter { it.slip.legs.isNotEmpty() }
                 is ScanInput.Ready -> listOf(from.scan)
             }
             scans = all
-            val scan = all.getOrNull(at)
+            if (from is ScanInput.Pictures && from.uris.size > MANY && !sorted && all.isNotEmpty()) {
+                stage = ScanStage.Reading(null, null, "${all.size} szelvény megvan, keresem a meccseket")
+                // Minden meccset egyszerre keres, hogy egy napot vagy bajnokságot csak egyszer töltsön le
+                val result = SlipScanner.match(context, all.flatMap { it.slip.legs })
+                val saved = withContext(Dispatchers.IO) { com.example.tippscores.data.local.SlipStore(context).slips() }
+                var from2 = 0
+                stage = ScanStage.Bulk(all.map { s ->
+                    val n = s.slip.legs.size
+                    bulkItem(s, SlipScanner.Result(result.found.subList(from2, from2 + n), result.pool, result.failed, result.records), saved).also { from2 += n }
+                })
+                return@LaunchedEffect
+            }
+            val scan = all.getOrNull(at)?.let { SlipPictures.open(context, it) }
             if (scan == null) ScanStage.Failed(
                 if (from is ScanInput.Words) "A megosztott szövegben nem találtam szelvényt. Ha csak linket kaptam, készíts képernyőképet a szelvényről, és azt oszd meg."
                 else "Ezen a képen nem találtam szelvényt. A TippSegéd megosztott szelvényét, a TippmixPro szelvény oldaláról készült képet és a Tippmix papírszelvényt ismerem. Papírnál simítsd ki, és az egész szelvény legyen a képen."
@@ -149,6 +167,12 @@ internal fun SlipScanPage(uris: List<Uri>, text: String?, start: String?, onClos
             is ScanStage.Failed -> PickView(s.text, null, tone, onClose, onAuto = {}, onLive = { check = it; stage = ScanStage.Camera }) { begin(ScanInput.Pictures(it)) }
             is ScanStage.Camera -> SlipCamera(onClose = { stage = ScanStage.Pick }, onFailed = { stage = ScanStage.Failed("Az élő kamera nem indult el ezen a telefonon. Készíts inkább fotót a szelvényről.") }) { begin(ScanInput.Ready(it)) }
             is ScanStage.Reading -> ReadingView(s.picture, s.slip, s.note, onClose)
+            is ScanStage.Bulk -> BulkView(s.items, tone, onClose, onSaved) { rest ->
+                sorted = true
+                scans = rest
+                at = 0
+                attempt++
+            }
             is ScanStage.Review -> {
                 val count = scans?.size ?: 1
                 ScanReview(s.scan, s.result, if (count > 1) "${at + 1}. szelvény, összesen $count" else null, check, tone, onClose, onRetry = { attempt++ }, onNext = { if (at + 1 < count) at++ else stage = ScanStage.Camera }) {
@@ -178,6 +202,60 @@ internal fun ScanButton(text: String, back: Color, ink: Color, modifier: Modifie
     )
 }
 
+/** Ennél több képnél az összesítő nézet jön. */
+private const val MANY = 10
+
+/** Sok szelvény egyszerre: mi menthető rögtön, és mihez kell a felhasználó. */
+@Composable
+private fun androidx.compose.foundation.layout.ColumnScope.BulkView(items: List<BulkItem>, tone: PageTone, onClose: () -> Unit, onSaved: () -> Unit, onRest: (List<Scan>) -> Unit) {
+    val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val sure = items.count { it.sure }
+    val rest = items.filter { it.questions > 0 && !it.known }
+    val known = items.count { it.known }
+    var done by remember(items) { mutableStateOf(sure == 0) }
+    var step by remember(items) { mutableStateOf(0) }
+    var problem by remember(items) { mutableStateOf<String?>(null) }
+    ScanHeader("${items.size} szelvény", listOfNotNull("$sure biztos".takeIf { sure > 0 }, "${rest.size} kérdéses".takeIf { rest.isNotEmpty() }, "$known már megvan".takeIf { known > 0 }).joinToString(", "), onClose)
+    Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 12.dp)) {
+        items.forEach { b ->
+            val first = b.legs.firstOrNull()
+            Row(modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp).clip(RoundedCornerShape(8.dp)).background(tone.box).padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(first?.let { it.home + " – " + it.away }.orEmpty().ifBlank { "Olvashatatlan meccs" }, color = tone.ink, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    Text("${b.legs.size} meccs" + (b.scan.slip.stake?.let { ", tét $it Ft" } ?: ""), color = tone.soft, fontSize = 14.sp)
+                }
+                Text(
+                    if (b.known) "Már megvan" else if (b.sure) (if (done && sure > 0) "Mentve" else "Biztos") else "${b.questions} kérdés", modifier = Modifier.padding(start = 10.dp),
+                    color = if (b.sure && !tone.dark) ScanGreen else if (b.known) tone.soft else tone.ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold
+                )
+            }
+        }
+        problem?.let { Text(it, modifier = Modifier.padding(top = 8.dp), color = tone.ink, fontSize = 15.sp, lineHeight = 20.sp) }
+    }
+    Column(modifier = Modifier.fillMaxWidth().background(tone.box).padding(14.dp)) {
+        if (!done) ScanButton(if (step > 0) "Mentem: $step / $sure" else "A biztosak mentése: $sure", tone.pick, tone.onPick) {
+            if (step > 0) return@ScanButton
+            step = 1
+            scope.launch {
+                try {
+                    saveBulk(context, items) { step = it }
+                    ScanSignal.saved++
+                    done = true
+                    if (rest.isEmpty()) onSaved()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    AppLog.warn("SlipScan", e)
+                    problem = "A mentés félbeszakadt. Ami már elkészült, megvan; próbáld újra, kétszer semmi nem kerül be."
+                    step = 0
+                }
+            }
+        } else if (rest.isEmpty()) ScanButton("Kész", tone.pick, tone.onPick) { onSaved() }
+        if (rest.isNotEmpty() && done) ScanButton("A kérdésesek átnézése: ${rest.size}", tone.pick, tone.onPick) { onRest(rest.map { it.scan }) }
+    }
+}
+
 // ================================================================ kép kiválasztása
 
 @Composable
@@ -190,7 +268,7 @@ private fun PickView(problem: String?, auto: String?, tone: PageTone, onClose: (
     var report by remember { mutableStateOf(false) }
     var learned by remember { mutableStateOf(ScanLearn.all(context)) }
     var showLearned by remember { mutableStateOf(false) }
-    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { if (it.isNotEmpty()) onPicked(it.take(10)) }
+    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { if (it.isNotEmpty()) onPicked(it.take(50)) }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) onPicked(listOf(photo)) }
     fun open(live: Boolean) {
         if (live) onLive(wantCheck) else try { camera.launch(photo) } catch (_: Exception) { note = "Ezen a telefonon nem nyitható meg a kamera." }
@@ -228,7 +306,7 @@ private fun PickView(problem: String?, auto: String?, tone: PageTone, onClose: (
         if (problem != null && SlipPictures.last.isNotEmpty()) ScanButton("Pedig szelvény volt rajta: jelentem", tone.line, tone.ink, Modifier.padding(top = 10.dp)) { report = true }
         note?.let { Text(it, modifier = Modifier.padding(top = 12.dp), color = tone.ink, fontSize = 15.sp, lineHeight = 21.sp) }
         Text(
-            "Hosszú szelvénynél több képet is kijelölhetsz egyszerre, összeillesztem őket. Több különböző szelvényt is, azokat egymás után mutatom.",
+            "Hosszú szelvénynél több képet is kijelölhetsz egyszerre, összeillesztem őket. Több különböző szelvényt is, akár 50 képet: tíznél többnél előbb összesítem, és ami biztos, egyszerre menthető.",
             modifier = Modifier.padding(top = 18.dp), color = tone.soft, fontSize = 15.sp, lineHeight = 21.sp
         )
         Text(

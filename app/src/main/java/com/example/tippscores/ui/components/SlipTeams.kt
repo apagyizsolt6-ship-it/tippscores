@@ -42,7 +42,7 @@ fun TeamRecordCard(stats: List<TeamStat>, colors: AppColorScheme) {
             Text(
                 "CSAPATOK SZERINT",
                 color = colors.tertiaryText,
-                fontSize = 10.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 1.5.sp
             )
@@ -51,7 +51,7 @@ fun TeamRecordCard(stats: List<TeamStat>, colors: AppColorScheme) {
                     "Egységprofit: lábanként 1 egység tét.",
                 modifier = Modifier.padding(top = 2.dp),
                 color = colors.tertiaryText,
-                fontSize = 9.sp
+                fontSize = 11.sp
             )
             if (best.isNotEmpty()) {
                 Spacer(Modifier.height(8.dp))
@@ -82,7 +82,7 @@ private fun TeamRecordRow(stat: TeamStat, colors: AppColorScheme) {
             Text(
                 "${stat.wins}/${stat.legs} láb • ${stat.hitRatePercent.roundToInt()}% találat",
                 color = colors.secondaryText,
-                fontSize = 10.sp
+                fontSize = 12.sp
             )
         }
         Text(

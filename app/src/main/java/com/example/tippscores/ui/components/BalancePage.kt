@@ -128,7 +128,12 @@ internal fun BalancePage(version: Int) {
                     Text("Az első lezárt tipped után itt látod, melyik piac hozza a pénzt.", color = tone.soft, fontSize = 15.sp, lineHeight = 21.sp)
                 } else {
                     val top = slices.maxOf { abs(it.per100) }.coerceAtLeast(20.0)
-                    slices.forEach { SliceRow(it, top, tone) }
+                    var picked by remember(by) { mutableStateOf<String?>(null) }
+                    if (by == Balance.By.MARKET) Text("Koppints egy piacra, és látod, melyik vonal hozza a pénzt.", modifier = Modifier.padding(bottom = 4.dp), color = tone.soft, fontSize = 14.sp, lineHeight = 19.sp)
+                    slices.forEach { s ->
+                        SliceRow(s, top, tone, if (by == Balance.By.MARKET) Modifier.clickable { picked = if (picked == s.label) null else s.label } else Modifier)
+                        if (by == Balance.By.MARKET && picked == s.label) LineRows(remember(base, s.label) { Balance.lines(base, s.label) }, tone)
+                    }
                     val say = remember(base) { Balance.verdict(Balance.slices(base, Balance.By.MARKET)) }
                     if (base.any { s -> s.legs.any { it.market == com.example.tippscores.domain.BetMarkets.BUILDER } }) Text(
                         "A „Több tipp egyben” sorban lehet becsült szorzó is, ezért a valódinál szebb képet mutathat.",
@@ -172,13 +177,31 @@ private fun DayChart(days: List<Balance.Day>, current: Boolean) {
     }
 }
 
+/** Egy piac vonalai: hány tippből mennyi jött be, és 100 Ft-ra mennyit hozott. */
 @Composable
-private fun SliceRow(s: Balance.Slice, top: Double, tone: PageTone) {
+private fun LineRows(lines: List<Balance.Slice>, tone: PageTone) {
+    Column(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(Skewed(4.dp)).background(tone.box).padding(horizontal = 16.dp, vertical = 8.dp)) {
+        lines.take(8).forEach { l ->
+            Row(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(l.label, modifier = Modifier.weight(1f), color = tone.ink, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold)
+                Text("${l.count} tippből ${l.won}", modifier = Modifier.padding(horizontal = 10.dp), color = tone.soft, fontSize = 14.sp)
+                Text(
+                    (if (l.per100 >= 0.5) "+" else if (l.per100 <= -0.5) "−" else "") + abs(l.per100.roundToInt()) + " Ft", color = if (l.count < Balance.MIN) tone.soft else if (l.per100 >= 0) Up else Down,
+                    fontSize = 15.sp, fontWeight = FontWeight.Black
+                )
+            }
+        }
+        if (lines.size > 8) Text("és még ${lines.size - 8} féle", color = tone.soft, fontSize = 14.sp)
+    }
+}
+
+@Composable
+private fun SliceRow(s: Balance.Slice, top: Double, tone: PageTone, modifier: Modifier = Modifier) {
     val sure = s.count >= Balance.MIN
     val ink = if (sure) tone.ink else tone.soft
     val len = (abs(s.per100) / top).toFloat().coerceIn(0.02f, 1f)
     val color = (if (s.per100 >= 0) Up else Down).copy(alpha = if (sure) 1f else 0.4f)
-    Row(modifier = Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier = modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(modifier = Modifier.width(124.dp)) {
             Text(s.label, color = ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("${s.count} tippből ${s.won}", color = tone.soft, fontSize = 13.sp, maxLines = 1)

@@ -57,7 +57,7 @@ fun SlipTopStrip(bankroll: Double?, outStake: Double, todayNet: Double, colors: 
 @Composable
 private fun TopStripCell(label: String, value: String, color: Color, colors: AppColorScheme, modifier: Modifier) {
     Column(modifier = modifier) {
-        Text(label, color = colors.secondaryText, fontSize = 11.sp, maxLines = 1)
+        Text(label, color = colors.secondaryText, fontSize = 12.sp, maxLines = 1)
         Text(value, color = color, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
     }
 }

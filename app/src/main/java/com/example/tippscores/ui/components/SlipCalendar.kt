@@ -96,7 +96,7 @@ fun ProfitCalendarCard(slips: List<Slip>, colors: AppColorScheme) {
             Text(
                 "PROFIT NAPTÁR",
                 color = colors.tertiaryText,
-                fontSize = 10.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 1.5.sp
             )
@@ -123,7 +123,7 @@ fun ProfitCalendarCard(slips: List<Slip>, colors: AppColorScheme) {
                     Text(
                         if (count > 0) "$count szelvény • " + signedFt(total) else "Nincs lezárt szelvény",
                         color = if (count == 0) colors.tertiaryText else if (total >= 0) CalGood else CalBad,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -148,7 +148,7 @@ fun ProfitCalendarCard(slips: List<Slip>, colors: AppColorScheme) {
                         it,
                         modifier = Modifier.weight(1f),
                         color = colors.tertiaryText,
-                        fontSize = 10.sp,
+                        fontSize = 12.sp,
                         textAlign = TextAlign.Center
                     )
                 }
@@ -194,7 +194,7 @@ fun ProfitCalendarCard(slips: List<Slip>, colors: AppColorScheme) {
                 "A szelvények a leadásuk napján számítanak, csak a lezárt szelvények látszanak.",
                 modifier = Modifier.padding(top = 6.dp),
                 color = colors.tertiaryText,
-                fontSize = 9.sp
+                fontSize = 11.sp
             )
         }
     }
@@ -236,14 +236,14 @@ private fun CalendarCell(
                 Text(
                     "$day",
                     color = if (tone != null) Color.White else colors.tertiaryText,
-                    fontSize = 10.sp,
+                    fontSize = 12.sp,
                     fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium
                 )
                 if (info != null) {
                     Text(
                         compactFt(info.profit),
                         color = Color.White,
-                        fontSize = 8.sp,
+                        fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1
                     )

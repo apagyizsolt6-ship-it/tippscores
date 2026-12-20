@@ -104,7 +104,7 @@ fun SlipHeroCard(
                     Text(
                         "KOMBINÁLT SZORZÓ • $legCount TIPP",
                         color = Color.White.copy(alpha = 0.7f),
-                        fontSize = 10.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.sp
                     )
@@ -139,7 +139,7 @@ fun SlipHeroCard(
                     Text(
                         "Lehetséges nyeremény (${hMoney(stake.toDouble())} tétnél)",
                         color = Color.White.copy(alpha = 0.75f),
-                        fontSize = 11.sp
+                        fontSize = 12.sp
                     )
                     Text(
                         hMoney(stake * combinedOdd),
@@ -154,7 +154,7 @@ fun SlipHeroCard(
                 "Az esély a modell és a piac átlagával számolt, nem garantált érték.",
                 modifier = Modifier.padding(top = 8.dp),
                 color = Color.White.copy(alpha = 0.55f),
-                fontSize = 9.sp
+                fontSize = 11.sp
             )
         }
     }
@@ -175,7 +175,7 @@ private fun HeroChip(text: String, color: Color) {
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
             color = color,
             fontWeight = FontWeight.Bold,
-            fontSize = 10.sp,
+            fontSize = 12.sp,
             maxLines = 1
         )
     }
@@ -193,7 +193,7 @@ private fun HeroBar(label: String, value: Double, color: Color) {
             label,
             modifier = Modifier.width(128.dp),
             color = Color.White.copy(alpha = 0.75f),
-            fontSize = 10.sp,
+            fontSize = 12.sp,
             maxLines = 1
         )
         Box(
@@ -216,7 +216,7 @@ private fun HeroBar(label: String, value: Double, color: Color) {
             modifier = Modifier.width(40.dp),
             color = Color.White,
             fontWeight = FontWeight.Bold,
-            fontSize = 10.sp,
+            fontSize = 12.sp,
             textAlign = TextAlign.End
         )
     }
@@ -265,7 +265,7 @@ private fun ChanceGauge(chance: Double, diameter: Dp) {
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 17.sp
             )
-            Text("esély", color = Color.White.copy(alpha = 0.7f), fontSize = 9.sp)
+            Text("esély", color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp)
         }
     }
 }
@@ -299,14 +299,14 @@ fun LegChanceStrip(legs: List<SlipLeg>, colors: AppColorScheme) {
                         (if (leg === weakest) "⚠ " else "") + "${TeamNames.display(leg.homeTeam)} – ${TeamNames.display(leg.awayTeam)}",
                         modifier = Modifier.weight(1f),
                         color = colors.primaryText,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         maxLines = 1
                     )
                     Text(
                         pctText(p),
                         color = barColor,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 11.sp
+                        fontSize = 12.sp
                     )
                 }
                 Box(
@@ -371,7 +371,7 @@ fun SlipAssistantPanel(
                         item.text,
                         modifier = Modifier.weight(1f),
                         color = if (item.kind == AdviceKind.WARNING) HBad else colors.secondaryText,
-                        fontSize = 11.sp
+                        fontSize = 12.sp
                     )
                     if (item.removeMatchId != null) {
                         Spacer(Modifier.width(8.dp))
@@ -400,13 +400,13 @@ fun SlipAssistantPanel(
                                 "${TeamNames.display(add.tip.homeTeam)} – ${TeamNames.display(add.tip.awayTeam)}: ${add.tip.outcome} @ ${fmtOdd(add.tip.odd)}",
                                 color = colors.primaryText,
                                 fontWeight = FontWeight.SemiBold,
-                                fontSize = 11.sp
+                                fontSize = 12.sp
                             )
                             Text(
                                 "Új szorzó ${fmtOdd(add.newOdd)} • esély ${pctText(add.newChance)} • " +
                                     "hozam ${signedPctText(add.newEdge)}",
                                 color = colors.tertiaryText,
-                                fontSize = 10.sp
+                                fontSize = 12.sp
                             )
                         }
                         Spacer(Modifier.width(8.dp))
@@ -427,7 +427,7 @@ fun SlipAssistantPanel(
                             "nyer legalább egy fogadás (egyben ${pctText(systemHint.combinedChance)}).",
                         modifier = Modifier.weight(1f),
                         color = colors.secondaryText,
-                        fontSize = 11.sp
+                        fontSize = 12.sp
                     )
                     Spacer(Modifier.width(8.dp))
                     SmallAction("Kipróbálom") { onTrySystem(systemHint.system.name) }
@@ -449,7 +449,7 @@ private fun SmallAction(label: String, onClick: () -> Unit) {
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
             color = Color.White,
             fontWeight = FontWeight.Bold,
-            fontSize = 10.sp,
+            fontSize = 12.sp,
             maxLines = 1
         )
     }
@@ -471,7 +471,9 @@ private fun legSegmentColor(leg: SlipLeg, matches: List<Match>): Color {
     val a = m.awayScore
     val finished = TipStore.isFinishedStatus(m.status)
     if (h == null || a == null || !(m.isLive || finished)) return HPending.copy(alpha = 0.45f)
-    return when (SlipLive.state(leg.market, leg.outcome, h, a, finished)) {
+    val rec = com.example.tippscores.domain.LiveCountsCache.get(leg.matchId)
+    if (!finished && com.example.tippscores.domain.CountTracks.open(leg.market, leg.outcome, leg.homeTeam, leg.awayTeam, h, a, rec, m.status)) return HPending
+    return when (SlipLive.state(leg.market, leg.outcome, h, a, finished, rec)) {
         LegLive.WON -> HGood
         LegLive.LOST -> HBad
         LegLive.WINNING -> HGood.copy(alpha = 0.55f)
@@ -510,7 +512,7 @@ fun SlipResultDots(slips: List<Slip>, colors: AppColorScheme) {
         Text(
             "Utolsó ${settled.size} lezárt szelvény",
             color = colors.tertiaryText,
-            fontSize = 10.sp
+            fontSize = 12.sp
         )
         Row(
             modifier = Modifier.padding(top = 4.dp),
@@ -529,7 +531,7 @@ fun SlipResultDots(slips: List<Slip>, colors: AppColorScheme) {
                         if (won) "✓" else "✗",
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 10.sp
+                        fontSize = 12.sp
                     )
                 }
             }
@@ -564,7 +566,7 @@ fun SlipHistoryFilterRow(
                         .padding(vertical = 8.dp),
                     color = if (chosen) Color.White else colors.primaryText,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     textAlign = TextAlign.Center,
                     maxLines = 1
                 )

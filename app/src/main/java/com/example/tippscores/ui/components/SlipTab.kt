@@ -142,8 +142,19 @@ fun SlipTab(
         com.example.tippscores.data.local.QuickStake.takePending(context)?.let { stakeText = it.toString() }
     }
 
+    // A korábbi napokról nyitva maradt, és a megerősítésre váró tippek lezárása, amíg a fül látszik
+    val dayMatchesNow by androidx.compose.runtime.rememberUpdatedState(matches)
+    LaunchedEffect(Unit) {
+        while (true) {
+            if (com.example.tippscores.data.repository.SlipCloser.run(context)) localVersion++
+            kotlinx.coroutines.delay(60_000L)
+            if (com.example.tippscores.data.repository.SlipFacts.collect(context, store, dayMatchesNow) && store.settleFrom(dayMatchesNow)) localVersion++
+        }
+    }
+
     // Megnyitáskor a már lezárult meccsek kiértékelése
     LaunchedEffect(matches) {
+        com.example.tippscores.data.repository.SlipCloser.remember(context)
         if (store.settleFrom(matches)) localVersion++
         // Ami a végeredményből nem dönthető el (szabálytalanság, gólok sorrendje, félidők), ahhoz letölti a meccs adatait
         if (com.example.tippscores.data.repository.SlipFacts.collect(context, store, matches) && store.settleFrom(matches)) localVersion++
@@ -445,7 +456,7 @@ fun SlipTab(
                                     "💡 A modell szerint nincs pozitív várható érték: a javasolt tét 0 Ft."
                                 },
                                 color = if (suggested > 0) Good else Bad,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
                             if (suggested > 0) {
@@ -455,7 +466,7 @@ fun SlipTab(
                                         .padding(top = 2.dp, bottom = 6.dp)
                                         .clickable { stakeText = suggested.toString() },
                                     color = Accent,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
@@ -511,7 +522,7 @@ fun SlipTab(
                             singleLine = true,
                             shape = slipSkinFieldShape(),
                             colors = slipSkinFieldColors(colors),
-                            label = { Text("Szelvény neve (nem kötelező)", fontSize = 11.sp) }
+                            label = { Text("Szelvény neve (nem kötelező)", fontSize = 12.sp) }
                         )
                         Spacer(Modifier.height(8.dp))
 
@@ -530,34 +541,34 @@ fun SlipTab(
                                         Text(
                                             "Következő",
                                             modifier = Modifier.clickable { fibStore.cycleActive(); fibVersion++ }.padding(horizontal = 8.dp, vertical = 4.dp),
-                                            color = slipSkinLink(colors, Accent), fontSize = 11.sp, fontWeight = FontWeight.Bold
+                                            color = slipSkinLink(colors, Accent), fontSize = 12.sp, fontWeight = FontWeight.Bold
                                         )
                                         Text(
                                             "Ki",
                                             modifier = Modifier.clickable { fibUse = false }.padding(horizontal = 8.dp, vertical = 4.dp),
-                                            color = colors.secondaryText, fontSize = 11.sp, fontWeight = FontWeight.Bold
+                                            color = colors.secondaryText, fontSize = 12.sp, fontWeight = FontWeight.Bold
                                         )
                                     }
                                     Text(
                                         if (fibBraked) "Megállt a fék: a következő lépés ${money(fibAdvice.stake.toDouble())} lenne, a plafonod ${money(fibStore.brake().toDouble())}. Ezért most nincs ajánlott tét."
                                         else "Tét: " + money(fibAdvice.stake.toDouble()) + (if (fibAdvice.recovery) " (visszahozó)" else "") +
                                             " · a címke és a név automatikusan rákerül",
-                                        color = if (fibBraked) Bad else colors.secondaryText, fontSize = if (fibBraked) 13.sp else 11.sp,
+                                        color = if (fibBraked) Bad else colors.secondaryText, fontSize = if (fibBraked) 13.sp else 12.sp,
                                         fontWeight = if (fibBraked) FontWeight.Bold else FontWeight.Normal
                                     )
                                     fibAdvice.netIfWin?.let { net ->
                                         Text(
                                             "Ha nyer: " + (if (net >= 0) "+" else "−") + money(Math.abs(net)) + " a sorozat elejétől",
-                                            color = if (net >= 0) Good else Bad, fontSize = 11.sp
+                                            color = if (net >= 0) Good else Bad, fontSize = 12.sp
                                         )
                                     }
                                     fibAdvice.warning?.let {
-                                        Text(it, color = Bad, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        Text(it, color = Bad, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                     }
                                     fibState.pending?.let {
                                         Text(
                                             "⏳ Ebben a sorozatban még van nyitott szelvény (${money(it.stake.toDouble())}).",
-                                            color = Bad, fontSize = 11.sp
+                                            color = Bad, fontSize = 12.sp
                                         )
                                     }
                                 }
@@ -566,7 +577,7 @@ fun SlipTab(
                             Text(
                                 "🔢 Fibonacci bekapcsolása (#${fibStore.active()})",
                                 modifier = Modifier.clickable { fibUse = true }.padding(bottom = 6.dp),
-                                color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold
+                                color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold
                             )
                         }
 
@@ -577,7 +588,7 @@ fun SlipTab(
                             singleLine = true,
                             shape = slipSkinFieldShape(),
                             colors = slipSkinFieldColors(colors),
-                            label = { Text("Tét (Ft)", fontSize = 11.sp) },
+                            label = { Text("Tét (Ft)", fontSize = 12.sp) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                         )
 
@@ -586,7 +597,7 @@ fun SlipTab(
                                 "Lehetséges nyeremény: ${money(stake * combinedOdd)}",
                                 modifier = Modifier.padding(top = 4.dp),
                                 color = colors.secondaryText,
-                                fontSize = 11.sp
+                                fontSize = 12.sp
                             )
                         }
 
@@ -605,7 +616,7 @@ fun SlipTab(
                                     (if (weekOver) "heti ${money((weekStaked + stake).toDouble())} / ${money(bankrollStore.weeklyLimit.toDouble())}." else ""),
                                 modifier = Modifier.padding(top = 6.dp),
                                 color = Bad,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
@@ -622,7 +633,7 @@ fun SlipTab(
                                 (if (warning.severity >= 2) "⚠ " else "ℹ️ ") + warning.text,
                                 modifier = Modifier.padding(top = 4.dp),
                                 color = if (warning.severity >= 2) Bad else colors.secondaryText,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 fontWeight = if (warning.severity >= 2) FontWeight.SemiBold else FontWeight.Normal
                             )
                         }
@@ -648,7 +659,7 @@ fun SlipTab(
                                     infoMessage = "Sablon elmentve."
                                 },
                             color = slipSkinLink(colors, Accent),
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold
                         )
 
@@ -675,7 +686,7 @@ fun SlipTab(
                                     }
                                 },
                             color = slipSkinLink(colors, Accent),
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold
                         )
 
@@ -730,7 +741,7 @@ fun SlipTab(
                                             Text(
                                                 leg.label + " @" + fmt(leg.odd),
                                                 color = colors.secondaryText,
-                                                fontSize = 11.sp,
+                                                fontSize = 12.sp,
                                                 modifier = Modifier.padding(bottom = 4.dp)
                                             )
                                         }
@@ -745,12 +756,12 @@ fun SlipTab(
                                             bindingLabel = activeSystem?.let { "${it.name} (${it.betCount} fogadás)" }
                                         )
                                         fibWarnings.forEach {
-                                            Text("⚠ $it", color = Bad, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
+                                            Text("⚠ $it", color = Bad, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
                                         }
                                         fibSuggest?.let { sg ->
                                             Text(
                                                 "🔢 Ez a szelvény a #${sg.label} sorozat piacára illik, de nincs hozzárendelve. Koppints ide: a sorozat tétje és címkéje átvétele.",
-                                                color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                                                color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                                                 modifier = Modifier.padding(top = 6.dp).clickable {
                                                     fibStore.setActive(sg.label)
                                                     fibUse = true
@@ -763,7 +774,7 @@ fun SlipTab(
                                             "Iroda (nem kötelező)",
                                             modifier = Modifier.padding(top = 8.dp),
                                             color = colors.secondaryText,
-                                            fontSize = 11.sp
+                                            fontSize = 12.sp
                                         )
                                         BookmakerChipRow(
                                             selected = placeBookmaker,
@@ -775,7 +786,7 @@ fun SlipTab(
                                             "Ez csak a saját nyilvántartásod: az app nem köt valódi fogadást.",
                                             modifier = Modifier.padding(top = 8.dp),
                                             color = colors.tertiaryText,
-                                            fontSize = 10.sp
+                                            fontSize = 12.sp
                                         )
                                     }
                                 },
@@ -937,7 +948,7 @@ fun SlipTab(
                             "Ez csak követés: az app nem fogad, a szelvényt a meccsek végén kiértékeli.",
                             modifier = Modifier.padding(top = 6.dp),
                             color = colors.tertiaryText,
-                            fontSize = 10.sp
+                            fontSize = 12.sp
                         )
                     }
                 }
@@ -1041,7 +1052,7 @@ fun SlipTab(
         // ---- Üzenet ----
         if (infoMessage != null) {
             item {
-                Text(infoMessage.orEmpty(), color = colors.secondaryText, fontSize = 11.sp)
+                Text(infoMessage.orEmpty(), color = colors.secondaryText, fontSize = 12.sp)
             }
         }
 
@@ -1082,7 +1093,7 @@ fun SlipTab(
                                             (if (saved.stake > 0) money(saved.stake.toDouble()) else "nincs megadva") +
                                             (saved.system?.let { "  •  $it" } ?: ""),
                                         color = colors.secondaryText,
-                                        fontSize = 11.sp
+                                        fontSize = 12.sp
                                     )
                                     saved.legs.forEach { leg ->
                                         val m = matches.firstOrNull { it.id == leg.matchId }
@@ -1100,7 +1111,7 @@ fun SlipTab(
                                                     (if (moved) " (" + (if (ch > 0) "+" else "") + Math.round(ch * 100) + "%)" else "") else "") +
                                                 (if (started) "  ⚠ elkezdődött" else ""),
                                             color = if (started) Bad else if (moved) Accent else colors.tertiaryText,
-                                            fontSize = 10.sp,
+                                            fontSize = 12.sp,
                                             fontWeight = if (started || moved) FontWeight.SemiBold else FontWeight.Normal
                                         )
                                     }
@@ -1122,7 +1133,7 @@ fun SlipTab(
                                                 }
                                             },
                                             color = Accent,
-                                            fontSize = 11.sp,
+                                            fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold
                                         )
                                         Spacer(Modifier.width(14.dp))
@@ -1133,7 +1144,7 @@ fun SlipTab(
                                                 savedVersion++
                                             },
                                             color = Bad,
-                                            fontSize = 11.sp
+                                            fontSize = 12.sp
                                         )
                                     }
                                 }
@@ -1375,12 +1386,12 @@ fun SlipTab(
                                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(template.name, color = colors.secondaryText, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                                Text(template.name, color = colors.secondaryText, fontSize = 12.sp, modifier = Modifier.weight(1f))
                                 Text(
                                     "Betöltés",
                                     modifier = Modifier.clickable { loadLegs(template.legs) },
                                     color = Accent,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Spacer(Modifier.width(12.dp))
@@ -1391,7 +1402,7 @@ fun SlipTab(
                                         templateVersion++
                                     },
                                     color = Bad,
-                                    fontSize = 11.sp
+                                    fontSize = 12.sp
                                 )
                             }
                         }
@@ -1429,7 +1440,7 @@ fun SlipTab(
                             onValueChange = { historySearch = it.take(40) },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
-                            label = { Text("Keresés (csapat, bajnokság, név, címke…)", fontSize = 11.sp) },
+                            label = { Text("Keresés (csapat, bajnokság, név, címke…)", fontSize = 12.sp) },
                             trailingIcon = {
                                 if (historySearch.isNotEmpty()) {
                                     Text("✕", modifier = Modifier.clickable { historySearch = "" }.padding(12.dp), color = colors.secondaryText)
@@ -1440,7 +1451,7 @@ fun SlipTab(
                             Text(
                                 "${settledAll.size} találat  •  " + signedFt(settledAll.sumOf { it.profit ?: 0.0 }),
                                 color = colors.tertiaryText,
-                                fontSize = 11.sp
+                                fontSize = 12.sp
                             )
                         }
                     }
@@ -1720,7 +1731,7 @@ private fun LegRow(leg: SlipLeg, colors: AppColorScheme, onRemove: (() -> Unit)?
             Text(
                 "${TeamNames.display(leg.homeTeam)} – ${TeamNames.display(leg.awayTeam)}" + (leg.score?.let { "  ($it)" } ?: ""),
                 color = colors.tertiaryText,
-                fontSize = 10.sp
+                fontSize = 12.sp
             )
         }
         Text(
@@ -1804,6 +1815,12 @@ private fun PlacedSlipCard(
                         } else {
                             TicketLegRow(index = index + 1, leg = leg, matches = matches, colors = colors, onRemove = null)
                         }
+                        if (leg.won != null && !leg.voided) (leg.why ?: closedWhy(leg))?.let {
+                            Text(
+                                it, modifier = Modifier.padding(start = 24.dp, top = 4.dp, bottom = 2.dp), color = if (leg.won == true) Good else Bad,
+                                fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold
+                            )
+                        }
                         LegNoteLine(notes[leg.matchId], colors, onInfo = { onInfo(leg) }) { onNote(leg) }
                         if (leg.voided) {
                             Row(
@@ -1813,7 +1830,7 @@ private fun PlacedSlipCard(
                                 Text(
                                     "↩ Érvénytelen láb (1,00)",
                                     color = colors.secondaryText,
-                                    fontSize = 10.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 if (!slip.isCashedOut) {
@@ -1822,7 +1839,7 @@ private fun PlacedSlipCard(
                                         "Visszavonás",
                                         modifier = Modifier.clickable { onVoidLeg(leg, false) },
                                         color = skinAccent(Accent, colors),
-                                        fontSize = 10.sp,
+                                        fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
@@ -1836,14 +1853,14 @@ private fun PlacedSlipCard(
                                     "↩ Érvénytelen a meccs?",
                                     modifier = Modifier.clickable { onVoidLeg(leg, true) },
                                     color = colors.tertiaryText,
-                                    fontSize = 10.sp
+                                    fontSize = 12.sp
                                 )
                                 Spacer(Modifier.width(14.dp))
                                 Text(
                                     if (com.example.tippscores.domain.BetMarkets.byHand(leg.market, leg.outcome)) "✎ Bejött vagy nem?" else "✎ Eredmény megadása",
                                     modifier = Modifier.clickable { onManualResult(leg, true) },
                                     color = skinAccent(Accent, colors),
-                                    fontSize = 10.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )
                             }
@@ -1855,7 +1872,7 @@ private fun PlacedSlipCard(
                                 Text(
                                     "✎ Kézi eredmény: ${leg.score ?: ""}",
                                     color = colors.secondaryText,
-                                    fontSize = 10.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 Spacer(Modifier.width(10.dp))
@@ -1863,7 +1880,7 @@ private fun PlacedSlipCard(
                                     "Visszavonás",
                                     modifier = Modifier.clickable { onManualResult(leg, false) },
                                     color = skinAccent(Accent, colors),
-                                    fontSize = 10.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
@@ -1897,7 +1914,7 @@ private fun PlacedSlipCard(
                                         LegLive.LOST, LegLive.LOSING -> Bad
                                         else -> colors.secondaryText
                                     },
-                                    fontSize = if (pace != null) 14.sp else 10.sp,
+                                    fontSize = if (pace != null) 14.sp else 12.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 if (com.example.tippscores.domain.BetMarkets.needsStats(leg.market, leg.outcome)) {
@@ -1913,7 +1930,7 @@ private fun PlacedSlipCard(
                                         extra,
                                         modifier = Modifier.padding(start = 24.dp, bottom = 2.dp),
                                         color = colors.secondaryText,
-                                        fontSize = 10.sp,
+                                        fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold
                                     )
                                 }
@@ -2028,7 +2045,7 @@ private fun PlacedSlipCard(
                             (slip.bookmaker?.let { "  •  $it" } ?: "") +
                             slip.tags.joinToString("") { "  #$it" },
                         color = Color.White.copy(alpha = 0.85f),
-                        fontSize = 10.sp,
+                        fontSize = 12.sp,
                         maxLines = 1
                     )
                 }
@@ -2047,7 +2064,7 @@ private fun PlacedSlipCard(
                         if (slip.isCashedOut) "KISZÁLLT" else now.mood.label,
                         color = Color.White.copy(alpha = if (status == SlipStatus.OPEN) 1f else 0.85f),
                         fontWeight = FontWeight.ExtraBold,
-                        fontSize = if (status == SlipStatus.OPEN) 12.sp else 10.sp,
+                        fontSize = if (status == SlipStatus.OPEN) 12.sp else 12.sp,
                         letterSpacing = if (status == SlipStatus.OPEN) 0.sp else 1.sp
                     )
                     // a szelvény tétje (mennyiért van feladva)
@@ -2055,7 +2072,7 @@ private fun PlacedSlipCard(
                         "Tét: " + money(slip.stake.toDouble()),
                         color = Color.White.copy(alpha = 0.85f),
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = 10.sp,
+                        fontSize = 12.sp,
                         maxLines = 1
                     )
                 }
@@ -2113,10 +2130,10 @@ private fun BankrollCard(
                             "Állíts be keretet és limiteket a tétjavaslathoz."
                         },
                         color = colors.secondaryText,
-                        fontSize = 10.sp
+                        fontSize = 12.sp
                     )
                 }
-                Text(if (expanded) "▲" else "▼", color = colors.tertiaryText, fontSize = 11.sp)
+                Text(if (expanded) "▲" else "▼", color = colors.tertiaryText, fontSize = 12.sp)
             }
 
             if (expanded) {
@@ -2149,7 +2166,7 @@ private fun BankrollCard(
                 BankrollTxSection(colors = colors, onChanged = onChanged)
 
                 Spacer(Modifier.height(10.dp))
-                Text("Tétjavaslat szorzója", color = colors.secondaryText, fontSize = 11.sp)
+                Text("Tétjavaslat szorzója", color = colors.secondaryText, fontSize = 12.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(0.25f to "Negyed Kelly (óvatos)", 0.5f to "Fél Kelly").forEach { (v, label) ->
                         Surface(
@@ -2165,7 +2182,7 @@ private fun BankrollCard(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                 color = if (store.kellyFraction == v) Color.White else colors.secondaryText,
                                 fontWeight = FontWeight.SemiBold,
-                                fontSize = 11.sp
+                                fontSize = 12.sp
                             )
                         }
                     }
@@ -2175,7 +2192,7 @@ private fun BankrollCard(
                         "legfeljebb a keret 5%-a. Ez nem garancia, és nem pénzügyi tanács.",
                     modifier = Modifier.padding(top = 6.dp),
                     color = colors.tertiaryText,
-                    fontSize = 9.sp
+                    fontSize = 11.sp
                 )
             }
         }
@@ -2189,7 +2206,7 @@ private fun LimitField(label: String, value: String, onValue: (String) -> Unit) 
         onValueChange = { onValue(it.filter { c -> c.isDigit() }.take(8)) },
         modifier = Modifier.fillMaxWidth(),
         singleLine = true,
-        label = { Text(label, fontSize = 11.sp) },
+        label = { Text(label, fontSize = 12.sp) },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
     )
 }
@@ -2214,6 +2231,13 @@ private fun SummaryLine(
             fontSize = 12.sp
         )
     }
+}
+
+/** A régebben lezárt tippeknél a végeredményből, ahol az elég hozzá. */
+private fun closedWhy(leg: SlipLeg): String? {
+    if (leg.manualResult) return null
+    val (h, a) = leg.score?.let { com.example.tippscores.domain.LiveModel.parseScore(it.replace('–', '-')) } ?: return null
+    return com.example.tippscores.domain.CloseReason.of(leg.market, leg.outcome, leg.homeTeam, leg.awayTeam, h, a, null)?.takeIf { '?' !in it }
 }
 
 private fun fmt(value: Double): String = String.format(Locale.US, "%.2f", value)

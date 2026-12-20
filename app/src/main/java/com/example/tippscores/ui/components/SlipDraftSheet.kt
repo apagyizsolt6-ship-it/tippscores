@@ -72,7 +72,7 @@ fun SlipDraftBar(
                 val tail = if (stake > 0) {
                     "tét " + FibSeries.money(stake.toDouble()) + (if (stakeAuto) " (automatikus)" else "")
                 } else "add meg a tétet"
-                Text(tail, color = colors.secondaryText, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(tail, color = colors.secondaryText, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.width(10.dp))
             Surface(shape = RoundedCornerShape(12.dp), color = Color(0xFF2563EB)) {

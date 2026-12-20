@@ -72,7 +72,7 @@ fun SlipPerformanceCard(slips: List<Slip>, stats: SlipStats, colors: AppColorSch
                     Text(
                         "TELJESÍTMÉNY",
                         color = colors.tertiaryText,
-                        fontSize = 10.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.5.sp
                     )
@@ -85,7 +85,7 @@ fun SlipPerformanceCard(slips: List<Slip>, stats: SlipStats, colors: AppColorSch
                     Text(
                         "${stats.settled} lezárt  •  ${stats.wins} nyert  •  $open nyitott",
                         color = colors.secondaryText,
-                        fontSize = 11.sp
+                        fontSize = 12.sp
                     )
                 }
                 Surface(shape = RoundedCornerShape(50), color = tone.copy(alpha = 0.12f)) {
@@ -112,7 +112,7 @@ fun SlipPerformanceCard(slips: List<Slip>, stats: SlipStats, colors: AppColorSch
                 "Halmozott eredmény a lezárt szelvényeken",
                 modifier = Modifier.padding(top = 3.dp),
                 color = colors.tertiaryText,
-                fontSize = 9.sp
+                fontSize = 11.sp
             )
 
             Spacer(Modifier.height(10.dp))
@@ -188,7 +188,7 @@ private fun StatTile(
 ) {
     Surface(modifier = modifier, shape = RoundedCornerShape(12.dp), color = colors.statusChipBackground) {
         Column(modifier = Modifier.padding(horizontal = 9.dp, vertical = 8.dp)) {
-            Text(label, color = colors.tertiaryText, fontSize = 9.sp, maxLines = 1)
+            Text(label, color = colors.tertiaryText, fontSize = 11.sp, maxLines = 1)
             Text(
                 value,
                 modifier = Modifier.padding(top = 2.dp),
@@ -217,7 +217,7 @@ private fun ProfitChart(
             Text(
                 "A görbe a második lezárt szelvénytől jelenik meg.",
                 color = colors.tertiaryText,
-                fontSize = 10.sp,
+                fontSize = 12.sp,
                 textAlign = TextAlign.Center
             )
         }

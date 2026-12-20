@@ -168,7 +168,7 @@ private fun StatePill(text: String, color: Color) {
         Text(
             text,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-            color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1
+            color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1
         )
     }
 }
@@ -199,13 +199,13 @@ private fun StyledLegRow(leg: SlipLeg, st: LegNow?, matches: List<Match>, colors
             )
             Text(
                 leg.market.substringBefore(" (").ifBlank { leg.market } + " · " + leg.outcome,
-                color = colors.secondaryText, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                color = colors.secondaryText, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
             )
         }
         Spacer(Modifier.width(8.dp))
         Column(horizontalAlignment = Alignment.End) {
             Text(odd2(leg.odd), color = colors.primaryText, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
-            Text(stateText, color = c, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(stateText, color = c, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         }
     }
 }
@@ -316,7 +316,7 @@ private fun ChipCard(
                             Surface(shape = RoundedCornerShape(6.dp), color = colors.chipBackground) {
                                 Text(
                                     tag, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                    color = colors.primaryText, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1
+                                    color = colors.primaryText, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1
                                 )
                             }
                             Spacer(Modifier.width(6.dp))
@@ -325,7 +325,7 @@ private fun ChipCard(
                                 maxLines = 1, overflow = TextOverflow.Ellipsis
                             )
                         }
-                        Text(sub, color = colors.secondaryText, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
+                        Text(sub, color = colors.secondaryText, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
                         if (open && chance != null) {
                             Box(modifier = Modifier.padding(top = 7.dp).fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(colors.divider)) {
                                 Box(modifier = Modifier.fillMaxWidth((if (chance.isNaN()) 0.02f else chance.toFloat()).coerceIn(0.02f, 1f)).height(4.dp).background(mood))
@@ -337,7 +337,7 @@ private fun ChipCard(
                         Text(rightMain, color = rightColor, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
                         Text(
                             if (open && chance != null) "esély " + String.format(Locale.US, "%.0f", chance * 100.0) + "%" else rightSub,
-                            color = colors.secondaryText, fontSize = 10.sp, maxLines = 1
+                            color = colors.secondaryText, fontSize = 12.sp, maxLines = 1
                         )
                     }
                 }
@@ -367,14 +367,14 @@ private fun TicketCard(
                     Spacer(Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(title, color = colors.primaryText, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(sub, color = colors.secondaryText, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(sub, color = colors.secondaryText, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Spacer(Modifier.width(8.dp))
                     Column(horizontalAlignment = Alignment.End) {
                         Text(rightMain, color = rightColor, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
-                        Text(rightSub, color = colors.secondaryText, fontSize = 11.sp, maxLines = 1)
+                        Text(rightSub, color = colors.secondaryText, fontSize = 12.sp, maxLines = 1)
                     }
-                    Text("  ▾", color = colors.secondaryText, fontSize = 11.sp)
+                    Text("  ▾", color = colors.secondaryText, fontSize = 12.sp)
                 }
             } else {
                 Row(modifier = Modifier.fillMaxWidth().clickable { onFold() }.padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -385,7 +385,7 @@ private fun TicketCard(
                         color = colors.secondaryText, fontSize = 12.sp, modifier = Modifier.weight(1f),
                         maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
-                    Text("▴", color = colors.secondaryText, fontSize = 11.sp)
+                    Text("▴", color = colors.secondaryText, fontSize = 12.sp)
                 }
                 OpenBody(slip, matches, colors, now, legStates, chance, open, detail, ruled = true)
             }
@@ -414,7 +414,7 @@ private fun HeaderCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(stateLabel, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.6.sp)
+                    Text(stateLabel, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.6.sp)
                     Text(
                         (slip.name ?: shortId) + (slip.tags.firstOrNull()?.let { " · #$it" } ?: ""),
                         color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis
@@ -422,7 +422,7 @@ private fun HeaderCard(
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text(mny(slip.stake.toDouble()), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
-                    Text(if (folded) "▾" else "▴", color = Color.White.copy(alpha = 0.9f), fontSize = 11.sp)
+                    Text(if (folded) "▾" else "▴", color = Color.White.copy(alpha = 0.9f), fontSize = 12.sp)
                 }
             }
             Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
@@ -430,12 +430,12 @@ private fun HeaderCard(
                     Row(modifier = Modifier.fillMaxWidth().clickable { onFold() }, verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(title, color = colors.primaryText, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(sub, color = colors.secondaryText, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(sub, color = colors.secondaryText, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Spacer(Modifier.width(8.dp))
                         Column(horizontalAlignment = Alignment.End) {
                             Text(rightMain, color = rightColor, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
-                            Text(rightSub, color = colors.secondaryText, fontSize = 11.sp, maxLines = 1)
+                            Text(rightSub, color = colors.secondaryText, fontSize = 12.sp, maxLines = 1)
                         }
                     }
                 } else {

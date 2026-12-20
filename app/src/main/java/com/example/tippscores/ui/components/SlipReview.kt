@@ -43,7 +43,7 @@ fun WhatIfNote(result: LostLegWhatIf, colors: AppColorScheme) {
             Text(
                 "🔎 MI LETT VOLNA, HA",
                 color = Color(0xFF92400E),
-                fontSize = 10.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 1.sp
             )
@@ -75,7 +75,7 @@ fun LeagueRecordCard(stats: List<LeagueStat>, colors: AppColorScheme) {
             Text(
                 "BAJNOKSÁGOK SZERINT",
                 color = colors.tertiaryText,
-                fontSize = 10.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 1.5.sp
             )
@@ -83,7 +83,7 @@ fun LeagueRecordCard(stats: List<LeagueStat>, colors: AppColorScheme) {
                 "Egységprofit: minden eldőlt lábra 1 egységnyi tétet számolva.",
                 modifier = Modifier.padding(top = 2.dp),
                 color = colors.tertiaryText,
-                fontSize = 9.sp
+                fontSize = 11.sp
             )
             if (best.isNotEmpty()) {
                 Spacer(Modifier.height(8.dp))
@@ -114,7 +114,7 @@ private fun LeagueRow(stat: LeagueStat, colors: AppColorScheme) {
             Text(
                 "${stat.wins}/${stat.legs} láb • ${stat.hitRatePercent.roundToInt()}% találat",
                 color = colors.secondaryText,
-                fontSize = 10.sp
+                fontSize = 12.sp
             )
         }
         Text(

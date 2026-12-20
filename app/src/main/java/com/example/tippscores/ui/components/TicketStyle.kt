@@ -127,7 +127,7 @@ fun TicketTitle(title: String, right: String, colors: AppColorScheme, rightColor
                     .padding(horizontal = 9.dp, vertical = 3.dp),
                 color = rightColor,
                 fontWeight = FontWeight.Bold,
-                fontSize = 11.sp
+                fontSize = 12.sp
             )
         }
         Spacer(Modifier.height(8.dp))
@@ -223,7 +223,7 @@ fun TicketLegRow(
                     },
                     color = if (leg.won == null) resultColor else Color.White,
                     fontWeight = FontWeight.ExtraBold,
-                    fontSize = 11.sp
+                    fontSize = 12.sp
                 )
             }
             Spacer(Modifier.width(10.dp))
@@ -236,7 +236,7 @@ fun TicketLegRow(
                     Text(
                         sub.uppercase(),
                         color = colors.tertiaryText,
-                        fontSize = 9.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         letterSpacing = 0.8.sp,
                         maxLines = 1,
@@ -254,7 +254,7 @@ fun TicketLegRow(
                         (if (leg.manual) " • kézi tipp" else "") +
                         (leg.score?.let { " • eredmény: $it" } ?: ""),
                     color = colors.secondaryText,
-                    fontSize = 10.sp
+                    fontSize = 12.sp
                 )
             }
             if (onRemove != null) {
@@ -304,7 +304,7 @@ fun TicketLegRow(
                             cellSymbol(leg.market, outcome),
                             color = if (selected) Color.White.copy(alpha = 0.92f) else colors.tertiaryText,
                             fontWeight = FontWeight.SemiBold,
-                            fontSize = 10.sp,
+                            fontSize = 12.sp,
                             textAlign = TextAlign.Center,
                             maxLines = 1
                         )
@@ -400,7 +400,7 @@ fun TicketTotals(
                 modifier = Modifier.weight(1f),
                 color = colors.secondaryText,
                 fontWeight = FontWeight.Bold,
-                fontSize = 10.sp,
+                fontSize = 12.sp,
                 letterSpacing = 1.sp
             )
             val payStyle = TextStyle(
@@ -421,7 +421,7 @@ fun TicketTotals(
             "TIPPSCORES",
             modifier = Modifier.fillMaxWidth().padding(top = 3.dp),
             color = colors.tertiaryText,
-            fontSize = 8.sp,
+            fontSize = 10.sp,
             letterSpacing = 4.sp,
             textAlign = TextAlign.Center
         )
@@ -436,7 +436,7 @@ private fun TotalTile(label: String, value: String, colors: AppColorScheme, modi
             .background(colors.chipBackground.copy(alpha = 0.6f), shape)
             .padding(horizontal = 9.dp, vertical = 7.dp)
     ) {
-        Text(label, color = colors.tertiaryText, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp, maxLines = 1)
+        Text(label, color = colors.tertiaryText, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp, maxLines = 1)
         Text(
             value,
             color = colors.primaryText,

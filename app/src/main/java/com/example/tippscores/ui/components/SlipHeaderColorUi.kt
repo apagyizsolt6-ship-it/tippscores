@@ -68,7 +68,7 @@ private fun TmDot(label: String, fill: Brush?, color: Color?, selected: Boolean,
         ) {
             if (fill == null && color == null) Text("↺", color = colors.primaryText, fontSize = 18.sp)
         }
-        Text(label, color = colors.secondaryText, fontSize = 10.sp, maxLines = 1)
+        Text(label, color = colors.secondaryText, fontSize = 12.sp, maxLines = 1)
     }
 }
 
@@ -176,7 +176,7 @@ private fun TmPreviewBar(color: () -> Color, label: String) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text("SZELVÉNY #14629", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-        Text(label, color = Color.White.copy(alpha = 0.9f), fontSize = 11.sp)
+        Text(label, color = Color.White.copy(alpha = 0.9f), fontSize = 12.sp)
     }
 }
 
@@ -195,11 +195,11 @@ private fun TmCustomSliders(colors: AppColorScheme) {
         SlipHeaderColor.commit(ctx)
     }
     Spacer(Modifier.height(10.dp))
-    Text("Árnyalat", color = colors.secondaryText, fontSize = 11.sp)
+    Text("Árnyalat", color = colors.secondaryText, fontSize = 12.sp)
     TmFastSlider(dh, 0f..360f, { TmRainbow }, { commitDrag() })
-    Text("Telítettség (balra szürke, jobbra élénk)", color = colors.secondaryText, fontSize = 11.sp)
+    Text("Telítettség (balra szürke, jobbra élénk)", color = colors.secondaryText, fontSize = 12.sp)
     TmFastSlider(ds, 0.1f..1f, { listOf(SlipHeaderColor.hsl(dh.value, 0.1f, dl.value), SlipHeaderColor.hsl(dh.value, 1f, dl.value)) }, { commitDrag() })
-    Text("Világosság (balra sötét, jobbra világos)", color = colors.secondaryText, fontSize = 11.sp)
+    Text("Világosság (balra sötét, jobbra világos)", color = colors.secondaryText, fontSize = 12.sp)
     TmFastSlider(dl, 0.18f..0.55f, { listOf(SlipHeaderColor.hsl(dh.value, ds.value, 0.18f), SlipHeaderColor.hsl(dh.value, ds.value, 0.55f)) }, { commitDrag() })
     Spacer(Modifier.height(10.dp))
     TmPreviewBar({ SlipHeaderColor.safe(SlipHeaderColor.hsl(dh.value, ds.value, dl.value)) }, "VÁR")
@@ -212,7 +212,7 @@ private fun TmHeaderColorBody(colors: AppColorScheme) {
     Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
         Text(
             "Minden kártyastílusra érvényes. Ha egy szelvénynek saját színt adsz (név és címkék), az ezt felülírja.",
-            color = colors.secondaryText, fontSize = 11.sp
+            color = colors.secondaryText, fontSize = 12.sp
         )
         Spacer(Modifier.height(10.dp))
         TmDotGrid(
@@ -236,7 +236,7 @@ private fun TmHeaderColorBody(colors: AppColorScheme) {
                 mode == SlipHeaderColor.MODE_AUTO -> "Auto: a fejléc a szelvény állapotát követi (vár, élő, jó állás, nyert, vesztett)."
                 else -> "A fejléc fehér szövege olvasható marad: a túl világos színt kissé sötétítjük."
             },
-            color = colors.tertiaryText, fontSize = 10.sp, modifier = Modifier.padding(top = 6.dp)
+            color = colors.tertiaryText, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)
         )
         if (mode == SlipHeaderColor.MODE_CUSTOM) {
             TmCustomSliders(colors)
@@ -270,7 +270,7 @@ fun SlipColorRow(selected: Int?, colors: AppColorScheme, onSelect: (Int?) -> Uni
     var l by remember { mutableStateOf(init[2]) }
     fun pushCustom() = onSelect(SlipHeaderColor.hsl(h, s, l).toArgb())
 
-    Text("Fejléc színe (csak ennél a szelvénynél)", color = colors.secondaryText, fontSize = 11.sp)
+    Text("Fejléc színe (csak ennél a szelvénynél)", color = colors.secondaryText, fontSize = 12.sp)
     TmDotGrid(
         buildList {
             add(TmDotItem("Globális", null, null, selected == null && !customOpen) { customOpen = false; onSelect(null) })
@@ -283,11 +283,11 @@ fun SlipColorRow(selected: Int?, colors: AppColorScheme, onSelect: (Int?) -> Uni
         colors
     )
     if (customOpen) {
-        Text("Árnyalat", color = colors.secondaryText, fontSize = 11.sp)
+        Text("Árnyalat", color = colors.secondaryText, fontSize = 12.sp)
         TmGradSlider(h, { h = it }, { pushCustom() }, 0f..360f, TmRainbow)
-        Text("Telítettség (balra szürke, jobbra élénk)", color = colors.secondaryText, fontSize = 11.sp)
+        Text("Telítettség (balra szürke, jobbra élénk)", color = colors.secondaryText, fontSize = 12.sp)
         TmGradSlider(s, { s = it }, { pushCustom() }, 0.1f..1f, listOf(SlipHeaderColor.hsl(h, 0.1f, l), SlipHeaderColor.hsl(h, 1f, l)))
-        Text("Világosság (balra sötét, jobbra világos)", color = colors.secondaryText, fontSize = 11.sp)
+        Text("Világosság (balra sötét, jobbra világos)", color = colors.secondaryText, fontSize = 12.sp)
         TmGradSlider(l, { l = it }, { pushCustom() }, 0.18f..0.55f, listOf(SlipHeaderColor.hsl(h, s, 0.18f), SlipHeaderColor.hsl(h, s, 0.55f)))
         Box(
             modifier = Modifier
