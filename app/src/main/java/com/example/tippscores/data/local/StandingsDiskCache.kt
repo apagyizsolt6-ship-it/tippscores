@@ -36,6 +36,15 @@ object StandingsDiskCache {
         }
     }
 
+    /** Minden tárolt tabella, a korától függetlenül (bajnokság → sorok). */
+    fun all(context: Context): Map<String, List<StandingRow>> = prefs(context).all.mapNotNull { (id, v) ->
+        try {
+            (v as? String)?.let { gson.fromJson<Entry>(it, type) }?.rows?.takeIf { it.isNotEmpty() }?.let { id to it }
+        } catch (_: Exception) {
+            null
+        }
+    }.toMap()
+
     fun put(context: Context?, leagueId: String, rows: List<StandingRow>) {
         if (context == null || rows.isEmpty()) return
         try {
