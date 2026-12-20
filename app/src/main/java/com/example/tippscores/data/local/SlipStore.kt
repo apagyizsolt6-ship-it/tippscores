@@ -31,7 +31,9 @@ data class SlipLeg(
     /** Az érvénytelenítés előtti szorzó, hogy a művelet visszavonható legyen. */
     val originalOdd: Double? = null,
     /** Kézzel megadott végeredmény (ha a meccs adata nem érkezett meg a szolgáltatótól). */
-    val manualResult: Boolean = false
+    val manualResult: Boolean = false,
+    /** Miért zárult így: „23 szabálytalanság volt, ez több mint 21,5”. A régebben lezárt lábakból hiányzik. */
+    val why: String? = null
 ) {
     /** A piac kimenetelei és szorzói a megjelenítéshez (üres, ha nincs adat). */
     val marketOutcomes: List<Pair<String, Double>>
@@ -229,19 +231,19 @@ class SlipStore(context: Context) {
             systemSizes = if (systemName != null) systemSizes else emptyList(),
             bookmaker = bookmaker?.trim()?.takeIf { it.isNotEmpty() }
         )
-        writeSlips(listOf(slip) + slips())
+        synchronized(LOCK) { writeSlips(listOf(slip) + slips()) }
         clearDraft()
         return slip
     }
 
     /** Kész (pl. képről beolvasott) szelvény felvétele; a készülő szelvényt nem érinti. */
-    fun add(slip: Slip) = writeSlips(listOf(slip) + slips())
+    fun add(slip: Slip) = synchronized(LOCK) { writeSlips(listOf(slip) + slips()) }
 
     /**
      * Egy már mentett szelvény frissítése az újra beolvasottal. A neve, címkéi, színe és a mentés ideje megmarad; a nem
      * változott tippek lezárása is, ha az új beolvasás még nem tudja az eredményüket.
      */
-    fun refresh(id: String, fresh: Slip) = writeSlips(slips().map { old ->
+    fun refresh(id: String, fresh: Slip) = synchronized(LOCK) { writeSlips(slips().map { old ->
         if (old.id != id) return@map old
         val legs = fresh.legs.map { n ->
             val o = old.legs.firstOrNull { it.market == n.market && it.outcome == n.outcome && (it.matchId == n.matchId || (it.homeTeam == n.homeTeam && it.awayTeam == n.awayTeam)) }
@@ -249,7 +251,7 @@ class SlipStore(context: Context) {
             else n.copy(won = o.won, score = o.score, voided = o.voided, manualResult = o.manualResult, originalOdd = if (o.originalOdd != null) n.odd else null, odd = if (o.originalOdd != null) o.odd else n.odd)
         }
         old.copy(stake = fresh.stake, legs = legs, system = fresh.system, systemSizes = fresh.systemSizes, bookmaker = old.bookmaker ?: fresh.bookmaker)
-    })
+    }) }
 
     // ---- Leadott szelvények ----
 
@@ -258,7 +260,7 @@ class SlipStore(context: Context) {
      * mezők (systemSizes) null-ok maradnak. Itt újraépítjük őket biztonságos értékekkel.
      */
     fun slips(): List<Slip> {
-        val raw: List<Slip?> = read(KEY_SLIPS, object : TypeToken<List<Slip>>() {}.type)
+        val raw: List<Slip?> = readSlips()
         return raw.filterNotNull().map { s ->
             @Suppress("USELESS_ELVIS", "SENSELESS_COMPARISON")
             val sizes: List<Int> = (s.systemSizes as List<Int>?) ?: emptyList()
@@ -283,41 +285,41 @@ class SlipStore(context: Context) {
     }
 
     fun delete(id: String) {
-        writeSlips(slips().filterNot { it.id == id })
+        synchronized(LOCK) { writeSlips(slips().filterNot { it.id == id }) }
     }
 
     /** Törölt szelvény visszaállítása (a „Visszavonás” gombhoz); az eredeti sorrendbe kerül vissza. */
-    fun restore(slip: Slip) {
+    fun restore(slip: Slip) = synchronized(LOCK) {
         val current = slips()
-        if (current.any { it.id == slip.id }) return
-        writeSlips((current + slip).sortedByDescending { it.createdAt })
+        if (current.any { it.id == slip.id }) return@synchronized
+        synchronized(LOCK) { writeSlips((current + slip).sortedByDescending { it.createdAt }) }
     }
 
     /** A szelvény nevének és címkéinek mentése. */
     fun setMeta(id: String, name: String?, tags: List<String>) {
-        writeSlips(
+        synchronized(LOCK) { writeSlips(
             slips().map {
                 if (it.id == id) it.copy(name = name?.trim()?.takeIf { n -> n.isNotEmpty() }, tags = tags.distinct())
                 else it
             }
-        )
+        ) }
     }
 
     /** A szelvény fejlécének saját színe (null = a globális beállítás). */
     fun setHeaderColor(id: String, color: Int?) {
-        writeSlips(slips().map { if (it.id == id) it.copy(headerColor = color) else it })
+        synchronized(LOCK) { writeSlips(slips().map { if (it.id == id) it.copy(headerColor = color) else it }) }
     }
 
     /** Az iroda neve a szelvényen (null vagy üres = törlés). */
     fun setBookmaker(id: String, bookmaker: String?) {
         val clean = bookmaker?.trim()?.take(24)?.takeIf { it.isNotEmpty() }
-        writeSlips(slips().map { if (it.id == id) it.copy(bookmaker = clean) else it })
+        synchronized(LOCK) { writeSlips(slips().map { if (it.id == id) it.copy(bookmaker = clean) else it }) }
     }
 
     /** A kiszállás rögzítése: a kapott összeg (0 is lehet); null = visszavonás, a szelvény újra nyitott. */
     fun setCashOut(id: String, amount: Double?) {
         val clean = amount?.takeIf { it >= 0.0 }
-        writeSlips(slips().map { if (it.id == id) it.copy(cashOut = clean) else it })
+        synchronized(LOCK) { writeSlips(slips().map { if (it.id == id) it.copy(cashOut = clean) else it }) }
     }
 
     /**
@@ -325,7 +327,7 @@ class SlipStore(context: Context) {
      * szorzóra és „még nincs eldöntve” állapotra.
      */
     fun setLegVoid(id: String, matchId: String, voided: Boolean) {
-        writeSlips(
+        synchronized(LOCK) { writeSlips(
             slips().map { slip ->
                 if (slip.id != id) return@map slip
                 slip.copy(
@@ -339,7 +341,7 @@ class SlipStore(context: Context) {
                     }
                 )
             }
-        )
+        ) }
     }
 
     /**
@@ -372,7 +374,7 @@ class SlipStore(context: Context) {
                 htHome = htHome, htAway = htAway
             )
         } else null
-        writeSlips(
+        synchronized(LOCK) { writeSlips(
             slips().map { slip ->
                 if (slip.id != id) return@map slip
                 slip.copy(
@@ -384,37 +386,43 @@ class SlipStore(context: Context) {
                     }
                 )
             }
-        )
+        ) }
         return ok
     }
 
     /** A láb lezárása adat nélkül: a felhasználó mondja meg, bejött-e. Ugyanúgy visszavonható, mint a kézi végeredmény. */
     fun setLegOutcome(id: String, matchId: String, won: Boolean) {
-        writeSlips(
+        synchronized(LOCK) { writeSlips(
             slips().map { slip ->
                 if (slip.id != id) return@map slip
-                slip.copy(legs = slip.legs.map { if (it.matchId != matchId || it.voided) it else it.copy(won = won, score = it.score ?: "kézzel lezárva", manualResult = true) })
+                slip.copy(legs = slip.legs.map { if (it.matchId != matchId || it.voided) it else it.copy(won = won, score = it.score ?: "kézzel lezárva", manualResult = true, why = null) })
             }
-        )
+        ) }
     }
 
     /** A kézi végeredmény visszavonása: a láb újra „még nincs eldöntve”, és a meccs adatából értékelődik ki. */
     fun clearLegResult(id: String, matchId: String) {
-        writeSlips(
+        synchronized(LOCK) { writeSlips(
             slips().map { slip ->
                 if (slip.id != id) return@map slip
                 slip.copy(
                     legs = slip.legs.map { leg ->
                         if (leg.matchId != matchId || !leg.manualResult) return@map leg
-                        leg.copy(won = null, score = null, manualResult = false)
+                        leg.copy(won = null, score = null, manualResult = false, why = null)
                     }
                 )
             }
-        )
+        ) }
     }
 
     /** A lezárult meccsek eredményét beírja a szelvényekbe. Igaz, ha változott valami. */
     fun settleFrom(matches: List<Match>): Boolean {
+        // Ami a zár alatt is kell, azt előbb betölti, hogy közben más ne várakozzon
+        if (slips().any { s -> s.status == SlipStatus.OPEN && s.legs.any { it.won == null && com.example.tippscores.domain.BetMarkets.needsRecord(it.market, it.outcome) } }) TeamStatsStore.ensureLoaded(appContext)
+        return synchronized(LOCK) { settleLocked(matches) }
+    }
+
+    private fun settleLocked(matches: List<Match>): Boolean {
         val current = slips()
         if (current.none { it.status == SlipStatus.OPEN }) return false
 
@@ -439,7 +447,6 @@ class SlipStore(context: Context) {
 
                 // Szöglet- vagy lapszámot tartalmazó fogadáskészítő: a letöltött meccsrekord kell hozzá
                 val rec = if (com.example.tippscores.domain.BetMarkets.needsRecord(leg.market, leg.outcome)) {
-                    TeamStatsStore.ensureLoaded(appContext)
                     com.example.tippscores.data.repository.SlipFacts.get(leg.matchId)
                 } else null
                 val settled = settledLeg(leg, home, away, rec) ?: return@map leg
@@ -449,7 +456,7 @@ class SlipStore(context: Context) {
             slip.copy(legs = legs)
         }
 
-        if (changed) writeSlips(updated)
+        if (changed) synchronized(LOCK) { writeSlips(updated) }
         return changed
     }
 
@@ -477,7 +484,30 @@ class SlipStore(context: Context) {
         }
     }
 
+    /**
+     * A leadott szelvények. Ha a tárolt lista sérült vagy eltűnt, nem üres listával folytatja (a következő mentés felülírná az
+     * összeset), hanem megmenti, ami olvasható, a többit pedig az utolsó jó másolatból pótolja.
+     */
+    private fun readSlips(): List<Slip?> {
+        val type = object : TypeToken<List<Slip>>() {}.type
+        val raw = prefs.getString(KEY_SLIPS, null)
+        if (raw == null && !SlipCopy.exists(appContext)) return emptyList()
+        try {
+            if (raw != null) return JsonMemo.get("slip:$KEY_SLIPS", raw) { gson.fromJson<List<Slip?>?>(raw, type).orEmpty() }
+        } catch (e: Exception) {
+            AppLog.warn("SlipStore", e)
+        }
+        return synchronized(LOCK) {
+            val now = prefs.getString(KEY_SLIPS, null)
+            if (now != raw) return@synchronized readSlips()
+            val rescued = SlipCopy.rescue(appContext, raw)
+            prefs.edit().putString(KEY_SLIPS, gson.toJson(rescued)).apply()
+            rescued
+        }
+    }
+
     private fun writeSlips(list: List<Slip>) {
+        SlipCopy.keep(appContext, prefs.getString(KEY_SLIPS, null))
         prefs.edit().putString(KEY_SLIPS, gson.toJson(list)).apply()
         // A kezdőképernyő widget a nyitott szelvények számát és a keretet is mutatja
         com.example.tippscores.widget.TipsWidgetProvider.refresh(appContext)
@@ -485,6 +515,9 @@ class SlipStore(context: Context) {
     }
 
     companion object {
+        /** A háttérfeladat és a képernyő egyszerre is módosíthat: egyszerre csak egyik olvashat-módosíthat-írhat. */
+        private val LOCK = Any()
+
         private val CALLED_OFF = setOf(
             "ELHALASZTVA", "TÖRÖLVE", "POSTP", "POSTP.", "POSTPONED", "CANCELLED", "CANCELED", "CANC"
         )
@@ -527,7 +560,7 @@ class SlipStore(context: Context) {
                 }
             }
             val won = evaluateWithStats(leg.market, leg.outcome, home, away, rec) ?: return null
-            return leg.copy(won = won, score = score)
+            return leg.copy(won = won, score = score, why = com.example.tippscores.domain.CloseReason.of(leg.market, leg.outcome, leg.homeTeam, leg.awayTeam, home, away, rec))
         }
 
         /** Mint az [evaluate], de a szöglet-/lapszámot tartalmazó fogadáskészítőhöz a meccs rekordjával is. */
