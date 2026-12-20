@@ -79,27 +79,24 @@ object SlipScanner {
                 val to = minOf(picture.height, end + lap)
                 val cut = Bitmap.createBitmap(picture, 0, from, picture.width, to - from)
                 val tile = if (zoom == 1) cut else Bitmap.createScaledBitmap(cut, cut.width * zoom, cut.height * zoom, true)
-                val text = reader.process(InputImage.fromBitmap(tile, 0)).await()
-                text.textBlocks.forEach { b ->
-                    b.lines.forEach { l ->
-                        val r = l.boundingBox
-                        if (r != null) {
-                            // A sarokpontokból (bal felső, jobb felső, jobb alsó, bal alsó) a sor dőlése és valódi magassága
-                            val c = l.cornerPoints
-                            val wide = if (c != null && c.size == 4) c[1].x - c[0].x else 0
-                            val slope = if (c != null && wide > 0) (c[1].y - c[0].y) / wide.toFloat() else 0f
-                            val tall = if (c != null && wide > 0) Math.hypot((c[3].x - c[0].x).toDouble(), (c[3].y - c[0].y).toDouble()).toInt() else r.bottom - r.top
-                            val line = OcrLine(l.text, r.left / zoom, r.top / zoom + from, r.right / zoom, r.bottom / zoom + from, slope, tall / zoom)
-                            if ((line.top + line.bottom) / 2 in y until end) out += line
-                        }
-                    }
-                }
+                out += linesIn(reader.process(InputImage.fromBitmap(tile, 0)).await(), zoom, from).filter { (it.top + it.bottom) / 2 in y until end }
                 y = end
             }
         } finally {
             reader.close()
         }
         out
+    }
+
+    /** A felismert szöveg sorai; [zoom]: ennyiszeresére volt nagyítva a kép, [from]: ennyivel lejjebb kezdődik a szelet. */
+    fun linesIn(text: com.google.mlkit.vision.text.Text, zoom: Int = 1, from: Int = 0): List<OcrLine> = text.textBlocks.flatMap { it.lines }.mapNotNull { l ->
+        val r = l.boundingBox ?: return@mapNotNull null
+        // A sarokpontokból (bal felső, jobb felső, jobb alsó, bal alsó) a sor dőlése és valódi magassága
+        val c = l.cornerPoints
+        val wide = if (c != null && c.size == 4) c[1].x - c[0].x else 0
+        val slope = if (c != null && wide > 0) (c[1].y - c[0].y) / wide.toFloat() else 0f
+        val tall = if (c != null && wide > 0) Math.hypot((c[3].x - c[0].x).toDouble(), (c[3].y - c[0].y).toDouble()).toInt() else r.bottom - r.top
+        OcrLine(l.text, r.left / zoom, r.top / zoom + from, r.right / zoom, r.bottom / zoom + from, slope, tall / zoom)
     }
 
     /** Megosztott szöveg sorai úgy, mintha képről olvastuk volna. */
@@ -138,7 +135,8 @@ object SlipScanner {
      * előre halad, amíg minden meccs meg nem lesz, legfeljebb egy hétig. Az egy hétnél régebbi meccset a bajnokság
      * szezonjából keresi ki.
      */
-    suspend fun match(context: Context, legs: List<ReadLeg>): Result = withContext(Dispatchers.IO) {
+    suspend fun match(context: Context, read: List<ReadLeg>): Result = withContext(Dispatchers.IO) {
+        val legs = read.map { com.example.tippscores.data.local.ScanLearn.names(context, it) }
         val r = repo(context)
         val days = LinkedHashMap<Int, List<Match>>()
         var failed = false
