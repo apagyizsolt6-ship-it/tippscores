@@ -362,8 +362,9 @@ private fun TrackLine(t: LivePitch.Track, item: SlipStage.Leg) {
                 Box(Modifier.weight(1f).height(12.dp).clip(Skewed(2.5.dp)).background(if (i < value) fill else Empty))
             }
         }
-    } else if (item.tracks.size == 1) {
-        val part by animateFloatAsState(item.part, tween(800), label = "leg")
+    } else if (item.tracks.size == 1 || (value != null && target != null && target > 0)) {
+        // Sok darabnál (21,5 szabálytalanság) egyetlen sáv mutatja, hol tart
+        val part by animateFloatAsState(if (value != null && target != null && target > 0) (value / target.toFloat()).coerceIn(0f, 1f) else item.part, tween(800), label = "leg")
         Box(
             modifier = Modifier.fillMaxWidth().padding(top = 6.dp).height(12.dp).clip(Skewed(2.5.dp)).background(Empty)
                 .drawBehind { drawRect(fill, size = size.copy(width = size.width * part)) }
