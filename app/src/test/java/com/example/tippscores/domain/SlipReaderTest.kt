@@ -72,7 +72,7 @@ class SlipReaderTest {
             "1X2 - Rendes játékidő", "Nyíregyháza - Vasas", "Korai kifizetés", "Fogadáskészítő 4,50", "DVSC - Paks", "☑ Paks ×", "1X2 - Rendes játékidő", "Több, mint 4,5", "Büntetőlap-szám 4,5 -", "Rendes játékidő",
             "Isak", "Gólszerző - Rendes játékidő", "Tét összesen 1000", "(1 Fogadás)", "Odds összesen 39,31", "FOGADOK 1000", "MAX. NYEREMÉNY 39 312"
         ))
-        assertEquals(listOf(listOf("Több mint 2,5", "Igen"), listOf("Vendég"), listOf("Vendég", "Lap: Több mint 4,5", null)), v.legs.map { x -> x.tips.map { it.part } })
+        assertEquals(listOf(listOf("Több mint 2,5", "Igen"), listOf("Vendég"), listOf("Vendég", "Lap: Több mint 4,5", "Gólszerző: Isak")), v.legs.map { x -> x.tips.map { it.part } })
         assertEquals(listOf("Újpest", "Nyíregyháza", "DVSC"), v.legs.map { it.home })
         assertEquals(1000, v.stake)
     }
@@ -126,7 +126,7 @@ class SlipReaderTest {
         fun all(m: String, o: String) = SlipReader.tips(m, o, "Brentford", "Newcastle").map { it.part }
         assertEquals(listOf("Vendég", "Kevesebb mint 3,5"), all("1X2 + Gólszám 3,5", "Vendég és kevesebb"))
         assertEquals(listOf<String?>(null), all("1. félidő 1X2 + Gólszám 1,5", "Hazai és több"))
-        assertEquals(listOf<String?>(null), all("1X2 + Gólszerző", "Hazai és Isak"))
+        assertEquals(listOf<String?>("Hazai", "Gólszerző: Isak"), all("1X2 + Gólszerző", "Hazai és Isak"))
         assertEquals(BetMarkets.BUILDER to "Igen + Több mint 2,5", SlipReader.marketOf(listOf("Igen", "Több mint 2,5")))
         assertEquals(BetMarkets.CORNER_MARKET to "Több mint 8,5", SlipReader.marketOf(listOf("Szöglet: Több mint 8,5")))
         assertEquals("Gólok (2,5)" to "Több mint 2,5", SlipReader.marketOf(listOf("Több mint 2,5")))
@@ -148,5 +148,18 @@ class SlipReaderTest {
         assertFalse(f("Sevilla", "Racing Santander", 1200).sure)
         assertFalse(f("Real Madrid", "Getafe", 900).sure)
         assertNull(f("Boca Juniors", "River Plate", 900).item)
+    }
+
+    /** Kötéstiltásnál a fogadáskészítő fejlécén nincs szorzó, és a gombon sincs összeg. */
+    @Test
+    fun tippmixProSzorzoNelkul() {
+        val s = SlipReader.read(file("szelveny_pro_kotestiltas.txt"))
+        assertTrue(s.pro)
+        assertEquals(listOf("Arsenal" to "Manchester Utd.", "Nottingham" to "Everton"), s.legs.map { it.home to it.away })
+        assertEquals(listOf(listOf("Szabálytalanság: Több mint 22,5"), listOf("Les: Több mint 2,5", "Szabálytalanság: Több mint 21,5")), s.legs.map { l -> l.tips.map { it.part } })
+        assertEquals(listOf(1.54, 3.68), s.legs.map { it.odd })
+        assertEquals(5.66, s.odd!!, 0.001)
+        assertNull(s.stake)
+        assertEquals(1, s.bets)
     }
 }
