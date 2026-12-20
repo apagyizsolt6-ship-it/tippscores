@@ -5,16 +5,24 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** Egy felismert szövegsor a képen. */
-class OcrLine(val text: String, val left: Int, val top: Int, val right: Int, val bottom: Int)
+class OcrLine(
+    val text: String, val left: Int, val top: Int, val right: Int, val bottom: Int,
+    /** A sor dőlése (ennyit süllyed egy képpontnyi jobbra haladva) és valódi magassága; a ferdén fotózott papírhoz kell. */
+    val slope: Float = 0f, val tall: Int = bottom - top
+)
 
 /** Egy tipp a szelvényről: ahogy a képen áll, és az app saját kimenetele ([part]), vagy null, ha nem biztos. */
 data class ReadTip(val raw: String, val part: String?)
 
 /** Egy meccs a szelvényről. [day]: „2026-12-19” vagy null, [minute]: a kezdés perce a napon belül, [top]/[bottom]: a helye a képen. */
-class ReadLeg(val home: String, val away: String, val day: String?, val minute: Int?, val odd: Double?, val tips: List<ReadTip>, val top: Int, val bottom: Int)
+class ReadLeg(
+    val home: String, val away: String, val day: String?, val minute: Int?, val odd: Double?, val tips: List<ReadTip>, val top: Int, val bottom: Int,
+    /** A csapatnevek más lehetséges kettéosztása, ha a kötőjelből nem egyértelmű („Al-Hilal-Al-Nassr”). */
+    val splits: List<Pair<String, String>> = emptyList()
+)
 
-/** [odd]: a szelvényre írt eredő szorzó, [sizes]: a kombinációk méretei, [bets]: a fogadások száma. */
-class ReadSlip(val legs: List<ReadLeg>, val stake: Int?, val odd: Double?, val sizes: List<Int>, val bets: Int, val pro: Boolean)
+/** [odd]: a szelvényre írt eredő szorzó, [sizes]: a kombinációk méretei, [bets]: a fogadások száma, [sent]: a feladás napja és perce. */
+class ReadSlip(val legs: List<ReadLeg>, val stake: Int?, val odd: Double?, val sizes: List<Int>, val bets: Int, val pro: Boolean, val sent: Pair<String, Int>? = null)
 
 /**
  * A TippSegéd papírszerű szelvényének és a TippmixPro szelvényének értelmezése a felismert szövegből.
@@ -50,20 +58,50 @@ object SlipReader {
         return false
     }
 
+    /**
+     * Egy vonalban lévő szövegek összefűzése. Ferde vagy görbe papírnál a jobb szélen álló szorzó feljebb vagy lejjebb csúszik,
+     * ezért a sorok dőlését is figyelembe veszi; egy rövid szöveg dőlése pontatlan, ezt a környékbeli hosszabbak pontosítják.
+     */
     private fun rows(lines: List<OcrLine>): List<Row> {
-        val out = ArrayList<MutableList<OcrLine>>()
-        lines.filter { it.text.isNotBlank() }.sortedBy { it.top + it.bottom }.forEach { l ->
-            val mid = (l.top + l.bottom) / 2
-            val row = out.takeLast(3).lastOrNull { r -> r.any { o -> abs((o.top + o.bottom) / 2 - mid) * 2 <= minOf(o.bottom - o.top, l.bottom - l.top).coerceAtLeast(12) && (o.right <= l.left + 6 || l.right <= o.left + 6) } }
-            if (row != null) row += l else out += arrayListOf(l)
+        val all = lines.filter { it.text.isNotBlank() }
+        if (all.isEmpty()) return emptyList()
+        class P(val l: OcrLine) {
+            val x = (l.left + l.right) / 2f
+            val y = (l.top + l.bottom) / 2f
+            val tall = l.tall.coerceAtLeast(12)
+            var slope = 0f
         }
-        return out.map { r -> Row(r.sortedBy { it.left }) }.sortedBy { it.top }
+        val ps = all.map { P(it) }
+        if (all.any { it.slope != 0f }) ps.forEach { p ->
+            var sum = 0f
+            var weight = 0f
+            ps.forEach { o ->
+                val far = abs(o.y - p.y) / (p.tall * 4f)
+                val w = (o.l.right - o.l.left) * (1f - far)
+                if (w > 0) {
+                    sum += o.l.slope * w
+                    weight += w
+                }
+            }
+            if (weight > 0) p.slope = sum / weight
+        }
+        fun gap(a: P, b: P) = abs(b.y - a.y - (a.slope + b.slope) / 2 * (b.x - a.x))
+        val start = all.minOf { it.left }
+        fun level(p: P) = p.y - p.slope * (p.x - start)
+        val out = ArrayList<MutableList<P>>()
+        ps.sortedBy { level(it) }.forEach { p ->
+            val row = out.map { r -> r to r.minOf { gap(it, p) } }.filter { (r, g) ->
+                r.any { g * 2 <= minOf(it.tall, p.tall) && gap(it, p) == g } && r.all { it.l.right <= p.l.left + 6 || p.l.right <= it.l.left + 6 }
+            }.minByOrNull { it.second }?.first
+            if (row != null) row += p else out += arrayListOf(p)
+        }
+        return out.sortedBy { r -> r.minOf { level(it) } }.map { r -> Row(r.map { it.l }.sortedBy { it.left }) }
     }
 
     private val ODD_END = Regex("^(.*?)\\s*(?<![\\d.,])(\\d{1,4}\\s?[.,]\\s?\\d{2})(?:\\s+\\D{1,3})?$")
     private fun number(s: String): Double? = s.replace(" ", "").replace(',', '.').toDoubleOrNull()
 
-    private val AMOUNT = Regex("(\\d{1,3}(?:[ .\\u00A0]\\d{3})+|\\d+)(?:,\\d{1,2})?\\s*(?:Ft|F|HUF)?\\s*$", RegexOption.IGNORE_CASE)
+    private val AMOUNT = Regex("(\\d{1,3}(?:[ .\\u00A0]\\d{3})+|\\d+)(?:,\\s?(?:\\d{1,2}|[-–—_]+)?)?\\s*(?:Ft|F|HUF)?\\s*$", RegexOption.IGNORE_CASE)
     private fun amount(s: String): Int? = AMOUNT.find(s)?.groupValues?.get(1)?.filter { it.isDigit() }?.toIntOrNull()?.takeIf { it > 0 }
 
     private val PAIR = Regex("^(.+?)\\s+[-–—−]\\s*(.+)$")
@@ -72,6 +110,14 @@ object SlipReader {
         val a = m.groupValues[1].trim()
         val b = m.groupValues[2].trim()
         return if (a.count { it.isLetter() } >= 2 && b.count { it.isLetter() } >= 2) a to b else null
+    }
+
+    /** A papírszelvényen a kötőjel körül nincs szóköz („AZ Alkmaar-Twente”). Több kötőjelnél minden kettéosztás szóba jöhet. */
+    private fun tight(s: String): List<Pair<String, String>> {
+        val at = s.indices.filter { i -> s[i] in "-–—−" && i > 1 && i < s.length - 2 }
+        val all = at.map { s.substring(0, it).trim() to s.substring(it + 1).trim() }.filter { (a, b) -> a.count { it.isLetter() } >= 2 && b.count { it.isLetter() } >= 2 }
+        val mid = (all.size - 1) / 2
+        return all.sortedBy { abs(all.indexOf(it) - mid) }
     }
 
     private fun isMarket(key: String): Boolean = listOf("rendesjatekido", "szogletszam", "buntetolap", "golszam", "szerezgolt", "keteselyes", "vegeredmeny", "hendikep", "1x2", "felido").any { near(key, it) }
@@ -91,50 +137,91 @@ object SlipReader {
     private val CODE = Regex("^(\\d{3,6})\\s+(.+)$")
 
     private fun readPaper(r: List<Row>): ReadSlip {
-        class Head(val at: Int, val home: String, val away: String, val odd: Double?, val day: String?, val minute: Int)
+        class Head(val at: Int, val home: String, val away: String, val odd: Double?, val day: String?, val minute: Int, val splits: List<Pair<String, String>>)
 
         val heads = ArrayList<Head>()
         for (i in 1 until r.size) {
             val m = ODD_END.matchEntire(r[i].text)
-            val p = pair(m?.groupValues?.get(1) ?: r[i].text) ?: continue
+            val name = m?.groupValues?.get(1) ?: r[i].text
+            val wide = pair(name)
+            val splits = if (wide != null) listOf(wide) else tight(name)
+            val p = splits.firstOrNull() ?: continue
             if (isMarket(r[i].key)) continue
             val before = r[i - 1].text
             val t = TIME_END.find(before) ?: continue
             val min = t.groupValues[1].toInt() * 60 + t.groupValues[2].toInt()
             if (min >= 24 * 60) continue
             val d = DATE.find(before)?.groupValues?.let { "${it[1]}-${it[2]}-${it[3]}" }
-            heads += Head(i, p.first, p.second, m?.groupValues?.get(2)?.let(::number), d, min)
+            heads += Head(i, p.first, p.second, m?.groupValues?.get(2)?.let(::number), d, min, splits.drop(1))
         }
         val end = r.indexOfFirst { near(it.key, "alaptet", 1) || near(it.key, "fogadasszam") }.let { e -> if (e > (heads.lastOrNull()?.at ?: -1)) e else r.size }
         // Ha egy dátum olvashatatlan, a szomszéd meccsé jó közelítés (a lista időrendben van)
         val days = heads.mapNotNull { it.day }
         val legs = heads.mapIndexed { n, h ->
             val stop = minOf(heads.getOrNull(n + 1)?.let { it.at - 1 } ?: end, end)
-            val tips = ArrayList<ReadTip>()
-            var market: String? = null
-            for (k in h.at + 1 until stop) {
-                val c = CODE.matchEntire(r[k].text)
-                val text = c?.groupValues?.get(2) ?: r[k].text
-                if (text.none { it.isLetterOrDigit() }) continue
-                if ((c != null && c.groupValues[1].length >= 4) || (c == null && market == null)) {
-                    market?.let { tips += ReadTip(it, null) }
-                    market = text
-                } else {
-                    tips += tip(market.orEmpty(), text, h.home, h.away)
-                    market = null
-                }
-            }
-            market?.let { tips += ReadTip(it, null) }
-            ReadLeg(h.home, h.away, h.day ?: heads.getOrNull(n + 1)?.day ?: days.lastOrNull(), h.minute, h.odd, tips, r[h.at - 1].top, r[maxOf(h.at, stop - 1)].bottom)
+            val (tips, odd) = paperTips(r.subList(h.at + 1, maxOf(h.at + 1, stop)), h.home, h.away, h.odd == null)
+            ReadLeg(h.home, h.away, h.day ?: heads.getOrNull(n + 1)?.day ?: days.lastOrNull(), h.minute, h.odd ?: odd, tips, r[h.at - 1].top, r[maxOf(h.at, stop - 1)].bottom, h.splits)
         }
         val foot = r.drop(minOf(end, r.size))
-        val combos = foot.mapNotNull { Regex("^(\\d{1,2})\\s+(\\d{1,4})\\s+\\d[\\d .]*\\s*Ft.*$", RegexOption.IGNORE_CASE).matchEntire(it.text)?.groupValues }
+        val combos = foot.mapNotNull { Regex("^(\\d{1,2})\\s+(\\d{1,4})\\s+\\d[\\d .,–—-]*\\s*Ft.*$", RegexOption.IGNORE_CASE).matchEntire(it.text)?.groupValues }
             .map { it[1].toInt() to it[2].toInt() }.filter { (size, n) -> legs.size >= size && size > 0 && SystemBets.comb(legs.size, size) == n }
         return ReadSlip(
             legs, foot.firstOrNull { near(it.key, "jatekara", 1) && TIME_END.find(it.text) == null }?.let { amount(it.text) } ?: foot.firstOrNull { near(it.key, "alaptet", 2) }?.let { amount(it.text) },
             foot.firstOrNull { near(it.key, "eredoodds", 2) }?.let { ODD_END.matchEntire(it.text)?.groupValues?.get(2)?.let(::number) },
-            combos.map { it.first }, combos.sumOf { it.second }.coerceAtLeast(1), false
+            combos.map { it.first }, combos.sumOf { it.second }.coerceAtLeast(1), false,
+            foot.firstOrNull { near(it.key, "jatekbakuldve", 3) }?.text?.let { t ->
+                val d = DATE.find(t)?.groupValues ?: return@let null
+                val c = TIME_END.find(t)?.groupValues ?: return@let null
+                "${d[1]}-${d[2]}-${d[3]}" to (c[1].toInt() * 60 + c[2].toInt())
+            }
         )
+    }
+
+    /**
+     * Egy meccs tippjei: ötjegyű kóddal a piac, háromjegyűvel a kimenetel; a hosszú piacnév kód nélkül, új sorban folytatódik.
+     * Az igazi papírszelvényen a szorzó a kimenetel sorának végén áll, ezt [wantOdd] esetén leválasztja.
+     */
+    private fun paperTips(rows: List<Row>, home: String, away: String, wantOdd: Boolean): Pair<List<ReadTip>, Double?> {
+        class Item(var market: String, var outcome: String?)
+
+        val items = ArrayList<Item>()
+        var odd: Double? = null
+        var code: String? = null
+        val coded = rows.any { CODE.matches(it.text) }
+        rows.forEach { row ->
+            var text = row.text
+            if (wantOdd) {
+                val m = ODD_END.matchEntire(text)
+                val rest = m?.groupValues?.get(1)?.trim().orEmpty()
+                val v = m?.groupValues?.get(2)?.let(::number)
+                // „Több, mint 2,25”: itt a szám a tipp része, nem szorzó
+                val own = row.cells.size == 1 && rest.endsWith("mint", true)
+                if (v != null && v >= 1.01 && !own) {
+                    odd = v
+                    text = rest
+                }
+            }
+            if (Regex("^\\d{3,6}$").matches(text)) {
+                code = text
+                return@forEach
+            }
+            val c = CODE.matchEntire(text)
+            val mark = c?.groupValues?.get(1) ?: code
+            code = null
+            text = c?.groupValues?.get(2) ?: text
+            if (text.none { it.isLetterOrDigit() }) return@forEach
+            val last = items.lastOrNull()
+            when {
+                mark != null && mark.length >= 4 -> items += Item(text, null)
+                mark != null -> if (last != null && last.outcome == null) last.outcome = text else items += Item("", text)
+                last == null -> items += Item(text, null)
+                last.outcome == null && (!coded || tips(last.market, text, home, away).none { it.part == null }) -> last.outcome = text
+                last.outcome == null -> last.market += " $text"
+                coded -> last.outcome += " $text"
+                else -> items += Item(text, null)
+            }
+        }
+        return items.flatMap { i -> i.outcome?.let { tips(i.market, it, home, away) } ?: listOf(ReadTip(i.market, null)) } to odd
     }
 
     // ================================================================ TippmixPro
@@ -152,7 +239,7 @@ object SlipReader {
             val p = pair(clean(body[at].text))!!
             val market = body.take(at).joinToString(" ") { clean(it.text) }
             val outcome = clean(m.groupValues[1])
-            val tips = listOf(tip(market, outcome, p.first, p.second))
+            val tips = tips(market, outcome, p.first, p.second)
             ReadLeg(p.first, p.second, null, null, number(m.groupValues[2]), tips, r[i].top, body[at].bottom)
         }
         val foot = r.drop(end)
@@ -195,7 +282,7 @@ object SlipReader {
             }
             bottom = row.bottom
         }
-        val tips = found.map { (o, m) -> tip(m, o, home, away) } + (if (outcome.isEmpty()) emptyList() else listOf(ReadTip(outcome.joinToString(" "), null)))
+        val tips = found.flatMap { (o, m) -> tips(m, o, home, away) } + (if (outcome.isEmpty()) emptyList() else listOf(ReadTip(outcome.joinToString(" "), null)))
         return ReadLeg(home, away, null, null, odd, tips, head.top, bottom)
     }
 
@@ -211,7 +298,23 @@ object SlipReader {
         return ReadTip(raw, part(clean, outcome, home, away))
     }
 
+    private val JOIN = Regex("\\s*\\+\\s*|\\s+(?:és|es|&)\\s+", RegexOption.IGNORE_CASE)
+
+    /** Mint a [tip], de az összevont piacot („1X2 + Gólszám 1,5”: „Hazai és több”) külön tippekre bontja. */
+    fun tips(market: String, outcome: String, home: String, away: String): List<ReadTip> {
+        val one = tip(market, outcome, home, away)
+        if (one.part != null) return listOf(one)
+        val m = market.split(JOIN).filter { it.isNotBlank() }
+        val o = outcome.split(Regex("\\s*\\+\\s*|\\s+(?:és|es|&)\\s+|\\s*/\\s*", RegexOption.IGNORE_CASE)).filter { it.isNotBlank() }
+        // Félidős összevont piacnál nem egyértelmű, melyik részre vonatkozik a félidő
+        if (m.size < 2 || m.size != o.size || near(squash(market), "felido", 1)) return listOf(one)
+        val parts = m.zip(o).map { (a, b) -> tip(a, b, home, away) }
+        return if (parts.any { it.part == null }) listOf(one) else parts
+    }
+
     private fun part(market: String, outcome: String, home: String, away: String): String? {
+        // Összevont piac: egyetlen tippként az egyik fele elveszne, a [tips] bontja szét
+        if (JOIN.split(market.trim()).count { it.isNotBlank() } > 1) return null
         val m = squash(market)
         val o = squash(outcome)
         // Hosszabbítással együtt értendő piac: az app a rendes játékidőt értékeli
@@ -369,8 +472,7 @@ object SlipReader {
         class S(val c: Candidate<T>, val h: Double, val a: Double, val same: Boolean?, val total: Double)
 
         val scored = list.map { c ->
-            val h = c.home.maxOf { likeness(leg.home, it) }
-            val a = c.away.maxOf { likeness(leg.away, it) }
+            val (h, a) = (listOf(leg.home to leg.away) + leg.splits).map { (x, y) -> c.home.maxOf { likeness(x, it) } to c.away.maxOf { likeness(y, it) } }.maxByOrNull { it.first + it.second }!!
             val same = if (leg.minute == null || c.minute == null) null else abs(leg.minute - c.minute) <= 15
             S(c, h, a, same, (h + a) / 2 + (if (same == true) 0.08 else if (same == false) -0.12 else 0.0))
         }.sortedByDescending { it.total }
