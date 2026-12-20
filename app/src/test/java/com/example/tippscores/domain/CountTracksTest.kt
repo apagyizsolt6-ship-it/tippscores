@@ -49,4 +49,25 @@ class CountTracksTest {
         assertFalse(BetMarkets.anyImpossible(slip, 2, 0, rec))
         assertTrue(BetMarkets.needText(slip, 2, 0, "Nottingham", "Everton", rec).contains("(jelenleg 17)"))
     }
+
+    /** A szelvény a szünetben: 3 les, 5 szöglet, 8 szabálytalanság. */
+    @Test fun allapotSzoveg() {
+        val half = MatchStatRecord("1", "", "", "", "", homeCorners = 1, awayCorners = 4, homeYellow = 2, awayYellow = 1, facts = MatchFacts(counts = mapOf("Les" to "2-1", "Szabálytalanság" to "5-3")))
+        fun st(m: String, o: String, min: Int? = CountTracks.minuteOf("SZÜNET"), h: Int = 2, r: MatchStatRecord? = half) = CountTracks.status(m, o, "A", "B", h, 1, r, min)
+        assertEquals("jó úton, még 1 kell" to CountTrack.State.GOOD, st(BetMarkets.PART_SINGLE, "Les: Több mint 3,5"))
+        assertEquals("jó úton, még 4 kell" to CountTrack.State.GOOD, st(BetMarkets.CORNER_MARKET, "Több mint 8,5"))
+        assertEquals("lemaradásban, még 14 kell" to CountTrack.State.BEHIND, st(BetMarkets.PART_SINGLE, "Szabálytalanság: Több mint 21,5"))
+        assertEquals("megvan", st(BetMarkets.PART_SINGLE, "Les: Több mint 2,5")!!.first)
+        assertEquals("ez már nem jön be", st(BetMarkets.PART_SINGLE, "Les: Kevesebb mint 2,5")!!.first)
+        assertEquals("szorul, még 1 fér bele", st(BetMarkets.PART_SINGLE, "Les: Kevesebb mint 4,5")!!.first)
+        assertEquals("még 1 kell" to CountTrack.State.UNKNOWN, st(BetMarkets.PART_SINGLE, "Les: Több mint 3,5", 10))
+        assertEquals(CountTrack.State.BEHIND, st(BetMarkets.PART_SINGLE, "Les: Több mint 3,5", 92)!!.second)
+        assertNull(st(BetMarkets.PART_SINGLE, "Les: Több mint 3,5", r = null))
+        // Ha a tipp gólos része most nem áll jól, marad a régi felirat
+        assertNull(st(BetMarkets.BUILDER, "Több mint 3,5 + Les: Több mint 3,5"))
+        assertEquals("jó úton, még 1 kell", st(BetMarkets.BUILDER, "Több mint 2,5 + Les: Több mint 3,5")!!.first)
+        assertEquals(true to false, CountTracks.hasCorner(BetMarkets.CORNER_MARKET, "Több mint 8,5") to CountTracks.hasCorner(BetMarkets.PART_SINGLE, "Les: Több mint 3,5"))
+        assertTrue(CountTracks.covers(BetMarkets.PART_SINGLE, "Les: Több mint 3,5"))
+        assertFalse(CountTracks.covers(BetMarkets.BUILDER, "Több mint 2,5 + Les: Több mint 3,5"))
+    }
 }

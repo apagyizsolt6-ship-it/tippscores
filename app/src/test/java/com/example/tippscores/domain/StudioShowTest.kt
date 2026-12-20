@@ -95,7 +95,9 @@ class StudioShowTest {
         val won = SlipStage.of(slip, ms.associateBy { it.id }, chances, listOf(null, null)) { rec("2-0", "3-1") }
         assertEquals(SlipStage.State.WON, won.legs[0].state)
         assertEquals("Már csak 1 kell", won.title)
-        println("eselyek $chances")
+        // Szünetben is kiírja az ütemet
+        val rest = SlipStage.of(slip, listOf(match("1", 1, 0, "SZÜNET", true), match("2", 0, 2, "SZÜNET", true)).associateBy { it.id }, chances, listOf(null, null)) { merged }
+        assertTrue(rest.legs[0].note!!, rest.legs[0].note!!.startsWith("Ebben az ütemben a végére kb. 4, esély "))
         // Adat nélkül kimondja, hogy az esély régi
         assertTrue(SlipStage.of(slip, ms.associateBy { it.id }, chances, listOf(null, null)) { null }.legs[0].note!!.startsWith("Feladáskor az esély"))
     }
