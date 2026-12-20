@@ -114,7 +114,8 @@ object SlipLiveTracker {
                     val sc = scores[leg.matchId] ?: return@forEach
                     val st = SlipLive.state(leg.market, leg.outcome, sc.home, sc.away, sc.finished) ?: return@forEach
                     if (!st.definitive) return@forEach
-                    val k = "leg:${slip.id}:${leg.matchId}:${st.name}"
+                    // Ha egy meccsre több tipp is van a szelvényen, mindegyik külön szól
+                    val k = "leg:${slip.id}:${leg.matchId}:${st.name}" + (if (slip.legs.count { it.matchId == leg.matchId } > 1) ":${leg.outcome}" else "")
                     if (k in notified) return@forEach
                     notified.add(k)
 
