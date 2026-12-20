@@ -145,6 +145,8 @@ fun SlipTab(
     // Megnyitáskor a már lezárult meccsek kiértékelése
     LaunchedEffect(matches) {
         if (store.settleFrom(matches)) localVersion++
+        // Ami a végeredményből nem dönthető el (szabálytalanság, gólok sorrendje, félidők), ahhoz letölti a meccs adatait
+        if (com.example.tippscores.data.repository.SlipFacts.collect(context, store, matches) && store.settleFrom(matches)) localVersion++
     }
 
     // Szögletre / lapra szóló nyitott tippek: az élő meccsek számait percenként frissíti (amíg a fül látszik)
@@ -1614,6 +1616,11 @@ fun SlipTab(
                 resultTarget = null
                 changed()
             },
+            onOutcome = { won ->
+                store.setLegOutcome(resSlip.id, resLeg.matchId, won)
+                resultTarget = null
+                changed()
+            },
             onDismiss = { resultTarget = null }
         )
     }
@@ -1833,7 +1840,7 @@ private fun PlacedSlipCard(
                                 )
                                 Spacer(Modifier.width(14.dp))
                                 Text(
-                                    "✎ Eredmény megadása",
+                                    if (com.example.tippscores.domain.BetMarkets.byHand(leg.market, leg.outcome)) "✎ Bejött vagy nem?" else "✎ Eredmény megadása",
                                     modifier = Modifier.clickable { onManualResult(leg, true) },
                                     color = skinAccent(Accent, colors),
                                     fontSize = 10.sp,

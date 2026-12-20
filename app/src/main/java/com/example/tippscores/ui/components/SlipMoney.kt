@@ -1,6 +1,7 @@
 package com.example.tippscores.ui.components
 
 import com.example.tippscores.data.localization.TeamNames
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -26,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -178,12 +180,22 @@ fun VoidLegDialog(
     )
 }
 
+@Composable
+private fun OutcomeButton(text: String, color: Color, modifier: Modifier, onClick: () -> Unit) {
+    Text(
+        text, modifier = modifier.clip(RoundedCornerShape(8.dp)).background(color).clickable(onClick = onClick).padding(vertical = 13.dp), color = Color.White,
+        fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center
+    )
+}
+
 /** Kézi végeredmény megadása egy laphoz (ha a szolgáltató adata késik). */
 @Composable
 fun ManualResultDialog(
     leg: SlipLeg,
     colors: AppColorScheme,
     onConfirm: (Int, Int, Int?, Int?, Int?, Int?, Int?, Int?) -> Unit,
+    /** Lezárás eredmény nélkül: bejött vagy nem. */
+    onOutcome: (Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
     var home by remember { mutableStateOf("") }
@@ -199,6 +211,8 @@ fun ManualResultDialog(
     val needCorners = parts.any { bm.countKindUnit(it)?.first == bm.CORNER } || leg.market == bm.CORNER_MARKET
     val needCards = parts.any { bm.countKindUnit(it)?.first == bm.CARD } || bm.isCardMarket(leg.market)
     val needHalf = parts.any { bm.isHalfPart(it) }
+    // A végeredményből ezek nem dönthetők el (szabálytalanság, gólszerző, gólok sorrendje)
+    val hand = parts.any { com.example.tippscores.domain.MoreMarkets.mine(it) && !it.startsWith(com.example.tippscores.domain.MoreMarkets.ANY) }
     var hHalfText by remember { mutableStateOf("") }
     var aHalfText by remember { mutableStateOf("") }
     val hh = hHalfText.toIntOrNull()
@@ -220,13 +234,23 @@ fun ManualResultDialog(
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 13.sp
                 )
-                Text(
-                    "Add meg a mérkőzés végeredményét (rendes játékidő). A tipp ebből értékelődik ki. " +
+                Text(leg.label, modifier = Modifier.padding(top = 6.dp), color = colors.primaryText, fontSize = 14.sp, lineHeight = 19.sp)
+                Row(modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                    OutcomeButton("Bejött", Color(0xFF12805C), Modifier.weight(1f)) { onOutcome(true) }
+                    Spacer(Modifier.width(8.dp))
+                    OutcomeButton("Nem jött be", Color(0xFFB8242C), Modifier.weight(1f)) { onOutcome(false) }
+                }
+                if (hand) Text(
+                    "Ehhez a tipphez nem érkezik adat, ezért te zárod le. Ha a játékos nem lépett pályára, vagy a tét visszajár, jelöld a lábat érvénytelennek. Később visszavonhatod.",
+                    modifier = Modifier.padding(top = 10.dp), color = colors.secondaryText, fontSize = 13.sp, lineHeight = 18.sp
+                ) else Text(
+                    "Vagy add meg a mérkőzés végeredményét (rendes játékidő), és a tipp ebből értékelődik ki. " +
                         "Később visszavonhatod, és akkor újra a szolgáltató adata dönt.",
-                    modifier = Modifier.padding(top = 6.dp),
+                    modifier = Modifier.padding(top = 10.dp),
                     color = colors.secondaryText,
-                    fontSize = 11.sp
+                    fontSize = 13.sp, lineHeight = 18.sp
                 )
+                if (!hand) {
                 Row(
                     modifier = Modifier.padding(top = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -321,10 +345,11 @@ fun ManualResultDialog(
                         fontSize = 10.sp
                     )
                 }
+                }
             }
         },
         confirmButton = {
-            TextButton(
+            if (!hand) TextButton(
                 onClick = {
                     if (h != null && a != null && complete) {
                         onConfirm(

@@ -50,6 +50,7 @@ import com.example.tippscores.data.localization.TeamNames
 import com.example.tippscores.data.model.Match
 import com.example.tippscores.data.repository.SlipScanner
 import com.example.tippscores.domain.BetMarkets
+import com.example.tippscores.domain.MoreMarkets
 import com.example.tippscores.domain.MatchStatRecord
 import com.example.tippscores.domain.ReadLeg
 import com.example.tippscores.domain.ReadSlip
@@ -289,7 +290,7 @@ private fun LegCard(l: ScanLeg, built: SlipLeg?, open: Boolean, tone: PageTone, 
                 when (built.won) {
                     true -> "Bejött"
                     false -> "Nem jött be"
-                    null -> "Nincs hozzá adat, a szelvényen kézzel megadható"
+                    null -> "Nincs hozzá adat, a szelvényen te zárhatod le"
                 }, modifier = Modifier.padding(start = 12.dp), color = if (built.won == true && !tone.dark) ScanGreen else if (built.won == false && !tone.dark) Color(0xFFB8242C) else tone.ink,
                 fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold
             )
@@ -309,10 +310,13 @@ private fun LegCard(l: ScanLeg, built: SlipLeg?, open: Boolean, tone: PageTone, 
         if (open) Column(modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 10.dp)) {
             l.tips.forEachIndexed { k, t ->
                 Row(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(if (t.part == null) Warn else tone.box).clickable { onTip(k) }.padding(horizontal = 6.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        t.part?.let { BetMarkets.describePart(it, TeamNames.display(l.home), TeamNames.display(l.away)) } ?: ("Ezt nem értem biztosan: " + t.raw), modifier = Modifier.weight(1f),
-                        color = if (t.part == null) PageTone.NIGHT else tone.ink, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold
-                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            t.part?.let { BetMarkets.describePart(it, TeamNames.display(l.home), TeamNames.display(l.away)) } ?: ("Ezt nem értem biztosan: " + t.raw),
+                            color = if (t.part == null) PageTone.NIGHT else tone.ink, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold
+                        )
+                        if (t.part != null && MoreMarkets.byHand(t.part)) Text("Nincs hozzá adatforrás, a meccs után te zárod le", color = tone.soft, fontSize = 14.sp, lineHeight = 19.sp)
+                    }
                     Text(if (t.part == null) "Megadom" else "Javítás", modifier = Modifier.padding(start = 10.dp), color = if (t.part == null) PageTone.NIGHT else tone.soft, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 }
             }
@@ -415,6 +419,7 @@ private fun EditTip(l: ScanLeg, at: Int, tone: PageTone, onClose: () -> Unit, on
     var a by remember { mutableStateOf(0) }
     Panel("Mi volt a tipp?", tone, onClose) {
         if (!tip?.raw.isNullOrBlank()) Text("A szelvényen: " + tip!!.raw, modifier = Modifier.padding(bottom = 10.dp), color = tone.soft, fontSize = 14.sp, lineHeight = 19.sp)
+        if (tip != null && tip.raw.count { it.isLetter() } >= 4) ScanButton("Így mentem, én zárom le", tone.box, tone.ink, Modifier.padding(bottom = 12.dp)) { onPart(MoreMarkets.hand(tip.raw)) }
         Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             KINDS.forEachIndexed { i, n -> Choice(n, kind == i, tone) { kind = i } }
         }
