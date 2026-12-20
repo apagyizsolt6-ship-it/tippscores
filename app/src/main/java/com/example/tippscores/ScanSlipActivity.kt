@@ -69,7 +69,7 @@ class ScanSlipActivity : ComponentActivity() {
         if (i?.action == Intent.ACTION_SEND_MULTIPLE) {
             @Suppress("DEPRECATION")
             val all = i.getParcelableArrayListExtra<android.os.Parcelable>(Intent.EXTRA_STREAM).orEmpty().filterIsInstance<Uri>()
-            return all.take(10) to null
+            return all.take(50) to null
         }
         if (i?.action != Intent.ACTION_SEND) return emptyList<Uri>() to null
         @Suppress("DEPRECATION")
