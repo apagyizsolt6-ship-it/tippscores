@@ -52,9 +52,11 @@ object CountAlerts {
                     val (over, line) = BetMarkets.countOverLine(part) ?: continue
                     val v = BetMarkets.countValue(part, rec) ?: continue
                     val isCorner = part.contains("szöglet", ignoreCase = true) || part.startsWith(BetMarkets.CORNER)
-                    val what = if (isCorner) "szöglet" else "lap"
-                    val icon = if (isCorner) "📐" else "🟨"
-                    val unit = if (isCorner) "" else " pont"
+                    val kind = com.example.tippscores.domain.MoreMarkets.line(part)?.kind
+                    val isCard = kind == null && !isCorner || kind == com.example.tippscores.domain.MoreMarkets.Kind.CARD
+                    val what = if (isCard) "lap" else kind?.team ?: "szöglet"
+                    val icon = if (isCorner) "📐" else if (isCard) "🟨" else "📊"
+                    val unit = if (isCard) " pont" else ""
 
                     val status = when {
                         over && v > line -> "won"
