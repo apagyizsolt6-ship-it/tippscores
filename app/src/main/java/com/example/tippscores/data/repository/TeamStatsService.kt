@@ -64,7 +64,9 @@ object TeamStatsService {
         context: Context,
         leagueIds: List<String>,
         maxCalls: Int = 10,
-        force: Boolean = false
+        force: Boolean = false,
+        /** Azok a játéknapok is kellenek, amelyeknél a lesek és szabálytalanságok száma még nincs meg. */
+        withCounts: Boolean = false
     ): Int {
         if (running) return 0
         val app = context.applicationContext
@@ -73,13 +75,13 @@ object TeamStatsService {
 
         running = true
         try {
-            return withContext(Dispatchers.IO) { refresh(app, leagueIds, maxCalls, force) }
+            return withContext(Dispatchers.IO) { refresh(app, leagueIds, maxCalls, force, withCounts) }
         } finally {
             running = false
         }
     }
 
-    private suspend fun refresh(app: Context, leagueIds: List<String>, maxCalls: Int, force: Boolean): Int {
+    private suspend fun refresh(app: Context, leagueIds: List<String>, maxCalls: Int, force: Boolean, withCounts: Boolean): Int {
         TeamStatsStore.ensureLoaded(app)
         val stored = TeamStatsStore.load(app).associateBy { it.leagueId }.toMutableMap()
         val now = System.currentTimeMillis()
@@ -101,6 +103,13 @@ object TeamStatsService {
             val done = state.doneDates.orEmpty().toMutableSet()
             var todo = dates.filter { it !in done }.take(DATES_PER_LEAGUE_RUN)
             if (todo.isEmpty() && force) todo = dates.take(2)
+            val counted = state.countDates.orEmpty().toMutableSet()
+            if (withCounts) {
+                // Előbb azok a napok, amelyeken biztosan volt meccs
+                val played = state.records.mapNotNull { it.playedOn }.toSet()
+                todo = dates.filter { it !in counted }.sortedBy { d -> if (d.split(".").reversed().joinToString("") in played) 0 else if (d !in done) 1 else 2 }
+                    .filter { d -> d !in done || d.split(".").reversed().joinToString("") in played }.take(10)
+            }
             if (todo.isEmpty()) continue
 
             val merged = LinkedHashMap<String, MatchStatRecord>()
@@ -134,7 +143,7 @@ object TeamStatsService {
                     continue
                 }
                 // A gólok és lapok listája csak a szelvényekhez kell (SlipFacts), a tárolt rekordot nem növeljük vele
-                probe.forEach { merged[it.matchId] = it.copy(facts = null) }
+                probe.forEach { merged[it.matchId] = slim(it) }
                 if (probe.isNotEmpty()) gainedHere = true
                 delay(250)
             }
@@ -155,12 +164,14 @@ object TeamStatsService {
                 if (fresh != null) {
                     okCalls++
                     done += d
+                    counted += d
                     if (fresh.isNotEmpty()) gainedHere = true
-                    fresh.forEach { merged[it.matchId] = it.copy(facts = null) }
+                    fresh.forEach { merged[it.matchId] = slim(it) }
                 } else if (http == 404) {
                     // Vagy nincs aznap meccs, vagy a bajnokságnak nincs statisztikája: a napot késznek vesszük
                     notFound++
                     done += d
+                    counted += d
                 } else {
                     failedThisSession += leagueId
                     break
@@ -174,7 +185,8 @@ object TeamStatsService {
                 records = merged.values.toList().takeLast(MAX_RECORDS_PER_LEAGUE),
                 updatedAt = now,
                 doneDates = if (unavailable) emptyList() else done.toList(),
-                unavailable = unavailable
+                unavailable = unavailable,
+                countDates = counted.toList()
             )
             changed = true
             if (gainedHere) gained++
@@ -188,6 +200,12 @@ object TeamStatsService {
         }
         return gained
     }
+
+    /** Csak a csapatátlagokhoz kellő számok maradnak: a gólok és lapok listája a szelvény lezárásához kell, itt csak a helyet foglalná. */
+    private fun slim(r: MatchStatRecord): MatchStatRecord = r.copy(
+        facts = r.facts?.counts?.filterKeys { it in KEEP }?.takeIf { it.isNotEmpty() }?.let { com.example.tippscores.domain.MatchFacts(counts = it) }
+    )
+    private val KEEP = setOf("Les", "Szabálytalanság", "Kaput eltaláló lövés")
 
     /** Az összes tárolt bajnokság azonosítója. */
     fun storedIds(context: Context): List<String> = TeamStatsStore.load(context).map { it.leagueId }

@@ -729,7 +729,8 @@ class MatchDetailsRepository(
                 val ay = cardEventCount(o, "away", "yellowcards")
                 val hr = cardEventCount(o, "home", "redcards")
                 val ar = cardEventCount(o, "away", "redcards")
-                if ((hc == null || ac == null) && (hy == null || ay == null)) continue
+                val facts = com.example.tippscores.domain.FactsParser.parse(o)
+                if ((hc == null || ac == null) && (hy == null || ay == null) && facts?.counts == null) continue
 
                 records += com.example.tippscores.domain.MatchStatRecord(
                     matchId = firstString(o, "main_id") ?: continue,
@@ -744,7 +745,7 @@ class MatchDetailsRepository(
                     playedOn = dayKey(date),
                     htHome = firstHalfGoals(o, "home"),
                     htAway = firstHalfGoals(o, "away"),
-                    facts = com.example.tippscores.domain.FactsParser.parse(o)
+                    facts = facts
                 )
             }
             val sample = when {

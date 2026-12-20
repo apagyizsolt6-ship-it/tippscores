@@ -22,7 +22,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** Egy beolvasott szelvény. [shown]: amiről az adatok leolvashatók (a helyek ezen értendők), [original]: a felhasználó képe. */
-class Scan(val shown: Bitmap?, val original: Bitmap?, val slip: ReadSlip, val pages: Int = 1, val lines: List<OcrLine> = emptyList())
+class Scan(val shown: Bitmap?, val original: Bitmap?, val slip: ReadSlip, val pages: Int = 1, val lines: List<OcrLine> = emptyList(),
+    /** Tömeges beolvasásnál a képek helye: maga a kép nincs a memóriában, csak ha sorra kerül. */
+    val source: List<Uri> = emptyList()
+)
 
 /** A képek előkészítése: rossz fotó kijavítása, hosszú szelvény darabjainak összeillesztése. */
 object SlipPictures {
@@ -40,6 +43,41 @@ object SlipPictures {
         }.filter { it.slip.legs.isNotEmpty() || it.slip.odd != null }
         val all = if (pages.size <= 1) pages else SlipRepair.groups(pages.map { it.slip }).map { g -> if (g.size == 1) pages[g[0]].let { Scan(it.shown, it.original, SlipRepair.fill(it.slip), 1, it.lines) } else stitch(g.map { pages[it] }) }
         all.filter { it.slip.legs.isNotEmpty() }.map { Scan(it.shown, it.original, ScanLearn.tips(context, it.slip), it.pages, it.lines) }
+    }
+
+    /**
+     * Sok kép egyszerre: minden képet elenged, miután elolvasta, így ötven kép sem telíti meg a memóriát. Amelyik nem nyitható meg,
+     * azt kihagyja. A szelvény képét az átnézésnél a [open] tölti vissza.
+     */
+    suspend fun readMany(context: Context, uris: List<Uri>, onPicture: (Bitmap, Int) -> Unit): List<Scan> = withContext(Dispatchers.Default) {
+        last = emptyList()
+        val pages = uris.mapIndexedNotNull { i, u ->
+            try {
+                val picture = SlipScanner.load(context, u)
+                onPicture(picture, i)
+                one(picture, true).let { Scan(null, null, it.slip, 1, it.lines, listOf(u)) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                AppLog.warn("SlipPictures", e)
+                null
+            }
+        }.filter { it.slip.legs.isNotEmpty() || it.slip.odd != null }
+        SlipRepair.groups(pages.map { it.slip }).map { g ->
+            val l = g.map { pages[it] }
+            if (l.size == 1) Scan(null, null, SlipRepair.fill(l[0].slip), 1, l[0].lines, l[0].source)
+            else Scan(null, null, SlipRepair.join(l.map { it.slip }, l.map { 0 }), l.size, l.flatMap { it.lines }, l.flatMap { it.source })
+        }.filter { it.slip.legs.isNotEmpty() }.map { Scan(null, null, ScanLearn.tips(context, it.slip), it.pages, it.lines, it.source) }
+    }
+
+    /** Egy tömegesen olvasott szelvény a képével együtt; ha a kép már nem érhető el, kép nélkül. */
+    suspend fun open(context: Context, scan: Scan): Scan = if (scan.source.isEmpty() || scan.shown != null) scan else try {
+        read(context, scan.source) { _, _ -> }.maxByOrNull { it.slip.legs.size }?.takeIf { it.slip.legs.size >= scan.slip.legs.size } ?: scan
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Throwable) {
+        AppLog.warn("SlipPictures", e)
+        scan
     }
 
     private suspend fun one(picture: Bitmap, part: Boolean): Scan {
