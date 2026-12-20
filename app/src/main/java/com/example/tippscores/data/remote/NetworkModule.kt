@@ -337,8 +337,11 @@ object NetworkModule {
             )
             .create()
 
+    /** A kulcsok nem kerülhetnek a rendszernaplóba. */
+    private val SECRET = Regex("((?:access_|api_?)key|token)=[^&\\s]+", RegexOption.IGNORE_CASE)
+
     private val loggingInterceptor =
-        HttpLoggingInterceptor().apply {
+        HttpLoggingInterceptor { line -> android.util.Log.i("OkHttp", line.replace(SECRET, "$1=***")) }.apply {
             level = HttpLoggingInterceptor.Level.BASIC
         }
 
