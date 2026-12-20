@@ -3,6 +3,7 @@ package com.example.tippscores.data.util
 import android.content.Context
 import android.net.Uri
 import com.example.tippscores.data.local.Slip
+import com.example.tippscores.data.local.SlipImages
 import com.example.tippscores.data.local.SlipStatus
 import com.google.gson.Gson
 import com.google.gson.JsonArray
@@ -81,7 +82,12 @@ object BackupManager {
         "tippscores_pitch_style",
         "tippscores_live_comfort",
         "tippscores_goal_blast",
-        "tippscores_shared_warning"
+        "tippscores_shared_warning",
+        // Amit a beolvasó megtanult, az emlékeztetők, a szorzófigyelő és a csapatok címerszínei
+        "tippscores_scan_learn",
+        "tippscores_reminders",
+        "tippscores_tm_watch",
+        "tippscores_team_tints"
     )
 
     /** Az API-kulcs és a gépfüggő állapotok kimaradnak. */
@@ -131,13 +137,26 @@ object BackupManager {
         return root to count
     }
 
+    /** Ennyi képadat fér egy mentésbe; a legújabb szelvények képei az elsők. */
+    private const val IMAGE_LIMIT = 24_000_000L
+
     /** @return a mentett bejegyzések száma */
     fun export(context: Context, uri: Uri): Int {
         val app = context.applicationContext
         val (root, count) = buildJson(app)
+        val images = JsonObject()
+        var room = IMAGE_LIMIT
+        SlipImages.all(app).forEach { f ->
+            if (f.length() <= room) {
+                room -= f.length()
+                images.addProperty(f.name, android.util.Base64.encodeToString(f.readBytes(), android.util.Base64.NO_WRAP))
+            }
+        }
+        root.add("images", images)
         val stream = app.contentResolver.openOutputStream(uri)
             ?: throw IllegalStateException("A fájl nem írható")
-        stream.use { it.write(root.toString().toByteArray(Charsets.UTF_8)) }
+        // Közvetlenül a fájlba ír, hogy a képek ne foglaljanak kétszer helyet a memóriában
+        stream.bufferedWriter(Charsets.UTF_8).use { Gson().toJson(root, it) }
         return count
     }
 
@@ -303,8 +322,18 @@ object BackupManager {
                 }
                 count++
             }
+            // A szelvényeknél a mentésé az utolsó szó, a régi biztonsági másolat már nem érvényes
+            if (name == "tippscores_slips") com.example.tippscores.data.local.SlipCopy.clear(app)
             editor.apply()
         }
+        root.get("images")?.takeIf { it.isJsonObject }?.asJsonObject?.entrySet()?.forEach { (name, v) ->
+            try {
+                SlipImages.put(app, name, android.util.Base64.decode(v.asString, android.util.Base64.NO_WRAP))
+            } catch (e: Exception) {
+                com.example.tippscores.data.local.AppLog.warn("BackupManager", e)
+            }
+        }
+        com.example.tippscores.notifications.ReminderScheduler.restoreAfterBoot(app)
         return count
     }
 }
