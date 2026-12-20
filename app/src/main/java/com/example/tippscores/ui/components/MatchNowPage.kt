@@ -201,16 +201,24 @@ private fun MyTipNow(match: Match, finished: Boolean, tone: PageTone) {
                     val y = match.awayScore
                     val now = if (leg.won != null) (if (leg.won == true) LegLive.WON else LegLive.LOST)
                     else if (x == null || y == null) null else SlipLive.state(leg.market, leg.outcome, x, y, finished, LiveCountsCache.get(match.id))
+                    // Darabszámnál az ütem szerinti állás, ugyanúgy, mint a szelvényen
+                    val pace = if (finished || leg.won != null || x == null || y == null || now == LegLive.LOST) null else com.example.tippscores.domain.CountTracks.status(
+                        leg.market, leg.outcome, leg.homeTeam, leg.awayTeam, x, y, LiveCountsCache.get(match.id), com.example.tippscores.domain.CountTracks.minuteOf(match.status)
+                    )
                     MyTip(
                         LegText.of(leg, TeamNames.display(leg.homeTeam), TeamNames.display(leg.awayTeam)),
-                        when (now) {
+                        pace?.first?.replaceFirstChar { it.uppercase() } ?: when (now) {
                             LegLive.WON -> "Bejött"
                             LegLive.LOST -> "Nem jött be"
                             LegLive.WINNING -> "Most nyerésre áll"
                             LegLive.LOSING -> "Most vesztésre áll"
                             null -> "Még nem tudni"
                         },
-                        now?.let { it == LegLive.WON || it == LegLive.WINNING },
+                        if (pace != null) when (pace.second) {
+                            com.example.tippscores.domain.CountTrack.State.DONE, com.example.tippscores.domain.CountTrack.State.GOOD -> true
+                            com.example.tippscores.domain.CountTrack.State.UNKNOWN -> null
+                            else -> false
+                        } else now?.let { it == LegLive.WON || it == LegLive.WINNING },
                         if (slip.legs.size == 1) FibSeries.money(slip.stake * slip.combinedOdd) else "${slip.legs.size} tippes szelvény",
                         now == LegLive.LOST
                     )

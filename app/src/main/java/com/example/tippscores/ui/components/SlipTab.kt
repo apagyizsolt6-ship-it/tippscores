@@ -1879,28 +1879,38 @@ private fun PlacedSlipCard(
                                     com.example.tippscores.data.local.TipStore.isFinishedStatus(m.status),
                                     liveRec
                                 )
+                                val minuteNow = com.example.tippscores.domain.CountTracks.minuteOf(m.status)
+                                // Darabszámnál nem „vesztésre áll”, hanem az ütem szerinti állás
+                                val pace = if (m.isLive && st != LegLive.LOST) com.example.tippscores.domain.CountTracks.status(
+                                    leg.market, leg.outcome, leg.homeTeam, leg.awayTeam, h, a, liveRec, minuteNow
+                                ) else null
                                 Text(
-                                    "⚡ $h–$a (${m.status})" + (st?.let { " • ${it.label}" } ?: ""),
+                                    "⚡ $h–$a (${m.status})" + ((pace?.first ?: st?.label)?.let { " • $it" } ?: ""),
                                     modifier = Modifier.padding(start = 24.dp, top = 2.dp, bottom = 2.dp),
-                                    color = when (st) {
+                                    color = if (pace != null) when (pace.second) {
+                                        com.example.tippscores.domain.CountTrack.State.DONE, com.example.tippscores.domain.CountTrack.State.GOOD -> Good
+                                        com.example.tippscores.domain.CountTrack.State.BEHIND -> Color(0xFFB86E00)
+                                        com.example.tippscores.domain.CountTrack.State.LOST -> Bad
+                                        com.example.tippscores.domain.CountTrack.State.UNKNOWN -> colors.secondaryText
+                                    } else when (st) {
                                         LegLive.WON, LegLive.WINNING -> Good
                                         LegLive.LOST, LegLive.LOSING -> Bad
                                         else -> colors.secondaryText
                                     },
-                                    fontSize = 10.sp,
+                                    fontSize = if (pace != null) 14.sp else 10.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 if (com.example.tippscores.domain.BetMarkets.needsStats(leg.market, leg.outcome)) {
-                                    val minuteNow = com.example.tippscores.domain.LiveModel.parseMinute(m.status)
-                                        ?: if (m.status.contains("HT", true) || m.status.contains("Szünet", true)) 45 else null
                                     CountTrackBars(com.example.tippscores.domain.CountTracks.of(leg.market, leg.outcome, leg.homeTeam, leg.awayTeam, liveRec, minuteNow), colors)
-                                    val tempo = com.example.tippscores.domain.LiveCounts.projection(liveRec, minuteNow)
-                                    val pressure = com.example.tippscores.domain.LivePressure.describe(leg.matchId, leg.homeTeam, leg.awayTeam)
-                                    Text(
-                                        (com.example.tippscores.domain.LiveCounts.summary(liveRec)
-                                            ?: if (liveRec == null) "Az élő számok betöltése folyamatban…" else "") +
-                                            (tempo?.let { "\n$it" } ?: "") +
-                                            (pressure?.let { "\n$it" } ?: ""),
+                                    // Csak az, ami a tipphez tartozik: les vagy szabálytalanság alatt nincs szöglet és lap. Az ütem a sáv alatt áll
+                                    val corner = com.example.tippscores.domain.CountTracks.hasCorner(leg.market, leg.outcome)
+                                    val card = com.example.tippscores.domain.CountTracks.hasCard(leg.market, leg.outcome)
+                                    val extra = if (liveRec == null) "Az élő számok betöltése folyamatban…" else listOfNotNull(
+                                        com.example.tippscores.domain.LiveCounts.summary(liveRec, corner, card),
+                                        if (corner || card) com.example.tippscores.domain.LivePressure.describe(leg.matchId, leg.homeTeam, leg.awayTeam) else null
+                                    ).joinToString("\n")
+                                    if (extra.isNotEmpty()) Text(
+                                        extra,
                                         modifier = Modifier.padding(start = 24.dp, bottom = 2.dp),
                                         color = colors.secondaryText,
                                         fontSize = 10.sp,
@@ -1910,7 +1920,11 @@ private fun PlacedSlipCard(
                             }
                         }
                         if (leg.won == null && status == SlipStatus.OPEN && !slip.isCashedOut) {
-                            insight.legs.getOrNull(index)?.let { LegInsightLine(it, colors) }
+                            insight.legs.getOrNull(index)?.let {
+                                // A számláló sávja már kiírta, hol tart és mennyi kell még
+                                val counted = it.live && com.example.tippscores.domain.CountTracks.covers(leg.market, leg.outcome)
+                                LegInsightLine(if (counted) it.copy(need = null) else it, colors)
+                            }
                         }
                     }
 
