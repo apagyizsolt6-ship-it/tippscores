@@ -105,6 +105,11 @@ dependencies {
     // Szelvény beolvasása képről: szövegfelismerés a telefonon
     implementation("com.google.mlkit:text-recognition:16.0.1")
 
+    // Szelvény beolvasása élő kamerával
+    implementation("androidx.camera:camera-camera2:1.3.4")
+    implementation("androidx.camera:camera-lifecycle:1.3.4")
+    implementation("androidx.camera:camera-view:1.3.4")
+
     // Room Database (KSP-vel)
     implementation("androidx.room:room-runtime:2.6.1")
     implementation("androidx.room:room-ktx:2.6.1")
