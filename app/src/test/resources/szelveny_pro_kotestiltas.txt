@@ -1,0 +1,25 @@
+66,42,146,67|10:29
+291,137,368,170|NAPLO
+616,243,792,270|ZY SZIMULACIO
+511,354,570,372|Kotés
+837,354,963,373|Kombinacio
+150,356,211,377|Egyes
+105,441,289,467|Tobb, mint 22,5
+965,450,1013,473|1,54
+28,481,50,503|x
+106,475,575,501|Szabalytalansagok szama 22,5 - Rendes jatékidé
+106,507,358,528|Arsenal - Manchester Utd.
+26,599,229,625|Fogadaskészit6 :
+26,636,274,662|Nottingham - Everton
+107,707,276,733|Tobb, mint 2,5
+109,740,400,766|Lesszam 2,5 - Rendes jatékid6é
+107,812,290,838|Tobb, mint 21,5
+108,846,577,872|Szabalytalansagok szama 21,5 - Rendes jatékidé
+31,1959,826,1985|@ Aszelvényen szereplé egyes kimenetelek kozott kotéstiltas van.
+749,2035,896,2055|Tét Osszesen
+26,2053,51,2078|tH)
+765,2065,895,2091|(0 Fogadas)
+977,2051,995,2073|0
+23,2113,180,2132|Odds 6sszesen
+1013,2115,1057,2136|5,66
+488,2212,592,2238|FOGADOK
