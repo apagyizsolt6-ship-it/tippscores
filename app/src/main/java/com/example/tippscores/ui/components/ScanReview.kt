@@ -120,7 +120,7 @@ internal fun ColumnScope.ScanReview(scan: Scan, result: SlipScanner.Result, plac
         mutableStateOf(slip.legs.mapIndexed { i, l -> result.found[i].let { f -> ScanLeg(l, f.item, f.sure, f.others, l.odd, l.tips) } })
     }
     var stake by remember(slip) { mutableStateOf(slip.stake) }
-    val options = remember(slip) { if (slip.sizes.isNotEmpty() && slip.bets > 1) listOf(slip.sizes) else SlipReader.sizesFor(slip.legs.size, slip.bets) }
+    val options = remember(slip, legs.size) { if (slip.sizes.isNotEmpty() && slip.bets > 1) listOf(slip.sizes) else SlipReader.sizesFor(legs.size, slip.bets) }
     var sizes by remember(slip) { mutableStateOf(options.singleOrNull()) }
     var open by remember(slip) { mutableStateOf(if (slip.legs.size <= 2) 0 else -1) }
     var edit by remember(slip) { mutableStateOf<ScanEdit?>(null) }
@@ -139,8 +139,18 @@ internal fun ColumnScope.ScanReview(scan: Scan, result: SlipScanner.Result, plac
     val sum = printed
     val agree = if (system || sum == null || !allOdds) null else SlipReader.oddsAgree(odds, sum)
     val fixes = remember(legs, printed) { if (agree == false && sum != null) SlipRepair.fixes(odds, sum).take(3) else emptyList() }
+    // A szelvény fejléce („SZELVÉNY 4”) vagy az eredő szorzó elárulja, ha egy meccs kimaradt a leolvasásból
+    val lost = (slip.missing - (legs.size - slip.legs.size)).coerceAtLeast(0)
+    val rest = if (sum != null && allOdds && !system) sum / total else 0.0
+    val maybeLost = lost > 0 || (agree == false && fixes.isEmpty() && rest >= 1.1 && legs.size == slip.legs.size)
+    fun addLeg() {
+        val odd = if (lost <= 1 && rest >= 1.01) Math.round(rest * 100) / 100.0 else null
+        val i = legs.size
+        legs = legs + ScanLeg(ReadLeg("", "", null, null, odd, emptyList(), 0, 0), null, false, emptyList(), odd, emptyList())
+        edit = ScanEdit.Pick(i)
+    }
     val questions = legs.sumOf { it.problems } + (if (stake == null) 1 else 0) + (if (system && sizes == null) 1 else 0)
-    var asPicture by remember(slip) { mutableStateOf(mapped && questions > 0) }
+    var asPicture by remember(slip) { mutableStateOf(mapped && (questions > 0 || maybeLost)) }
     // Ugyanaz a meccs kétszer nem kerülhet egy szelvényre
     val twice = legs.mapNotNull { if (it.sure) it.match?.id else null }.let { it.size != it.distinct().size }
     val built = remember(legs) { legs.mapIndexed { i, l -> l.build("scan-$i", result.records) } }
@@ -182,13 +192,22 @@ internal fun ColumnScope.ScanReview(scan: Scan, result: SlipScanner.Result, plac
     }
 
     ScanHeader(
-        if (questions == 0) "Minden megvan" else if (questions == 1) "Egy dologra rákérdezek" else "$questions dologra rákérdezek",
-        (if (place != null) "$place. " else "") + (if (questions == 0) "${legs.size} meccs, ${legs.sumOf { it.tips.size }} tipp felismerve" else "A sárga részeknél várok választ"), onClose
+        if (lost > 0) (if (lost == 1) "Egy meccs kimaradt" else "$lost meccs kimaradt") else if (questions == 0) "Minden megvan" else if (questions == 1) "Egy dologra rákérdezek" else "$questions dologra rákérdezek",
+        (if (place != null) "$place. " else "") + (if (lost > 0) "A szelvény ${slip.count} tételt ír, ennyit találtam: ${legs.size}" else if (questions == 0) "${legs.size} meccs, ${legs.sumOf { it.tips.size }} tipp felismerve" else "A sárga részeknél várok választ"), onClose
     )
     Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (result.failed) Row(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Warn).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("A meccslistát nem sikerült teljesen letölteni.", modifier = Modifier.weight(1f), color = PageTone.NIGHT, fontSize = 15.sp, lineHeight = 20.sp)
             Text("Újra", modifier = Modifier.clickable(onClick = onRetry).padding(10.dp), color = PageTone.NIGHT, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+        }
+        if (maybeLost) Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Warn).padding(12.dp)) {
+            Text(if (lost > 0) "Ezt a részt nem tudtam elolvasni" else "Lehet, hogy egy meccs kimaradt", color = PageTone.NIGHT, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+            Text(
+                (if (lost > 0) "Nézd meg a képen, melyik meccs nincs megjelölve, és vedd fel kézzel." else "A szelvény eredő szorzója nagyobb, mint a megtalált meccseké. Ha hiányzik egy, vedd fel kézzel.") +
+                    (if (lost <= 1 && rest >= 1.01) " A szorzója kb. ${two(rest)}, ezt már beírom." else ""),
+                modifier = Modifier.padding(top = 4.dp, bottom = 10.dp), color = PageTone.NIGHT, fontSize = 15.sp, lineHeight = 20.sp
+            )
+            Choice("Meccs hozzáadása", true, tone) { addLeg() }
         }
         if (mapped) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Choice("A képen", asPicture, tone) { asPicture = true }
@@ -198,12 +217,22 @@ internal fun ColumnScope.ScanReview(scan: Scan, result: SlipScanner.Result, plac
         if (asPicture && picture != null) {
             Text("Koppints arra, amit megnéznél vagy javítanál. A zöld biztos, a sárga kérdéses.", color = tone.soft, fontSize = 15.sp, lineHeight = 20.sp)
             PictureMap(picture, legs.map { it.read }, legs.map { it.problems > 0 }) { zoom = it }
+            // Ami nem a képről való, vagy nem tudni, hol áll rajta, az alatta látszik
+            legs.forEachIndexed { i, l ->
+                if (l.read.bottom <= l.read.top) LegCard(
+                    l, built[i], true, tone, onToggle = {}, onYes = { change(i) { it.copy(sure = true, taught = true) } },
+                    onPick = { edit = ScanEdit.Pick(i) }, onTip = { edit = ScanEdit.Tip(i, it) }, onOdd = { edit = ScanEdit.Odd(i) }
+                )
+            }
         } else legs.forEachIndexed { i, l ->
             LegCard(
                 l, built[i], open == i || l.problems > 0, tone, onToggle = { open = if (open == i) -1 else i }, onYes = { change(i) { it.copy(sure = true, taught = true) } },
                 onPick = { edit = ScanEdit.Pick(i) }, onTip = { edit = ScanEdit.Tip(i, it) }, onOdd = { edit = ScanEdit.Odd(i) }, picture = picture
             )
         }
+        if (legs.size > slip.legs.size) Text(
+            "A hozzáadott meccs törlése", modifier = Modifier.clickable { edit = null; zoom = null; legs = legs.dropLast(1) }.padding(horizontal = 12.dp, vertical = 9.dp), color = tone.soft, fontSize = 15.sp, fontWeight = FontWeight.Bold
+        )
         if (system) Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(if (sizes == null) Warn else tone.box).padding(12.dp)) {
             val ink = if (sizes == null) PageTone.NIGHT else tone.ink
             Text("Kombinációs szelvény, ${slip.bets} fogadás", color = ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
@@ -250,7 +279,7 @@ internal fun ColumnScope.ScanReview(scan: Scan, result: SlipScanner.Result, plac
                 saving -> "Mentem"
                 questions > 0 -> "Még $questions kérdés van"
                 twice -> "Előbb válaszd ki a jó meccset"
-                agree == false -> "Mentés így is"
+                lost > 0 || agree == false -> "Mentés így is"
                 twin != null && !separate -> "Frissítem a meglévőt"
                 else -> "Szelvény mentése"
             }, if (ready) tone.pick else tone.line, if (ready) tone.onPick else tone.soft
@@ -397,7 +426,7 @@ private fun LegCard(l: ScanLeg, built: SlipLeg?, open: Boolean, tone: PageTone, 
                 Box(Modifier.width(13.dp).height(38.dp).background(colors.second))
             }
             Column(modifier = Modifier.weight(1f).padding(horizontal = 11.dp)) {
-                Text(TeamNames.display(l.home) + " – " + TeamNames.display(l.away), color = ink, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(if (l.home.isBlank()) "Válassz meccset" else TeamNames.display(l.home) + " – " + TeamNames.display(l.away), color = ink, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(
                     if (ask) "Melyik meccs ez?" else if (l.unlisted) "Nincs a listában, kézzel zárható le" else where(l.match, l.read), color = if (bad) Color(0xFF4A6157) else tone.soft, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
@@ -424,7 +453,7 @@ private fun LegCard(l: ScanLeg, built: SlipLeg?, open: Boolean, tone: PageTone, 
         if (ask) Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
             val m = l.match
             Text(
-                "A szelvényen ez áll: ${l.read.home} – ${l.read.away}" + (l.read.minute?.let { ", " + clock(it) } ?: "") + ". " + (if (m == null) "Nem találtam ilyen meccset." else "Erre gondolsz?"),
+                if (l.read.home.isBlank()) "A csapatok nevét nem tudtam elolvasni, keresd meg a meccset." else "A szelvényen ez áll: ${l.read.home} – ${l.read.away}" + (l.read.minute?.let { ", " + clock(it) } ?: "") + ". " + (if (m == null) "Nem találtam ilyen meccset." else "Erre gondolsz?"),
                 color = tone.ink, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold
             )
             if (m != null) Text(TeamNames.display(m.homeTeam) + " – " + TeamNames.display(m.awayTeam) + "\n" + where(m, null), modifier = Modifier.padding(top = 6.dp), color = tone.ink, fontSize = 15.sp, lineHeight = 20.sp)
@@ -551,7 +580,7 @@ private fun PickMatch(l: ScanLeg, pool: List<Match>, tone: PageTone, onClose: ()
             if (list.isEmpty()) Text("Nincs találat. Írd be az egyik csapat nevét.", modifier = Modifier.padding(vertical = 14.dp), color = tone.soft, fontSize = 15.sp)
         }
         Spacer(Modifier.height(10.dp))
-        ScanButton("Nincs a listában, így mentem", tone.line, tone.ink, onClick = onNone)
+        if (l.read.home.isNotBlank()) ScanButton("Nincs a listában, így mentem", tone.line, tone.ink, onClick = onNone)
     }
 }
 
