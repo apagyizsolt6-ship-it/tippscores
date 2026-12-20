@@ -237,6 +237,20 @@ class SlipStore(context: Context) {
     /** Kész (pl. képről beolvasott) szelvény felvétele; a készülő szelvényt nem érinti. */
     fun add(slip: Slip) = writeSlips(listOf(slip) + slips())
 
+    /**
+     * Egy már mentett szelvény frissítése az újra beolvasottal. A neve, címkéi, színe és a mentés ideje megmarad; a nem
+     * változott tippek lezárása is, ha az új beolvasás még nem tudja az eredményüket.
+     */
+    fun refresh(id: String, fresh: Slip) = writeSlips(slips().map { old ->
+        if (old.id != id) return@map old
+        val legs = fresh.legs.map { n ->
+            val o = old.legs.firstOrNull { it.market == n.market && it.outcome == n.outcome && (it.matchId == n.matchId || (it.homeTeam == n.homeTeam && it.awayTeam == n.awayTeam)) }
+            if (o?.won == null || n.won != null) n
+            else n.copy(won = o.won, score = o.score, voided = o.voided, manualResult = o.manualResult, originalOdd = if (o.originalOdd != null) n.odd else null, odd = if (o.originalOdd != null) o.odd else n.odd)
+        }
+        old.copy(stake = fresh.stake, legs = legs, system = fresh.system, systemSizes = fresh.systemSizes, bookmaker = old.bookmaker ?: fresh.bookmaker)
+    })
+
     // ---- Leadott szelvények ----
 
     /**
