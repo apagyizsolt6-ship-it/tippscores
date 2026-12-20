@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scan_short_camera">Élő kamera</string>
+    <string name="scan_long_camera">Szelvény élő kamerával</string>
+    <string name="scan_short_gallery">Képek a galériából</string>
+    <string name="scan_long_gallery">Szelvény képről</string>
+    <string name="scan_short_check">Nyertem-e?</string>
+    <string name="scan_long_check">Nyertem-e? Régi szelvény ellenőrzése</string>
+    <string name="scan_tile">Szelvény beolvasása</string>
+</resources>
