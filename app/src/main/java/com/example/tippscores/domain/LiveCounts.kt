@@ -43,6 +43,22 @@ object LiveCounts {
     }
 
     /**
+     * A számok ugyanabból a listából, amit a meccs statisztika lapja mutat. Ha a nyers válaszból valamelyik kimaradt
+     * ([facts]), innen pótolja, így ami ott látszik, az a szelvényen is megvan.
+     */
+    fun withCounts(facts: MatchFacts?, stats: List<MatchStatistic>): MatchFacts? {
+        val out = LinkedHashMap(facts?.counts.orEmpty())
+        val rows = listOf("Szögletek" to "Szöglet", "Szabálytalanságok" to "Szabálytalanság", "Lesek" to "Les", "Kaput eltaláló lövések" to "Kaput eltaláló lövés")
+        rows.forEach { (label, key) ->
+            val s = stats.firstOrNull { it.label.equals(label, ignoreCase = true) } ?: return@forEach
+            // Ha csak az egyik csapatnál van szám, a másiké még nulla
+            if (num(s.home) != null || num(s.away) != null) out.getOrPut(key) { "${num(s.home) ?: 0}-${num(s.away) ?: 0}" }
+            if (num(s.homeFirstHalf) != null && num(s.awayFirstHalf) != null) out.getOrPut(key + "1") { "${num(s.homeFirstHalf)}-${num(s.awayFirstHalf)}" }
+        }
+        return if (out.isEmpty()) facts else (facts ?: MatchFacts()).copy(counts = out)
+    }
+
+    /**
      * Tempó szerinti várható végszám: „📈 tempó: ~11 szöglet, ~5 lap a végére”. Csak 15. perc után, és csak
      * addig, amíg van még hátra a meccsből; null, ha nincs értelmezhető adat.
      */
@@ -68,6 +84,9 @@ object LiveCounts {
 object LiveCountsCache {
     private class Entry(val rec: MatchStatRecord, val at: Long)
 
+    /** Mikor jött utoljára a teljes statisztika; az élő pálya csak szögletet és lapot ad, az nem számít ide. */
+    private val full = ConcurrentHashMap<String, Long>()
+
     /** Egy mintavétel az élő számokból (az utolsó percek üteméhez). */
     class Sample(val at: Long, val rec: MatchStatRecord)
 
@@ -88,9 +107,13 @@ object LiveCountsCache {
     /** Hány ms telt el a legutóbbi sikeres lekérés óta; null, ha még nem volt. */
     fun ageMs(matchId: String): Long? = map[matchId]?.let { System.currentTimeMillis() - it.at }
 
-    /** A fő szálról hívd (a Compose-állapot miatt). */
-    fun put(matchId: String, rec: MatchStatRecord) {
+    /** Hány ms telt el az utolsó teljes statisztika (les, szabálytalanság is) óta; null, ha még nem volt. */
+    fun fullAgeMs(matchId: String): Long? = full[matchId]?.let { System.currentTimeMillis() - it }
+
+    /** A fő szálról hívd (a Compose-állapot miatt). [whole]: a teljes statisztikából való, nem csak az élő pályáról. */
+    fun put(matchId: String, rec: MatchStatRecord, whole: Boolean = false) {
         val now = System.currentTimeMillis()
+        if (whole) full[matchId] = now
         map[matchId] = Entry(rec, now)
         if (history.size > 60) history.clear()
         val d = history.getOrPut(matchId) { java.util.ArrayDeque() }

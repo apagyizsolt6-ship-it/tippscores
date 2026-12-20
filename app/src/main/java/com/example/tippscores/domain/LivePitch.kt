@@ -340,7 +340,8 @@ object LivePitch {
         return old.copy(
             homeCorners = m(fresh.homeCorners, old.homeCorners), awayCorners = m(fresh.awayCorners, old.awayCorners),
             homeYellow = m(fresh.homeYellow, old.homeYellow), awayYellow = m(fresh.awayYellow, old.awayYellow),
-            homeRed = m(fresh.homeRed, old.homeRed), awayRed = m(fresh.awayRed, old.awayRed)
+            homeRed = m(fresh.homeRed, old.homeRed), awayRed = m(fresh.awayRed, old.awayRed),
+            facts = old.facts ?: fresh.facts
         )
     }
 
@@ -527,7 +528,7 @@ object LivePitch {
 
         BetMarkets.countOverLine(p)?.let { (over, line) ->
             val v = BetMarkets.countValue(p, rec) ?: return Track(label, "nincs élő adat", TrackState.UNKNOWN)
-            val count = BetMarkets.countKindUnit(p)?.let { (kind, unit) -> countOf(kind, unit) }
+            val count = BetMarkets.countKindUnit(p)?.let { (kind, unit) -> countOf(kind, unit) } ?: BetMarkets.countOf(p)
             return counted(label, v, over, line.toInt(), count)
         }
         GOALS_RE.matchEntire(p)?.let { g ->
@@ -573,6 +574,7 @@ object LivePitch {
         return when {
             p.startsWith("${BetMarkets.CORNER}: ") -> "Szöglet " + text.substringAfter(": ").lowercase()
             p.startsWith("${BetMarkets.CARD}: ") -> "Lappont " + text.substringAfter(": ").lowercase()
+            BetMarkets.countOverLine(p) != null -> text.substringBeforeLast(": ") + " " + text.substringAfterLast(": ").lowercase()
             GOALS_RE.matches(p) && !p.contains("gól:") -> "Gól " + p.lowercase()
             else -> text
         }

@@ -145,25 +145,35 @@ class SlipStage(val title: String, val lost: Boolean, val won: Boolean, val legs
                 val live = if (m != null && (m.isLive || done) && h != null && a != null) {
                     SlipLive.state(leg.market, leg.outcome, h, a, done, rec)
                 } else null
+                val tracks = if (h != null && a != null && m != null && (m.isLive || done)) {
+                    LivePitch.legTracks(leg, h, a, rec)
+                } else emptyList()
                 val state = when {
                     leg.won == true || leg.voided -> State.WON
                     leg.won == false -> State.LOST
                     live == LegLive.WON -> State.WON
                     live == LegLive.LOST -> State.LOST
+                    // A darabszám nem csökkenhet: ami átlépte a vonalat, az már megvan
+                    tracks.isNotEmpty() && tracks.all { it.state == LivePitch.TrackState.WON } -> State.WON
                     m != null && m.isLive -> State.LIVE
                     else -> State.WAITING
                 }
                 val chance = chances.getOrNull(i)
-                val tracks = if (h != null && a != null && m != null && (m.isLive || done)) {
-                    LivePitch.legTracks(leg, h, a, rec)
-                } else emptyList()
                 val note = when {
                     leg.voided -> "Érvénytelen, 1,00-s szorzóval számít"
                     state == State.WON -> "Bejött"
                     state == State.LOST -> "Ez nem jött be"
-                    state == State.LIVE -> listOfNotNull(
-                        needs.getOrNull(i), chance?.let { "esély ${Math.round(it * 100)}%" }
-                    ).joinToString(", ").ifEmpty { null }
+                    state == State.LIVE -> {
+                        val unknown = tracks.any { it.state == LivePitch.TrackState.UNKNOWN }
+                        val minute = m?.status?.let { LiveModel.parseMinute(it) }
+                        val ends = CountTracks.of(leg.market, leg.outcome, leg.homeTeam, leg.awayTeam, rec, minute)
+                        listOfNotNull(
+                            // A számláló sorában már ott van, hány kell még
+                            needs.getOrNull(i)?.takeIf { tracks.isEmpty() || tracks.any { t -> t.value == null } },
+                            ends.singleOrNull()?.end?.let { "ebben az ütemben a végére kb. $it" },
+                            chance?.let { (if (unknown) "feladáskor az esély " else "esély ") + "${Math.round(it * 100)}%" }
+                        ).joinToString(", ").ifEmpty { null }?.replaceFirstChar { it.uppercase() }
+                    }
                     chance != null -> "Még nem kezdődött el, esély ${Math.round(chance * 100)}%"
                     else -> "Még nem kezdődött el"
                 }

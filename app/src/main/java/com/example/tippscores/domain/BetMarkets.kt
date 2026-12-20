@@ -488,6 +488,23 @@ object BetMarkets {
             sym + " " + describePart(p, home, away) + (if (cv != null) " (jelenleg $cv)" else "")
         }
 
+    /**
+     * Egy bővebb darabszám (les, szabálytalanság, kaput eltaláló lövés, félidős szöglet és lap) átlaga és szórása a becsléshez;
+     * a nagy bajnokságok kerekített meccsátlagai. Null, amihez nincs jó átlag.
+     */
+    fun countOf(part: String): LivePitch.Count? {
+        val c = MoreMarkets.line(part) ?: return null
+        val (mean, spread) = when (c.kind) {
+            MoreMarkets.Kind.FOUL -> 22.0 to 1.2
+            MoreMarkets.Kind.OFFSIDE -> 3.6 to 1.25
+            MoreMarkets.Kind.ON_TARGET -> 8.6 to 1.2
+            MoreMarkets.Kind.CORNER -> (Counts.DEFAULT.corners ?: return null).total to CountModel.CORNER_DISPERSION
+            MoreMarkets.Kind.CARD -> (Counts.DEFAULT.cards ?: return null).total to CountModel.CARD_DISPERSION
+            else -> return null
+        }
+        return LivePitch.Count(mean / (if (c.team != null) 2 else 1) / (if (c.half != null) 2 else 1), spread, true)
+    }
+
     /** A szöglet-/lapszám rész iránya és vonala: (több mint?, vonal); null, ha nem ilyen rész. */
     fun countOverLine(part: String): Pair<Boolean, Double>? = parseCountPart(part)?.let { it.over to it.line } ?: MoreMarkets.line(part)?.let { it.over to it.line }
 
@@ -506,6 +523,25 @@ object BetMarkets {
         val remFrac = maxOf(90 - min, 2) / 90.0
         val w = minOf(min, 60) / 90.0
         var p = 1.0
+        // Les, szabálytalanság, kaput eltaláló lövés, és bármi félidőre
+        val more = parts.filter { parseCountPart(it) == null }.groupBy { it.substringBeforeLast(": ") }
+        for ((_, list) in more) {
+            val c = MoreMarkets.line(list.first()) ?: return null
+            val v = countValue(list.first(), rec) ?: return null
+            val e = countOf(list.first()) ?: return null
+            // A félidőre szóló tippnél csak a saját félidejének ideje számít
+            val long = if (c.half == null) 90.0 else 45.0
+            val gone = (if (c.half == 2) min - 45 else min).toDouble().coerceIn(0.0, long)
+            val over = c.half == 1 && min > 45
+            val share = minOf(gone / long, 0.67)
+            val full = (1 - share) * e.prior + share * (if (gone >= 10) v * long / gone else e.prior)
+            val mean = if (over) 0.0 else (full * maxOf(long - gone, 2.0) / long).coerceAtLeast(0.05)
+            fun above(line: Double): Double = if (line < v) 1.0 else CountModel.over(mean, line - v, e.dispersion)
+            val lines = list.map { MoreMarkets.line(it) ?: return null }
+            val top = lines.filter { !it.over }.minOfOrNull { it.line }?.let(::above) ?: 0.0
+            val low = lines.filter { it.over }.maxOfOrNull { it.line }?.let(::above) ?: 1.0
+            p *= (low - top).coerceIn(0.0, 1.0)
+        }
         val groups = parts.mapNotNull { part -> parseCountPart(part)?.let { it to part } }.groupBy { it.first.kind to it.first.unit }
         for ((key, list) in groups) {
             val v = countValue(list.first().second, rec) ?: return null
@@ -552,7 +588,7 @@ object BetMarkets {
     ): Double? {
         val parts = parts(outcome)
         val goalParts = parts.filter { isGoalPart(it) }
-        val countParts = parts.filter { isCountPart(it) }
+        val countParts = parts.filter { isCountPart(it) || MoreMarkets.line(it) != null }
         if (goalParts.size + countParts.size != parts.size) return null
 
         var pc = 1.0

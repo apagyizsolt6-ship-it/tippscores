@@ -4,7 +4,7 @@ import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /** Egy darabszámra szóló tipp élő állása. [fill]: hol tart a vonalig, [pace]: hol kellene tartania most (0 és 1 között). */
-class CountTrack(val label: String, val value: Int?, val fill: Float, val pace: Float?, val state: State, val text: String) {
+class CountTrack(val label: String, val value: Int?, val fill: Float, val pace: Float?, val state: State, val text: String, val end: Int? = null) {
     enum class State { DONE, GOOD, BEHIND, LOST, UNKNOWN }
 }
 
@@ -37,12 +37,12 @@ object CountTracks {
             over && value > line -> CountTrack(label, value, 1f, null, CountTrack.State.DONE, "Megvan.")
             over -> CountTrack(
                 label, value, fill, pace, if (end == null || end > line) CountTrack.State.GOOD else CountTrack.State.BEHIND,
-                "Még $left kell." + (if (end == null) "" else if (end > line) " Ebben az ütemben meglesz, a végére kb. $end." else " Ebben az ütemben kevés lesz, a végére kb. $end.")
+                "Még $left kell." + (if (end == null) "" else if (end > line) " Ebben az ütemben meglesz, a végére kb. $end." else " Ebben az ütemben kevés lesz, a végére kb. $end."), end
             )
             value > line -> CountTrack(label, value, 1f, null, CountTrack.State.LOST, "Átlépte a vonalat.")
             else -> CountTrack(
                 label, value, fill, pace, if (end == null || end < line) CountTrack.State.GOOD else CountTrack.State.BEHIND,
-                (if (left == 1) "Több már nem fér bele." else "Még ${left - 1} fér bele.") + (if (end == null) "" else if (end < line) " Ebben az ütemben belefér, a végére kb. $end." else " Ebben az ütemben sok lesz, a végére kb. $end.")
+                (if (left == 1) "Több már nem fér bele." else "Még ${left - 1} fér bele.") + (if (end == null) "" else if (end < line) " Ebben az ütemben belefér, a végére kb. $end." else " Ebben az ütemben sok lesz, a végére kb. $end."), end
             )
         }
     }
