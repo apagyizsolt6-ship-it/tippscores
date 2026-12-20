@@ -20,7 +20,9 @@ data class MatchStatRecord(
     val htHome: Int? = null,
     val htAway: Int? = null,
     /** A lejátszás napja (yyyyMMdd); a régebben letöltött rekordokban hiányzik (a trendhez). */
-    val playedOn: String? = null
+    val playedOn: String? = null,
+    /** Gólok, lapok és további számok a bővebb piacokhoz; a régebben letöltött rekordokban hiányzik. */
+    val facts: MatchFacts? = null
 ) {
     val corners: Int? get() = if (homeCorners != null && awayCorners != null) homeCorners + awayCorners else null
 

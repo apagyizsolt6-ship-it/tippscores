@@ -120,7 +120,12 @@ object SlipReader {
         return all.sortedBy { abs(all.indexOf(it) - mid) }
     }
 
-    private fun isMarket(key: String): Boolean = listOf("rendesjatekido", "szogletszam", "buntetolap", "golszam", "szerezgolt", "keteselyes", "vegeredmeny", "hendikep", "1x2", "felido").any { near(key, it) }
+    private val MARKET_WORDS = listOf(
+        "rendesjatekido", "szogletszam", "buntetolap", "golszam", "szerezgolt", "keteselyes", "vegeredmeny", "hendikep", "1x2", "felido", "szabalytalansag", "kiserlet", "visszajar", "melyikcsapat",
+        "bedobasok", "kirugasok", "pontoseredmeny", "golpassz", "szerzi", "idoszakasz"
+    )
+
+    private fun isMarket(key: String): Boolean = key.endsWith("1felido") || key.endsWith("2felido") || MARKET_WORDS.any { near(key, it) }
 
     fun read(lines: List<OcrLine>): ReadSlip {
         val r = rows(lines)
@@ -226,13 +231,16 @@ object SlipReader {
 
     // ================================================================ TippmixPro
 
-    private fun readPro(r: List<Row>): ReadSlip {
+    private fun readPro(rows: List<Row>): ReadSlip {
+        // „A szelvényen szereplő egyes kimenetelek között kötéstiltás van.”
+        val r = rows.filterNot { near(it.key, "kozottkotestiltas", 3) }
         val end = r.indexOfFirst { near(it.key, "tetosszesen") || near(it.key, "oddsosszesen") || near(it.key, "maxnyeremeny") }.let { if (it < 0) r.size else it }
-        val starts = (0 until end).filter { i -> ODD_END.matchEntire(r[i].text)?.let { m -> m.groupValues[1].any { it.isLetterOrDigit() } && (number(m.groupValues[2]) ?: 0.0) >= 1.01 } == true }
+        val starts = (0 until end).filter { i -> bareHead(r[i]) || ODD_END.matchEntire(r[i].text)?.let { m -> m.groupValues[1].any { it.isLetterOrDigit() } && (number(m.groupValues[2]) ?: 0.0) >= 1.01 && !(isMarket(r[i].key) && !near(r[i].key, "fogadaskeszito")) } == true }
         val legs = starts.mapIndexedNotNull { n, i ->
-            val m = ODD_END.matchEntire(r[i].text)!!
             val stop = starts.getOrNull(n + 1) ?: end
             val body = (i + 1 until stop).map { r[it] }
+            if (bareHead(r[i])) return@mapIndexedNotNull builder(r[i], body, null)
+            val m = ODD_END.matchEntire(r[i].text)!!
             if (near(r[i].key, "fogadaskeszito")) return@mapIndexedNotNull builder(r[i], body, number(m.groupValues[2]))
             val at = body.indexOfLast { pair(clean(it.text)) != null && !isMarket(it.key) }
             if (at < 0) return@mapIndexedNotNull null
@@ -248,8 +256,19 @@ object SlipReader {
         val button = foot.firstOrNull { it.key.contains("fogadok") }?.let { amount(it.text) }
         val typed = foot.takeWhile { !near(it.key, "oddsosszesen") }.firstNotNullOfOrNull { amount(it.text.replace(Regex("\\(.*?\\)"), "").trim()) }?.takeIf { it >= 10 }
         val bets = Regex("\\((\\d{1,4})\\s*Fog", RegexOption.IGNORE_CASE).find(all)?.groupValues?.get(1)?.toIntOrNull() ?: 1
-        return ReadSlip(legs, button ?: typed, odd, emptyList(), bets.coerceAtLeast(1), true)
+        return ReadSlip(if (bets <= 1) fillOdd(legs, odd) else legs, button ?: typed, odd, emptyList(), bets.coerceAtLeast(1), true)
     }
+
+    /** Ha pontosan egy meccs szorzója hiányzik, az eredő szorzóból kiszámolható. */
+    private fun fillOdd(legs: List<ReadLeg>, total: Double?): List<ReadLeg> {
+        val l = legs.singleOrNull { it.odd == null } ?: return legs
+        val v = (total ?: return legs) / legs.fold(1.0) { x, y -> x * (y.odd ?: 1.0) }
+        if (v < 1.01) return legs
+        return legs.map { if (it === l) ReadLeg(l.home, l.away, l.day, l.minute, (v * 100).roundToInt() / 100.0, l.tips, l.top, l.bottom, l.splits) else it }
+    }
+
+    /** Fogadáskészítő fejléce szorzó nélkül: kötéstiltásnál az iroda nem ír ki szorzót. */
+    private fun bareHead(row: Row): Boolean = row.key.length <= 20 && near(row.key, "fogadaskeszito") && ODD_END.matchEntire(row.text) == null
 
     /** A sor elejére és végére olvasott gombok (×, ✓) levágása. */
     private fun clean(s: String): String = s.trim().replace(Regex("^(?:[xX×✕✖*•|]\\s+)(?=.{2})"), "").replace(Regex("\\s+[✓√vV☑|]$"), "").trim()
@@ -289,12 +308,12 @@ object SlipReader {
     // ================================================================ tippek
 
     private val LINE = Regex("(\\d{1,2})\\s?[.,]\\s?(\\d{1,2})(?!\\d)")
-    private fun lineOf(s: String): String? = LINE.findAll(s).lastOrNull()?.let { it.groupValues[1] + "," + it.groupValues[2] }
+    internal fun lineOf(s: String): String? = LINE.findAll(s).lastOrNull()?.let { it.groupValues[1] + "," + it.groupValues[2] }
 
     /** Egy piac és kimenetel az app saját nyelvén. Amit nem tud biztosan, annál a [ReadTip.part] null. */
     fun tip(market: String, outcome: String, home: String, away: String): ReadTip {
         val raw = listOf(market.trim(), outcome.trim()).filter { it.isNotEmpty() }.joinToString(": ")
-        val clean = market.replace(Regex("[-–—]\\s*(?:Rendes\\s+j\\S+|Szuper\\s+odds)", RegexOption.IGNORE_CASE), " ")
+        val clean = MarketText.plain(market)
         return ReadTip(raw, part(clean, outcome, home, away))
     }
 
@@ -303,6 +322,8 @@ object SlipReader {
     /** Mint a [tip], de az összevont piacot („1X2 + Gólszám 1,5”: „Hazai és több”) külön tippekre bontja. */
     fun tips(market: String, outcome: String, home: String, away: String): List<ReadTip> {
         val one = tip(market, outcome, home, away)
+        // A bővebb piacokat a MarketText érti; az alap olvasó ezekből téves egyszerű tippet is kiolvasna
+        MarketText.parts(market, outcome, home, away)?.let { p -> return if (p.isEmpty()) listOf(ReadTip(one.raw, null)) else p.map { ReadTip(one.raw, it) } }
         if (one.part != null) return listOf(one)
         val m = market.split(JOIN).filter { it.isNotBlank() }
         val o = outcome.split(Regex("\\s*\\+\\s*|\\s+(?:és|es|&)\\s+|\\s*/\\s*", RegexOption.IGNORE_CASE)).filter { it.isNotBlank() }
@@ -364,19 +385,20 @@ object SlipReader {
     }
 
     /** „Több mint 2,5”. Ha a piac nevében más vonal áll, mint a kimenetelben, az egyik félreolvasás: null. */
-    private fun overUnder(market: String, outcome: String): String? {
+    internal fun overUnder(market: String, outcome: String): String? {
         val o = squash(outcome)
         val under = near(o, "kevesebb") || o.startsWith("alatt") || o.startsWith("under")
         val over = near(o, "tobb", 1) || o.startsWith("felett") || o.startsWith("over")
         if (under == over) return null
-        val a = lineOf(outcome)
+        // Egész vonal („Több, mint 2”); két számjegynél inkább a vessző veszett el
+        val a = lineOf(outcome) ?: Regex("mint\\s+(\\d)\\s*$", RegexOption.IGNORE_CASE).find(outcome)?.groupValues?.get(1)
         val b = lineOf(market)
         if (a != null && b != null && a != b) return null
         val l = a ?: b ?: return null
         return (if (over) "Több mint " else "Kevesebb mint ") + l
     }
 
-    private fun side(o: String, text: String, home: String, away: String): String? {
+    internal fun side(o: String, text: String, home: String, away: String): String? {
         when (o) {
             "1", "h", "hazai" -> return "Hazai"
             "x", "d", "dontetlen" -> return "Döntetlen"
@@ -388,7 +410,7 @@ object SlipReader {
         return if (h >= 0.6 && h > a + 0.15) "Hazai" else if (a >= 0.6 && a > h + 0.15) "Vendég" else null
     }
 
-    private fun double(o: String, text: String, home: String, away: String): String? {
+    internal fun double(o: String, text: String, home: String, away: String): String? {
         when (o) {
             "1x", "x1", "hx" -> return BetMarkets.DC_HOME
             "x2", "2x", "xv" -> return BetMarkets.DC_AWAY
@@ -407,6 +429,9 @@ object SlipReader {
         return if (h == a) null else if (h) "Hazai" else "Vendég"
     }
 
+    /** Hendikep vagy egész, illetve negyedes gólvonal: itt a tét egésze vagy fele vissza is járhat. */
+    private val ASIAN_PART = Regex("^(?:[12]\\. félidő: )?(?:(?:Hazai|Vendég) [+-]?\\d+(?:,\\d+)?|(?:Több|Kevesebb) mint \\d+(?:,(?!5$)\\d+)?)$")
+
     /** A részekből az app piaca és kimenetele: egy rész önálló tipp, több rész fogadáskészítő. */
     fun marketOf(parts: List<String>): Pair<String, String> {
         val p = parts.singleOrNull() ?: return BetMarkets.BUILDER to parts.joinToString(BetMarkets.PART_SEP)
@@ -418,7 +443,7 @@ object SlipReader {
             ou != null -> (if (ou.groupValues[1] == "2,5") "Gólok (2,5)" else BetMarkets.LINE_PREFIX + ou.groupValues[1]) to p
             p.startsWith(BetMarkets.CORNER + ": ") -> BetMarkets.CORNER_MARKET to p.substringAfter(": ")
             p.startsWith(BetMarkets.CARD + ": ") -> BetMarkets.CARD_MARKET to p.substringAfter(": ")
-            p == "Hazai 0" || p == "Vendég 0" -> BetMarkets.ASIAN to p
+            ASIAN_PART.matches(p) -> BetMarkets.ASIAN to p
             p.startsWith("Pontos eredmény: ") -> BetMarkets.CORRECT_MARKET to p.substringAfter(": ")
             else -> BetMarkets.PART_SINGLE to p
         }

@@ -61,6 +61,7 @@ object Balance {
 
     /** Az önálló részpiacok a kimenetelük alapján. */
     private fun single(o: String): String = when {
+        MoreMarkets.mine(o) -> "Egyéb"
         o == "Hazai" || o == "Vendég" || o == "Döntetlen" -> "Ki nyer"
         o == "Igen" || o == "Nem" -> "Mindkettő lő gólt"
         o == BetMarkets.DC_HOME || o == BetMarkets.DC_AWAY || o == BetMarkets.DC_NO_DRAW -> "Kétesélyes"

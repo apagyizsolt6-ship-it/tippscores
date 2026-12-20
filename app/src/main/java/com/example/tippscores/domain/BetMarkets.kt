@@ -124,7 +124,7 @@ object BetMarkets {
         (if (market == CORNER_MARKET) CORNER else CARD) + ": " + outcome
 
     /** Rövid kategória-név egy részhez (statisztikához). */
-    fun kindOf(part: String): String = when {
+    fun kindOf(part: String): String = MoreMarkets.kindOf(part) ?: when {
         part == "Hazai" || part == "Döntetlen" || part == "Vendég" -> "1X2"
         part == DC_HOME || part == DC_AWAY || part == DC_NO_DRAW -> "Kétesélyes"
         part == "Igen" || part == "Nem" -> "Mindkét csapat gól"
@@ -208,13 +208,17 @@ object BetMarkets {
      */
     fun needsRecord(market: String, outcome: String): Boolean =
         needsStats(market, outcome) ||
-            ((market == BUILDER || market == PART_SINGLE || market == ASIAN) && parts(outcome).any { isHalfPart(it) })
+            ((market == BUILDER || market == PART_SINGLE || market == ASIAN) && parts(outcome).any { isHalfPart(it) || MoreMarkets.needsRecord(it) })
+
+    /** Igaz, ha a lábban van olyan rész, amihez sehonnan nem jön adat: ezt a felhasználó zárja le. */
+    fun byHand(market: String, outcome: String): Boolean = (market == BUILDER || market == PART_SINGLE) && parts(outcome).any { MoreMarkets.byHand(it) }
 
     /**
      * Egy önálló kimenetel (a fogadáskészítő egy része) kiértékelése; null, ha ismeretlen, vagy ha a
      * szöglet-/lapszámhoz nincs adat ([rec]).
      */
     fun partWins(part: String, h: Int, a: Int, rec: com.example.tippscores.domain.MatchStatRecord? = null): Boolean? {
+        if (MoreMarkets.mine(part)) return MoreMarkets.wins(part, h, a, rec)
         HALF_RE.matchEntire(part)?.let { m ->
             val hh = rec?.htHome ?: return null
             val ha = rec.htAway ?: return null
@@ -330,7 +334,8 @@ object BetMarkets {
         if (market == BUILDER) {
             var unknown = false
             for (part in outcome.split(PART_SEP)) {
-                val r = partWins(part, h, a, rec)
+                // Hendikep vagy egész vonal részként: csak a tiszta nyerés és vesztés dönthető el, a visszajáró tét nem
+                val r = partWins(part, h, a, rec) ?: asianHalves(part, h, a, rec)?.let { l -> if (l.all { it > 0 }) true else if (l.all { it < 0 }) false else null }
                 if (r == null) unknown = true else if (!r) return false
             }
             return if (unknown) null else true
@@ -400,6 +405,7 @@ object BetMarkets {
         parts(outcome).joinToString(", ") { p -> describePart(p, home, away) }
 
     fun describePart(p: String, home: String, away: String): String {
+        MoreMarkets.describe(p, home, away)?.let { return it }
         TEAM_RE.matchEntire(p)?.let { m ->
             val team = if (m.groupValues[1] == "Hazai") home else away
             val dir = if (m.groupValues[2] == "Több") "több mint" else "legfeljebb"
