@@ -71,7 +71,7 @@ internal fun ColumnScope.SlipCamera(onClose: () -> Unit, onFailed: () -> Unit, o
     fun finish() {
         val scan = job.take() ?: return
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-        done(Scan(scan.shown, scan.original, ScanLearn.tips(context, scan.slip)))
+        done(Scan(scan.shown, scan.original, ScanLearn.tips(context, scan.slip), 1, scan.lines))
     }
 
     DisposableEffect(owner) {
@@ -140,6 +140,7 @@ private class CameraJob {
     private val reader = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
     private val live = LiveScan()
     private var best: Bitmap? = null
+    private var text: List<com.example.tippscores.domain.OcrLine> = emptyList()
     private var over = false
 
     val ready: Boolean get() = synchronized(this) { !over && live.ready }
@@ -162,7 +163,10 @@ private class CameraJob {
             val slip = SlipReader.read(lines, part = true)
             synchronized(this) {
                 if (over) return null
-                if (live.add(slip)) best = picture
+                if (live.add(slip)) {
+                    best = picture
+                    text = lines
+                }
                 CameraView(live.found, slip.legs, picture.width, picture.height, hint(picture, lines.map { it.tall }, slip.legs.isEmpty()))
             }
         } catch (e: Exception) {
@@ -190,7 +194,7 @@ private class CameraJob {
         if (over) return null
         val s = live.slip() ?: return null
         over = true
-        Scan(best, best, s)
+        Scan(best, best, s, 1, text)
     }
 
     fun close() {

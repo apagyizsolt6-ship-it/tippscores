@@ -111,7 +111,7 @@ private fun clock(min: Int) = String.format(Locale.US, "%02d:%02d", min / 60, mi
 
 /** A felismert szelvény átnézése: ami biztos, csak látszik; amire kérdés van, az sárga, és addig nem menthető. */
 @Composable
-internal fun ColumnScope.ScanReview(scan: Scan, result: SlipScanner.Result, place: String?, tone: PageTone, onClose: () -> Unit, onRetry: () -> Unit, onSaved: () -> Unit) {
+internal fun ColumnScope.ScanReview(scan: Scan, result: SlipScanner.Result, place: String?, check: Boolean, tone: PageTone, onClose: () -> Unit, onRetry: () -> Unit, onNext: () -> Unit, onSaved: () -> Unit) {
     val slip = scan.slip
     val picture = scan.shown
     val context = LocalContext.current
@@ -145,9 +145,40 @@ internal fun ColumnScope.ScanReview(scan: Scan, result: SlipScanner.Result, plac
     val twice = legs.mapNotNull { if (it.sure) it.match?.id else null }.let { it.size != it.distinct().size }
     val built = remember(legs) { legs.mapIndexed { i, l -> l.build("scan-$i", result.records) } }
     val done = questions == 0 && built.all { it?.won != null }
-    val known = remember(legs, stake) {
-        val mine = legs.map { (it.match?.id ?: "") to SlipReader.marketOf(it.tips.mapNotNull { t -> t.part }).second }.toSet()
-        SlipStore(context).slips().any { s -> s.stake == stake && s.legs.size == legs.size && s.legs.map { it.matchId to it.outcome }.toSet() == mine }
+    val saved = remember(slip) { SlipStore(context).slips() }
+    val twin = remember(legs, stake) { twinOf(saved, legs, stake) }
+    var separate by remember(slip) { mutableStateOf(false) }
+    var answer by remember(slip) { mutableStateOf(check) }
+    var report by remember(slip) { mutableStateOf(false) }
+    val ready = questions == 0 && !twice && !saving
+
+    fun store() {
+        saving = true
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) { save(context, scan.original, slip, legs, result.records, stake!!, if (system) sizes.orEmpty() else emptyList(), twin.takeIf { !separate }) }
+                ScanSignal.saved++
+                onSaved()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLog.warn("SlipScan", e)
+                error = e.message ?: "Ismeretlen hiba."
+                answer = false
+            }
+            saving = false
+        }
+    }
+
+    if (answer && questions == 0 && !twice) {
+        val whole = remember(legs, stake, sizes) { slipOf(slip, legs, result.records, stake!!, if (system) sizes.orEmpty() else emptyList()) }
+        ScanVerdict(
+            whole, legs.map { l ->
+                val m = l.match?.takeIf { l.sure }
+                if (m?.homeScore != null && m.awayScore != null) "${m.homeScore}–${m.awayScore}" else (m?.let { SlipScanner.minuteOf(it) } ?: l.read.minute)?.let(::clock) ?: "nincs eredmény"
+            }, legs.map { l -> l.match?.let { l.sure && SlipScanner.isOver(it) } == true }, saving, onBack = { answer = false }, onNext = onNext, onSave = { store() }
+        )
+        return
     }
 
     ScanHeader(
@@ -202,7 +233,7 @@ internal fun ColumnScope.ScanReview(scan: Scan, result: SlipScanner.Result, plac
             }
         }
         if (twice) Verdict(false, "Ugyanaz a meccs kétszer szerepel", "Nézd meg, melyiket találtam el rosszul, és válaszd ki a jó meccset.", tone)
-        if (known && questions == 0) Verdict(false, "Ez a szelvény már megvan az appban", "Ha mégis mented, kétszer fog szerepelni.", tone)
+        if (twin != null && questions == 0) TwinCard(twin, legs.sumOf { it.tips.size }, stake!!, if (system) null else total, separate, tone) { separate = !separate }
         error?.let { Verdict(false, "A mentés nem sikerült", it, tone) }
     }
     Column(modifier = Modifier.fillMaxWidth().background(tone.box).padding(horizontal = 14.dp, vertical = 12.dp)) {
@@ -214,36 +245,28 @@ internal fun ColumnScope.ScanReview(scan: Scan, result: SlipScanner.Result, plac
             }
         }
         Spacer(Modifier.height(10.dp))
-        val ready = questions == 0 && !twice && !saving
         ScanButton(
             when {
                 saving -> "Mentem"
                 questions > 0 -> "Még $questions kérdés van"
                 twice -> "Előbb válaszd ki a jó meccset"
                 agree == false -> "Mentés így is"
-                known -> "Mentés még egyszer"
+                twin != null && !separate -> "Frissítem a meglévőt"
                 else -> "Szelvény mentése"
             }, if (ready) tone.pick else tone.line, if (ready) tone.onPick else tone.soft
         ) {
-            if (ready) {
-                saving = true
-                scope.launch {
-                    try {
-                        withContext(Dispatchers.IO) { save(context, scan.original, slip, legs, result.records, stake!!, if (system) sizes.orEmpty() else emptyList()) }
-                        ScanSignal.saved++
-                        onSaved()
-                    } catch (e: kotlinx.coroutines.CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        AppLog.warn("SlipScan", e)
-                        error = e.message ?: "Ismeretlen hiba."
-                    }
-                    saving = false
-                }
-            }
+            if (ready) store()
+        }
+        Row(modifier = Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Rosszul olvasta?", modifier = Modifier.clickable { report = true }.padding(vertical = 12.dp), color = tone.soft, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            if (ready) Text("Nyertem-e?", modifier = Modifier.clickable { answer = true }.padding(vertical = 12.dp), color = tone.ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
         }
     }
 
+    if (report) ReportPanel(
+        scan.lines, slip,
+        legs.map { l -> l.read.home + " – " + l.read.away + " => " + l.home + " – " + l.away + ", szorzó: " + (l.odd ?: "nincs") + ", tippek: " + l.tips.joinToString("; ") { it.part ?: "nem értette" } }, tone
+    ) { report = false }
     zoom?.let { i ->
         Panel("A szelvény ${i + 1}. meccse", tone, { zoom = null }) {
             Column(modifier = Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
@@ -261,8 +284,8 @@ internal fun ColumnScope.ScanReview(scan: Scan, result: SlipScanner.Result, plac
             change(e.leg) { it.copy(match = m, sure = true, unlisted = false, taught = true) }
             edit = null
         }
-        is ScanEdit.Tip -> EditTip(legs[e.leg], e.tip, tone, onClose = { edit = null }) { p ->
-            change(e.leg) { l -> l.copy(tips = if (e.tip < l.tips.size) l.tips.mapIndexed { k, t -> if (k == e.tip) t.copy(part = p) else t } else l.tips + ReadTip("", p)) }
+        is ScanEdit.Tip -> TipPicker(TeamNames.display(legs[e.leg].home), TeamNames.display(legs[e.leg].away), legs[e.leg].tips.getOrNull(e.tip), picture, legs[e.leg].read, tone, onClose = { edit = null }) { p ->
+            change(e.leg) { l -> l.copy(tips = if (e.tip < l.tips.size) l.tips.flatMapIndexed { k, t -> if (k == e.tip) p.map { t.copy(part = it) } else listOf(t) } else l.tips + p.map { ReadTip("", it) }) }
             edit = null
         }
         is ScanEdit.Odd -> EditNumber("Szorzó", legs[e.leg].odd?.let(::two).orEmpty(), tone, { it.replace(',', '.').toDoubleOrNull()?.takeIf { v -> v in 1.01..1000.0 } != null }, { edit = null }) { v ->
@@ -277,6 +300,32 @@ internal fun ColumnScope.ScanReview(scan: Scan, result: SlipScanner.Result, plac
     }
 }
 
+/** Már mentett szelvény: mi változott az új beolvasásban. */
+@Composable
+private fun TwinCard(old: Slip, tips: Int, stake: Int, odd: Double?, separate: Boolean, tone: PageTone, onSwitch: () -> Unit) {
+    val rows = listOfNotNull(
+        Triple("Tippek", "${old.legs.sumOf { if (it.market == BetMarkets.BUILDER) BetMarkets.parts(it.outcome).size else 1 }}", "$tips"),
+        Triple("Tét", ft(old.stake.toDouble()), ft(stake.toDouble())),
+        odd?.takeIf { !old.isSystem }?.let { Triple("Szorzó", two(old.legs.fold(1.0) { x, l -> x * (l.originalOdd ?: l.odd) }), two(it)) }
+    )
+    Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(tone.box).padding(12.dp)) {
+        Text(if (separate) "Külön szelvényként mentem" else "Ez a szelvény már megvan", color = tone.ink, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+        Text(
+            java.text.SimpleDateFormat("MMM d., HH:mm", Locale("hu")).format(java.util.Date(old.createdAt)) + (old.name?.let { ", $it" } ?: "") + ". " + (if (separate) "A statisztikában ez is számítani fog." else "Frissítem, így nem számít kétszer."),
+            modifier = Modifier.padding(top = 2.dp, bottom = 8.dp), color = tone.soft, fontSize = 15.sp, lineHeight = 20.sp
+        )
+        rows.forEach { (n, a, b) ->
+            Row(modifier = Modifier.fillMaxWidth().background(if (a != b) Warn else tone.box).padding(horizontal = 6.dp, vertical = 7.dp)) {
+                val ink = if (a != b) PageTone.NIGHT else tone.ink
+                Text(n, modifier = Modifier.weight(1f), color = ink, fontSize = 15.sp)
+                Text(if (a == b) "változatlan" else a, modifier = Modifier.weight(1f), color = ink, fontSize = 15.sp, textAlign = TextAlign.End)
+                Text(b, modifier = Modifier.weight(1f), color = ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.End)
+            }
+        }
+        ScanButton(if (separate) "Mégis a meglévőt frissítem" else "Ez egy másik szelvény", tone.line, tone.ink, Modifier.padding(top = 10.dp), onSwitch)
+    }
+}
+
 /** Régi szelvénynél a feladás ideje a rányomtatott idő, hogy a statisztikában a saját hónapjába kerüljön. */
 private fun placedAt(read: ReadSlip, now: Long): Long {
     val (day, minute) = read.sent ?: read.legs.filter { it.day != null }.minByOrNull { it.day + clock(it.minute ?: 0) }?.let { it.day!! to (it.minute ?: 0) } ?: return now
@@ -286,18 +335,34 @@ private fun placedAt(read: ReadSlip, now: Long): Long {
     return if (at < now - 24 * 3_600_000L) at else now
 }
 
-private fun save(context: android.content.Context, picture: Bitmap?, read: ReadSlip, legs: List<ScanLeg>, records: Map<String, MatchStatRecord>, stake: Int, sizes: List<Int>) {
+private fun slipOf(read: ReadSlip, legs: List<ScanLeg>, records: Map<String, MatchStatRecord>, stake: Int, sizes: List<Int>): Slip {
     val now = System.currentTimeMillis()
-    val store = SlipStore(context)
-    val slip = Slip(
+    return Slip(
         id = "slip-$now", createdAt = placedAt(read, now), stake = stake, system = if (sizes.isEmpty()) null else "Kombináció", systemSizes = sizes, bookmaker = if (read.pro) "TippmixPro" else "Tippmix",
         legs = legs.mapIndexed { i, l -> l.build("scan-$now-$i", records)!! }
     )
-    store.add(slip)
+}
+
+private fun nameKey(home: String, away: String) = SlipReader.squash(home) + "-" + SlipReader.squash(away)
+
+/** Egy korábban mentett szelvény ugyanezekkel a meccsekkel, ha a tétje vagy a tippjei nagy része is egyezik. */
+private fun twinOf(slips: List<Slip>, legs: List<ScanLeg>, stake: Int?): Slip? {
+    fun mine(l: ScanLeg) = if (l.sure && l.match != null) l.match.id else nameKey(l.home, l.away)
+    fun theirs(l: SlipLeg) = if (l.matchId.startsWith("scan-")) nameKey(l.homeTeam, l.awayTeam) else l.matchId
+    val tips = legs.associate { mine(it) to SlipReader.marketOf(it.tips.mapNotNull { t -> t.part }).second }
+    return slips.filter { s -> s.legs.size == legs.size && s.legs.map(::theirs).toSet() == tips.keys }
+        .map { s -> s to s.legs.count { tips[theirs(it)] == it.outcome } }.filter { (s, same) -> s.stake == stake || same * 2 >= legs.size }.maxByOrNull { it.second }?.first
+}
+
+/** [twin]: ezt a korábban mentett szelvényt frissíti, új szelvény helyett. */
+private fun save(context: android.content.Context, picture: Bitmap?, read: ReadSlip, legs: List<ScanLeg>, records: Map<String, MatchStatRecord>, stake: Int, sizes: List<Int>, twin: Slip?) {
+    val store = SlipStore(context)
+    val slip = slipOf(read, legs, records, stake, sizes).let { if (twin == null) it else it.copy(id = twin.id) }
+    if (twin == null) store.add(slip) else store.refresh(twin.id, slip)
     // Amit a felhasználó javított, arra a következő szelvénynél már nem kérdez rá
     legs.forEach { l ->
         if (l.taught && l.match != null) ScanLearn.team(context, l.read, l.match)
-        l.read.tips.forEachIndexed { k, t -> l.tips.getOrNull(k)?.part?.let { ScanLearn.tip(context, l.read, t, it) } }
+        if (l.tips.size == l.read.tips.size) l.read.tips.forEachIndexed { k, t -> l.tips[k].part?.let { ScanLearn.tip(context, l.read, t, it) } }
     }
     // A kép csak ráadás: ha nem fér el, a szelvény attól még mentve van
     try {
@@ -415,7 +480,7 @@ private fun PictureMap(picture: Bitmap, legs: List<ReadLeg>, asks: List<Boolean>
 
 /** A képből csak az egy meccshez tartozó rész, a teljes szélességben. */
 @Composable
-private fun LegPicture(picture: Bitmap, l: ReadLeg) {
+internal fun LegPicture(picture: Bitmap, l: ReadLeg) {
     if (l.bottom <= l.top) return
     val top = (l.top - 14).coerceIn(0, picture.height - 1)
     val tall = (l.bottom + 14 - top).coerceIn(1, picture.height - top)
@@ -430,7 +495,7 @@ private fun where(m: Match?, read: ReadLeg?): String {
 }
 
 @Composable
-private fun Choice(text: String, on: Boolean, tone: PageTone, onClick: () -> Unit) {
+internal fun Choice(text: String, on: Boolean, tone: PageTone, onClick: () -> Unit) {
     Text(
         text, modifier = Modifier.clip(Skewed(8.dp)).background(if (on) tone.pick else tone.line).clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 12.dp),
         color = if (on) tone.onPick else tone.ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1
@@ -456,7 +521,7 @@ private fun Verdict(good: Boolean, title: String, text: String, tone: PageTone) 
 // ================================================================ javítás
 
 @Composable
-private fun Panel(title: String, tone: PageTone, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+internal fun Panel(title: String, tone: PageTone, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Dialog(onDismissRequest = onClose) {
         Column(modifier = Modifier.fillMaxWidth().imePadding().clip(RoundedCornerShape(12.dp)).background(tone.page).padding(16.dp)) {
             Text(title, modifier = Modifier.padding(bottom = 12.dp), color = tone.ink, fontSize = 19.sp, lineHeight = 24.sp, fontWeight = FontWeight.ExtraBold)
@@ -490,62 +555,8 @@ private fun PickMatch(l: ScanLeg, pool: List<Match>, tone: PageTone, onClose: ()
     }
 }
 
-private val KINDS = listOf("1X2", "Kétesélyes", "Mindkét csapat gól", "Gólszám", "Szöglet", "Lap", "Pontos eredmény")
-
-/** Tipp megadása kézzel: előbb a fajtája, aztán a kimenetele. */
 @Composable
-private fun EditTip(l: ScanLeg, at: Int, tone: PageTone, onClose: () -> Unit, onPart: (String) -> Unit) {
-    val tip = l.tips.getOrNull(at)
-    val start = tip?.part
-    var kind by remember {
-        mutableStateOf(
-            when {
-                start == null -> if (tip != null && SlipReader.near(SlipReader.squash(tip.raw), "szoglet")) 4 else if (tip != null && SlipReader.near(SlipReader.squash(tip.raw), "buntetolap", 3)) 5 else 3
-                start == "Igen" || start == "Nem" -> 2
-                start.startsWith(BetMarkets.CORNER) -> 4
-                start.startsWith(BetMarkets.CARD) -> 5
-                start.startsWith("Pontos eredmény") -> 6
-                start.contains(" vagy ") -> 1
-                start == "Hazai" || start == "Vendég" || start == "Döntetlen" -> 0
-                else -> 3
-            }
-        )
-    }
-    var line by remember(kind) { mutableStateOf(Regex("(\\d{1,2}),5").find(start.orEmpty())?.groupValues?.get(1)?.toInt() ?: listOf(0, 0, 0, 2, 8, 3, 0)[kind]) }
-    var h by remember { mutableStateOf(1) }
-    var a by remember { mutableStateOf(0) }
-    Panel("Mi volt a tipp?", tone, onClose) {
-        if (!tip?.raw.isNullOrBlank()) Text("A szelvényen: " + tip!!.raw, modifier = Modifier.padding(bottom = 10.dp), color = tone.soft, fontSize = 14.sp, lineHeight = 19.sp)
-        if (tip != null && tip.raw.count { it.isLetter() } >= 4) ScanButton("Így mentem, én zárom le", tone.box, tone.ink, Modifier.padding(bottom = 12.dp)) { onPart(MoreMarkets.hand(tip.raw)) }
-        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            KINDS.forEachIndexed { i, n -> Choice(n, kind == i, tone) { kind = i } }
-        }
-        Spacer(Modifier.height(12.dp))
-        val simple = when (kind) {
-            0 -> listOf("Hazai", "Döntetlen", "Vendég")
-            1 -> listOf(BetMarkets.DC_HOME, BetMarkets.DC_AWAY, BetMarkets.DC_NO_DRAW)
-            2 -> listOf("Igen", "Nem")
-            else -> emptyList()
-        }
-        simple.forEach { p ->
-            ScanButton(if (p == "Döntetlen") p else BetMarkets.describePart(p, TeamNames.display(l.home), TeamNames.display(l.away)), tone.box, tone.ink, Modifier.padding(bottom = 6.dp)) { onPart(p) }
-        }
-        if (kind in 3..5) {
-            Stepper("Vonal", "$line,5", tone, { if (line > 0) line-- }, { if (line < 29) line++ })
-            val lead = if (kind == 4) BetMarkets.CORNER + ": " else if (kind == 5) BetMarkets.CARD + ": " else ""
-            ScanButton("Több, mint $line,5", tone.pick, tone.onPick, Modifier.padding(top = 10.dp)) { onPart(lead + "Több mint $line,5") }
-            ScanButton("Kevesebb, mint $line,5", tone.box, tone.ink, Modifier.padding(top = 6.dp)) { onPart(lead + "Kevesebb mint $line,5") }
-        }
-        if (kind == 6) {
-            Stepper(TeamNames.display(l.home), "$h", tone, { if (h > 0) h-- }, { if (h < 12) h++ })
-            Stepper(TeamNames.display(l.away), "$a", tone, { if (a > 0) a-- }, { if (a < 12) a++ })
-            ScanButton("Pontos eredmény $h:$a", tone.pick, tone.onPick, Modifier.padding(top = 10.dp)) { onPart(BetMarkets.scorePart(h, a)) }
-        }
-    }
-}
-
-@Composable
-private fun Stepper(label: String, value: String, tone: PageTone, onLess: () -> Unit, onMore: () -> Unit) {
+internal fun Stepper(label: String, value: String, tone: PageTone, onLess: () -> Unit, onMore: () -> Unit) {
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(label, modifier = Modifier.weight(1f), color = tone.ink, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text("–", modifier = Modifier.clickable(onClick = onLess).padding(horizontal = 18.dp, vertical = 10.dp), color = tone.ink, fontSize = 24.sp, fontWeight = FontWeight.Black)
