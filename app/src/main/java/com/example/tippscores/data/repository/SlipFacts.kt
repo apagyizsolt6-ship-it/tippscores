@@ -1,0 +1,65 @@
+package com.example.tippscores.data.repository
+
+import android.content.Context
+import com.example.tippscores.data.local.ApiCallBreakdown
+import com.example.tippscores.data.local.ApiPreferences
+import com.example.tippscores.data.local.ApiUsageStats
+import com.example.tippscores.data.local.AppLog
+import com.example.tippscores.data.local.KickoffClock
+import com.example.tippscores.data.local.SlipStatus
+import com.example.tippscores.data.local.SlipStore
+import com.example.tippscores.data.local.TipStore
+import com.example.tippscores.data.model.Match
+import com.example.tippscores.domain.BetMarkets
+import com.example.tippscores.domain.MatchStatRecord
+import com.example.tippscores.domain.TeamStatPriors
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/**
+ * A nyitott szelvények befejezett meccseihez tartozó adatok (gólok percre, szabálytalanság, szöglet, lap). Bajnokságonként és
+ * naponként egy kérés; ami még nem érkezett meg, azt legkorábban negyedóra múlva kéri újra.
+ */
+object SlipFacts {
+    private const val RETRY_MS = 15 * 60_000L
+    private const val MAX_CALLS = 4
+    private val records = ConcurrentHashMap<String, MatchStatRecord>()
+    private val asked = ConcurrentHashMap<String, Long>()
+
+    /** A legteljesebb ismert rekord a meccsről. */
+    fun get(matchId: String): MatchStatRecord? = records[matchId] ?: TeamStatPriors.recordFor(matchId)
+
+    /** Letölti, ami a szelvények lezárásához hiányzik. Igaz, ha jött új adat. */
+    suspend fun collect(context: Context, store: SlipStore, matches: List<Match>): Boolean {
+        val legs = store.slips().filter { it.status == SlipStatus.OPEN }.flatMap { it.legs }.filter { it.won == null && BetMarkets.needsRecord(it.market, it.outcome) }.map { it.matchId }.toSet()
+        val now = System.currentTimeMillis()
+        val due = matches.filter { it.id in legs && TipStore.isFinishedStatus(it.status) && !it.leagueId.isNullOrBlank() && records[it.id]?.facts == null && now - (asked[it.id] ?: 0L) > RETRY_MS }
+        val key = ApiPreferences(context).statpalApiKey.trim()
+        if (due.isEmpty() || key.isEmpty() || ApiUsageStats.overBudget(context)) return false
+        val day = SimpleDateFormat("dd.MM.yyyy", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
+        val today = day.format(Date(now))
+        var got = false
+        due.groupBy { it.leagueId!!.trim() to (KickoffClock.get(it.id)?.let { at -> day.format(Date(at)) } ?: today) }.entries.take(MAX_CALLS).forEach { (at, list) ->
+            list.forEach { asked[it.id] = now }
+            try {
+                val fresh = withContext(Dispatchers.IO) {
+                    ApiCallBreakdown.tag("Szelvény lezárása") { MatchDetailsRepository { key }.fetchLeagueStatRecords(at.first, at.second.takeIf { it != today }) }
+                }.orEmpty().associateBy { it.matchId }
+                list.forEach { m -> fresh[m.id]?.let { records[m.id] = it; got = true } }
+            } catch (e: CancellationException) {
+                // A képernyő bezárása miatt maradt félbe, legközelebb azonnal újra kérhető
+                list.forEach { asked.remove(it.id) }
+                throw e
+            } catch (e: Exception) {
+                AppLog.warn("SlipFacts", e)
+            }
+        }
+        return got
+    }
+}

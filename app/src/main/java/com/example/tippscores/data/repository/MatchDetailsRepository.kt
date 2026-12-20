@@ -653,6 +653,8 @@ class MatchDetailsRepository(
         }
         var n = 0
         for (e in events) {
+            // A kihagyott büntető és a visszavont gól is az események közt áll
+            if (firstString(e, "penalty_missed").equals("true", true) || firstString(e, "var_cancelled").equals("true", true)) continue
             val minute = firstString(e, "minute", "min", "time") ?: return null
             val m = Regex("^\\s*(\\d{1,3})").find(minute)?.groupValues?.get(1)?.toIntOrNull() ?: return null
             if (m <= 45) n++
@@ -736,7 +738,8 @@ class MatchDetailsRepository(
                     awayRed = if (hy != null && ay != null) (ar ?: 0) else null,
                     playedOn = dayKey(date),
                     htHome = firstHalfGoals(o, "home"),
-                    htAway = firstHalfGoals(o, "away")
+                    htAway = firstHalfGoals(o, "away"),
+                    facts = com.example.tippscores.domain.FactsParser.parse(o)
                 )
             }
             val sample = when {

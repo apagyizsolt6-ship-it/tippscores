@@ -180,7 +180,7 @@ object SlipScanner {
         legs.forEachIndexed { i, leg ->
             val m = found[i]?.item ?: return@forEachIndexed
             val (market, outcome) = SlipReader.marketOf(leg.tips.mapNotNull { it.part })
-            if (isOver(m) && BetMarkets.needsRecord(market, outcome)) (TeamStatPriors.recordFor(m.id) ?: past.record(m))?.let { records[m.id] = it }
+            if (isOver(m) && BetMarkets.needsRecord(market, outcome)) (past.record(m) ?: TeamStatPriors.recordFor(m.id))?.let { records[m.id] = it }
         }
         Result(found.map { it ?: SlipReader.Found(null, false, emptyList()) }, (days.values.flatten() + past.pool).distinctBy { it.id }, failed || past.failed, records)
     }

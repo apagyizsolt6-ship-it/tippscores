@@ -133,7 +133,8 @@ object TeamStatsService {
                     delay(250)
                     continue
                 }
-                probe.forEach { merged[it.matchId] = it }
+                // A gólok és lapok listája csak a szelvényekhez kell (SlipFacts), a tárolt rekordot nem növeljük vele
+                probe.forEach { merged[it.matchId] = it.copy(facts = null) }
                 if (probe.isNotEmpty()) gainedHere = true
                 delay(250)
             }
@@ -155,7 +156,7 @@ object TeamStatsService {
                     okCalls++
                     done += d
                     if (fresh.isNotEmpty()) gainedHere = true
-                    fresh.forEach { merged[it.matchId] = it }
+                    fresh.forEach { merged[it.matchId] = it.copy(facts = null) }
                 } else if (http == 404) {
                     // Vagy nincs aznap meccs, vagy a bajnokságnak nincs statisztikája: a napot késznek vesszük
                     notFound++
