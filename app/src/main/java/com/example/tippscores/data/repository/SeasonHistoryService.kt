@@ -85,7 +85,7 @@ object SeasonHistoryService {
 
     val isRunning: Boolean get() = running
 
-    private suspend fun seasonsFor(key: String): Map<String, List<String>> {
+    internal suspend fun seasonsFor(key: String): Map<String, List<String>> {
         val now = System.currentTimeMillis()
         if (seasonsCache.isNotEmpty() && now - seasonsAt < SEASONS_TTL_MS) return seasonsCache
         val json = ApiCallBreakdown.tag("Szezon-adatok: szezonlista") {

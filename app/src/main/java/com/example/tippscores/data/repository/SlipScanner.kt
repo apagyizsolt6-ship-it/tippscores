@@ -9,11 +9,15 @@ import android.net.Uri
 import com.example.tippscores.data.local.ApiPreferences
 import com.example.tippscores.data.local.AppDatabase
 import com.example.tippscores.data.local.KickoffClock
+import com.example.tippscores.data.local.TipStore
 import com.example.tippscores.data.localization.TeamNames
 import com.example.tippscores.data.model.Match
+import com.example.tippscores.domain.BetMarkets
+import com.example.tippscores.domain.MatchStatRecord
 import com.example.tippscores.domain.OcrLine
 import com.example.tippscores.domain.ReadLeg
 import com.example.tippscores.domain.SlipReader
+import com.example.tippscores.domain.TeamStatPriors
 import com.example.tippscores.domain.TodayPlan
 import com.google.android.gms.tasks.Task
 import com.google.mlkit.vision.common.InputImage
@@ -80,7 +84,12 @@ object SlipScanner {
                     b.lines.forEach { l ->
                         val r = l.boundingBox
                         if (r != null) {
-                            val line = OcrLine(l.text, r.left / zoom, r.top / zoom + from, r.right / zoom, r.bottom / zoom + from)
+                            // A sarokpontokból (bal felső, jobb felső, jobb alsó, bal alsó) a sor dőlése és valódi magassága
+                            val c = l.cornerPoints
+                            val wide = if (c != null && c.size == 4) c[1].x - c[0].x else 0
+                            val slope = if (c != null && wide > 0) (c[1].y - c[0].y) / wide.toFloat() else 0f
+                            val tall = if (c != null && wide > 0) Math.hypot((c[3].x - c[0].x).toDouble(), (c[3].y - c[0].y).toDouble()).toInt() else r.bottom - r.top
+                            val line = OcrLine(l.text, r.left / zoom, r.top / zoom + from, r.right / zoom, r.bottom / zoom + from, slope, tall / zoom)
                             if ((line.top + line.bottom) / 2 in y until end) out += line
                         }
                     }
@@ -116,12 +125,18 @@ object SlipScanner {
     fun minuteOf(m: Match): Int? = KickoffClock.get(m.id)?.let { at -> Calendar.getInstance().apply { timeInMillis = at }.let { it.get(Calendar.HOUR_OF_DAY) * 60 + it.get(Calendar.MINUTE) } }
         ?: TodayPlan.minuteOf(m.status)
 
-    /** [pool]: a közben letöltött meccsek, a kézi kereséshez. [failed]: valamelyik napot nem sikerült letölteni. */
-    class Result(val found: List<SlipReader.Found<Match>>, val pool: List<Match>, val failed: Boolean)
+    /**
+     * [pool]: a közben letöltött meccsek, a kézi kereséshez. [failed]: valamelyik napot nem sikerült letölteni.
+     * [records]: a befejezett meccsek szöglet-, lap- és félidős adatai, ahol a tipphez kell.
+     */
+    class Result(val found: List<SlipReader.Found<Match>>, val pool: List<Match>, val failed: Boolean, val records: Map<String, MatchStatRecord>)
+
+    fun isOver(m: Match): Boolean = TipStore.isFinishedStatus(m.status) && m.homeScore != null && m.awayScore != null
 
     /**
      * A meccsek megkeresése. Ha a szelvényen van dátum, csak azt a napot nézi; ha nincs (TippmixPro), a mai naptól
-     * előre halad, amíg minden meccs meg nem lesz, legfeljebb egy hétig.
+     * előre halad, amíg minden meccs meg nem lesz, legfeljebb egy hétig. Az egy hétnél régebbi meccset a bajnokság
+     * szezonjából keresi ki.
      */
     suspend fun match(context: Context, legs: List<ReadLeg>): Result = withContext(Dispatchers.IO) {
         val r = repo(context)
@@ -156,7 +171,18 @@ object SlipScanner {
             if (open.isEmpty()) break
             open.forEach { look(it, offset) }
         }
-        Result(found.map { it ?: SlipReader.Found(null, false, emptyList()) }, days.values.flatten().distinctBy { it.id }, failed)
+        val past = PastMatchService(context) { day(it) }
+        legs.forEachIndexed { i, leg ->
+            val at = leg.day?.let(::offsetOf) ?: return@forEachIndexed
+            if (at < 0 && found[i]?.sure != true) past.find(leg).let { if (it.item != null) found[i] = it }
+        }
+        val records = HashMap<String, MatchStatRecord>()
+        legs.forEachIndexed { i, leg ->
+            val m = found[i]?.item ?: return@forEachIndexed
+            val (market, outcome) = SlipReader.marketOf(leg.tips.mapNotNull { it.part })
+            if (isOver(m) && BetMarkets.needsRecord(market, outcome)) (TeamStatPriors.recordFor(m.id) ?: past.record(m))?.let { records[m.id] = it }
+        }
+        Result(found.map { it ?: SlipReader.Found(null, false, emptyList()) }, (days.values.flatten() + past.pool).distinctBy { it.id }, failed || past.failed, records)
     }
 
     private suspend fun <T> Task<T>.await(): T = suspendCancellableCoroutine { c ->
