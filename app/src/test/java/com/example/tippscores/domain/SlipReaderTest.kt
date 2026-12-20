@@ -78,6 +78,35 @@ class SlipReaderTest {
     }
 
     @Test
+    fun ferdenFotozottPapir() {
+        // A sorok a fotón látott helyükön: fent jobbra lefelé, lent jobbra felfelé dőlnek
+        val s = SlipReader.read(javaClass.classLoader!!.getResource("szelveny_papir_foto.txt")!!.readText().lines().filter { it.contains('|') }.map { l ->
+            val (x, y, r, b, t) = l.substringBefore('|').split(" ").map { it.toInt() }
+            OcrLine(l.substringAfter('|'), x, minOf(y, b) - t / 2, r, maxOf(y, b) + t / 2, (b - y) / (r - x).toFloat(), t)
+        })
+        assertEquals(listOf("Lyon - Rennes", "AZ Alkmaar - Twente", "Inter - Parma", "Espanyol - Real Madrid"), s.legs.map { it.home + " - " + it.away })
+        assertEquals(listOf(1.73, 1.38, 1.34, 1.54), s.legs.map { it.odd })
+        assertEquals(listOf(listOf("Igen", "Több mint 2,5"), listOf("Igen"), listOf("Hazai", "Több mint 1,5"), listOf("Igen")), s.legs.map { l -> l.tips.map { it.part } })
+        assertEquals(listOf(1245, 1005, 1245, 1260), s.legs.map { it.minute })
+        assertTrue(s.legs.all { it.day == "2026-05-03" })
+        assertEquals(2000, s.stake)
+        assertEquals(1, s.bets)
+        assertEquals(4.93, s.odd!!, 0.001)
+        assertEquals("2026-05-03" to 753, s.sent)
+        assertTrue(SlipReader.oddsAgree(s.legs.mapNotNull { it.odd }, s.odd!!))
+    }
+
+    @Test
+    fun tobbKotojel() {
+        val s = SlipReader.read(lines("2026.05.03. 20:45", "Saint-Etienne-Paris SG", "23139 Gólszám", "2,5", "002 Több, mint 2,5 1,90", "Alaptét 1.000,- Ft"))
+        val l = s.legs.single()
+        assertEquals("Több mint 2,5", l.tips.single().part)
+        assertEquals(1.90, l.odd!!, 0.001)
+        val f = SlipReader.find(l, listOf(SlipReader.Candidate("jo", listOf("Saint-Étienne"), listOf("Paris Saint Germain"), 1245), SlipReader.Candidate("rossz", listOf("Etienne"), listOf("Nice"), 1245)))
+        assertEquals("jo", f.item)
+    }
+
+    @Test
     fun piacok() {
         assertEquals("Nem", part("Mindkét csapat szerez gólt", "Nem"))
         assertEquals("Vendég", part("1X2 - Rendes játékidő", "Newcastle"))
@@ -94,6 +123,10 @@ class SlipReaderTest {
         assertNull(part("1. félidő - Szögletszám 4,5", "Több, mint 4,5"))
         assertNull(part("Első gólszerző", "Isak"))
         assertNull(part("Mindkét csapat szerez gólt és gólszám 2,5", "Igen"))
+        fun all(m: String, o: String) = SlipReader.tips(m, o, "Brentford", "Newcastle").map { it.part }
+        assertEquals(listOf("Vendég", "Kevesebb mint 3,5"), all("1X2 + Gólszám 3,5", "Vendég és kevesebb"))
+        assertEquals(listOf<String?>(null), all("1. félidő 1X2 + Gólszám 1,5", "Hazai és több"))
+        assertEquals(listOf<String?>(null), all("1X2 + Gólszerző", "Hazai és Isak"))
         assertEquals(BetMarkets.BUILDER to "Igen + Több mint 2,5", SlipReader.marketOf(listOf("Igen", "Több mint 2,5")))
         assertEquals(BetMarkets.CORNER_MARKET to "Több mint 8,5", SlipReader.marketOf(listOf("Szöglet: Több mint 8,5")))
         assertEquals("Gólok (2,5)" to "Több mint 2,5", SlipReader.marketOf(listOf("Több mint 2,5")))
