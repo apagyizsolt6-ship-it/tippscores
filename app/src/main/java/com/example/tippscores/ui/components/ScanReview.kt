@@ -50,6 +50,7 @@ import com.example.tippscores.data.localization.TeamNames
 import com.example.tippscores.data.model.Match
 import com.example.tippscores.data.repository.SlipScanner
 import com.example.tippscores.domain.BetMarkets
+import com.example.tippscores.domain.MatchStatRecord
 import com.example.tippscores.domain.ReadLeg
 import com.example.tippscores.domain.ReadSlip
 import com.example.tippscores.domain.ReadTip
@@ -63,6 +64,19 @@ import kotlinx.coroutines.withContext
 internal data class ScanLeg(val read: ReadLeg, val match: Match?, val sure: Boolean, val others: List<Match>, val odd: Double?, val tips: List<ReadTip>, val unlisted: Boolean = false) {
     val home get() = if (sure && match != null) match.homeTeam else read.home
     val away get() = if (sure && match != null) match.awayTeam else read.away
+    /** A szelvény lába úgy, ahogy mentésre kerül; befejezett meccsnél már kiértékelve. */
+    fun build(id: String, records: Map<String, MatchStatRecord>): SlipLeg? {
+        val o = odd ?: return null
+        if (tips.isEmpty() || tips.any { it.part == null }) return null
+        val (market, outcome) = SlipReader.marketOf(tips.map { it.part!! })
+        val p = (1.0 / o).coerceIn(0.001, 0.999)
+        val leg = SlipLeg(
+            matchId = match?.id ?: id, homeTeam = home, awayTeam = away, leagueName = match?.leagueName.orEmpty(), market = market, outcome = outcome, odd = o,
+            modelProb = p, marketProb = p, allOdds = if (market == BetMarkets.BUILDER) null else outcome + "=" + String.format(Locale.US, "%.2f", o), manual = true
+        )
+        if (!sure || match == null || !SlipScanner.isOver(match)) return leg
+        return SlipStore.settledLeg(leg, match.homeScore!!, match.awayScore!!, records[match.id]) ?: leg
+    }
     val problems get() = (if (sure || unlisted) 0 else 1) + tips.count { it.part == null } + (if (odd == null) 1 else 0) + (if (tips.isEmpty()) 1 else 0)
 }
 
@@ -103,6 +117,8 @@ internal fun ColumnScope.ScanReview(picture: Bitmap?, slip: ReadSlip, result: Sl
     val questions = legs.sumOf { it.problems } + (if (stake == null) 1 else 0) + (if (system && sizes == null) 1 else 0)
     // Ugyanaz a meccs kétszer nem kerülhet egy szelvényre
     val twice = legs.mapNotNull { if (it.sure) it.match?.id else null }.let { it.size != it.distinct().size }
+    val built = remember(legs) { legs.mapIndexed { i, l -> l.build("scan-$i", result.records) } }
+    val done = questions == 0 && built.all { it?.won != null }
     val known = remember(legs, stake) {
         val mine = legs.map { (it.match?.id ?: "") to SlipReader.marketOf(it.tips.mapNotNull { t -> t.part }).second }.toSet()
         SlipStore(context).slips().any { s -> s.stake == stake && s.legs.size == legs.size && s.legs.map { it.matchId to it.outcome }.toSet() == mine }
@@ -119,7 +135,7 @@ internal fun ColumnScope.ScanReview(picture: Bitmap?, slip: ReadSlip, result: Sl
         }
         legs.forEachIndexed { i, l ->
             LegCard(
-                l, open == i || l.problems > 0, tone, onToggle = { open = if (open == i) -1 else i }, onYes = { change(i) { it.copy(sure = true) } },
+                l, built[i], open == i || l.problems > 0, tone, onToggle = { open = if (open == i) -1 else i }, onYes = { change(i) { it.copy(sure = true) } },
                 onPick = { edit = ScanEdit.Pick(i) }, onTip = { edit = ScanEdit.Tip(i, it) }, onOdd = { edit = ScanEdit.Odd(i) }
             )
         }
@@ -130,6 +146,13 @@ internal fun ColumnScope.ScanReview(picture: Bitmap?, slip: ReadSlip, result: Sl
             else Row(modifier = Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 options.forEach { o -> Choice(o.joinToString(" és ") + " meccses", sizes == o, tone) { sizes = o } }
             }
+        }
+        if (done && !system) {
+            val won = built.all { it?.won == true }
+            Verdict(
+                won, if (won) "Nyertes szelvény" else "Vesztes szelvény",
+                if (won) "A kifizetés " + ft(stake!! * built.fold(1.0) { x, l -> x * l!!.odd }) else "${built.count { it?.won == true }} tipp jött be a ${built.size} közül", tone
+            )
         }
         if (agree != null) Verdict(
             agree, if (agree) "A szorzók kiadják a szelvényét" else "A szorzók nem adják ki a szelvényét",
@@ -163,7 +186,7 @@ internal fun ColumnScope.ScanReview(picture: Bitmap?, slip: ReadSlip, result: Sl
                 saving = true
                 scope.launch {
                     try {
-                        withContext(Dispatchers.IO) { save(context, picture, slip, legs, stake!!, if (system) sizes.orEmpty() else emptyList()) }
+                        withContext(Dispatchers.IO) { save(context, picture, slip, legs, result.records, stake!!, if (system) sizes.orEmpty() else emptyList()) }
                         ScanSignal.saved++
                         onSaved()
                     } catch (e: kotlinx.coroutines.CancellationException) {
@@ -199,20 +222,21 @@ internal fun ColumnScope.ScanReview(picture: Bitmap?, slip: ReadSlip, result: Sl
     }
 }
 
-private fun save(context: android.content.Context, picture: Bitmap?, read: ReadSlip, legs: List<ScanLeg>, stake: Int, sizes: List<Int>) {
+/** Régi szelvénynél a feladás ideje a rányomtatott idő, hogy a statisztikában a saját hónapjába kerüljön. */
+private fun placedAt(read: ReadSlip, now: Long): Long {
+    val (day, minute) = read.sent ?: read.legs.filter { it.day != null }.minByOrNull { it.day + clock(it.minute ?: 0) }?.let { it.day!! to (it.minute ?: 0) } ?: return now
+    val p = day.split("-").mapNotNull { it.toIntOrNull() }
+    if (p.size != 3) return now
+    val at = java.util.Calendar.getInstance().apply { clear(); set(p[0], p[1] - 1, p[2], minute / 60, minute % 60) }.timeInMillis
+    return if (at < now - 24 * 3_600_000L) at else now
+}
+
+private fun save(context: android.content.Context, picture: Bitmap?, read: ReadSlip, legs: List<ScanLeg>, records: Map<String, MatchStatRecord>, stake: Int, sizes: List<Int>) {
     val now = System.currentTimeMillis()
     val store = SlipStore(context)
     val slip = Slip(
-        id = "slip-$now", createdAt = now, stake = stake, system = if (sizes.isEmpty()) null else "Kombináció", systemSizes = sizes, bookmaker = if (read.pro) "TippmixPro" else "Tippmix",
-        legs = legs.mapIndexed { i, l ->
-            val (market, outcome) = SlipReader.marketOf(l.tips.map { it.part!! })
-            val odd = l.odd!!
-            val p = (1.0 / odd).coerceIn(0.001, 0.999)
-            SlipLeg(
-                matchId = l.match?.id ?: "scan-$now-$i", homeTeam = l.home, awayTeam = l.away, leagueName = l.match?.leagueName.orEmpty(), market = market, outcome = outcome, odd = odd,
-                modelProb = p, marketProb = p, allOdds = if (market == BetMarkets.BUILDER) null else outcome + "=" + String.format(Locale.US, "%.2f", odd), manual = true
-            )
-        }
+        id = "slip-$now", createdAt = placedAt(read, now), stake = stake, system = if (sizes.isEmpty()) null else "Kombináció", systemSizes = sizes, bookmaker = if (read.pro) "TippmixPro" else "Tippmix",
+        legs = legs.mapIndexed { i, l -> l.build("scan-$now-$i", records)!! }
     )
     store.add(slip)
     // A kép csak ráadás: ha nem fér el, a szelvény attól még mentve van
@@ -233,7 +257,7 @@ private fun save(context: android.content.Context, picture: Bitmap?, read: ReadS
 // ================================================================ egy meccs
 
 @Composable
-private fun LegCard(l: ScanLeg, open: Boolean, tone: PageTone, onToggle: () -> Unit, onYes: () -> Unit, onPick: () -> Unit, onTip: (Int) -> Unit, onOdd: () -> Unit) {
+private fun LegCard(l: ScanLeg, built: SlipLeg?, open: Boolean, tone: PageTone, onToggle: () -> Unit, onYes: () -> Unit, onPick: () -> Unit, onTip: (Int) -> Unit, onOdd: () -> Unit) {
     val bad = l.problems > 0
     val ask = !l.sure && !l.unlisted
     Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(tone.box)) {
@@ -256,6 +280,18 @@ private fun LegCard(l: ScanLeg, open: Boolean, tone: PageTone, onToggle: () -> U
             Text(
                 l.odd?.let(::two) ?: "Szorzó?", modifier = Modifier.clickable(onClick = onOdd).padding(horizontal = 12.dp, vertical = 9.dp), color = ink,
                 fontSize = if (l.odd == null) 15.sp else 19.sp, fontWeight = FontWeight.Black
+            )
+        }
+        val over = l.match?.takeIf { l.sure && SlipScanner.isOver(it) }
+        if (over != null && built != null) Row(modifier = Modifier.fillMaxWidth().padding(start = 50.dp, end = 12.dp, bottom = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Vége ${over.homeScore}–${over.awayScore}", color = tone.ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+            Text(
+                when (built.won) {
+                    true -> "Bejött"
+                    false -> "Nem jött be"
+                    null -> "Nincs hozzá adat, a szelvényen kézzel megadható"
+                }, modifier = Modifier.padding(start = 12.dp), color = if (built.won == true && !tone.dark) ScanGreen else if (built.won == false && !tone.dark) Color(0xFFB8242C) else tone.ink,
+                fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold
             )
         }
         if (ask) Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {

@@ -96,7 +96,7 @@ internal fun SlipScanPage(uri: Uri?, text: String?, onClose: () -> Unit, onSaved
             val slip = withContext(Dispatchers.Default) { SlipReader.read(lines) }
             if (slip.legs.isEmpty()) ScanStage.Failed(
                 if (from == null) "A megosztott szövegben nem találtam szelvényt. Ha csak linket kaptam, készíts képernyőképet a szelvényről, és azt oszd meg."
-                else "Ezen a képen nem találtam szelvényt. A TippSegéd megosztott szelvényét és a TippmixPro szelvény oldaláról készült képet ismerem."
+                else "Ezen a képen nem találtam szelvényt. A TippSegéd megosztott szelvényét, a TippmixPro szelvény oldaláról készült képet és a Tippmix papírszelvényt ismerem. Papírnál simítsd ki, és az egész szelvény legyen a képen."
             ) else {
                 stage = ScanStage.Reading(picture, slip)
                 val started = System.currentTimeMillis()
@@ -152,7 +152,7 @@ private fun PickView(problem: String?, tone: PageTone, onClose: () -> Unit, onPi
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { if (it != null) onPicked(it) }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) onPicked(photo) }
     var note by remember { mutableStateOf<String?>(null) }
-    ScanHeader("Szelvény beolvasása", "TippSegéd vagy TippmixPro szelvény képéről", onClose)
+    ScanHeader("Szelvény beolvasása", "TippSegéd, TippmixPro vagy papírszelvény képéről", onClose)
     Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
         if (problem != null) Text(
             problem, modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp).clip(RoundedCornerShape(8.dp)).background(tone.box).padding(14.dp), color = tone.ink, fontSize = 16.sp, lineHeight = 22.sp
@@ -182,7 +182,7 @@ private fun photoTarget(context: Context): Uri {
 
 @Composable
 private fun ReadingView(picture: Bitmap?, slip: ReadSlip?, onClose: () -> Unit) {
-    ScanHeader("Szelvény beolvasása", if (slip == null) "Olvasom a képet" else "${slip.legs.size} meccs megvan, keresem a meccslistában", onClose)
+    ScanHeader("Szelvény beolvasása", if (slip == null) "Olvasom a képet" else "${slip.legs.size} meccs megvan, " + (if (slip.legs.any { l -> l.day?.let { SlipScanner.offsetOf(it) }?.let { it < -7 } == true }) "keresem a régi eredményeket" else "keresem a meccslistában"), onClose)
     LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(6.dp), color = PageTone.GOLD, trackColor = Color(0xFF1F4A39))
     Column(
         modifier = Modifier.fillMaxSize().background(Color(0xFF20302A)).verticalScroll(rememberScrollState()).padding(horizontal = 40.dp, vertical = 18.dp)
@@ -226,7 +226,7 @@ internal fun ScanEntry() {
         }
         Column(modifier = Modifier.padding(start = 14.dp)) {
             Text("Szelvény beolvasása képről", color = PageTone.NIGHT, fontSize = 17.sp, lineHeight = 20.sp, fontWeight = FontWeight.ExtraBold)
-            Text("TippSegéd vagy TippmixPro", color = PageTone.NIGHT, fontSize = 13.sp)
+            Text("TippSegéd, TippmixPro vagy papír, régi is", color = PageTone.NIGHT, fontSize = 13.sp)
         }
     }
 }
