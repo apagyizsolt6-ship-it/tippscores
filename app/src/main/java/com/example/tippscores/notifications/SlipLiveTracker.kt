@@ -167,7 +167,10 @@ object SlipLiveTracker {
             )
         }
         val before = open.map { it.id }.toSet()
-        if (finishedMatches.isNotEmpty() && store.settleFrom(finishedMatches) && notifyOn) {
+        val settledNow = finishedMatches.isNotEmpty() && store.settleFrom(finishedMatches)
+        // Ami a végeredményből nem dönthető el (les, szabálytalanság), vagy napok óta nyitva maradt
+        val caughtUp = com.example.tippscores.data.repository.SlipCloser.run(appContext)
+        if ((settledNow || caughtUp) && notifyOn) {
             store.slips().filter { it.id in before && it.status != SlipStatus.OPEN && !it.isCashedOut }.forEach { slip ->
                 val k = "slip:${slip.id}:${slip.status.name}"
                 if (k in notified) return@forEach
