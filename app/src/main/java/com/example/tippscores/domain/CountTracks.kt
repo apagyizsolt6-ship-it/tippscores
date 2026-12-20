@@ -47,6 +47,10 @@ object CountTracks {
         }
     }
 
+    /** Igaz, ha a darabszámos tipp még tartja az ütemet (vagy korai megmondani), tehát nem áll vesztésre. */
+    fun open(market: String, outcome: String, home: String, away: String, h: Int, a: Int, rec: MatchStatRecord?, status: String): Boolean =
+        status(market, outcome, home, away, h, a, rec, minuteOf(status))?.second.let { it == CountTrack.State.GOOD || it == CountTrack.State.UNKNOWN }
+
     fun of(market: String, outcome: String, home: String, away: String, rec: MatchStatRecord?, minute: Int?): List<CountTrack> {
         return parts(market, outcome).mapNotNull { p -> BetMarkets.countOverLine(p)?.let { (over, line) -> track(BetMarkets.describePart(p, home, away), over, line, BetMarkets.countValue(p, rec), part(MoreMarkets.line(p)?.half, minute), MoreMarkets.line(p)?.half == 1 && (minute ?: 0) > 45) } }
     }

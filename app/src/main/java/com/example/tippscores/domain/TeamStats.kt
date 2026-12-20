@@ -42,7 +42,9 @@ data class LeagueStatRecords(
     /** A már letöltött napok (DD.MM.YYYY): a végpont naponként adja a meccseket. A Gson null-t is betölthet. */
     val doneDates: List<String>? = null,
     /** Igaz, ha a bajnokságnak nincs statisztikája (a végpont nem ad adatot). */
-    val unavailable: Boolean = false
+    val unavailable: Boolean = false,
+    /** Azok a napok, amelyek már a lesek és szabálytalanságok számával együtt vannak meg. */
+    val countDates: List<String>? = null
 )
 
 /** Várható érték és a mintanagyság a szöglet- / lappiachoz. */
@@ -214,6 +216,33 @@ class TeamStatIndex(val league: LeagueStatRecords) {
         val homeRate = shrink(h.cards / h.cardGames / avgCards, h.cardGames)
         val awayRate = shrink(a.cards / a.cardGames / avgCards, a.cardGames)
         return CountExpectation(avgHomeCards * homeRate, avgAwayCards * awayRate, minOf(h.cardGames, a.cardGames))
+    }
+
+    private class Tally(val h: String, val a: String, val x: Int, val y: Int)
+
+    /**
+     * Várható darabszám bármelyik követett mutatóra (les, szabálytalanság, lövés is): a csapat átlaga és az, amennyit az ellenfelei
+     * ellene szoktak elérni. Null, ha kevés az adat.
+     */
+    fun expect(kind: MoreMarkets.Kind, home: String, away: String, homeId: String?, awayId: String?): CountExpectation? {
+        if (kind == MoreMarkets.Kind.CORNER) return corners(home, away, homeId, awayId)
+        if (kind == MoreMarkets.Kind.CARD) return cards(home, away, homeId, awayId)
+        val games = league.records.mapNotNull { r ->
+            val n = r.facts?.counts?.get(kind.total)?.split("-")?.mapNotNull { it.toIntOrNull() }?.takeIf { it.size == 2 } ?: return@mapNotNull null
+            Tally(r.homeId.ifBlank { HistoryNames.normalize(r.homeName) }, r.awayId.ifBlank { HistoryNames.normalize(r.awayName) }, n[0], n[1])
+        }
+        if (games.size < MIN_LEAGUE_MATCHES) return null
+        fun key(name: String, id: String?) = find(name, id)?.let { it.id.ifBlank { HistoryNames.normalize(it.name) } }
+        val h = key(home, homeId) ?: return null
+        val a = key(away, awayId) ?: return null
+        val avg = games.sumOf { it.x + it.y } / (2.0 * games.size)
+        if (avg <= 0.0) return null
+        fun own(t: String) = games.mapNotNull { if (it.h == t) it.x else if (it.a == t) it.y else null }
+        fun against(t: String) = games.mapNotNull { if (it.h == t) it.y else if (it.a == t) it.x else null }
+        val n = minOf(own(h).size, own(a).size)
+        if (n < MIN_TEAM_GAMES) return null
+        fun rate(l: List<Int>) = shrink(l.average() / avg, l.size)
+        return CountExpectation(games.sumOf { it.x }.toDouble() / games.size * rate(own(h)) * rate(against(a)), games.sumOf { it.y }.toDouble() / games.size * rate(own(a)) * rate(against(h)), n)
     }
 
     companion object {

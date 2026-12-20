@@ -45,6 +45,7 @@ object Balance {
         val o = l.outcome
         return when {
             m == BetMarkets.BUILDER -> "Több tipp egyben"
+            m == BetMarkets.PART_SINGLE && MoreMarkets.mine(o) && MoreMarkets.line(o) != null -> single(o)
             m == BetMarkets.PART_SINGLE && !o.startsWith("Pontos eredmény") && !BetMarkets.isHalfPart(o) && !BetMarkets.isCountPart(o) -> single(o)
             m == BetMarkets.PART_SINGLE && BetMarkets.isCountPart(o) -> if (BetMarkets.kindOf(o).contains(BetMarkets.CARD)) "Lapok" else "Szögletek"
             BetMarkets.isCountMarket(m) -> if (BetMarkets.isCardMarket(m)) "Lapok" else "Szögletek"
@@ -61,7 +62,14 @@ object Balance {
 
     /** Az önálló részpiacok a kimenetelük alapján. */
     private fun single(o: String): String = when {
-        MoreMarkets.mine(o) -> "Egyéb"
+        MoreMarkets.mine(o) -> when (MoreMarkets.line(o)?.kind?.total ?: MoreMarkets.kindOf(o)) {
+            MoreMarkets.Kind.OFFSIDE.total -> "Lesek"
+            MoreMarkets.Kind.FOUL.total -> "Szabálytalanság"
+            MoreMarkets.Kind.ON_TARGET.total -> "Kapura lövések"
+            MoreMarkets.Kind.CORNER.total -> "Szögletek"
+            MoreMarkets.Kind.CARD.total, MoreMarkets.Kind.RED.total -> "Lapok"
+            else -> "Egyéb"
+        }
         o == "Hazai" || o == "Vendég" || o == "Döntetlen" -> "Ki nyer"
         o == "Igen" || o == "Nem" -> "Mindkettő lő gólt"
         o == BetMarkets.DC_HOME || o == BetMarkets.DC_AWAY || o == BetMarkets.DC_NO_DRAW -> "Kétesélyes"
@@ -69,6 +77,20 @@ object Balance {
         o.contains("nyer") -> "Gólkülönbség"
         o.startsWith("Hazai") || o.startsWith("Vendég") -> "Egy csapat góljai"
         else -> "Egyéb"
+    }
+
+    /** Egy piac vonalanként: „21,5 felett”, „8,5 alatt”. [label]: a [slices] egyik piaca. A legtöbbet játszott vonal van elöl. */
+    fun lines(slips: List<Slip>, label: String): List<Slice> =
+        slips.flatMap { it.legs }.filter { counts(it) && kind(it) == label }.groupBy { lineOf(it) }.map { (k, l) ->
+            Slice(k, l.size, l.count { it.won == true }, l.sumOf { if (it.won == true) it.odd - 1.0 else -1.0 } / l.size * 100.0)
+        }.sortedWith(compareByDescending<Slice> { it.count }.thenBy { it.label })
+
+    private val LINE = Regex("(Több|Kevesebb) mint (\\d+(?:,\\d+)?)")
+    private fun lineOf(l: SlipLeg): String {
+        val m = LINE.findAll(l.outcome).toList().singleOrNull()?.destructured ?: return if (l.market == BetMarkets.BUILDER) "${BetMarkets.parts(l.outcome).size} részes" else l.outcome.take(40)
+        val half = if (l.outcome.startsWith("1. félidő")) "1. félidő, " else if (l.outcome.startsWith("2. félidő")) "2. félidő, " else ""
+        val team = if (l.outcome.contains("Hazai ")) "hazai, " else if (l.outcome.contains("Vendég ")) "vendég, " else ""
+        return (half + team + m.component2() + (if (m.component1() == "Több") " felett" else " alatt")).replaceFirstChar { it.uppercase() }
     }
 
     /** A legjobbtól a leggyengébbig; a napok és a szorzósávok a saját sorrendjükben. */

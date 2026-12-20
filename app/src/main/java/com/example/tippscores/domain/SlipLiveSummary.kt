@@ -63,7 +63,7 @@ object SlipLiveSummary {
                         LegLive.WON -> State.WON
                         LegLive.LOST -> State.LOST
                         LegLive.WINNING -> State.WINNING
-                        LegLive.LOSING -> State.LOSING
+                        LegLive.LOSING -> if (!score.finished && CountTracks.open(leg.market, leg.outcome, leg.homeTeam, leg.awayTeam, score.home, score.away, LiveCountsCache.get(leg.matchId), score.status)) State.WAITING else State.LOSING
                         null -> State.WAITING
                     }
                     if (score.live) anyLive = true

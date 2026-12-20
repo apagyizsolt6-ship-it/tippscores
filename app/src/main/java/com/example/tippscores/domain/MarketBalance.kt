@@ -34,6 +34,8 @@ object MarketBalance {
                 when {
                     corner && card -> "Szöglet + lap"
                     corner -> "Szöglet"
+                    parts.any { MoreMarkets.line(it)?.kind == MoreMarkets.Kind.FOUL } -> "Szabálytalanság"
+                    parts.any { MoreMarkets.line(it)?.kind == MoreMarkets.Kind.OFFSIDE } -> "Les"
                     card -> "Lap"
                     m == BetMarkets.BUILDER -> "Fogadáskészítő (gól)"
                     else -> "Egyedi piac"
