@@ -165,7 +165,7 @@ class SlipStage(val title: String, val lost: Boolean, val won: Boolean, val legs
                     state == State.LOST -> "Ez nem jött be"
                     state == State.LIVE -> {
                         val unknown = tracks.any { it.state == LivePitch.TrackState.UNKNOWN }
-                        val minute = m?.status?.let { LiveModel.parseMinute(it) }
+                        val minute = m?.status?.let { CountTracks.minuteOf(it) }
                         val ends = CountTracks.of(leg.market, leg.outcome, leg.homeTeam, leg.awayTeam, rec, minute)
                         listOfNotNull(
                             // A számláló sorában már ott van, hány kell még

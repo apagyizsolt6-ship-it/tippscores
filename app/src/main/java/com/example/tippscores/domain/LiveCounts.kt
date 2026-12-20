@@ -71,11 +71,11 @@ object LiveCounts {
     }
 
     /** Rövid, olvasható összegzés a szelvényre: „📐 szöglet 7 (4–3) · 🟨 lap 3 pont (1–2)”; null, ha nincs adat. */
-    fun summary(rec: MatchStatRecord?): String? {
+    fun summary(rec: MatchStatRecord?, corner: Boolean = true, card: Boolean = true): String? {
         if (rec == null) return null
         val parts = ArrayList<String>()
-        if (rec.corners != null) parts += "📐 szöglet ${rec.corners} (${rec.homeCorners}–${rec.awayCorners})"
-        if (rec.cards != null) parts += "🟨 lap ${rec.cards} pont (${rec.homeCards}–${rec.awayCards})"
+        if (corner && rec.corners != null) parts += "📐 szöglet ${rec.corners} (${rec.homeCorners}–${rec.awayCorners})"
+        if (card && rec.cards != null) parts += "🟨 lap ${rec.cards} pont (${rec.homeCards}–${rec.awayCards})"
         return if (parts.isEmpty()) null else parts.joinToString(" · ")
     }
 }
