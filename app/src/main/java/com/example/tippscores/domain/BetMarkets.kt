@@ -172,7 +172,7 @@ object BetMarkets {
 
     /** A szöglet-/lapszám rész jelenlegi értéke az élő rekordból; null, ha nem ilyen rész vagy nincs adat. */
     fun countValue(part: String, rec: com.example.tippscores.domain.MatchStatRecord?): Int? {
-        val c = parseCountPart(part) ?: return null
+        val c = parseCountPart(part) ?: return MoreMarkets.now(part, rec)
         if (rec == null) return null
         return if (c.kind == CORNER) {
             when (c.unit) { 'T' -> rec.corners; 'H' -> rec.homeCorners; else -> rec.awayCorners }
@@ -183,10 +183,10 @@ object BetMarkets {
 
     /** Igaz, ha a „kevesebb mint” rész vonalát az élő szám már átlépte (a számláló nem csökkenhet): elbukott. */
     private fun impossibleCount(part: String, rec: com.example.tippscores.domain.MatchStatRecord?): Boolean {
-        val c = parseCountPart(part) ?: return false
-        if (c.over) return false
+        val (over, line) = countOverLine(part) ?: return false
+        if (over) return false
         val v = countValue(part, rec) ?: return false
-        return v > c.line
+        return v > line
     }
 
     /** A szöglet-/lapszám rész fajtája (CORNER / CARD) és egysége ('T', 'H', 'A'); null, ha nem ilyen rész. */
@@ -199,7 +199,7 @@ object BetMarkets {
 
     /** Igaz, ha a láb kiértékeléséhez szöglet- vagy lapadat is kell. */
     fun needsStats(market: String, outcome: String): Boolean =
-        isCountMarket(market) || ((market == BUILDER || market == PART_SINGLE) && parts(outcome).any { isCountPart(it) }) ||
+        isCountMarket(market) || ((market == BUILDER || market == PART_SINGLE) && parts(outcome).any { isCountPart(it) || MoreMarkets.live(it) }) ||
             (market == PART_SINGLE && parts(outcome).any { isHalfPart(it) })
 
     /**
@@ -471,16 +471,16 @@ object BetMarkets {
         rec: com.example.tippscores.domain.MatchStatRecord? = null
     ): String =
         parts(outcome).joinToString(" · ") { p ->
-            val info = parseCountPart(p)
+            val info = countOverLine(p)
             val cv = if (info != null) countValue(p, rec) else null
             val sym = when {
                 info != null -> when {
                     cv == null -> "?"
                     impossibleCount(p, rec) -> "✗"
-                    info.over && partWins(p, h, a, rec) == true -> "✓"
+                    info.first && partWins(p, h, a, rec) == true -> "✓"
                     else -> "…"
                 }
-                !isGoalPart(p) -> "?"
+                !isGoalPart(p) -> if (partWins(p, h, a, rec) == null) "?" else "…"
                 impossible(p, h, a) -> "✗"
                 partWins(p, h, a) == true -> "✓"
                 else -> "…"
@@ -489,7 +489,7 @@ object BetMarkets {
         }
 
     /** A szöglet-/lapszám rész iránya és vonala: (több mint?, vonal); null, ha nem ilyen rész. */
-    fun countOverLine(part: String): Pair<Boolean, Double>? = parseCountPart(part)?.let { it.over to it.line }
+    fun countOverLine(part: String): Pair<Boolean, Double>? = parseCountPart(part)?.let { it.over to it.line } ?: MoreMarkets.line(part)?.let { it.over to it.line }
 
     /**
      * Élő esély a szöglet-/lapszám részekre: az eddigi szám ([rec]) + a hátralévő idő várható darabszáma.

@@ -179,7 +179,7 @@ object SlipLiveInsights {
                 else "Legfeljebb még ${2 - total} gól eshet (jelenleg $total)"
                 else -> null
             }
-            market == BetMarkets.BUILDER ->
+            market == BetMarkets.BUILDER || (market == BetMarkets.PART_SINGLE && BetMarkets.countOverLine(leg.outcome) == null && !MoreMarkets.byHand(leg.outcome)) ->
                 BetMarkets.needText(leg.outcome, h, a, leg.homeTeam, leg.awayTeam, LiveCountsCache.get(leg.matchId))
             BetMarkets.isCountMarket(market) ->
                 BetMarkets.needText(

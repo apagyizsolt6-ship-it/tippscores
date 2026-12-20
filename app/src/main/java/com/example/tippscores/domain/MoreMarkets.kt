@@ -44,6 +44,17 @@ object MoreMarkets {
 
     fun mine(part: String): Boolean = rule(part) != null
     fun needsRecord(part: String): Boolean = rule(part)?.record == true
+    /** Igaz, ha a rész állása meccs közben is követhető a letöltött számokból. */
+    fun live(part: String): Boolean = rule(part)?.let { it.record && !it.hand } == true
+
+    /** Egy darabszám vonala: „2. félidő: Hazai les: Több mint 1,5”. */
+    class CountLine(val kind: Kind, val team: String?, val half: Int?, val over: Boolean, val line: Double)
+
+    fun line(part: String): CountLine? = COUNT.matchEntire(part)?.destructured?.let { (half, team, k, dir, n) -> CountLine(kind(k), team.ifEmpty { null }, half.half(), dir == "Több", n.toInt() + 0.5) }
+
+    /** A darabszám jelenlegi értéke; null, ha nincs hozzá adat. */
+    fun now(part: String, rec: MatchStatRecord?): Int? = line(part)?.let { value(it.kind, it.team.orEmpty(), it.half, rec) }
+
     fun kindOf(part: String): String? = rule(part)?.name
     fun wins(part: String, h: Int, a: Int, rec: MatchStatRecord?): Boolean? = rule(part)?.wins?.invoke(h, a, rec)
 
@@ -242,13 +253,12 @@ object MoreMarkets {
         } ?: return null
         if (half == null) return full
         val first = when (kind) {
-            Kind.CORNER -> stored(r, Kind.CORNER.total + "1")
             Kind.CARD, Kind.RED -> r.facts?.cards?.let { c ->
                 fun points(f: CardFact): Int = if (kind == Kind.RED) (if (f.red) 1 else 0) else if (f.red) 2 else 1
                 fun sum(home: Boolean, all: Boolean): Int = c.filter { it.home == home && (all || it.minute <= 45) }.map { points(it) }.sum()
                 if (sum(true, true) to sum(false, true) == full) sum(true, false) to sum(false, false) else null
             }
-            else -> null
+            else -> stored(r, kind.total + "1")
         } ?: return null
         val rest = full.first - first.first to full.second - first.second
         return if (rest.first < 0 || rest.second < 0) null else if (half == 1) first else rest

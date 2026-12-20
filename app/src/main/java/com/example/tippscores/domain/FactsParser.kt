@@ -32,16 +32,26 @@ object FactsParser {
         fun put(key: String, field: String, vararg names: String) {
             val v = listOf("home", "away").map { side ->
                 val s = child(child(o, "team_stats"), side) ?: return
-                names.firstNotNullOfOrNull { n -> child(s, n)?.let { number(it, field) } ?: if (field == "total") number(s, n) else null } ?: return
+                // A StatPal hol aláhúzással, hol anélkül írja a mezőket
+                val e = s.entrySet().firstOrNull { plain(it.key) in names }?.value ?: return
+                if (e.isJsonObject) number(e.asJsonObject, field) ?: return else if (field == "total" && e.isJsonPrimitive) e.asString.trim().toDoubleOrNull()?.toInt() ?: return else return
             }
             out[key] = v.joinToString("-")
         }
-        put(MoreMarkets.Kind.FOUL.total, "total", "fouls")
-        put(MoreMarkets.Kind.OFFSIDE.total, "total", "offsides", "offside")
-        put(MoreMarkets.Kind.ON_TARGET.total, "total", "shots_on_goal", "shots_on_target")
-        put(MoreMarkets.Kind.CORNER.total + "1", "total_h1", "corners")
+        fun both(kind: MoreMarkets.Kind, vararg names: String) {
+            put(kind.total, "total", *names)
+            put(kind.total + "1", "total_h1", *names)
+        }
+        both(MoreMarkets.Kind.CORNER, "corners", "cornerkicks")
+        both(MoreMarkets.Kind.FOUL, "fouls", "foulscommitted")
+        both(MoreMarkets.Kind.OFFSIDE, "offsides", "offside")
+        both(MoreMarkets.Kind.ON_TARGET, "shotsontarget", "shotsongoal", "shotson", "ontarget")
+        both(MoreMarkets.Kind.THROW, "throwins")
+        both(MoreMarkets.Kind.GOAL_KICK, "goalkicks")
         return out
     }
+
+    private fun plain(key: String) = key.lowercase().filter { it.isLetterOrDigit() }
 
     /** Az események oldalukkal (igaz: hazai); null, ha az eseménynapló hiányzik. A StatPal egyetlen eseménynél tömb helyett objektumot ad. */
     private fun events(o: JsonObject, kind: String): List<Pair<Boolean, JsonObject>>? {
