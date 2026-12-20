@@ -49,7 +49,7 @@ object LiveCountsService {
         if (prefs.statpalApiKey.trim().isEmpty() || ApiUsageStats.overBudget(app)) return 0
 
         val targets = targetsIn
-            .filter { (LiveCountsCache.ageMs(it.first) ?: Long.MAX_VALUE) > TTL_MS }
+            .filter { (LiveCountsCache.fullAgeMs(it.first) ?: Long.MAX_VALUE) > TTL_MS }
             .take(MAX_MATCHES)
         if (targets.isEmpty()) return 0
 
@@ -59,7 +59,7 @@ object LiveCountsService {
             if (ApiUsageStats.overBudget(app)) break
             val rec = try {
                 withContext(Dispatchers.IO) {
-                    ApiCallBreakdown.tag("Élő szöglet- és lapszám") { repo.fetchLiveStatRecord(leagueId, id) }
+                    ApiCallBreakdown.tag("Élő szöglet-, lap-, les- és szabálytalanságszám") { repo.fetchLiveStatRecord(leagueId, id) }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -68,7 +68,7 @@ object LiveCountsService {
                 null
             }
             if (rec != null) {
-                LiveCountsCache.put(id, rec)
+                LiveCountsCache.put(id, rec, whole = true)
                 updated++
             }
             delay(200)
