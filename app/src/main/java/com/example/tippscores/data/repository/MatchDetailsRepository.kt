@@ -486,7 +486,11 @@ class MatchDetailsRepository(
     /** Egy élő meccs eddigi szöglet- és lapszáma egyetlen hívásból (a liga statisztikájából); null, ha nincs adat. */
     suspend fun fetchLiveStatRecord(leagueId: String?, matchId: String): com.example.tippscores.domain.MatchStatRecord? {
         val wrapped = fetchLeagueMatchStats(leagueId, matchId) ?: return null
-        return com.example.tippscores.domain.LiveCounts.fromStatistics(MatchDetailsParser.parseStatistics(wrapped), matchId)
+        // Ugyanabból a válaszból a szabálytalanság, a les, a gólok és a lapok sorrendje is
+        val facts = childObject(wrapped, "match")?.let { com.example.tippscores.domain.FactsParser.parse(it) }
+        val rec = com.example.tippscores.domain.LiveCounts.fromStatistics(MatchDetailsParser.parseStatistics(wrapped), matchId)
+            ?: com.example.tippscores.domain.MatchStatRecord(matchId = matchId, homeId = "", homeName = "", awayId = "", awayName = "").takeIf { facts != null }
+        return rec?.copy(facts = facts)
     }
 
     private suspend fun fetchLeagueMatchStats(leagueId: String?, matchId: String): JsonObject? {

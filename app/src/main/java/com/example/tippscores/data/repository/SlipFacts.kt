@@ -29,24 +29,26 @@ import kotlinx.coroutines.withContext
 object SlipFacts {
     private const val RETRY_MS = 15 * 60_000L
     private const val MAX_CALLS = 4
+    private const val MAX_TRIES = 12
     private val records = ConcurrentHashMap<String, MatchStatRecord>()
     private val asked = ConcurrentHashMap<String, Long>()
+    private val tries = ConcurrentHashMap<String, Int>()
 
     /** A legteljesebb ismert rekord a meccsről. */
     fun get(matchId: String): MatchStatRecord? = records[matchId] ?: TeamStatPriors.recordFor(matchId)
 
-    /** Letölti, ami a szelvények lezárásához hiányzik. Igaz, ha jött új adat. */
+    /** Letölti, ami a szelvények lezárásához hiányzik; a lefújás után késve érkező számokért többször is visszanéz. Igaz, ha jött új adat. */
     suspend fun collect(context: Context, store: SlipStore, matches: List<Match>): Boolean {
         val legs = store.slips().filter { it.status == SlipStatus.OPEN }.flatMap { it.legs }.filter { it.won == null && BetMarkets.needsRecord(it.market, it.outcome) }.map { it.matchId }.toSet()
         val now = System.currentTimeMillis()
-        val due = matches.filter { it.id in legs && TipStore.isFinishedStatus(it.status) && !it.leagueId.isNullOrBlank() && records[it.id]?.facts == null && now - (asked[it.id] ?: 0L) > RETRY_MS }
+        val due = matches.filter { it.id in legs && TipStore.isFinishedStatus(it.status) && !it.leagueId.isNullOrBlank() && (tries[it.id] ?: 0) < MAX_TRIES && now - (asked[it.id] ?: 0L) > RETRY_MS }
         val key = ApiPreferences(context).statpalApiKey.trim()
         if (due.isEmpty() || key.isEmpty() || ApiUsageStats.overBudget(context)) return false
         val day = SimpleDateFormat("dd.MM.yyyy", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
         val today = day.format(Date(now))
         var got = false
         due.groupBy { it.leagueId!!.trim() to (KickoffClock.get(it.id)?.let { at -> day.format(Date(at)) } ?: today) }.entries.take(MAX_CALLS).forEach { (at, list) ->
-            list.forEach { asked[it.id] = now }
+            list.forEach { asked[it.id] = now; tries[it.id] = (tries[it.id] ?: 0) + 1 }
             try {
                 val fresh = withContext(Dispatchers.IO) {
                     ApiCallBreakdown.tag("Szelvény lezárása") { MatchDetailsRepository { key }.fetchLeagueStatRecords(at.first, at.second.takeIf { it != today }) }
