@@ -1228,6 +1228,10 @@ fun SlipTab(
                             changed()
                         }
                     },
+                    onFixResult = { leg, won ->
+                        store.setLegOutcome(slip.id, leg, won)
+                        changed()
+                    },
                     dayOffset = dayOffset
                 )
                 }
@@ -1532,6 +1536,10 @@ fun SlipTab(
                             changed()
                         }
                     },
+                    onFixResult = { leg, won ->
+                        store.setLegOutcome(slip.id, leg, won)
+                        changed()
+                    },
                     dayOffset = dayOffset
                 )
             }
@@ -1770,6 +1778,7 @@ private fun PlacedSlipCard(
     onUndoCashOut: () -> Unit,
     onVoidLeg: (SlipLeg, Boolean) -> Unit,
     onManualResult: (SlipLeg, Boolean) -> Unit,
+    onFixResult: (SlipLeg, Boolean) -> Unit = { _, _ -> },
     dayOffset: Int = 0,
     folded: Boolean = false,
     onFold: () -> Unit = {}
@@ -1844,7 +1853,7 @@ private fun PlacedSlipCard(
                                     )
                                 }
                             }
-                        } else if (leg.won == null && status == SlipStatus.OPEN) {
+                        } else if (leg.won == null && !slip.isCashedOut) {
                             Row(
                                 modifier = Modifier.padding(start = 24.dp, top = 2.dp, bottom = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically
@@ -1864,25 +1873,44 @@ private fun PlacedSlipCard(
                                     fontWeight = FontWeight.SemiBold
                                 )
                             }
-                        } else if (leg.manualResult && status == SlipStatus.OPEN && !slip.isCashedOut) {
+                        } else if (leg.won != null && !slip.isCashedOut) {
+                            // Utólag bármelyik tipp javítható; a kézi javítás visszavonható, és akkor újra az adatból zárul
                             Row(
-                                modifier = Modifier.padding(start = 24.dp, top = 2.dp, bottom = 2.dp),
+                                modifier = Modifier.padding(start = 24.dp, top = 4.dp, bottom = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    "✎ Kézi eredmény: ${leg.score ?: ""}",
+                                    if (leg.manualResult) "✎ Kézzel:" else "✎ Javítás:",
                                     color = colors.secondaryText,
-                                    fontSize = 12.sp,
+                                    fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )
-                                Spacer(Modifier.width(10.dp))
+                                Spacer(Modifier.width(12.dp))
                                 Text(
-                                    "Visszavonás",
-                                    modifier = Modifier.clickable { onManualResult(leg, false) },
-                                    color = skinAccent(Accent, colors),
-                                    fontSize = 12.sp,
+                                    if (leg.won == true) "✓ Bejött" else "Bejött",
+                                    modifier = Modifier.clickable { if (leg.won != true || !leg.manualResult) onFixResult(leg, true) }.padding(vertical = 6.dp),
+                                    color = if (leg.won == true) Good else skinAccent(Accent, colors),
+                                    fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold
                                 )
+                                Spacer(Modifier.width(14.dp))
+                                Text(
+                                    if (leg.won == false) "✗ Nem jött be" else "Nem jött be",
+                                    modifier = Modifier.clickable { if (leg.won != false || !leg.manualResult) onFixResult(leg, false) }.padding(vertical = 6.dp),
+                                    color = if (leg.won == false) Bad else skinAccent(Accent, colors),
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                if (leg.manualResult) {
+                                    Spacer(Modifier.width(14.dp))
+                                    Text(
+                                        "Automatikus",
+                                        modifier = Modifier.clickable { onManualResult(leg, false) }.padding(vertical = 6.dp),
+                                        color = colors.secondaryText,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
                             }
                         }
                         if (leg.won == null) {
