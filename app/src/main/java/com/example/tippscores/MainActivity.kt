@@ -265,6 +265,7 @@ class MainActivity : ComponentActivity() {
         com.example.tippscores.ui.components.CrowdSoundSetting.load(this)
         com.example.tippscores.ui.components.BatterySaver.load(this)
         com.example.tippscores.ui.components.GoalBuzz.load(this)
+        com.example.tippscores.data.local.LookPrefs.load(this)
         com.example.tippscores.ui.components.GoalBlast.load(this)
         com.example.tippscores.ui.components.TeamSkinSetting.load(this)
         com.example.tippscores.ui.components.SharedWarning.load(this)
@@ -1123,6 +1124,9 @@ class MainActivity : ComponentActivity() {
                     com.example.tippscores.ui.components.FullStadiumScreen(this@MainActivity)
                     com.example.tippscores.ui.components.MatchShowScreen(this@MainActivity)
                     com.example.tippscores.ui.components.GoalBlastScreen()
+                    // Lebegő mini-meccs és a gyors tippek lapja, minden más fölött
+                    com.example.tippscores.ui.components.LiveBubble(matches, hidden = selectedOffset != 0)
+                    com.example.tippscores.ui.components.QuickPickHost()
 
                     // Indító animáció: a háttérben közben már tölt a főképernyő
                     val splashPrefs = remember { ApiPreferences(this@MainActivity) }
