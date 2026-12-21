@@ -347,6 +347,7 @@ internal fun SkinnedSlipCard(
         8 -> SkMinimal(d, detail)
         10 -> SkSport(d, detail)
         TEAM_SKIN -> SkTeams(d, detail)
+        CARD_SKIN -> SkFootballCard(d, detail)
         else -> SkTimeline(d, detail)
     }
 }
@@ -1540,3 +1541,101 @@ private fun skDeep(c: Color, t: Float = 0.35f): Color = Color(c.red * (1f - t), 
 /** A jegyfej szelvénycíme: saját név, ha van, különben "SZELVÉNY #azonosító". */
 private fun skSlipLabel(d: SkData): String =
     if (d.slip.name.isNullOrBlank()) "SZELVÉNY ${d.shortId}" else d.shortId
+
+// ---------------------------------------------------------------- 12 · Focikártya
+
+/** A „Focikártya” szelvénystílus sorszáma a SlipCardStyle.NAMES listában. */
+internal const val CARD_SKIN = 12
+
+/** A telefon oldalra döntése -1..1 között; a kártya fénycsíkja ezzel együtt mozog. Érzékelő nélkül lassan magától jár. */
+@Composable
+private fun rememberTilt(): androidx.compose.runtime.State<Float> {
+    val context = LocalContext.current
+    val tilt = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    val sensors = remember { context.getSystemService(android.content.Context.SENSOR_SERVICE) as? android.hardware.SensorManager }
+    val gravity = remember { sensors?.getDefaultSensor(android.hardware.Sensor.TYPE_GRAVITY) ?: sensors?.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER) }
+    if (gravity == null) {
+        val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "fény")
+        return t.animateFloat(-1f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(4200), androidx.compose.animation.core.RepeatMode.Reverse), label = "fény")
+    }
+    androidx.compose.runtime.DisposableEffect(gravity) {
+        val l = object : android.hardware.SensorEventListener {
+            override fun onSensorChanged(e: android.hardware.SensorEvent) {
+                val x = (-e.values[0] / 6f).coerceIn(-1f, 1f)
+                // Simítva, hogy ne remegjen
+                tilt.floatValue = tilt.floatValue * 0.8f + x * 0.2f
+            }
+            override fun onAccuracyChanged(s: android.hardware.Sensor?, a: Int) {}
+        }
+        sensors?.registerListener(l, gravity, android.hardware.SensorManager.SENSOR_DELAY_UI)
+        onDispose { sensors?.unregisterListener(l) }
+    }
+    return tilt
+}
+
+@Composable
+private fun SkFootballCard(d: SkData, detail: @Composable (Modifier) -> Unit) {
+    val c = d.colors
+    val won = d.slip.status == SlipStatus.WON
+    val lost = d.slip.status == SlipStatus.LOST
+    val frame = when {
+        won -> Brush.linearGradient(listOf(Color(0xFFFFF1B8), Color(0xFFE2A72E), Color(0xFFFFF6CF), Color(0xFFB9800F), Color(0xFFFFE38A)))
+        lost -> Brush.linearGradient(listOf(Color(0xFFB7BBB9), Color(0xFF8E9391)))
+        else -> Brush.linearGradient(listOf(Color(0xFFE9EDF0), Color(0xFFAEB7BE), Color(0xFFF4F6F7), Color(0xFF9AA4AB)))
+    }
+    val top = skHc(d)?.let { listOf(it, skDeep(it)) } ?: listOf(Color(0xFF1D63B5), Color(0xFF1592C8))
+    val tilt by rememberTilt()
+    Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = Color.Transparent, shadowElevation = 6.dp) {
+        Column(modifier = Modifier.background(frame).padding(10.dp).animateContentSize()) {
+            Box(
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                    .background(if (lost) Brush.linearGradient(listOf(Color(0xFF5E6A66), Color(0xFF3F4945))) else Brush.linearGradient(top))
+                    .clickable { d.onFold() }
+                    .drawWithContent {
+                        drawContent()
+                        if (!lost) {
+                            // Szivárványos fólia és a dőléssel vándorló fénycsík
+                            drawRect(Brush.linearGradient(listOf(Color(0x33FF5DA2), Color(0x33FFD25D), Color(0x335DFFB0), Color(0x335DC8FF), Color(0x33B45DFF)), Offset(0f, 0f), Offset(size.width, size.height)))
+                            val x = size.width * (0.5f + tilt * 0.6f)
+                            drawRect(Brush.linearGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.45f), Color.Transparent), Offset(x - 90f, 0f), Offset(x + 90f, size.height)))
+                        }
+                    }
+            ) {
+                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        SkText(d.title.uppercase(), Color.White, 13, FontWeight.ExtraBold, maxLines = 1, modifier = Modifier.weight(1f))
+                        SkText(d.shortId, Color.White.copy(alpha = 0.85f), 12, FontWeight.Bold, maxLines = 1)
+                    }
+                    if (!d.folded) {
+                        SkText("eredő szorzó", Color.White.copy(alpha = 0.9f), 14, FontWeight.SemiBold, align = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 10.dp))
+                        SkText(skOdd(d.slip.combinedOdd), Color.White, 58, FontWeight.ExtraBold, align = TextAlign.Center, modifier = Modifier.fillMaxWidth(), maxLines = 1)
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp).background(Color.Black.copy(alpha = 0.3f), RoundedCornerShape(6.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SkText(d.stateLabel, Color.White, 14, FontWeight.ExtraBold, maxLines = 1, modifier = Modifier.weight(1f))
+                        SkText((if (won) "+" else "") + d.heroValue, if (won) Color(0xFFFFE38A) else Color.White, 15, FontWeight.ExtraBold, maxLines = 1)
+                    }
+                }
+            }
+            if (!d.folded) {
+                Column(modifier = Modifier.fillMaxWidth().padding(top = 8.dp).background(Color.White.copy(alpha = 0.94f), RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 4.dp)) {
+                    d.legs.forEachIndexed { i, l ->
+                        val bc = skKindColor(l.kind, Color(0xFF4A6157))
+                        if (i > 0) Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(Color(0xFFE0E4E2)))
+                        Row(modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                SkText(l.title, Color(0xFF0B1A14), 15, FontWeight.Bold, maxLines = 1)
+                                SkText(l.market + (if (l.text.isNotBlank()) " · " + l.text else ""), Color(0xFF4A6157), 13, maxLines = 2)
+                            }
+                            SkText(skMark(l.kind) + " " + l.odd, bc, 15, FontWeight.ExtraBold, maxLines = 1)
+                        }
+                    }
+                }
+                Column(modifier = Modifier.padding(top = 6.dp).background(c.cardBackground, RoundedCornerShape(8.dp))) { DetailsSection(d.slip.id, c, detail) }
+            }
+        }
+    }
+}
+

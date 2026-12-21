@@ -167,7 +167,7 @@ private fun Note(text: String, tone: PageTone) {
 
 @Composable
 private fun AnyRow(m: Match, tools: RowTools, tone: PageTone) {
-    if (!m.isLive && ListFilter.isUpcoming(m)) NextRow(m, tools, tone) else ScoreRow(m, tools, tone)
+    if (!m.isLive && ListFilter.isUpcoming(m)) SwipeToSlip(m, null) { NextRow(m, tools, tone) } else ScoreRow(m, tools, tone)
 }
 
 /** Percenként lép, hogy az elkezdődött meccs frissítés nélkül is kikerüljön a hátralévők közül. */

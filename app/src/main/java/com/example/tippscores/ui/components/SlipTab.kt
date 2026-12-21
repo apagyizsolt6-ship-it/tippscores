@@ -1170,6 +1170,13 @@ fun SlipTab(
             openLive.firstOrNull()?.let { first ->
                 item(key = "slip-stage") { SlipStageButton(first, Modifier.padding(top = 4.dp, bottom = 4.dp)) }
             }
+            if (!fibMode) item(key = "timeline-switch") { TimelineSwitch(colors) }
+            if (!fibMode && com.example.tippscores.data.local.LookPrefs.timeline) item(key = "day-timeline") {
+                DayTimeline(slipsAll, matches, colors) { m ->
+                    slipsAll.firstOrNull { s -> s.status == SlipStatus.OPEN && s.legs.any { it.matchId == m.id } }?.let { SlipStageRequest.show(it.id) }
+                }
+            }
+            if (fibMode || !com.example.tippscores.data.local.LookPrefs.timeline) {
             item(key = "card-style-picker") { SlipCardStylePicker(colors) }
             if (sharedMatches.isNotEmpty()) item(key = "shared-match") { SharedMatchRow(sharedMatches) }
             listOf(Triple("Élő", openLive, Color(0xFFD64545)), Triple("Hamarosan", openSoon, Color(0xFFE08A00))).forEach { (groupName, groupSlips, groupColor) ->
@@ -1236,6 +1243,7 @@ fun SlipTab(
                 )
                 }
               }
+            }
             }
         }
         }
@@ -1925,6 +1933,12 @@ private fun PlacedSlipCard(
                                     liveRec
                                 )
                                 val minuteNow = com.example.tippscores.domain.CountTracks.minuteOf(m.status)
+                                // Gól a meccsen: a labda átrepül a sor alatt
+                                val goalPulse = rememberGoalPulse(m.id, h, a)
+                                if (goalPulse > 0 && com.example.tippscores.data.local.LookPrefs.goalFx) GoalBurst(
+                                    goalPulse, when (st) { LegLive.WON, LegLive.WINNING -> true; LegLive.LOST, LegLive.LOSING -> false; else -> null },
+                                    Modifier.fillMaxWidth().padding(start = 24.dp).height(34.dp)
+                                )
                                 // Darabszámnál nem „vesztésre áll”, hanem az ütem szerinti állás
                                 val pace = if (m.isLive && st != LegLive.LOST) com.example.tippscores.domain.CountTracks.status(
                                     leg.market, leg.outcome, leg.homeTeam, leg.awayTeam, h, a, liveRec, minuteNow

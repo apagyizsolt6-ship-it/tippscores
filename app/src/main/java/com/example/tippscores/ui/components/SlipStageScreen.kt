@@ -293,6 +293,8 @@ private fun LegPlate(item: SlipStage.Leg, onOpenMatch: (Match) -> Unit) {
     val h = match?.homeScore
     val a = match?.awayScore
     val started = h != null && a != null && item.state != SlipStage.State.WAITING
+    val goal = rememberGoalPulse(item.leg.matchId, h, a)
+    Box {
     Column(
         modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp)
             .drawBehind { plate(back, Color(home), Color(away)) }
@@ -320,6 +322,11 @@ private fun LegPlate(item: SlipStage.Leg, onOpenMatch: (Match) -> Unit) {
         item.note?.let {
             Text(it, modifier = Modifier.padding(top = 5.dp), color = Pale, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
+    }
+    GoalBurst(
+        goal, when (item.state) { SlipStage.State.WON -> true; SlipStage.State.LOST -> false; else -> null },
+        Modifier.matchParentSize().padding(start = 12.dp, end = 12.dp, top = 8.dp)
+    )
     }
 }
 

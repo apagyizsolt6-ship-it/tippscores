@@ -616,6 +616,20 @@ private fun settingsBook(
     }
     b.held("Közös meccs figyelmeztetés", "Ha ugyanaz a meccs több nyitott szelvényen is rajta van", SharedWarning.on, words = "kockázat") { SharedWarning.choose(context, it) }
 
+    b.at(SettingTopic.SLIP, "Látvány")
+    b.held("Ma neked sáv", "A Meccslista tetején: élő szelvény, a nap meccse, heti mérleg", com.example.tippscores.data.local.LookPrefs.forYou, words = "kezdőlap kártyák") {
+        com.example.tippscores.data.local.LookPrefs.set(context, com.example.tippscores.data.local.LookPrefs.FOR_YOU, it)
+    }
+    b.held("Lebegő mini-meccs", "Amíg él egy tipped, a sarokban látszik az állás", com.example.tippscores.data.local.LookPrefs.bubble, words = "buborék élő") {
+        com.example.tippscores.data.local.LookPrefs.set(context, com.example.tippscores.data.local.LookPrefs.BUBBLE, it)
+    }
+    b.held("Gól-animáció", "Gólnál labda repül a szelvény sorába", com.example.tippscores.data.local.LookPrefs.goalFx, words = "gól labda háló") {
+        com.example.tippscores.data.local.LookPrefs.set(context, com.example.tippscores.data.local.LookPrefs.GOAL_FX, it)
+    }
+    b.held("Húzd a szelvényre", "A meccssort jobbra húzva gyors tipp", com.example.tippscores.data.local.LookPrefs.swipe, words = "húzás gyors tipp") {
+        com.example.tippscores.data.local.LookPrefs.set(context, com.example.tippscores.data.local.LookPrefs.SWIPE, it)
+    }
+
     b.at(SettingTopic.SLIP, "Fibonacci")
     b.choice("Fék", "Efölött a tét fölött nem ajánl folytatást", FibBrake.CHOICES.map { if (it == 0) "Nincs" else "${it / 1000} ezer" }, { FibBrake.CHOICES.indexOf(fib.brake()) }, "tét forint") {
         fib.setBrake(FibBrake.CHOICES[it])
