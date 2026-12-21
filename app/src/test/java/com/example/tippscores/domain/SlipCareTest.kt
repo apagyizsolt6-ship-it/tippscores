@@ -60,4 +60,20 @@ class SlipCareTest {
         assertEquals(-20.0, l[0].per100, 0.001)
         assertEquals(setOf("3,5 felett", "1. félidő, 1,5 alatt"), Balance.lines(slips, "Lesek").map { it.label }.toSet())
     }
+
+    /** Union Berlin–Hoffenheim: a bajnoksági statisztika későn frissült, a meccs lapja már 23 szabálytalanságot mutatott. */
+    @Test fun nagyobbSzamDont() {
+        fun rec(f: String?, off: String?, hc: Int? = null) = com.example.tippscores.domain.MatchStatRecord("1", "", "", "", "", homeCorners = hc, awayCorners = hc?.let { 1 },
+            facts = MatchFacts(counts = listOfNotNull(f?.let { "Szabálytalanság" to it }, off?.let { "Les" to it }).toMap()))
+        val league = rec("9-9", null, 3)
+        val live = rec("12-11", "2-2")
+        val m = RecordMax.of(league, live)!!
+        assertEquals(mapOf("Szabálytalanság" to "12-11", "Les" to "2-2"), m.facts!!.counts)
+        assertEquals(3, m.homeCorners)
+        assertEquals(true, BetMarkets.evaluate(BetMarkets.PART_SINGLE, "Szabálytalanság: Több mint 21,5", 0, 3, m))
+        assertEquals(false, BetMarkets.evaluate(BetMarkets.PART_SINGLE, "Szabálytalanság: Több mint 21,5", 0, 3, league))
+        assertEquals(true, BetMarkets.evaluate(BetMarkets.PART_SINGLE, "Les: Több mint 3,5", 0, 3, m))
+        assertEquals(league, RecordMax.of(league, null))
+        assertEquals(live, RecordMax.of(null, live))
+    }
 }
