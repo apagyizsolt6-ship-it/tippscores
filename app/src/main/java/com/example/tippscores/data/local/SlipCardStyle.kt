@@ -15,7 +15,7 @@ object SlipCardStyle {
     private const val PREFS = "tippscores_slip_card_style"
     private const val KEY = "style"
 
-    val NAMES = listOf("Klasszikus", "Chip", "Jegy", "Színes fejléc", "Nyugta", "Lottó", "Prémium", "LED", "Minimal", "Idővonal", "Sportos", "Csapatszínes")
+    val NAMES = listOf("Klasszikus", "Chip", "Jegy", "Színes fejléc", "Nyugta", "Lottó", "Prémium", "LED", "Minimal", "Idővonal", "Sportos", "Csapatszínes", "Focikártya")
 
     var style: Int by mutableStateOf(0)
         private set
