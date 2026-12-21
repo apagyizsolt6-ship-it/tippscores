@@ -16,10 +16,9 @@ class LiveScan {
     }
 
     private val seen = ArrayList<Seen>()
-    private val stakes = HashMap<Int, Int>()
-    private val totals = HashMap<Double, Int>()
-    private val bets = HashMap<Int, Int>()
-    private val counts = HashMap<Int, Int>()
+    /** Egy képkocka lábléce, és hogy mely meccseket látta rajta. Ha közben másik szelvény kerül a kamera elé, annak a tétje nem keveredik bele. */
+    private class Foot(val legs: List<Seen>, val stake: Int?, val odd: Double?, val bets: Int, val count: Int?)
+    private val foots = ArrayList<Foot>()
     private var last: ReadSlip? = null
     private var best: ReadSlip? = null
     private var lastNew = 0
@@ -35,6 +34,7 @@ class LiveScan {
         val s = read.copy(legs = read.legs.filter { it.home.isNotBlank() })
         if (s.legs.isEmpty()) return false
         frames++
+        val hit = ArrayList<Seen>()
         s.legs.forEach { l ->
             val e = SlipRepair.pick(l, seen.map { it.now() }).let { p -> seen.firstOrNull { it.now() === p } } ?: Seen(l).also { seen += it; lastNew = frames }
             e.count++
@@ -42,11 +42,9 @@ class LiveScan {
             if (l.tips.any { it.part != null }) e.last = l
             if (l.tips.isNotEmpty()) e.tips[l.tips] = (e.tips[l.tips] ?: 0) + 1
             if (e.leg.day == null && l.day != null) e.leg = l
+            hit += e
         }
-        s.stake?.let { stakes[it] = (stakes[it] ?: 0) + 1 }
-        s.odd?.let { totals[it] = (totals[it] ?: 0) + 1 }
-        s.count?.let { counts[it] = (counts[it] ?: 0) + 1 }
-        bets[s.bets] = (bets[s.bets] ?: 0) + 1
+        foots += Foot(hit, s.stake, s.odd, s.bets, s.count)
         last = s
         val b = best
         if (b != null && SlipRepair.score(s) <= SlipRepair.score(b)) return false
@@ -58,6 +56,7 @@ class LiveScan {
     private fun solid(): List<Seen> = seen.filter { it.count >= 2 && it.count * 4 >= frames }
 
     private fun <K> top(m: Map<K, Int>): K? = m.maxByOrNull { it.value }?.key
+    private fun <K> top(list: List<Foot>, f: (Foot) -> K?): K? = list.mapNotNull(f).groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
     private fun tips(e: Seen): List<ReadTip> = e.tips.entries.maxWithOrNull(compareBy<Map.Entry<List<ReadTip>, Int>>({ t -> -t.key.count { it.part == null } }, { it.value }, { it.key.size }))?.key.orEmpty()
 
     /** A többségi olvasat; a meccsek helye a legjobb képkockán értendő. */
@@ -68,7 +67,9 @@ class LiveScan {
             val at = SlipRepair.pick(e.leg.copy(odd = top(e.odds), tips = tips(e)), b.legs)
             b.legs.indexOf(at) to (at ?: e.leg.copy(top = 0, bottom = 0)).copy(odd = top(e.odds), tips = tips(e), day = e.leg.day ?: at?.day, minute = e.leg.minute ?: at?.minute)
         }.sortedBy { if (it.first < 0) 999 else it.first }.map { it.second }
-        return SlipRepair.fill(b.copy(legs = legs, stake = top(stakes), odd = top(totals), bets = top(bets) ?: 1, count = top(counts)))
+        // Csak azok a képkockák számítanak a tétnél és az eredőnél, amelyeken kizárólag ennek a szelvénynek a meccsei látszottak
+        val mine = foots.filter { f -> f.legs.all { it in use } }.ifEmpty { foots }
+        return SlipRepair.fill(b.copy(legs = legs, stake = top(mine) { it.stake }, odd = top(mine) { it.odd }, bets = top(mine) { it.bets } ?: 1, count = top(mine) { it.count }))
     }
 
     val ready: Boolean get() {
