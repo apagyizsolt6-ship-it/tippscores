@@ -1252,11 +1252,13 @@ private fun CardMatchRow(
         else -> null
     }
 
+    // Bekapcsolt „Húzd a szelvényre” mellett a jobbra húzás gyors tippet tesz a szelvényre, a balra húzás a kedvenc
+    val toSlip = com.example.tippscores.data.local.LookPrefs.swipe && !m.isLive && m.homeScore == null
     SwipeRow(
-        rightLabel = if (m.isFavorite) "☆ Levétel a kedvencekből" else "★ Kedvenc",
-        leftLabel = if (extras.marks.pinned) "📌 Kitűzés vége" else "📌 Kitűzés",
-        onRight = { onToggleFavorite(m.id) },
-        onLeft = { actions.onTogglePin(m) }
+        rightLabel = if (toSlip) "🎟 Szelvényre" else if (m.isFavorite) "☆ Levétel a kedvencekből" else "★ Kedvenc",
+        leftLabel = if (toSlip) (if (m.isFavorite) "☆ Nem kedvenc" else "★ Kedvenc") else if (extras.marks.pinned) "📌 Kitűzés vége" else "📌 Kitűzés",
+        onRight = { if (toSlip) com.example.tippscores.ui.components.QuickPick.open(m) else onToggleFavorite(m.id) },
+        onLeft = { if (toSlip) onToggleFavorite(m.id) else actions.onTogglePin(m) }
     ) {
     Box {
         val sportPal = CardHomeSettings.palette

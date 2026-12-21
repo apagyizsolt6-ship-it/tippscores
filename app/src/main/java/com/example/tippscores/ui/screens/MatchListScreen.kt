@@ -1163,7 +1163,11 @@ fun MatchListScreen(
                 )
             }
         } else if (newHome) {
-            Box(modifier = Modifier.fillMaxSize().padding(paddingValues)) {
+            Column(modifier = Modifier.fillMaxSize().padding(paddingValues)) {
+            if (selectedTab == BottomTab.ALL && selectedOffset == 0) com.example.tippscores.ui.components.ForYouStrip(
+                matches, onOpenSlip = { selectedTab = BottomTab.SLIP }, onMatch = onMatchClick
+            )
+            Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
                 com.example.tippscores.ui.components.NewHomeScreen(
                     all = selectedTab == BottomTab.LEAGUES,
                     data = com.example.tippscores.ui.components.NewHomeData(
@@ -1182,11 +1186,16 @@ fun MatchListScreen(
                     active = !isCovered
                 )
             }
+            }
         } else if (cardHome) {
+            Column(modifier = Modifier.fillMaxSize().padding(paddingValues)) {
+            if (selectedOffset == 0) com.example.tippscores.ui.components.ForYouStrip(
+                matches, onOpenSlip = { selectedTab = BottomTab.SLIP }, onMatch = onMatchClick
+            )
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(paddingValues)
+                    .fillMaxWidth()
+                    .weight(1f)
             ) {
                 com.example.tippscores.ui.screens.CardHomeScreen(
                     matches = matches,
@@ -1205,6 +1214,7 @@ fun MatchListScreen(
                     dayLoader = dayLoader,
                     active = !isCovered
                 )
+            }
             }
         } else
         Column(
@@ -1238,6 +1248,10 @@ fun MatchListScreen(
 
                 onDateSelected =
                     onDateSelected
+            )
+            // „Ma neked”: az élő szelvényed, a nap meccse, a heti mérleg
+            if (selectedTab == BottomTab.ALL && selectedOffset == 0) com.example.tippscores.ui.components.ForYouStrip(
+                matches, onOpenSlip = { selectedTab = BottomTab.SLIP }, onMatch = onMatchClick
             )
                         }
                         com.example.tippscores.data.local.UiLayout.LIST_TABS -> {
@@ -2300,6 +2314,8 @@ fun MatchListScreen(
 
                                 ) { match ->
 
+                                    // Jobbra húzva gyors tipp a szelvényre, balra kedvenc
+                                    com.example.tippscores.ui.components.SwipeToSlip(match, { onToggleFavorite(match.id) }) {
                                     MatchRow(
 
                                         match =
@@ -2320,6 +2336,7 @@ fun MatchListScreen(
                                         actions =
                                             rowActions
                                     )
+                                    }
                                 }
                             }
 
