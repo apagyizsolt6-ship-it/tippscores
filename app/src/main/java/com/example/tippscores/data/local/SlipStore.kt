@@ -404,6 +404,25 @@ class SlipStore(context: Context) {
         ) }
     }
 
+    /**
+     * A régebbi verzió magyarázat nélkül zárt le darabszámos tippeket, néha túl korai adatból. Az elmúlt három nap ilyen tippjeit
+     * egyszer újra megnyitja, hogy a pontosabb adatból zárjon; a kézzel lezártakhoz nem nyúl.
+     */
+    fun reopenUnexplained() {
+        if (prefs.getBoolean(KEY_REOPENED, false)) return
+        val since = System.currentTimeMillis() - 3 * 86_400_000L
+        synchronized(LOCK) {
+            val list = slips()
+            val out = list.map { s ->
+                if (s.isCashedOut || s.createdAt < since) s else s.copy(legs = s.legs.map { l ->
+                    if (l.won != null && !l.manualResult && !l.voided && l.why == null && com.example.tippscores.domain.BetMarkets.needsStats(l.market, l.outcome)) l.copy(won = null, score = null) else l
+                })
+            }
+            if (out != list) writeSlips(out)
+            prefs.edit().putBoolean(KEY_REOPENED, true).apply()
+        }
+    }
+
     /** A kézi végeredmény visszavonása: a láb újra „még nincs eldöntve”, és a meccs adatából értékelődik ki. */
     fun clearLegResult(id: String, target: SlipLeg) {
         synchronized(LOCK) { writeSlips(
@@ -422,17 +441,18 @@ class SlipStore(context: Context) {
     /** A lezárult meccsek eredményét beírja a szelvényekbe. Igaz, ha változott valami. */
     fun settleFrom(matches: List<Match>): Boolean {
         // Ami a zár alatt is kell, azt előbb betölti, hogy közben más ne várakozzon
-        if (slips().any { s -> s.status == SlipStatus.OPEN && s.legs.any { it.won == null && com.example.tippscores.domain.BetMarkets.needsRecord(it.market, it.outcome) } }) TeamStatsStore.ensureLoaded(appContext)
+        if (slips().any { s -> !s.isCashedOut && s.legs.any { it.won == null && com.example.tippscores.domain.BetMarkets.needsRecord(it.market, it.outcome) } }) TeamStatsStore.ensureLoaded(appContext)
         return synchronized(LOCK) { settleLocked(matches) }
     }
 
     private fun settleLocked(matches: List<Match>): Boolean {
         val current = slips()
-        if (current.none { it.status == SlipStatus.OPEN }) return false
+        if (current.none { s -> !s.isCashedOut && s.legs.any { it.won == null } }) return false
 
         var changed = false
         val updated = current.map { slip ->
-            if (slip.status != SlipStatus.OPEN) return@map slip
+            // A már vesztes szelvény többi tippjét is lezárja, hogy a mérleg piaconként pontos legyen
+            if (slip.isCashedOut || slip.legs.none { it.won == null }) return@map slip
 
             val legs = slip.legs.map { leg ->
                 if (leg.won != null) return@map leg
@@ -521,6 +541,7 @@ class SlipStore(context: Context) {
     companion object {
         /** A háttérfeladat és a képernyő egyszerre is módosíthat: egyszerre csak egyik olvashat-módosíthat-írhat. */
         private val LOCK = Any()
+        private const val KEY_REOPENED = "reopened_counts_46"
 
         private val CALLED_OFF = setOf(
             "ELHALASZTVA", "TÖRÖLVE", "POSTP", "POSTP.", "POSTPONED", "CANCELLED", "CANCELED", "CANC"
