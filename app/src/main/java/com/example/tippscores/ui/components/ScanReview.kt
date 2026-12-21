@@ -390,8 +390,11 @@ private fun twinOf(slips: List<Slip>, legs: List<ScanLeg>, stake: Int?): Slip? {
     // Párokban hasonlít, mert egy meccs más tippel többször is szerepelhet
     val tips = legs.map { mine(it) to SlipReader.marketOf(it.tips.mapNotNull { t -> t.part }).second }
     val matches = tips.map { it.first }.sorted()
+    val clear = legs.all { it.sure && it.problems == 0 && it.tips.isNotEmpty() && it.tips.all { t -> t.part != null } }
     return slips.filter { s -> s.legs.size == legs.size && s.legs.map(::theirs).sorted() == matches }
-        .map { s -> s to s.legs.count { (theirs(it) to it.outcome) in tips } }.filter { (s, same) -> s.stake == stake || same * 2 >= legs.size }.maxByOrNull { it.second }?.first
+        .map { s -> s to s.legs.count { (theirs(it) to it.outcome) in tips } }
+        // Ha minden tipp tisztán olvasható és egyik sem egyezik, az egy másik fogadás ugyanazokra a meccsekre, nem ugyanaz a szelvény
+        .filter { (s, same) -> same * 2 >= legs.size || (s.stake == stake && (same > 0 || !clear)) }.maxByOrNull { it.second }?.first
 }
 
 /** [twin]: ezt a korábban mentett szelvényt frissíti, új szelvény helyett. */
