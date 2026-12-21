@@ -6,7 +6,6 @@ import com.example.tippscores.data.local.ApiPreferences
 import com.example.tippscores.data.local.ApiUsageStats
 import com.example.tippscores.data.local.AppLog
 import com.example.tippscores.data.local.KickoffClock
-import com.example.tippscores.data.local.SlipStatus
 import com.example.tippscores.data.local.SlipStore
 import com.example.tippscores.data.local.TipStore
 import com.example.tippscores.data.model.Match
@@ -38,16 +37,30 @@ object SlipFacts {
     private val final = com.example.tippscores.domain.FinalCounts()
 
     /** A legteljesebb ismert rekord a meccsről. */
-    fun get(matchId: String): MatchStatRecord? = records[matchId] ?: TeamStatPriors.recordFor(matchId)?.takeIf {
-        // A frissen véget ért meccs letöltött száma még változhat: arra a megerősítés vonatkozik
-        (KickoffClock.get(matchId) ?: 0L) + com.example.tippscores.domain.FinalCounts.LATE_MS <= System.currentTimeMillis()
+    fun get(matchId: String): MatchStatRecord? = com.example.tippscores.domain.RecordMax.of(
+        records[matchId] ?: TeamStatPriors.recordFor(matchId)?.takeIf {
+            // A frissen véget ért meccs letöltött száma még változhat: arra a megerősítés vonatkozik
+            (KickoffClock.get(matchId) ?: 0L) + com.example.tippscores.domain.FinalCounts.LATE_MS <= System.currentTimeMillis()
+        },
+        // Amit a meccs élő lapja utoljára mutatott: a darabszám nem csökkenhet, így ennél kevesebb nem lehet a vége
+        com.example.tippscores.domain.LiveCountsCache.get(matchId)?.takeIf { records.containsKey(matchId) || TeamStatPriors.recordFor(matchId) != null }
+    )
+
+    /** Igaz, ha a meccs minden nyitott tippje eldönthető a már meglévő adatból. */
+    private fun enough(id: String, open: List<com.example.tippscores.data.local.SlipLeg>, m: Match): Boolean {
+        val r = records[id] ?: return false
+        val h = m.homeScore ?: return false
+        val a = m.awayScore ?: return false
+        return open.filter { it.matchId == id }.all { BetMarkets.evaluate(it.market, it.outcome, h, a, r) != null }
     }
 
     /** Letölti, ami a szelvények lezárásához hiányzik; a lefújás után késve érkező számokért többször is visszanéz. Igaz, ha jött új adat. */
     suspend fun collect(context: Context, store: SlipStore, matches: List<Match>): Boolean {
-        val legs = store.slips().filter { it.status == SlipStatus.OPEN }.flatMap { it.legs }.filter { it.won == null && BetMarkets.needsRecord(it.market, it.outcome) }.map { it.matchId }.toSet()
+        // A már vesztes szelvény többi tippje is lezárul, hogy a mérleg piaconként pontos legyen
+        val open = store.slips().filter { !it.isCashedOut }.flatMap { it.legs }.filter { it.won == null && !it.voided && BetMarkets.needsRecord(it.market, it.outcome) }
+        val legs = open.map { it.matchId }.toSet()
         val now = System.currentTimeMillis()
-        val due = matches.filter { it.id in legs && TipStore.isFinishedStatus(it.status) && !it.leagueId.isNullOrBlank() && (tries[it.id] ?: 0) < MAX_TRIES && now - (asked[it.id] ?: 0L) > (if (final.waiting(it.id)) CONFIRM_MS else RETRY_MS) && !records.containsKey(it.id) }
+        val due = matches.filter { it.id in legs && TipStore.isFinishedStatus(it.status) && !it.leagueId.isNullOrBlank() && (tries[it.id] ?: 0) < MAX_TRIES && now - (asked[it.id] ?: 0L) > (if (final.waiting(it.id)) CONFIRM_MS else RETRY_MS) && !enough(it.id, open, it) }
         val key = ApiPreferences(context).statpalApiKey.trim()
         if (due.isEmpty() || key.isEmpty() || ApiUsageStats.overBudget(context)) return false
         val day = SimpleDateFormat("dd.MM.yyyy", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
@@ -59,7 +72,7 @@ object SlipFacts {
                 val fresh = withContext(Dispatchers.IO) {
                     ApiCallBreakdown.tag("Szelvény lezárása") { MatchDetailsRepository { key }.fetchLeagueStatRecords(at.first, at.second.takeIf { it != today }) }
                 }.orEmpty().associateBy { it.matchId }
-                list.forEach { m -> fresh[m.id]?.let { final.offer(it, System.currentTimeMillis(), KickoffClock.get(m.id)) }?.let { records[m.id] = it; got = true } }
+                list.forEach { m -> fresh[m.id]?.let { final.offer(it, System.currentTimeMillis(), KickoffClock.get(m.id)) }?.let { records[m.id] = com.example.tippscores.domain.RecordMax.of(records[m.id], it)!!; got = true } }
             } catch (e: CancellationException) {
                 // A képernyő bezárása miatt maradt félbe, legközelebb azonnal újra kérhető
                 list.forEach { asked.remove(it.id) }

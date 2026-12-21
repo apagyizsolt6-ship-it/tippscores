@@ -7,7 +7,6 @@ import com.example.tippscores.data.local.ApiUsageStats
 import com.example.tippscores.data.local.AppDatabase
 import com.example.tippscores.data.local.AppLog
 import com.example.tippscores.data.local.KickoffClock
-import com.example.tippscores.data.local.SlipStatus
 import com.example.tippscores.data.local.SlipStore
 import com.example.tippscores.domain.CloseDays
 import kotlinx.coroutines.CancellationException
@@ -42,7 +41,7 @@ object SlipCloser {
 
     /** (meccs azonosítója, a szelvény feladása) minden nyitott tipphez. */
     private fun wanted(context: Context): List<Pair<String, Long>> =
-        SlipStore(context).slips().filter { it.status == SlipStatus.OPEN }.flatMap { s -> s.legs.filter { it.won == null && !it.matchId.startsWith("scan-") }.map { it.matchId to s.createdAt } }
+        SlipStore(context).slips().filter { !it.isCashedOut }.flatMap { s -> s.legs.filter { it.won == null && !it.voided && !it.matchId.startsWith("scan-") }.map { it.matchId to s.createdAt } }
 
     /** Igaz, ha legalább egy tipp lezárult. */
     suspend fun run(context: Context): Boolean {
@@ -51,6 +50,7 @@ object SlipCloser {
         try {
             val open = wanted(app)
             if (open.isEmpty() || ApiPreferences(app).statpalApiKey.isBlank() || ApiUsageStats.overBudget(app)) return false
+            SlipStore(app).reopenUnexplained()
             remember(app)
             val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val now = System.currentTimeMillis()

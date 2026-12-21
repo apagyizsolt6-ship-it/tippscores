@@ -729,7 +729,11 @@ class MatchDetailsRepository(
                 val ay = cardEventCount(o, "away", "yellowcards")
                 val hr = cardEventCount(o, "home", "redcards")
                 val ar = cardEventCount(o, "away", "redcards")
-                val facts = com.example.tippscores.domain.FactsParser.parse(o)
+                // A meccs statisztika lapjának soraiból is (les, szabálytalanság), ha a nyers számok közül hiányoznak
+                val facts = com.example.tippscores.domain.LiveCounts.withCounts(
+                    com.example.tippscores.domain.FactsParser.parse(o),
+                    MatchDetailsParser.parseStatistics(JsonObject().apply { add("match", o) })
+                )
                 if ((hc == null || ac == null) && (hy == null || ay == null) && facts?.counts == null) continue
 
                 records += com.example.tippscores.domain.MatchStatRecord(
