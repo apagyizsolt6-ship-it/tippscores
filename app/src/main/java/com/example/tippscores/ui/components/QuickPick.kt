@@ -4,6 +4,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animate
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -19,8 +21,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,7 +35,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -98,15 +97,37 @@ object QuickPick {
         }).take(5)
     }
 
-    private fun label(market: String, outcome: String): String = when {
-        market == BetMarkets.CORNER_MARKET -> "Szöglet " + outcome.lowercase()
-        BetMarkets.isCardMarket(market) -> "Lap " + outcome.lowercase()
-        BetMarkets.isLineMarket(market) -> "Gól " + outcome.lowercase()
-        else -> outcome
-    }.replace("több mint ", "").replace("Több mint ", "") + (if (outcome.contains("Több")) " felett" else if (outcome.contains("Kevesebb")) " alatt" else "")
-        .let { it }
+    private fun label(market: String, outcome: String): String {
+        val line = Regex("(?i)^(több|kevesebb),? mint\\s*").replace(outcome.substringAfter(": "), "")
+        val what = when {
+            market == BetMarkets.CORNER_MARKET -> "Szöglet"
+            BetMarkets.isCardMarket(market) -> "Lap"
+            BetMarkets.isLineMarket(market) -> "Gól"
+            outcome.contains(": ") -> outcome.substringBefore(": ")
+            else -> return outcome
+        }
+        val side = if (outcome.contains("Több", true)) " felett" else if (outcome.contains("Kevesebb", true)) " alatt" else ""
+        return "$what $line$side"
+    }
 
     internal fun odd(v: Double): String = String.format(Locale.US, "%.2f", v).replace('.', ',')
+}
+
+/** Számbillentyűk a szorzóhoz: 1–9, vessző, 0, törlés. */
+@Composable
+private fun OddPad(onKey: (String) -> Unit) {
+    Column(modifier = Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf(",", "0", "⌫")).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                row.forEach { k ->
+                    Text(
+                        k, modifier = Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).background(Color(0xFFEEF3F0)).clickable { onKey(k) }.padding(vertical = 12.dp),
+                        color = Ink, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center
+                    )
+                }
+            }
+        }
+    }
 }
 
 /** Jobbra húzva megnyílnak a gyors tippek, balra húzva kedvenc lesz a meccs. Elkezdődött meccsnél csak sima sor. */
@@ -173,7 +194,7 @@ fun QuickPickHost() {
             Box(modifier = Modifier.fillMaxSize().background(Color(0x730B2119)).clickable { QuickPick.close() })
             Column(
                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
-                    .background(Color.White).clickable(enabled = false) { }.navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 18.dp)
+                    .background(Color.White).clickable(enabled = false) { }.navigationBarsPadding().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 18.dp)
             ) {
                 Box(modifier = Modifier.align(Alignment.CenterHorizontally).width(44.dp).height(5.dp).clip(RoundedCornerShape(3.dp)).background(Color(0xFFD8E4DE)))
                 Row(modifier = Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.Bottom) {
@@ -182,27 +203,37 @@ fun QuickPickHost() {
                 }
                 Text("A te leggyakoribb piacaid is itt vannak", color = Soft, fontSize = 14.sp)
                 Head("VÉGEREDMÉNY")
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { result.forEach { p -> Chip(p, p === chosen, Modifier.weight(1f)) { if (p.odd != null) add(p, p.odd) else chosen = p } } }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { result.forEach { p -> Chip(p, p === chosen, Modifier.weight(1f)) { if (p.odd != null) add(p, p.odd) else { chosen = p; typed = ""; problem = null } } } }
                 Head("A TE PIACAID")
                 mine.chunked(2).forEach { row ->
                     Row(modifier = Modifier.padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        row.forEach { p -> Chip(p, p === chosen, Modifier.weight(1f)) { if (p.odd != null) add(p, p.odd) else chosen = p } }
+                        row.forEach { p -> Chip(p, p === chosen, Modifier.weight(1f)) { if (p.odd != null) add(p, p.odd) else { chosen = p; typed = ""; problem = null } } }
                     }
                 }
                 chosen?.let { p ->
                     // Ehhez a tipphez nincs letöltött szorzó: a Tippmix szorzóját kell beírni
                     Row(modifier = Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(
-                            value = typed, onValueChange = { typed = it.filter { c -> c.isDigit() || c == ',' || c == '.' }.take(6); problem = null },
-                            modifier = Modifier.weight(1f), singleLine = true, label = { Text("${p.label}: szorzó") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
-                        )
+                        // Saját számbillentyűzet: a rendszerbillentyűzet a lap alá csúszhat
+                        Column(modifier = Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).background(Color(0xFFEEF3F0)).padding(horizontal = 14.dp, vertical = 8.dp)) {
+                            Text("${p.label}: szorzó", color = Soft, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(typed.ifEmpty { "–" }, color = Ink, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+                        }
                         Text(
                             "Szelvényre", modifier = Modifier.padding(start = 8.dp).clip(Skewed(6.dp)).background(Color(0xFF0B2119)).clickable {
                                 val v = typed.replace(',', '.').toDoubleOrNull()
                                 if (v == null || v < 1.01 || v > 500) problem = "Írd be a szorzót, például 1,85." else add(p, v)
                             }.padding(horizontal = 18.dp, vertical = 14.dp), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold
                         )
+                    }
+                    OddPad { k ->
+                        problem = null
+                        typed = when {
+                            k == "⌫" -> typed.dropLast(1)
+                            k == "," -> if (typed.contains(',')) typed else (typed.ifEmpty { "1" }) + ","
+                            typed.substringAfter(',', "").length >= 2 && typed.contains(',') -> typed
+                            typed.length >= 6 -> typed
+                            else -> typed + k
+                        }
                     }
                 }
                 problem?.let { Text(it, modifier = Modifier.padding(top = 6.dp), color = Color(0xFFB8242C), fontSize = 14.sp) }
