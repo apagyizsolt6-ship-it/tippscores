@@ -162,4 +162,43 @@ class SlipReaderTest {
         assertNull(s.stake)
         assertEquals(1, s.bets)
     }
+
+    @Test
+    fun tippmixProSikeresFogadas() {
+        // A „Sikeres fogadás” képernyő: a tét a „Tét összesen” sorban van, FOGADOK összeg nélkül
+        val s = SlipReader.read(lines(
+            "SZELVÉNY NAPLÓ 5", "FOGADÁS SZIMULÁCIÓ", "Egyes Kötés Kombináció", "Sikeres fogadás", "Egyes", "Döntetlen 1-1 5,75",
+            "Pontos eredmény - Rendes játékidő", "O Elvas CAD - Atletico Malveira", "Tét összesen 100 Ft", "Max. nyeremény 575 Ft",
+            "ESEMÉNYEK MEGTARTÁSA", "ESEMÉNYEK TÖRLÉSE", "FOGADOK"
+        ))
+        assertEquals(1, s.legs.size)
+        assertEquals(5.75, s.legs.single().odd!!, 0.001)
+        assertEquals(100, s.stake)
+    }
+
+    @Test
+    fun tippmixProSikeresFogadasMix() {
+        val s = SlipReader.read(lines(
+            "SZELVÉNY NAPLÓ 4", "FOGADÁS SZIMULÁCIÓ", "Egyes Kötés Kombináció", "Sikeres fogadás", "Egyes", "Igen és Több, mint 3,5 4,10",
+            "Mindkét csapat szerez gólt + Gólszám - Rendes játékidő", "O Elvas CAD - Atletico Malveira", "Tét összesen 200 Ft", "Max. nyeremény 820 Ft",
+            "ESEMÉNYEK MEGTARTÁSA", "ESEMÉNYEK TÖRLÉSE", "FOGADOK"
+        ))
+        assertEquals(listOf("Igen", "Több mint 3,5"), s.legs.single().tips.map { it.part })
+        assertEquals(200, s.stake)
+        val b = SlipReader.read(lines(
+            "SZELVÉNY NAPLÓ 5", "FOGADÁS SZIMULÁCIÓ", "Egyes Kötés Kombináció", "Sikeres fogadás", "Egyes", "Döntetlen 1-1 5,75",
+            "Pontos eredmény - Rendes játékidő", "O Elvas CAD - Atletico Malveira", "Tét összesen 100 Ft", "Max. nyeremény 575 Ft",
+            "ESEMÉNYEK MEGTARTÁSA", "ESEMÉNYEK TÖRLÉSE", "FOGADOK"
+        ))
+        // Ugyanaz a meccs, más piac, más tét: két külön szelvény
+        assertEquals(listOf(listOf(0), listOf(1)), SlipRepair.groups(listOf(s, b)))
+        // Élő kamerán az első szelvény után a másodikra váltva a tét a másodiké marad
+        val live = LiveScan()
+        repeat(3) { live.add(s) }
+        repeat(10) { live.add(b.copy(stake = null)) }
+        repeat(2) { live.add(b) }
+        val r = live.slip()!!
+        assertEquals(listOf(5.75), r.legs.map { it.odd })
+        assertEquals(100, r.stake)
+    }
 }
