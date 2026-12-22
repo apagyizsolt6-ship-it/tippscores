@@ -61,9 +61,12 @@ class FibStore(context: Context) {
     }
 
     /** Számítási mód beállítása (0 klasszikus, 1 Fibo 5.5, 2 Fibo 7.5, 3 egyéni). A kézi szint törlődik. */
-    fun setMode(label: String, mode: Int) {
+    fun setMode(label: String, mode: Int, extra: List<Long>? = null) {
         val cfg = all().firstOrNull { it.label.equals(label, true) } ?: return
-        update(cfg.copy(mode = mode.coerceIn(0, 3), overrideLevel = 0, overrideAt = 0L, overrideLoss = 0.0))
+        val m = mode.coerceIn(0, 3)
+        // A Fibo 5.5 / 7.5 tábla után hozzáadott saját szintek (más módban nincs értelmük)
+        val ex = if (m == 1 || m == 2) extra?.filter { it > 0L }?.take(FibSeries.MAX_CUSTOM_LEVELS - 10)?.takeIf { it.isNotEmpty() } else null
+        update(cfg.copy(mode = m, extra = ex, overrideLevel = 0, overrideAt = 0L, overrideLoss = 0.0))
     }
 
     /** Egyéni tábla és célszorzó mentése (a mód 3 lesz). */
