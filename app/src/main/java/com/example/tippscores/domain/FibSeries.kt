@@ -24,7 +24,9 @@ data class FibConfig(
     /** Egyéni tábla: szintenkénti tét forintban (csak a 3-as módban). */
     val custom: List<Long>? = null,
     /** Egyéni tábla célszorzója (0 = nincs megadva). */
-    val targetOdd: Double = 0.0
+    val targetOdd: Double = 0.0,
+    /** A Fibo 5.5 / 7.5 tábla után hozzáadott saját szintek tétje forintban (null = nincs). */
+    val extra: List<Long>? = null
 )
 
 /** A sorozat jelenlegi állapota a címkézett szelvényekből visszajátszva. */
@@ -65,7 +67,8 @@ object FibSeries {
     /** Fibo 7.5 tábla egységekben (10 szint), célszorzó: 7,5. */
     val PRESET_75: List<Long> = listOf(1, 2, 3, 4, 5, 6, 8, 11, 15, 20)
 
-    const val MAX_CUSTOM_LEVELS = 15
+    /** Ennyi szint lehet egy táblában összesen (az előre megadottakkal és a hozzáadottakkal együtt). */
+    const val MAX_CUSTOM_LEVELS = 60
 
     val MODE_NAMES = listOf("Klasszikus", "Fibo 5.5", "Fibo 7.5", "Egyéni")
 
@@ -73,8 +76,8 @@ object FibSeries {
 
     /** A mód szintenkénti tétjei forintban (null = klasszikus, képlet szerint). */
     fun table(cfg: FibConfig): List<Long>? = when (cfg.mode) {
-        1 -> PRESET_55.map { it * cfg.unit }
-        2 -> PRESET_75.map { it * cfg.unit }
+        1 -> (PRESET_55.map { it * cfg.unit } + cfg.extra.orEmpty().filter { it > 0L }).take(MAX_CUSTOM_LEVELS)
+        2 -> (PRESET_75.map { it * cfg.unit } + cfg.extra.orEmpty().filter { it > 0L }).take(MAX_CUSTOM_LEVELS)
         3 -> cfg.custom?.filter { it > 0L }?.take(MAX_CUSTOM_LEVELS)?.takeIf { it.isNotEmpty() }
         else -> null
     }
@@ -87,13 +90,58 @@ object FibSeries {
         else -> 0.0
     }
 
-    /** A táblás mód utolsó szintje (klasszikusnál nincs: nagy szám). */
-    fun lastLevel(cfg: FibConfig): Int = table(cfg)?.size ?: Int.MAX_VALUE
+    /**
+     * A sorozat nem ér véget és nem indul újra a tábla végén: ez csak egy nagy szám, hogy a régi „utolsó szint”
+     * számítások ne vágják le a szintet.
+     */
+    fun lastLevel(cfg: FibConfig): Int = Int.MAX_VALUE
 
-    /** Az adott szint tétje a mód szerint (táblás módban a tábla, különben Fibonacci). */
+    /** A tábla szintjeinek száma (null = klasszikus, nincs tábla). */
+    fun tableSize(cfg: FibConfig): Int? = table(cfg)?.size
+
+    /**
+     * A tábla utáni szint tétje: annyi, hogy egy nyerés a célszorzón (vagy az utolsó ismert szorzón) visszahozza az addig
+     * elveszített összeget, plusz az első szint tétjét; legalább a tábla utolsó tétje. Szorzó nélkül az utolsó tét marad.
+     */
+    fun beyond(cfg: FibConfig, cumLoss: Double, odd: Double?): Long {
+        val tb = table(cfg) ?: return 0L
+        val last = tb.last()
+        val o = odd?.takeIf { it > 1.0 } ?: targetOdd(cfg).takeIf { it > 1.0 } ?: return last
+        return maxOf(last, roundUp((cumLoss + tb.first()) / (o - 1.0)).toLong())
+    }
+
+    /** Az adott szint tétje a mód szerint (táblás módban a tábla, utána a visszahozó tét; különben Fibonacci). */
     fun stakeAt(cfg: FibConfig, level: Int): Long {
         val tb = table(cfg) ?: return baseStake(level, cfg.unit)
-        return tb[(level - 1).coerceIn(0, tb.size - 1)]
+        if (level <= tb.size) return tb[(level - 1).coerceAtLeast(0)]
+        var loss = tb.sumOf { it.toDouble() }
+        var st = 0L
+        for (l in tb.size + 1..level) {
+            st = beyond(cfg, loss, null)
+            loss += st
+        }
+        return st
+    }
+
+    /** A tábla, kiegészítve a tábla utáni (számolt) szintekkel legalább [upTo] szintig: a lépcsőhöz és a szimulációhoz. */
+    fun extended(cfg: FibConfig, upTo: Int): List<Long>? {
+        val tb = table(cfg) ?: return null
+        if (upTo <= tb.size) return tb
+        val out = ArrayList(tb)
+        var loss = tb.sumOf { it.toDouble() }
+        while (out.size < upTo) {
+            val st = beyond(cfg, loss, null)
+            out += st
+            loss += st
+        }
+        return out
+    }
+
+    /** A következő hozzáadható szint javasolt tétje (a dialógus „+ Szint” gombjához). */
+    fun suggestNext(stakes: List<Long>, targetOdd: Double): Long {
+        if (stakes.isEmpty()) return 1000L
+        val o = targetOdd.takeIf { it > 1.0 } ?: return stakes.last()
+        return maxOf(stakes.last(), roundUp((stakes.sum() + stakes.first()) / (o - 1.0)).toLong())
     }
 
     /** Az addig elveszített összeg, ha az 1. szinttől (level-1)-ig mind veszített. */
@@ -103,11 +151,8 @@ object FibSeries {
         return s
     }
 
-    /** Vesztés után a következő szint: táblás módban a végén újraindul az 1. szintről. */
-    fun nextLevel(cfg: FibConfig, level: Int): Int {
-        val n = level + 1
-        return if (n > lastLevel(cfg)) 1 else n
-    }
+    /** Vesztés után a következő szint: mindig eggyel feljebb (a tábla végén sem indul újra). */
+    fun nextLevel(cfg: FibConfig, level: Int): Int = level + 1
 
     /** A szint tétje a sima Fibonacci-szabály szerint. */
     fun baseStake(level: Int, unit: Int): Long = units(level) * unit
@@ -167,8 +212,8 @@ object FibSeries {
                 s.status == SlipStatus.WON -> { level = 1; loss = 0.0; wins++ }
                 else -> {
                     losses++
-                    if (level + 1 > lastLevel(cfg)) { level = 1; loss = 0.0 }
-                    else { loss += s.stake; level++ }
+                    loss += s.stake
+                    level++
                 }
             }
         }
@@ -195,9 +240,16 @@ object FibSeries {
         val level = state.level
         val tb = table(cfg)
         if (tb != null) {
-            val lv = level.coerceIn(1, tb.size)
+            val lv = level.coerceAtLeast(1)
+            if (lv > tb.size) {
+                val st = beyond(cfg, state.cumLoss, o).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                val w = if (o != null) "⚠ ${lv}. szint, a táblán túl: a tét a szorzóból (${fmt(o)}) számolt, hogy az addigi ${money(state.cumLoss)} visszajöjjön. " +
+                    "Saját tétet a Mód alatt adhatsz hozzá szintként."
+                else "⚠ ${lv}. szint, a táblán túl: szorzó nélkül az utolsó tét ismétlődik. Adj hozzá szintet a Mód alatt, vagy tegyél tippet a szelvényre."
+                return Advice(st, o != null, w, o?.let { st * (it - 1.0) - state.cumLoss })
+            }
             val st = tb[lv - 1].coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-            val w = if (lv == tb.size) "⚠ Utolsó szint (${tb.size}.). Ha veszít, a sorozat újraindul az 1. szintről." else null
+            val w = if (lv == tb.size) "⚠ Utolsó táblaszint (${tb.size}.). Ha veszít, a sorozat folytatódik: a következő tét a visszahozó számítás, vagy adj hozzá szintet a Mód alatt." else null
             return Advice(st, false, w, o?.let { st * (it - 1.0) - state.cumLoss })
         }
         val base = baseStake(level, cfg.unit)
@@ -229,8 +281,10 @@ object FibSeries {
     }
 
     /** Mint a stakeFor, de a mód (táblázat) szerint. */
-    fun stakeForCfg(cfg: FibConfig, level: Int, cumLoss: Double, odd: Double?): Long =
-        if (table(cfg) != null) stakeAt(cfg, level) else stakeFor(level, cumLoss, cfg.unit, odd)
+    fun stakeForCfg(cfg: FibConfig, level: Int, cumLoss: Double, odd: Double?): Long {
+        val tb = table(cfg) ?: return stakeFor(level, cumLoss, cfg.unit, odd)
+        return if (level <= tb.size) stakeAt(cfg, level) else beyond(cfg, cumLoss, odd)
+    }
 
     /** A kalkulátor egy sora: ha a megadott szorzóval a sorozat ezen a szinten nyer. */
     data class CalcRow(val level: Int, val stake: Long, val lossBefore: Double, val netIfWin: Double)
@@ -240,9 +294,7 @@ object FibSeries {
         val out = ArrayList<CalcRow>()
         var loss = state.cumLoss
         var level = state.level
-        val tb = table(cfg)
-        val n = if (tb != null) rows.coerceAtMost((tb.size - level + 1).coerceAtLeast(1)) else rows
-        repeat(n) {
+        repeat(rows) {
             val st = stakeForCfg(cfg, level, loss, odd)
             out.add(CalcRow(level, st, loss, st * (odd - 1.0) - loss))
             loss += st
@@ -283,9 +335,6 @@ object FibSeries {
             roundProfit += pr
             balance += pr
             if (sl.status == SlipStatus.WON) {
-                rounds.add(Round(start, count, staked, roundProfit, true))
-                level = 1; count = 0; staked = 0.0; roundProfit = 0.0
-            } else if (level + 1 > lastLevel(cfg)) {
                 rounds.add(Round(start, count, staked, roundProfit, true))
                 level = 1; count = 0; staked = 0.0; roundProfit = 0.0
             } else {

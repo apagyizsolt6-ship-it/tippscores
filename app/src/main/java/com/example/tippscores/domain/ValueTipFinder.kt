@@ -254,6 +254,18 @@ object ValueTipFinder {
         val leagueFactors: LeagueFactors? = null
     )
 
+    /**
+     * A jóslat, a szezonból illesztett csapaterővel ([TeamRatings]) óvatosan igazítva: a régi modell várható góljai a csapaterő
+     * felé mozdulnak (a minta nagyságával arányosan, legfeljebb ±15%).
+     */
+    private fun predictRated(rated: TeamRatings.Expected?, input: PredictionInput): ModelPrediction {
+        val base = MatchPredictor.predict(input)
+        if (rated == null || !base.usedStandings) return base
+        val (fh, fa) = TeamRatings.nudge(base.expectedHomeGoals, base.expectedAwayGoals, rated)
+        if (kotlin.math.abs(fh - 1.0) < 0.01 && kotlin.math.abs(fa - 1.0) < 0.01) return base
+        return MatchPredictor.predict(input.copy(homeFormFactor = input.homeFormFactor * fh, awayFormFactor = input.awayFormFactor * fa))
+    }
+
     suspend fun find(
         matches: List<Match>,
         standingsRepository: StandingsRepository,
@@ -282,7 +294,9 @@ object ValueTipFinder {
         /** A meccs szöglet-/lapszám várható értéke a letöltött bajnoki statisztikából; null = nincs (akkor nem ajánlunk ilyen tippet). */
         countsLookup: (Match) -> BetMarkets.Counts? = { null },
         /** A saját lezárt meccsekből tanult második réteg (üres = nincs). */
-        stack: StackModel = StackModel.EMPTY
+        stack: StackModel = StackModel.EMPTY,
+        /** Az egész szezonból illesztett csapaterő (gólok és lövések); null = nincs elég adat. */
+        ratingsLookup: (Match) -> TeamRatings.Expected? = { null }
     ): ValueScan {
         CountDiag.reset()
         com.example.tippscores.data.remote.OddsFeedStatus.reset()
@@ -350,7 +364,8 @@ object ValueTipFinder {
                     }
                     val factors = leagueFactorsLookup(match.leagueId)
 
-                    val prediction = MatchPredictor.predict(
+                    val prediction = predictRated(
+                        ratingsLookup(match),
                         PredictionInput(
                             homeTeam = match.homeTeam,
                             awayTeam = match.awayTeam,
@@ -435,7 +450,8 @@ object ValueTipFinder {
                     )
                     if (form == null && h2h.size < 3) continue
 
-                    val full = MatchPredictor.predict(
+                    val full = predictRated(
+                        ratingsLookup(match),
                         PredictionInput(
                             homeTeam = match.homeTeam,
                             awayTeam = match.awayTeam,
