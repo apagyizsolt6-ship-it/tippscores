@@ -115,7 +115,7 @@ object QuickPick {
 
 /** Számbillentyűk a szorzóhoz: 1–9, vessző, 0, törlés. */
 @Composable
-private fun OddPad(onKey: (String) -> Unit) {
+internal fun OddPad(onKey: (String) -> Unit) {
     Column(modifier = Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf(",", "0", "⌫")).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {

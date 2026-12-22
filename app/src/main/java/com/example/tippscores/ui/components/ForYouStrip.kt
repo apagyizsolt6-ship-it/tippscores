@@ -117,6 +117,7 @@ fun ForYouStrip(matches: List<Match>, onOpenSlip: () -> Unit, onMatch: (String) 
                     AppLog.warn("ForYou", e)
                 }
             }
+            Action("Mai tippek", Color(0xFF0B2119), Color.White, Modifier.weight(1f)) { TipEngineRequest.open(matches) }
             Action("Új szelvény", Color.White, Color(0xFF0B1A14), Modifier.weight(1f), onOpenSlip)
         }
     }

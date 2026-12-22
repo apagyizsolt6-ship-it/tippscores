@@ -87,6 +87,7 @@ fun FibPanel(
     var editMode by remember { mutableStateOf<FibConfig?>(null) }
     var modeSel by remember { mutableStateOf(0) }
     val customTexts = remember { androidx.compose.runtime.mutableStateListOf<String>() }
+    val extraTexts = remember { androidx.compose.runtime.mutableStateListOf<String>() }
     var targetText by remember { mutableStateOf("") }
     var modeError by remember { mutableStateOf("") }
     var fieldText by remember { mutableStateOf("") }
@@ -103,8 +104,8 @@ fun FibPanel(
         if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.FIB_INFO)) {
         Text(
             "Klasszikus mód: 1, 2, 3, 5, 8, 13 … egység (a második „1” kimarad). Van Fibo 5.5, Fibo 7.5 és egyéni táblázat is " +
-                "(kártya megnyitva → Mód). Nyer → vissza az 1. szintre, veszít → eggyel feljebb; táblázatnál az utolsó szint " +
-                "elvesztése után újraindul. A sorozatot a szelvény címkéje azonosítja.",
+                "(kártya megnyitva → Mód). Nyer → vissza az 1. szintre, veszít → eggyel feljebb. A tábla végén sem indul újra: " +
+                "a Mód alatt tetszőleges szintet adhatsz hozzá, vagy a következő tétet a visszahozó számítás adja. A sorozatot a szelvény címkéje azonosítja.",
             color = colors.secondaryText, fontSize = 12.sp
         )
         Spacer(Modifier.height(8.dp))
@@ -270,7 +271,7 @@ fun FibPanel(
                         )
                     }
                     if (toolsOpen) {
-                        if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.FIB_STAIRS)) FibStairs(level = st.level, colors = colors, modifier = Modifier.padding(top = 8.dp, bottom = 8.dp), stakes = FibSeries.table(cfg))
+                        if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.FIB_STAIRS)) FibStairs(level = st.level, colors = colors, modifier = Modifier.padding(top = 8.dp, bottom = 8.dp), stakes = FibSeries.extended(cfg, st.level + 2))
                         val pendSt = st.pending
                         val winStake = FibSeries.stakeAt(cfg, 1).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
                         val lossStake = pendSt?.let {
@@ -434,6 +435,8 @@ fun FibPanel(
                                         customTexts.clear()
                                         val base = FibSeries.table(cfg) ?: FibSeries.PRESET_55.map { it * cfg.unit }
                                         base.forEach { customTexts.add(it.toString()) }
+                                        extraTexts.clear()
+                                        cfg.extra.orEmpty().forEach { extraTexts.add(it.toString()) }
                                         targetText = FibSeries.targetOdd(cfg).takeIf { it > 1.0 }?.let { FibSeries.fmt(it) } ?: ""
                                         modeError = ""
                                         editMode = cfg
@@ -608,8 +611,8 @@ fun FibPanel(
                     FibSeries.MODE_NAMES.forEachIndexed { i, name ->
                         val sub = when (i) {
                             0 -> "1, 2, 3, 5, 8, 13 … egység"
-                            1 -> "10 szint · célszorzó 5,50 · max. ${FibSeries.money((FibSeries.PRESET_55.last() * cfg.unit).toDouble())}"
-                            2 -> "10 szint · célszorzó 7,50 · max. ${FibSeries.money((FibSeries.PRESET_75.last() * cfg.unit).toDouble())}"
+                            1 -> "10 szint + amennyit hozzáadsz · célszorzó 5,50"
+                            2 -> "10 szint + amennyit hozzáadsz · célszorzó 7,50"
                             else -> "saját tábla, legfeljebb ${FibSeries.MAX_CUSTOM_LEVELS} szint"
                         }
                         Column(
@@ -632,6 +635,39 @@ fun FibPanel(
                             "A tábla az egység (${cfg.unit} Ft) többszöröse, az Egység átállításával együtt skálázódik.",
                             fontSize = 12.sp, color = colors.tertiaryText, modifier = Modifier.padding(top = 2.dp)
                         )
+                        Text("Saját szintek a 10. után (Ft)", fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+                        extraTexts.indices.toList().chunked(2).forEach { pair ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                pair.forEach { i ->
+                                    OutlinedTextField(
+                                        value = extraTexts[i],
+                                        onValueChange = { v -> extraTexts[i] = v.filter { c -> c.isDigit() }.take(8); modeError = "" },
+                                        modifier = Modifier.weight(1f), singleLine = true,
+                                        label = { Text("${i + 11}. szint", fontSize = 12.sp) },
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                                    )
+                                }
+                                if (pair.size == 1) Spacer(Modifier.weight(1f))
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(top = 6.dp)) {
+                            if (extraTexts.size < FibSeries.MAX_CUSTOM_LEVELS - 10) {
+                                Text("+ Szint", color = FibGood, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp,
+                                    modifier = Modifier.clickable {
+                                        val all = units.map { it * cfg.unit } + extraTexts.mapNotNull { it.toLongOrNull()?.takeIf { v -> v > 0L } }
+                                        extraTexts.add(FibSeries.suggestNext(all, if (modeSel == 1) 5.5 else 7.5).toString()); modeError = ""
+                                    })
+                            }
+                            if (extraTexts.isNotEmpty()) {
+                                Text("− Szint", color = FibBad, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp,
+                                    modifier = Modifier.clickable { extraTexts.removeAt(extraTexts.size - 1); modeError = "" })
+                            }
+                        }
+                        Text(
+                            "Az új szint javasolt tétje annyi, hogy egy nyerés a célszorzón visszahozza az addigi veszteséget. Átírhatod. " +
+                                "Ha a sorozat túlmegy az utolsó szinten is, a következő tétet ugyanígy számolja, nem indul újra.",
+                            fontSize = 12.sp, color = colors.tertiaryText, modifier = Modifier.padding(top = 4.dp)
+                        )
                     }
                     if (modeSel == 3) {
                         Text("Tét szintenként (Ft)", fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
@@ -652,7 +688,10 @@ fun FibPanel(
                         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(top = 6.dp)) {
                             if (customTexts.size < FibSeries.MAX_CUSTOM_LEVELS) {
                                 Text("+ Szint", color = FibGood, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp,
-                                    modifier = Modifier.clickable { customTexts.add(customTexts.lastOrNull() ?: "1000"); modeError = "" })
+                                    modifier = Modifier.clickable {
+                                        val nums = customTexts.mapNotNull { it.toLongOrNull()?.takeIf { v -> v > 0L } }
+                                        customTexts.add(FibSeries.suggestNext(nums, targetText.replace(',', '.').toDoubleOrNull() ?: 0.0).toString()); modeError = ""
+                                    })
                             }
                             if (customTexts.size > 1) {
                                 Text("− Szint", color = FibBad, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp,
@@ -695,8 +734,10 @@ fun FibPanel(
                             store.setCustom(cfg.label, nums, o)
                             editMode = null; onChanged()
                         }
+                    } else if ((modeSel == 1 || modeSel == 2) && extraTexts.any { (it.toLongOrNull() ?: 0L) <= 0L }) {
+                        modeError = "Minden hozzáadott szinthez adj meg pozitív tétet."
                     } else {
-                        store.setMode(cfg.label, modeSel)
+                        store.setMode(cfg.label, modeSel, extraTexts.mapNotNull { it.toLongOrNull() })
                         editMode = null; onChanged()
                     }
                 }) { Text("Mentés") }
@@ -910,7 +951,7 @@ private fun FibAnalysisView(slips: List<Slip>, cfg: FibConfig, lastOdd: Double, 
         modifier = Modifier.padding(top = 6.dp).clickable {
             val p = ((pText.replace(',', '.').toDoubleOrNull() ?: defP) / 100.0).coerceIn(0.01, 0.99)
             val o = (oddText.replace(',', '.').toDoubleOrNull() ?: defOdd).coerceAtLeast(1.05)
-            sim = FibAnalysis.simulate(p, o, cfg.unit, table = FibSeries.table(cfg))
+            sim = FibAnalysis.simulate(p, o, cfg.unit, table = FibSeries.extended(cfg, 40))
         }
     )
     sim?.let { r ->

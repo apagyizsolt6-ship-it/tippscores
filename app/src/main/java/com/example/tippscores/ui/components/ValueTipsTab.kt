@@ -118,6 +118,7 @@ fun ValueTipsTab(
         contentPadding = PaddingValues(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        if (matches.isNotEmpty()) item { TipEngineEntry(matches) }
         if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.TIPS_V_INFO)) item {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
