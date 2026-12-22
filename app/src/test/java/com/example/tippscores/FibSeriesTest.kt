@@ -122,15 +122,47 @@ class FibSeriesTest {
     }
 
     @Test
-    fun tableMode_restartsAfterLastLevelLoss() {
+    fun tableMode_continuesAfterLastLevelLoss() {
+        // Egyéni tábla célszorzó nélkül: a tábla után nem indul újra, az utolsó tét ismétlődik
         val c = cfg.copy(mode = 3, custom = listOf(1000L, 2000L, 3000L))
         val s = listOf(slip(1, 1000, false), slip(2, 2000, false), slip(3, 3000, false))
         val st = FibSeries.replay(s, c)
-        assertEquals(1, st.level)
-        assertEquals(0.0, st.cumLoss, 0.001)
+        assertEquals(4, st.level)
+        assertEquals(6000.0, st.cumLoss, 0.001)
         assertEquals(3, st.losses)
-        assertEquals(1, FibSeries.nextLevel(c, 3))
-        assertEquals(3, FibSeries.nextLevel(c, 2))
+        assertEquals(4, FibSeries.nextLevel(c, 3))
+        // Szorzó nélkül (ha a szelvényeken sincs) az utolsó tét ismétlődik
+        assertEquals(3000L, FibSeries.beyond(c, 6000.0, null))
+        // Ismert szorzóval a visszahozó tét: (6000 + 1000) / (3,0 − 1) = 3500
+        val adv = FibSeries.advice(st, c, 3.0)
+        assertEquals(3500, adv.stake)
+        assertEquals(1000.0, adv.netIfWin!!, 0.001)
+        // Célszorzós táblánál magától is számol
+        val t = c.copy(targetOdd = 3.0)
+        assertEquals(3500L, FibSeries.stakeAt(t, 4))
+        assertEquals(listOf(1000L, 2000L, 3000L, 3500L, 5250L), FibSeries.extended(t, 5))
+    }
+
+    @Test
+    fun presetTable_extraLevels() {
+        val c = cfg.copy(mode = 1, extra = listOf(60000L, 90000L))
+        val tb = FibSeries.table(c)!!
+        assertEquals(12, tb.size)
+        assertEquals(90000L, FibSeries.stakeAt(c, 12))
+        // A 10. szint elvesztése után a 11. (hozzáadott) szint jön, nem az 1.
+        val s = (1..10).map { slip(it.toLong(), tb[it - 1].toInt(), false) }
+        val st = FibSeries.replay(s, c)
+        assertEquals(11, st.level)
+        assertEquals(60000, FibSeries.advice(st, c, null).stake)
+        // A javasolt következő szint: (126 000 + 1 000) / 4,5 = 28 230, de legalább az utolsó tét (41 000)
+        assertEquals(41000L, FibSeries.suggestNext(FibSeries.table(cfg.copy(mode = 1))!!, 5.5))
+        assertEquals(7000L, FibSeries.suggestNext(listOf(1000L, 2000L, 3000L), 2.0))
+        assertEquals(3000L, FibSeries.suggestNext(listOf(1000L, 2000L, 3000L), 0.0))
+        assertEquals(90000L, FibSeries.suggestNext(tb, 5.5))
+        // A 13. szint (a hozzáadottakon túl) a célszorzóból számolt
+        val st13 = FibSeries.replay(s + slip(11, 60000, false) + slip(12, 90000, false), c)
+        assertEquals(13, st13.level)
+        assertTrue(FibSeries.advice(st13, c, null).stake >= 90000)
     }
 
     @Test
