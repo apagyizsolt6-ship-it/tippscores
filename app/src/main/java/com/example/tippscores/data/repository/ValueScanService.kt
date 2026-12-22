@@ -173,7 +173,8 @@ object ValueScanService {
                 }
             },
             leagueFactorsLookup = { id -> leagueProfiles.lookup(id) },
-            onProgress = onProgress
+            onProgress = onProgress,
+            ratingsLookup = { m -> ratings(appContext, m) }
         )
 
         try {
@@ -252,6 +253,25 @@ object ValueScanService {
         matches.map { it.id }.sorted().joinToString(",")
 
     /** A szöglet-/lapszám várható értéke a letöltött bajnoki statisztikából; null, ha nincs (általános átlagot nem használunk). */
+    /** A bajnokságonkénti csapaterő-táblák (a szezon statisztikájából), futásonként egyszer számolva. */
+    private val ratingTables = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, com.example.tippscores.domain.TeamRatings.Table?>>()
+
+    /** A meccs várható góljai az egész szezonból illesztett csapaterővel; null, ha kevés az adat. */
+    fun ratings(context: Context, match: Match): com.example.tippscores.domain.TeamRatings.Expected? =
+        try {
+            val id = match.leagueId
+            if (id.isNullOrBlank()) null else {
+                com.example.tippscores.data.local.TeamStatsStore.ensureLoaded(context)
+                val idx = com.example.tippscores.domain.TeamStatPriors.get(id)
+                val now = System.currentTimeMillis()
+                val cached = ratingTables[id]?.takeIf { now - it.first < CACHE_MS }
+                val table = cached?.second ?: idx?.let { com.example.tippscores.domain.TeamRatings.fromRecords(it.league.records, now) }.also { ratingTables[id] = now to it }
+                table?.expect(match.homeTeamId, match.homeTeam, match.awayTeamId, match.awayTeam)
+            }
+        } catch (_: Exception) {
+            null
+        }
+
     private fun realCounts(context: Context, match: Match): com.example.tippscores.domain.BetMarkets.Counts? =
         try {
             com.example.tippscores.data.local.TeamStatsStore.ensureLoaded(context)
