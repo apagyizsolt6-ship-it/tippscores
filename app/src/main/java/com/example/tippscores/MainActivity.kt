@@ -1127,6 +1127,7 @@ class MainActivity : ComponentActivity() {
                     // Lebegő mini-meccs és a gyors tippek lapja, minden más fölött
                     com.example.tippscores.ui.components.LiveBubble(matches, hidden = selectedOffset != 0)
                     com.example.tippscores.ui.components.QuickPickHost()
+                    com.example.tippscores.ui.components.TipEngineHost()
 
                     // Indító animáció: a háttérben közben már tölt a főképernyő
                     val splashPrefs = remember { ApiPreferences(this@MainActivity) }
