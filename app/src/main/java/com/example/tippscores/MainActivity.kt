@@ -1141,6 +1141,17 @@ class MainActivity : ComponentActivity() {
                             onFinished = { splashDone = true }
                         )
                     }
+                    // A Beállításokból kipróbált animáció
+                    val previewSplash = com.example.tippscores.data.local.SplashChoice.preview
+                    if (splashDone && previewSplash >= 0) {
+                        androidx.compose.runtime.key(previewSplash, com.example.tippscores.data.local.SplashChoice.previewRun) {
+                            com.example.tippscores.ui.components.StartupSplash(
+                                matches = if (selectedOffset == 0) matches else emptyList(),
+                                style = previewSplash,
+                                onFinished = { com.example.tippscores.data.local.SplashChoice.preview = -1 }
+                            )
+                        }
+                    }
                     }
                 }
             }
