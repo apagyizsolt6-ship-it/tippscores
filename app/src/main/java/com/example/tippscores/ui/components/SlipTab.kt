@@ -1838,6 +1838,15 @@ private fun PlacedSlipCard(
                                 fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold
                             )
                         }
+                        // Kezdőcsapat-korrekció: ha a kezdők miatt változott a tipp esélye
+                        if (leg.won == null) com.example.tippscores.data.local.LineupImpactStore.get(androidx.compose.ui.platform.LocalContext.current, leg.matchId, leg.market, leg.outcome)?.let { (b, a) ->
+                            val big = kotlin.math.abs(a - b) >= 0.03
+                            Text(
+                                "Kezdők: ${Math.round(b * 100)}% → ${Math.round(a * 100)}%" + if (!big) " (nincs érdemi változás)" else "",
+                                modifier = Modifier.padding(start = 24.dp, top = 2.dp, bottom = 2.dp), color = if (!big) colors.secondaryText else if (a < b) Bad else Good,
+                                fontSize = 13.sp, fontWeight = FontWeight.SemiBold
+                            )
+                        }
                         LegNoteLine(notes[leg.matchId], colors, onInfo = { onInfo(leg) }) { onNote(leg) }
                         if (leg.voided) {
                             Row(

@@ -160,6 +160,15 @@ fun SlipSummaryBlock(
                 )
             }
         }
+        // Élő szelvénynél: a kiszállás-tanácsadó (a „Szelvényed élőben” képernyőn számol és értékeli a beírt ajánlatot)
+        if (states.any { it != com.example.tippscores.domain.LegNow.PENDING }) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "💰 Kiszállás-tanácsadó: mennyit ér most, és megéri-e az ajánlat ›",
+                modifier = Modifier.fillMaxWidth().clickable { SlipStageRequest.show(slip.id) }.padding(vertical = 4.dp),
+                color = CGood, fontWeight = FontWeight.Bold, fontSize = 13.sp
+            )
+        }
     }
 
     Spacer(Modifier.height(8.dp))

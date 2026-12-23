@@ -429,6 +429,10 @@ fun FibPanel(
                             if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.FIB_SETTINGS)) {
                             Spacer(Modifier.height(6.dp))
                             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                if (FibSeries.marketOutcome(cfg.market) != null) {
+                                    Text("Mai jelöltek", color = skinAccent(FibGood, colors), fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = slipSkinFont(),
+                                        modifier = Modifier.clickable { TipEngineRequest.open(TipEngineRequest.known, TipEngineRequest.TAB_FIB) })
+                                }
                                 Text("Mód", color = skinAccent(FibGood, colors), fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = slipSkinFont(),
                                     modifier = Modifier.clickable {
                                         modeSel = cfg.mode.coerceIn(0, 3)

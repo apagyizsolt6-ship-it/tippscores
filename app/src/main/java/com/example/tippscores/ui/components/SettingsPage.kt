@@ -526,12 +526,14 @@ private fun settingsBook(
     b.switch("Bejött vagy elbukott egy tipp", "És ha a szelvény lezárult", { prefs.slipNotify }, words = "szelvénykövető") { prefs.slipNotify = it; watch(it) }
     b.switch("Szöglet és lap a szelvényen", "Bejött, elbukott, vagy már csak egy kell", { prefs.notifyCountMilestones }, goals) { prefs.notifyCountMilestones = it; if (it) ask() }
     b.switch("Változik a szorzóm", "Legalább 8% eltérés a kezdésig", { prefs.slipOddsNotify }, words = "szelvény szorzó figyelő") { prefs.slipOddsNotify = it; watch(it) }
+    b.switch("Kezdők hatása a tippjeimre", "Ha a kezdőcsapat miatt egy tipped esélye legalább 3%-ot változik", { prefs.lineupImpactNotify }, words = "kezdőcsapat összeállítás") { prefs.lineupImpactNotify = it; watch(it) }
 
     b.at(SettingTopic.NOTIFY, "Tippek")
     b.switch("Esélyes tippek reggel", "A nap 3 legerősebb tippje, 8 és 11 óra között", { prefs.advisorMorningNotify }) { prefs.advisorMorningNotify = it; watch(it) }
     b.switch("Értékes tippek reggel", "Ha a modell talált ilyet a napi meccsekre", { prefs.valueTipNotify }) { prefs.valueTipNotify = it; watch(it) }
     b.switch("Erős tipp napközben", "Kétóránként keres, egy tippről egyszer szól", { prefs.strongTipNotify }) { prefs.strongTipNotify = it; watch(it) }
     b.switch("Értékes élő szorzó", "Naponta legfeljebb 6, adatforgalmat használ", { prefs.liveValueNotify }) { prefs.liveValueNotify = it; watch(it) }
+    b.switch("Élő tempó-jelzés", "Ha egy követett meccsen a szabálytalanság, szöglet, les vagy lap tempója egy „felett” tipp felé mutat", { prefs.livePaceNotify }, goals, words = "élő érték tempó") { prefs.livePaceNotify = it; if (it) ask() }
     b.switch("Eső szorzó", "Ha legalább 10%-ot esett", { prefs.oddsDropNotify }, words = "szorzóesés") { prefs.oddsDropNotify = it; watch(it) }
     b.switch("Jóslatok automatikus naplózása", "Magától végignézi a napi meccseket, adatforgalmat használ", { prefs.autoPredictionLog }) {
         prefs.autoPredictionLog = it

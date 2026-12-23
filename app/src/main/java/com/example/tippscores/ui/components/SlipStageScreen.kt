@@ -211,6 +211,7 @@ private fun StageBody(
         }
         Chain(stage, Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp))
         stage.legs.forEach { leg -> LegPlate(leg, onOpenMatch) }
+        if (!stage.lost) androidx.compose.foundation.layout.Box(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) { CashOutAdvisorCard(slip, matches) }
         Text(
             "Az esélyek becslések, nem biztos adatok.",
             modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp), color = Pale, fontSize = 13.sp

@@ -3,6 +3,8 @@ package com.example.tippscores.ui.components
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,8 +55,14 @@ import kotlinx.coroutines.withContext
 /** A tippmotor oldalának megnyitása bárhonnan: a meccslistával együtt. */
 object TipEngineRequest {
     internal var matches: List<Match>? by mutableStateOf(null)
-    fun open(list: List<Match>) {
-        matches = list
+    internal var startTab: Int by mutableStateOf(0)
+    /** A főképernyő mostani meccslistája (hogy a Fibonacci panelről is meg lehessen nyitni). */
+    var known: List<Match> = emptyList()
+    const val TAB_FIB = 2
+    const val TAB_LIVE = 3
+    fun open(list: List<Match>, tab: Int = 0) {
+        startTab = tab
+        matches = list.ifEmpty { known }
     }
     fun close() {
         matches = null
@@ -80,7 +88,7 @@ fun TipEngineHost() {
     BackHandler { TipEngineRequest.close() }
     val context = LocalContext.current
     var reload by remember { mutableIntStateOf(0) }
-    var tab by remember { mutableIntStateOf(0) }
+    var tab by remember(list) { mutableIntStateOf(TipEngineRequest.startTab) }
     var note by remember { mutableStateOf<String?>(null) }
     val result by produceState<TipEngine.Result?>(null, list, reload) {
         value = try {
@@ -105,10 +113,10 @@ fun TipEngineHost() {
                 Text("✕", modifier = Modifier.clickable { TipEngineRequest.close() }.padding(8.dp), color = Color.White, fontSize = 22.sp)
             }
         }
-        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            listOf("Tippek", "Kombó", "Labor", "Erősséged").forEachIndexed { i, t ->
+        Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            listOf("Tippek", "Kombó", "Fibonacci", "Élőben", "Labor", "Erősséged").forEachIndexed { i, t ->
                 Text(
-                    t, modifier = Modifier.weight(1f).clip(Skewed(6.dp)).background(if (tab == i) Gold else Line).clickable { tab = i }.padding(vertical = 11.dp),
+                    t, modifier = Modifier.clip(Skewed(6.dp)).background(if (tab == i) Gold else Line).clickable { tab = i }.padding(horizontal = 16.dp, vertical = 11.dp),
                     color = Ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center, maxLines = 1
                 )
             }
@@ -129,7 +137,15 @@ fun TipEngineHost() {
                         reload++
                     }
                     1 -> ComboList(r) { c -> c.legs.forEach { add(it.pick, it.pick.odd!!) } }
-                    2 -> LabList(r)
+                    2 -> FibList(r, { b, c, odd ->
+                        val m = byId[c.matchId]
+                        note = if (m != null && TipEngine.addFib(context, m, b, c, odd)) "Felkerült a szelvényre #${b.cfg.label} sorozattal: ${TeamNames.display(c.home)} – ${TeamNames.display(c.away)}, ${TipEngine.odd(odd)}" else "Nem fért fel a szelvényre."
+                    }) { c, outcome, odd ->
+                        ManualOddsStore(context).put(c.matchId, TipEngine.oddKey(com.example.tippscores.domain.BetMarkets.BUILDER, outcome), odd)
+                        reload++
+                    }
+                    3 -> LiveList(r)
+                    4 -> LabList(r)
                     else -> EdgeList(r)
                 }
             }
@@ -186,7 +202,7 @@ private fun TipsList(r: TipEngine.Result, onAdd: (DailyPicks.Pick, Double) -> Un
     LazyColumn(contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("${d.picks.size}" to "tipp ma", "${r.matches.size}" to "meccsből", FibSeries.money(d.picks.sumOf { it.stake?.stake ?: 0 }.toDouble()) to "össztét").forEach { (n, l) ->
+                listOf("${d.picks.size}" to "tipp ma", "${r.matches.values.count { !it.isLive && it.homeScore == null }}" to "meccsből", FibSeries.money(d.picks.sumOf { it.stake?.stake ?: 0 }.toDouble()) to "össztét").forEach { (n, l) ->
                     Column(modifier = Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).background(Color.White).padding(10.dp)) {
                         Text(l, color = Soft, fontSize = 13.sp)
                         Text(n, color = Ink, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
@@ -484,5 +500,148 @@ fun TipEngineEntry(matches: List<Match>) {
             Text("A tippmotor ajánlata: érték, darabszám, fogadáskészítő, tét", color = Color(0xFFB4C7BC), fontSize = 14.sp)
         }
         Text("Megnyit", modifier = Modifier.clip(Skewed(6.dp)).background(Gold).padding(horizontal = 14.dp, vertical = 9.dp), color = Ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+    }
+}
+
+/** Egy beírható szorzó a beépített billentyűzettel; [onSave] a mentéskor. */
+@Composable
+private fun TypedOdd(prob: Double, onSave: (Double) -> Unit) {
+    var typed by remember { mutableStateOf("") }
+    Column(modifier = Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Box1).padding(horizontal = 14.dp, vertical = 8.dp)) {
+        Text("Tippmix szorzó most", color = Soft, fontSize = 13.sp)
+        Text(typed.ifEmpty { "–" }, color = Ink, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
+        typed.replace(',', '.').toDoubleOrNull()?.takeIf { it >= 1.01 }?.let { v ->
+            val value = prob * v - 1.0
+            Text(
+                if (value >= DailyPicks.MIN_VALUE) "Megéri: ${TipEngine.signed(value)} érték." else "Nem éri meg: ${TipEngine.signed(value)}.",
+                color = if (value >= DailyPicks.MIN_VALUE) Green else Red, fontSize = 15.sp, fontWeight = FontWeight.Bold
+            )
+        }
+    }
+    OddPad { k ->
+        typed = when {
+            k == "⌫" -> typed.dropLast(1)
+            k == "," -> if (typed.contains(',')) typed else typed.ifEmpty { "1" } + ","
+            typed.contains(',') && typed.substringAfter(',').length >= 2 -> typed
+            typed.length >= 5 -> typed
+            else -> typed + k
+        }
+    }
+    Box(modifier = Modifier.padding(top = 6.dp)) {
+        Button("Mentés", Night, Color.White, Modifier.fillMaxWidth()) { typed.replace(',', '.').toDoubleOrNull()?.takeIf { it in 1.01..500.0 }?.let(onSave) }
+    }
+}
+
+@Composable
+private fun FibList(
+    r: TipEngine.Result,
+    onAdd: (TipEngine.FibBlock, com.example.tippscores.domain.FibCandidates.Candidate, Double) -> Unit,
+    onTyped: (com.example.tippscores.domain.FibCandidates.Candidate, String, Double) -> Unit
+) {
+    LazyColumn(contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (r.fib.isEmpty()) item { Card { Verdict("Nincs Fibonacci-sorozatod. A Szelvény fülön, a Fibonacci panelen indíthatsz egyet.", Box1) } }
+        r.fib.forEach { b ->
+            item(key = "fib" + b.cfg.label) {
+                Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Night).padding(12.dp)) {
+                    Text("#${b.cfg.label} · ${com.example.tippscores.domain.FibSeries.modeName(b.cfg)}", color = Color(0xFFB4C7BC), fontSize = 13.sp)
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text("${b.level}. szint", modifier = Modifier.weight(1f), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                        Text("tét ${FibSeries.money(b.stake.toDouble())} · eddig −${FibSeries.money(b.cumLoss)}", color = Color.White, fontSize = 14.sp)
+                    }
+                    Text(com.example.tippscores.domain.FibSeries.marketLabel(b.cfg.market), color = Color(0xFFB4C7BC), fontSize = 13.sp)
+                }
+            }
+            if (b.outcome == null) item(key = "fibnone" + b.cfg.label) {
+                Card { Verdict("Ennél a sorozatnál bármilyen szelvény számít, ezért nincs mihez jelöltet keresni. A sorozat beállításainál válassz piacot (G/G + 3,5 vagy 2,5).", Box1) }
+            } else if (b.candidates.none { (it.value ?: 0.0) > 0 } && b.candidates.none { it.odd == null }) item(key = "fibempty" + b.cfg.label) {
+                Card { Verdict("Ma nincs jó jelölt: egyik meccsen sem jobb a szorzó a valós esélynél. A sorozatnak nem kötelező ma lépnie, a szint holnap is ugyanott vár.", WarnBox) }
+            }
+            items(b.candidates, key = { "fibc" + b.cfg.label + it.matchId }) { c -> FibCard(b, c, onAdd, onTyped) }
+        }
+        item { Text("Az esély a szezon csapaterejéből jön, a teljes eredménymátrixon: a „mindkét csapat lő” és a „3,5 felett” együtt mozog, ezért nem szorzat. Szorzó híján írd be, amit a Tippmixen látsz.", color = Soft, fontSize = 14.sp) }
+    }
+}
+
+@Composable
+private fun FibCard(
+    b: TipEngine.FibBlock, c: com.example.tippscores.domain.FibCandidates.Candidate,
+    onAdd: (TipEngine.FibBlock, com.example.tippscores.domain.FibCandidates.Candidate, Double) -> Unit,
+    onTyped: (com.example.tippscores.domain.FibCandidates.Candidate, String, Double) -> Unit
+) {
+    var open by remember(c.matchId) { mutableStateOf(false) }
+    var typing by remember(c.matchId) { mutableStateOf(false) }
+    Card {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text("${c.kickoff}, ${c.league}", color = Soft, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("${TeamNames.display(c.home)} – ${TeamNames.display(c.away)}", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(modifier = Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Esély ${TipEngine.pct(c.prob)}", color = Ink, fontSize = 14.sp)
+                Text("Valós ${TipEngine.odd(c.fair)}", color = Ink, fontSize = 14.sp)
+                Text("Tippmix ${c.odd?.let { TipEngine.odd(it) } ?: "?"}", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                c.value?.let { Text(TipEngine.signed(it), color = if (it > 0) Green else Red, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold) }
+            }
+            c.net?.let { n ->
+                Text(
+                    if ((c.value ?: 0.0) > 0) "A szorzó ${TipEngine.odd(c.odd!!)}: egy nyerés ${if (n >= 0) "+" else "−"}${FibSeries.money(kotlin.math.abs(n))}-tal zárja a kört" else "Nincs érték, ezért nem ajánlja",
+                    modifier = Modifier.padding(top = 2.dp), color = Soft, fontSize = 13.sp
+                )
+            } ?: Text("${TipEngine.odd(c.fair)} felett éri meg. Mennyi most a Tippmixen?", modifier = Modifier.fillMaxWidth().padding(top = 6.dp).background(WarnBox).padding(8.dp), color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            if (open) {
+                Text("Miért", modifier = Modifier.padding(top = 8.dp), color = Ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                Why("Várható gólok", "${TipEngine.odd(c.lambdaHome)} – ${TipEngine.odd(c.lambdaAway)}", Ink)
+                c.parts.forEach { (p, q) -> Why(com.example.tippscores.domain.BetMarkets.describePart(p, c.home, c.away), TipEngine.pct(q), Ink) }
+                Why("Együtt, nem szorzatként", TipEngine.pct(c.prob), Green)
+                Why("Ennyi meccs adatából", "${c.sample}", Ink)
+            }
+            if (typing && b.outcome != null) TypedOdd(c.prob) { odd -> typing = false; onTyped(c, b.outcome, odd) }
+            Row(modifier = Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                val odd = c.odd
+                if (odd != null && (c.value ?: 0.0) > 0) Button("Szelvényre #${b.cfg.label}", Night, Color.White, Modifier.weight(1f)) { onAdd(b, c, odd) }
+                else if (!typing) Button("Beírom a szorzót", Night, Color.White, Modifier.weight(1f)) { typing = true }
+                Button(if (open) "Bezár" else "Miért?", Line, Ink, Modifier.weight(1f)) { open = !open }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LiveList(r: TipEngine.Result) {
+    LazyColumn(contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (r.live.isEmpty()) item {
+            Card {
+                Verdict("Most nincs élő jelzés. Akkor jön, ha egy követett meccsen (kitűzött, kedvenc vagy szelvényen lévő) a szabálytalanság, szöglet, les vagy lap tempója erősen egy „felett” tipp felé mutat, legalább 80% eséllyel.", Box1)
+            }
+        }
+        items(r.live, key = { it.matchId + it.kind.name }) { s -> LiveCard(s) }
+        item { Text("A tempó a meccs eddigi számaiból és a csapatok szokásos tempójából jön; minél később van, annál inkább a meccsé. Értesítést a Beállítások / Értesítések / Élő tempó-jelzés alatt kérhetsz.", color = Soft, fontSize = 14.sp) }
+    }
+}
+
+@Composable
+private fun LiveCard(s: com.example.tippscores.notifications.PaceSignal) {
+    var open by remember(s.matchId + s.kind.name) { mutableStateOf(false) }
+    var typing by remember(s.matchId + s.kind.name) { mutableStateOf(false) }
+    val p = s.pace
+    Card {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text("${p.minute}' · élőben", color = Soft, fontSize = 13.sp)
+            Text("${TeamNames.display(s.home)} – ${TeamNames.display(s.away)}", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(s.label, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text("Esély most ${TipEngine.pct(p.prob)}", color = Ink, fontSize = 14.sp)
+                Text("${TipEngine.odd(p.fair)} felett megéri", color = Green, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            }
+            if (open) {
+                Why("Eddig", "${p.now} · ${p.minute}'", Ink)
+                Why("Tempó", "${TipEngine.odd(p.perMinute)} / perc", Ink)
+                Why("Várható a végére", TipEngine.one(p.expectedEnd), Green)
+                Why("Hiányzik a vonalhoz", "${p.missing}", Ink)
+            }
+            if (typing) TypedOdd(p.prob) { typing = false }
+            Row(modifier = Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (!typing) Button("Beírom a szorzót", Night, Color.White, Modifier.weight(1f)) { typing = true }
+                Button(if (open) "Bezár" else "Miért?", Line, Ink, Modifier.weight(1f)) { open = !open }
+            }
+        }
     }
 }
