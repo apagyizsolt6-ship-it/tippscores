@@ -152,6 +152,7 @@ fun ColorMatchList(
     onMatch: (String) -> Unit,
     onEdit: () -> Unit,
     actions: RowActions = RowActions(),
+    extras: (Match) -> RowExtras = { RowExtras() },
     startLive: Boolean = false,
     top: @Composable () -> Unit = {}
 ) {
@@ -187,6 +188,30 @@ fun ColorMatchList(
         value = try {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 com.example.tippscores.data.local.SlipStore(context).draft().associate { it.matchId to (it.market to it.outcome) }
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+    // Saját tippek meccsenként: nyitott és lezárt szelvény (feltéve), készülő és mentett szelvény (tervezett)
+    val mine by androidx.compose.runtime.produceState(emptyMap<String, List<ColorLeg>>(), slipTick, matches) {
+        value = try {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val out = HashMap<String, MutableList<ColorLeg>>()
+                val byId = matches.associateBy { it.id }
+                fun ok(l: com.example.tippscores.data.local.SlipLeg): Boolean {
+                    val mm = byId[l.matchId]
+                    return mm == null || com.example.tippscores.domain.LegMatch.compatible(l, mm)
+                }
+                val store = com.example.tippscores.data.local.SlipStore(context)
+                store.slips().forEach { sl -> sl.legs.filter(::ok).forEach { out.getOrPut(it.matchId) { ArrayList() }.add(ColorLeg(it, true)) } }
+                store.draft().filter(::ok).forEach { out.getOrPut(it.matchId) { ArrayList() }.add(ColorLeg(it, false)) }
+                com.example.tippscores.data.local.SavedSlipStore(context).all().forEach { sv ->
+                    sv.legs.filter(::ok).forEach { out.getOrPut(it.matchId) { ArrayList() }.add(ColorLeg(it, false)) }
+                }
+                out as Map<String, List<ColorLeg>>
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -256,7 +281,7 @@ fun ColorMatchList(
                     modifier = Modifier.fillMaxWidth().padding(24.dp), color = t.soft, fontSize = 15.sp, textAlign = TextAlign.Center
                 )
             }
-            items(list, key = { it.id }) { m -> ColorTile(m, tints + odds + TypedOdds.version, onMatch, pick) }
+            items(list, key = { it.id }) { m -> ColorTile(m, tints + odds + TypedOdds.version, onMatch, pick, extras(m), mine[m.id].orEmpty()) }
         }
     }
 }
@@ -281,7 +306,7 @@ private fun DayRow(offset: Int, onDay: (Int) -> Unit) {
 
 /** Egy meccs kompakt, kerek csempéje: időkapszula a bajnokság színében, mezkarikák, szorzók vagy állás. */
 @Composable
-private fun ColorTile(m: Match, refresh: Int, onMatch: (String) -> Unit, pick: ColorPick) {
+private fun ColorTile(m: Match, refresh: Int, onMatch: (String) -> Unit, pick: ColorPick, ex: RowExtras, legs: List<ColorLeg>) {
     val t = colorTone()
     val context = LocalContext.current
     var asking by remember(m.id) { mutableStateOf<String?>(null) }
@@ -297,11 +322,12 @@ private fun ColorTile(m: Match, refresh: Int, onMatch: (String) -> Unit, pick: C
     val away = remember(m.awayTeamId, refresh) { ColorLook.away(m) }
     val shape = RoundedCornerShape(22.dp)
     val done = !m.isLive && m.homeScore != null
-    Row(
+    val tag = colorSlipTag(m, legs, done)
+    Column(
         modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 6.dp).clip(shape).background(col.copy(alpha = if (dark) 0.16f else 0.09f))
-            .border(1.dp, col.copy(alpha = if (dark) 0.35f else 0.22f), shape).clickable { onMatch(m.id) }.padding(horizontal = 10.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .border(1.dp, col.copy(alpha = if (dark) 0.35f else 0.22f), shape).clickable { onMatch(m.id) }.padding(horizontal = 10.dp, vertical = 8.dp)
     ) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             if (m.isLive) minuteOf(m) else if (done) "Vége" else m.status.trim(), modifier = Modifier.width(52.dp).clip(RoundedCornerShape(50)).background(if (m.isLive) t.bad else if (done) t.soft else col).padding(vertical = 6.dp),
             color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center, maxLines = 1
@@ -317,7 +343,10 @@ private fun ColorTile(m: Match, refresh: Int, onMatch: (String) -> Unit, pick: C
                     Text(TeamNames.display(name), color = t.ink, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            if (UiLayout.visible(UiLayout.COL_LEAGUE)) Text(m.leagueName, color = col, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // Jelölések: értékes tipp, kitűzött
+            val flags = (if (ex.marks.valueTip) "💎 " else "") + (if (ex.marks.pinned) "📌 " else "")
+            if (UiLayout.visible(UiLayout.COL_LEAGUE)) Text(flags + m.leagueName, color = col, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            else if (flags.isNotEmpty()) Text(flags.trim(), fontSize = 12.sp)
         }
         if (m.isLive || done) {
             Text(
@@ -329,15 +358,30 @@ private fun ColorTile(m: Match, refresh: Int, onMatch: (String) -> Unit, pick: C
             val typed = remember(m.id, refresh) { TypedOdds.of(context, m.id) }
             val feed = if (o == null) listOf(null, null, null) else listOf(o.home, o.draw, o.away)
             val chosen = pick.picked(m.id)
+            val move = ex.oddsMove
             // Szorzó nélkül „+”: koppintásra kézzel beírható, és a tipp a szelvényre kerül
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                // A szorzó forrása: P = TippmixPRO, T = Tippmix
+                if (o != null && o.src.isNotEmpty() && UiLayout.visible(UiLayout.COL_SRC)) {
+                    Text(o.src, color = t.accent, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+                }
                 ROW_SIDES.forEachIndexed { i, side ->
                     val hand = typed["$ROW_X12|$side"]
                     val v = hand ?: feed[i]
                     val on = chosen?.first == ROW_X12 && chosen.second == side
+                    val dir = if (hand == null && UiLayout.visible(UiLayout.COL_MOVE)) move?.at(i) ?: 0 else 0
+                    val fav = o != null && hand == null && o.favourite == i
+                    val label = androidx.compose.ui.text.buildAnnotatedString {
+                        append(v?.let { oddShort(it) } ?: "+")
+                        if (dir != 0 && v != null) {
+                            pushStyle(androidx.compose.ui.text.SpanStyle(color = if (on) t.onAccent else if (dir > 0) t.good else t.bad, fontSize = 9.sp))
+                            append(if (dir > 0) "▲" else "▼")
+                            pop()
+                        }
+                    }
                     Text(
-                        v?.let { oddShort(it) } ?: "+",
-                        modifier = Modifier.width(44.dp).clip(RoundedCornerShape(50)).background(if (on) t.accent else t.box)
+                        label,
+                        modifier = Modifier.width(if (dir != 0) 50.dp else 44.dp).clip(RoundedCornerShape(50)).background(if (on) t.accent else t.box)
                             .border(1.dp, if (v == null) t.line else Color.Transparent, RoundedCornerShape(50))
                             .clickable {
                                 when {
@@ -347,12 +391,61 @@ private fun ColorTile(m: Match, refresh: Int, onMatch: (String) -> Unit, pick: C
                                     else -> pick.add(m, side, v)
                                 }
                             }.padding(vertical = 6.dp),
-                        color = if (on) t.onAccent else if (v == null) t.soft else t.ink, fontSize = if (v == null) 16.sp else 13.sp,
+                        color = if (on) t.onAccent else if (v == null) t.soft else if (fav && UiLayout.visible(UiLayout.COL_FAV)) t.accent else t.ink, fontSize = if (v == null) 16.sp else 13.sp,
                         fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center, maxLines = 1
                     )
                 }
             }
         }
+    }
+    if (tag != null && UiLayout.visible(UiLayout.COL_SLIPTAG)) {
+        val (txt, tone) = tag
+        Text(
+            txt, modifier = Modifier.padding(start = 62.dp, top = 6.dp).clip(RoundedCornerShape(50))
+                .background(when (tone) { 1 -> t.good.copy(alpha = 0.16f); 2 -> t.bad.copy(alpha = 0.16f); else -> t.box })
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+            color = when (tone) { 1 -> t.good; 2 -> t.bad; else -> t.ink }, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis
+        )
+    }
+    }
+}
+
+/** Saját tipp a meccsen: a láb, és hogy feltett szelvényen van-e (különben tervezett). */
+internal class ColorLeg(val leg: com.example.tippscores.data.local.SlipLeg, val placed: Boolean)
+
+private fun colorLegLabel(leg: com.example.tippscores.data.local.SlipLeg): String = when {
+    leg.market.contains("1X2") -> when (leg.outcome) { "Hazai" -> "1"; "Döntetlen" -> "X"; "Vendég" -> "2"; else -> leg.outcome }
+    leg.market.contains("Mindkét") -> "G/G " + leg.outcome.lowercase(Locale.ROOT)
+    else -> leg.outcome
+}
+
+/** A csempe alatti szelvény-címke és hangulata (0 = vár, 1 = jó, 2 = rossz), mint a kártyás listán. */
+private fun colorSlipTag(m: Match, legs: List<ColorLeg>, finished: Boolean): Pair<String, Int>? {
+    if (legs.isEmpty()) return null
+    val placed = legs.filter { it.placed }
+    val shown = placed.ifEmpty { legs }.first()
+    val leg = shown.leg
+    val extra = legs.size - 1
+    val head = (if (shown.placed) "Szelvényen: " else "Tervezett: ") + colorLegLabel(leg) + " @" +
+        String.format(Locale("hu", "HU"), "%.2f", leg.odd) + if (extra > 0) " (+$extra)" else ""
+    val h = m.homeScore
+    val a = m.awayScore
+    if (h == null || a == null || !shown.placed) return head to 0
+    val st = com.example.tippscores.domain.SlipLive.state(leg.market, leg.outcome, h, a, finished)
+    return when {
+        finished -> when (st) {
+            com.example.tippscores.domain.LegLive.WON, com.example.tippscores.domain.LegLive.WINNING -> "$head · nyert" to 1
+            com.example.tippscores.domain.LegLive.LOST, com.example.tippscores.domain.LegLive.LOSING -> "$head · bukott" to 2
+            else -> head to 0
+        }
+        m.isLive -> when (st) {
+            com.example.tippscores.domain.LegLive.WINNING -> "$head · nyerésre áll" to 1
+            com.example.tippscores.domain.LegLive.WON -> "$head · bejött" to 1
+            com.example.tippscores.domain.LegLive.LOSING -> "$head · bukásra áll" to 2
+            com.example.tippscores.domain.LegLive.LOST -> "$head · elbukott" to 2
+            null -> "$head · még nem teljesült" to 0
+        }
+        else -> head to 0
     }
 }
 
