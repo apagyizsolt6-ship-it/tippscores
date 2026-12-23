@@ -46,7 +46,7 @@ fun CardHomeStyleSection() {
     Text("🏠 Főképernyő stílusa", fontWeight = FontWeight.Bold, fontSize = 13.sp)
     Spacer(Modifier.height(4.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(CardHomeSettings.STYLE_NEW to "Új", CardHomeSettings.STYLE_CARD to "Kártyás", CardHomeSettings.STYLE_CLASSIC to "Klasszikus").forEach { (v, label) ->
+        listOf(CardHomeSettings.STYLE_COLOR to "Színes", CardHomeSettings.STYLE_NEW to "Új", CardHomeSettings.STYLE_CARD to "Kártyás", CardHomeSettings.STYLE_CLASSIC to "Klasszikus").forEach { (v, label) ->
             val on = style == v
             Surface(
                 modifier = Modifier.weight(1f).clickable { CardHomeSettings.updateStyle(context, v) },

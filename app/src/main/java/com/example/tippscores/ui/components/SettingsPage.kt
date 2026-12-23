@@ -396,13 +396,14 @@ private fun settingsBook(
 
     b.at(SettingTopic.LOOK, "Az app külseje")
     b.add("Stílus", "új kártyás klasszikus főképernyő kinézet") {
-        val styles = listOf(CardHomeSettings.STYLE_NEW, CardHomeSettings.STYLE_CARD, CardHomeSettings.STYLE_CLASSIC)
+        val styles = listOf(CardHomeSettings.STYLE_COLOR, CardHomeSettings.STYLE_NEW, CardHomeSettings.STYLE_CARD, CardHomeSettings.STYLE_CLASSIC)
         SettingChoiceRow(
             "Stílus", when (CardHomeSettings.style) {
+                CardHomeSettings.STYLE_COLOR -> "Kerek, színes csempék, időrendi lista, Több menü"
                 CardHomeSettings.STYLE_NEW -> "Ma oldal csapatszínekkel, Meccsek bajnokságonként, új alsó sáv"
                 CardHomeSettings.STYLE_CARD -> "Egy folyamatos lista fülekkel, választható színekkel"
                 else -> "Az eredeti lista bajnokságonként"
-            }, listOf("Új", "Kártyás", "Klasszikus"), styles.indexOf(CardHomeSettings.style)
+            }, listOf("Színes", "Új", "Kártyás", "Klasszikus"), styles.indexOf(CardHomeSettings.style)
         ) { CardHomeSettings.updateStyle(context, styles[it]) }
     }
     b.add("Betűméret", "kicsi normál nagy") {
