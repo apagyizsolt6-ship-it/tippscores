@@ -39,8 +39,10 @@ import kotlinx.coroutines.withContext
  * [matches]: a mai meccsek, ha már megjöttek; ebből lesz a „meccs ma” sor.
  */
 @Composable
-fun StartupSplash(matches: List<Match>, onFinished: () -> Unit) {
+fun StartupSplash(matches: List<Match>, style: Int? = null, onFinished: () -> Unit) {
     val context = LocalContext.current
+    // Melyik animáció: a megadott (kipróbálás), különben a beállítás szerint
+    val scene = remember { style ?: com.example.tippscores.data.local.SplashChoice.pick(context) }
     var opening by remember { mutableStateOf(false) }
     var over by remember { mutableStateOf(false) }
     val finish = {
@@ -49,7 +51,7 @@ fun StartupSplash(matches: List<Match>, onFinished: () -> Unit) {
             onFinished()
         }
     }
-    val view = remember { SplashView(context, onOpening = { opening = true }, onOver = { finish() }) }
+    val view = remember { SplashView(context, scene, onOpening = { opening = true }, onOver = { finish() }) }
 
     LaunchedEffect(matches) {
         view.today = withContext(Dispatchers.IO) {
@@ -65,12 +67,12 @@ fun StartupSplash(matches: List<Match>, onFinished: () -> Unit) {
     }
     BackHandler(enabled = !over) { view.skip() }
 
-    Box(modifier = Modifier.fillMaxSize().background(if (opening) Color.Transparent else Color(0xFF06140F))) {
+    Box(modifier = Modifier.fillMaxSize().background(if (opening) Color.Transparent else if (scene == 0) Color(0xFF06140F) else Color(0xFF10122B))) {
         AndroidView(factory = { view }, modifier = Modifier.fillMaxSize())
     }
 }
 
-private class SplashView(context: Context, private val onOpening: () -> Unit, private val onOver: () -> Unit) : SurfaceView(context), SurfaceHolder.Callback {
+private class SplashView(context: Context, private val scene: Int, private val onOpening: () -> Unit, private val onOver: () -> Unit) : SurfaceView(context), SurfaceHolder.Callback {
     private val main = Handler(Looper.getMainLooper())
 
     @Volatile
@@ -128,7 +130,7 @@ private class SplashView(context: Context, private val onOpening: () -> Unit, pr
 
     private fun play() {
         try {
-            var renderer = SplashRenderer(w.toFloat(), h.toFloat())
+            var renderer = SplashScenes.painter(scene, w.toFloat(), h.toFloat())
             var rw = w
             var rh = h
             var t = 0f
@@ -140,7 +142,7 @@ private class SplashView(context: Context, private val onOpening: () -> Unit, pr
                 // Egy hosszabb kimaradás után sem ugrik a kép
                 val step = ((now - last) / 1_000_000f).coerceAtMost(50f)
                 last = now
-                if (!asked && (skipped || t >= SplashPlan.OPEN)) {
+                if (!asked && (skipped || t >= renderer.openAt)) {
                     asked = true
                     main.post {
                         onOpening()
@@ -149,11 +151,11 @@ private class SplashView(context: Context, private val onOpening: () -> Unit, pr
                     }
                 }
                 t += step
-                if (asked && clear) open += step / (if (skipped) SplashPlan.SKIP_MS else SplashPlan.OPEN_MS)
+                if (asked && clear) open += step / (if (skipped) SplashPlan.SKIP_MS else renderer.openMs)
                 if (rw != w || rh != h) {
                     rw = w
                     rh = h
-                    renderer = SplashRenderer(rw.toFloat(), rh.toFloat())
+                    renderer = SplashScenes.painter(scene, rw.toFloat(), rh.toFloat())
                 }
                 renderer.today = today
                 show(renderer, t, open)
@@ -166,7 +168,7 @@ private class SplashView(context: Context, private val onOpening: () -> Unit, pr
         main.post(onOver)
     }
 
-    private fun show(renderer: SplashRenderer, t: Float, open: Float) {
+    private fun show(renderer: SplashPainter, t: Float, open: Float) {
         val canvas: Canvas? = if (Build.VERSION.SDK_INT >= 26) holder.lockHardwareCanvas() else holder.lockCanvas()
         if (canvas != null) {
             try {

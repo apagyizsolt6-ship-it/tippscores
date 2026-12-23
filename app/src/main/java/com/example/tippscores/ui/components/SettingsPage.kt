@@ -362,9 +362,15 @@ private fun settingsBook(
     }
 
     var names by remember { mutableStateOf(false) }
+    var splashPick by remember { mutableStateOf(false) }
     var server by remember { mutableStateOf(false) }
     var update by remember { mutableStateOf(false) }
     if (names) TeamNameEditorDialog(onDismiss = { names = false })
+    if (splashPick) SplashPickerDialog(onDismiss = { splashPick = false }) { id ->
+        // Kipróbálás: a beállítások bezárulnak, és lejátszódik az animáció
+        splashPick = false
+        com.example.tippscores.data.local.SplashChoice.tryOut(id)
+    }
     if (server) ServerSettingsDialog(onDismiss = { server = false })
     if (update) UpdateDialog(onDismiss = { update = false })
 
@@ -437,7 +443,8 @@ private fun settingsBook(
     b.link("Csapatnevek átírása", "Bármelyik csapat nevét átírhatod", words = "név") { names = true }
 
     b.at(SettingTopic.LOOK, "Indulás")
-    b.switch("Indító animáció", "15 másodperces nyitókép, koppintásra átugorható", { prefs.startupAnimation }, words = "splash") { prefs.startupAnimation = it }
+    b.switch("Indító animáció", "Nyitókép induláskor, koppintásra átugorható", { prefs.startupAnimation }, words = "splash") { prefs.startupAnimation = it }
+    b.link("Melyik animáció", "30 közül: egy kiválasztott, vagy véletlenszerűen", value = splashChoiceLabel(), words = "splash indító animáció véletlen stadion csempék") { splashPick = true }
 
     b.at(SettingTopic.CARD, "")
     b.add("Kártyás nézet", "sportos téma szín árnyalat telítettség világosság üveghatás áttetszőség háttér kép lebegő sáv") { CardHomeStyleSection() }

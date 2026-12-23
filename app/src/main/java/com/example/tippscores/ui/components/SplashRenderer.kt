@@ -23,7 +23,10 @@ import kotlin.math.sqrt
  * Az indító animáció képei: reflektorok, lövés, gól, ferde sávok, a TippScores felirat, majd a kettényíló kép.
  * 390 × 844-es rajzlapra készül, ezt nagyítja a kijelzőre. Képkockánként nem foglal memóriát: az ecsetek, az utak és az árnyalatok egyszer készülnek el.
  */
-internal class SplashRenderer(width: Float, height: Float) {
+internal class SplashRenderer(width: Float, height: Float) : SplashPainter {
+    override val openAt: Float = SplashPlan.OPEN
+    override val openMs: Float = SplashPlan.OPEN_MS
+
     private val zoom = min(width / W, height / H)
     private val left = -(width / zoom - W) / 2f
     private val right = W - left
@@ -57,7 +60,7 @@ internal class SplashRenderer(width: Float, height: Float) {
 
     /** A mai nap sora; a felirat előtt bármikor megérkezhet. */
     @Volatile
-    var today: SplashPlan.Today? = null
+    override var today: SplashPlan.Today? = null
 
     // A felirat méretei a telefon betűtípusával; a SCORES sora is kiférjen
     private val tippSize = fit("TIPP", 200f, 92f)
@@ -78,7 +81,7 @@ internal class SplashRenderer(width: Float, height: Float) {
     private fun fit(s: String, room: Float, size: Float): Float = min(size, size * room / width(s, size))
 
     /** [t]: az animáció ideje ezredmásodpercben; [open]: 0 amíg zárt a kép, 1 amikor teljesen kettényílt. A vászon legyen üres. */
-    fun draw(c: Canvas, t: Float, open: Float) {
+    override fun draw(c: Canvas, t: Float, open: Float) {
         c.save()
         c.scale(zoom, zoom)
         c.translate(-left, -top)
