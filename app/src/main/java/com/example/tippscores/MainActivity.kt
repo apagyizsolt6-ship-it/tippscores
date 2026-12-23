@@ -1125,6 +1125,7 @@ class MainActivity : ComponentActivity() {
                     com.example.tippscores.ui.components.MatchShowScreen(this@MainActivity)
                     com.example.tippscores.ui.components.GoalBlastScreen()
                     // Lebegő mini-meccs és a gyors tippek lapja, minden más fölött
+                    com.example.tippscores.ui.components.TipEngineRequest.known = matches
                     com.example.tippscores.ui.components.LiveBubble(matches, hidden = selectedOffset != 0)
                     com.example.tippscores.ui.components.QuickPickHost()
                     com.example.tippscores.ui.components.TipEngineHost()
