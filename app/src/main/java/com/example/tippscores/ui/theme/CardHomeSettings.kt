@@ -38,6 +38,9 @@ object CardHomeSettings {
 
     /** Új: saját Ma és Meccsek oldal, ferde fülek, éjzöld fejléc. */
     const val STYLE_NEW = 2
+
+    /** Színes: kerek, színes csempék, időrendi meccslista, Több menü. */
+    const val STYLE_COLOR = 3
     const val CUSTOM_INDEX = 12
     const val AUTO_INDEX = 13
 
@@ -156,6 +159,9 @@ object CardHomeSettings {
 
     /** Az új stílus a kártyás oldalaira épül, de a színei kötöttek: a sportos téma, a színválasztó és az üveghatás rá nem hat. */
     val isNew: Boolean get() = style == STYLE_NEW
+
+    /** A színes kinézet. */
+    val isColor: Boolean get() = style == STYLE_COLOR
 
     /** Az aktuális színkészlet (a sötét téma szerint); a számolt változat gyorsítótárban van. */
     val palette: CardPalette get() = paletteFor(dark)
@@ -280,6 +286,11 @@ object CardHomeSettings {
         if (loaded) return
         val p = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         style = p.getInt("style", STYLE_CARD)
+        // Egyszer, a színes kinézet megjelenésekor átváltunk rá (a Beállításokban visszaváltható)
+        if (!p.getBoolean("color_once", false)) {
+            style = STYLE_COLOR
+            p.edit().putInt("style", STYLE_COLOR).putBoolean("color_once", true).apply()
+        }
         sport = p.getInt("sport", SPORT_OFF)
         colorIndex = p.getInt("color", 0)
         customHue = p.getFloat("hue", 262f)
