@@ -178,6 +178,20 @@ object UiLayout {
     const val COL_LEAGUE = "col_league"
     const val COL_KIT = "col_kit"
     const val COL_FORYOU = "col_foryou"
+    // Színes kinézet: meccsoldal és csapatoldal
+    const val CD_HEAD = "cd_head"
+    const val CD_TEAMCOLORS = "cd_teamcolors"
+    const val CD_KITS = "cd_kits"
+    const val CD_LEAGUE = "cd_league"
+    const val CD_FAV = "cd_fav"
+    const val CD_EDIT = "cd_edit"
+    const val CD_TABS = "cd_tabs"
+    const val CT_HEAD = "ct_head"
+    const val CT_TEAMCOLOR = "ct_teamcolor"
+    const val CT_KIT = "ct_kit"
+    const val CT_LEAGUE = "ct_league"
+    const val CT_EDIT = "ct_edit"
+    const val CT_TABS = "ct_tabs"
     const val DASH_FAB = "dash_fab"
 
     private fun card(prefix: String, vararg titles: String) =
@@ -223,6 +237,23 @@ object UiLayout {
             UiItem(COL_KIT, "Mezkarikák a csapatnevek előtt"),
             UiItem(COL_LEAGUE, "Bajnokság neve a csempén"),
             UiItem(COL_ODDS, "Szorzók a csempén")
+        )),
+        UiGroup("🌈 Színes meccsoldal", listOf(
+            UiItem(CD_HEAD, "Színes fejléc (kikapcsolva a régi)"),
+            UiItem(CD_TEAMCOLORS, "Fejléc a két csapat színében"),
+            UiItem(CD_KITS, "Nagy mezkarikák"),
+            UiItem(CD_LEAGUE, "Bajnokság-kapszula"),
+            UiItem(CD_FAV, "☆ Kedvenc gomb"),
+            UiItem(CD_EDIT, "✎ Elrendezés gomb"),
+            UiItem(CD_TABS, "Kerek fülek (kikapcsolva a ferdék)")
+        )),
+        UiGroup("🌈 Színes csapatoldal", listOf(
+            UiItem(CT_HEAD, "Színes fejléc (kikapcsolva a régi)"),
+            UiItem(CT_TEAMCOLOR, "Fejléc a csapat színében"),
+            UiItem(CT_KIT, "Nagy mezkarika"),
+            UiItem(CT_LEAGUE, "Ország és bajnokság"),
+            UiItem(CT_EDIT, "✎ Elrendezés gomb"),
+            UiItem(CT_TABS, "Kerek fülek")
         )),
         UiGroup("⚽ Meccslista – meccssor", listOf(
             UiItem(ROW_FORECAST, "Meccssor: várható szöglet / lap")
@@ -321,6 +352,8 @@ object UiLayout {
         title.startsWith("🔢 Fibonacci") -> "FIB"
         title.startsWith("📈 Statisztika") -> "STATS,DASH"
         title.startsWith("🃏") -> "CARD"
+        title.startsWith("🌈 Színes meccsoldal") -> "CDETAIL"
+        title.startsWith("🌈 Színes csapatoldal") -> "CTEAM"
         title.startsWith("🌈") -> "COLOR"
         title.startsWith("🔻") -> "NAV,COLOR"
         else -> ""
