@@ -29,7 +29,7 @@ internal fun GroupChips(names: List<String>, selected: String?, onSelect: (Strin
         items(names) { n ->
             val on = n == selected
             Text(
-                n, modifier = Modifier.clip(Skewed(8.dp)).background(if (on) tone.pick else tone.line).clickable { onSelect(n) }.padding(horizontal = 18.dp, vertical = 11.dp),
+                n, modifier = Modifier.clip(if (com.example.tippscores.ui.theme.CardHomeSettings.isColor) androidx.compose.foundation.shape.RoundedCornerShape(50) else Skewed(8.dp)).background(if (on) tone.pick else tone.line).clickable { onSelect(n) }.padding(horizontal = 18.dp, vertical = 11.dp),
                 color = if (on) tone.onPick else tone.ink, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1
             )
         }

@@ -28,10 +28,13 @@ import com.example.tippscores.domain.MatchIntro
 import com.example.tippscores.ui.theme.LocalAppColors
 
 /** A Szorzók, a Felvezető, a Meccs és az Egyenleg oldal közös, semleges színei. */
-internal class PageTone(val dark: Boolean, val page: Color, val box: Color, val ink: Color, val soft: Color, val line: Color, val mute: Color) {
+internal class PageTone(
+    val dark: Boolean, val page: Color, val box: Color, val ink: Color, val soft: Color, val line: Color, val mute: Color,
+    pickColor: Color? = null, onPickColor: Color? = null
+) {
     /** A kiválasztott fül és a felirata. */
-    val pick = if (dark) Color.White else NIGHT
-    val onPick = if (dark) NIGHT else Color.White
+    val pick = pickColor ?: if (dark) Color.White else NIGHT
+    val onPick = onPickColor ?: if (dark) NIGHT else Color.White
 
     companion object {
         val NIGHT = Color(0xFF0B2119)
@@ -41,7 +44,19 @@ internal class PageTone(val dark: Boolean, val page: Color, val box: Color, val 
         private val DARK = PageTone(true, Color(0xFF06140F), Color(0xFF12301F), Color.White, Color(0xFFB4C7BC), Color(0xFF1B3F31), Color(0xFF6F8A7D))
 
         @Composable
-        fun now(): PageTone = if (LocalAppColors.current.isDark) DARK else LIGHT
+        fun now(): PageTone {
+            val dark = LocalAppColors.current.isDark
+            if (!com.example.tippscores.ui.theme.CardHomeSettings.colorPages) return if (dark) DARK else LIGHT
+            return if (dark) COLOR_DARK else COLOR_LIGHT
+        }
+
+        // A színes kinézet tónusai: a kiválasztott elem lila
+        private val COLOR_LIGHT = com.example.tippscores.ui.theme.ColorLook.LIGHT.let {
+            PageTone(false, it.bg, it.box, it.ink, it.soft, it.line, Color(0xFF9AA0B8), it.accent, it.onAccent)
+        }
+        private val COLOR_DARK = com.example.tippscores.ui.theme.ColorLook.DARK.let {
+            PageTone(true, it.bg, it.box, it.ink, it.soft, it.line, Color(0xFF6E7499), it.accent, it.onAccent)
+        }
     }
 }
 
@@ -67,12 +82,15 @@ internal fun PageTitle(text: String, note: String, tone: PageTone, first: Boolea
 /** Ferde fülek egyenlő szélességben. */
 @Composable
 internal fun SlantTabs(names: List<String>, selected: Int, tone: PageTone, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
-    Row(modifier = modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+    // Színes kinézetben kerek kapszulák (kikapcsolható: ferde fülek)
+    val round = com.example.tippscores.ui.theme.CardHomeSettings.isColor &&
+        com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.CS_PILLS)
+    Row(modifier = modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (round) 5.dp else 2.dp)) {
         names.forEachIndexed { i, n ->
             val on = i == selected
             Text(
                 n,
-                modifier = Modifier.weight(0.6f + n.length * 0.07f).clip(Skewed(9.dp)).background(if (on) tone.pick else tone.line).clickable { onSelect(i) }
+                modifier = Modifier.weight(0.6f + n.length * 0.07f).clip(if (round) RoundedCornerShape(50) else Skewed(9.dp)).background(if (on) tone.pick else tone.line).clickable { onSelect(i) }
                     .padding(horizontal = 5.dp, vertical = 12.dp),
                 color = if (on) tone.onPick else tone.ink, fontSize = if (names.size > 4) 13.sp else 15.sp, fontWeight = FontWeight.ExtraBold,
                 textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis
