@@ -1219,6 +1219,7 @@ fun MatchListScreen(
                 com.example.tippscores.ui.components.ColorMatchList(
                     matches = matches, offset = selectedOffset, loading = isLoading, error = errorMessage,
                     onDay = onDateSelected, onMatch = onMatchClick, onEdit = { showTabEdit = true },
+                    actions = rowActions,
                     startLive = selectedTab == BottomTab.LIVE
                 ) {
                     if (selectedOffset == 0 && com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.COL_FORYOU)) {

@@ -82,6 +82,10 @@ fun TeamProfileScreen(
     var error by remember(teamId, teamName, leagueIdHint) { mutableStateOf<String?>(null) }
     var selectedTab by remember { mutableIntStateOf(0) }
     var squadSortMode by remember { mutableIntStateOf(0) }
+    // Színes kinézet: a csapat színében fejléc és kerek fülek; a ✎ ezek elemeit kapcsolja
+    val colorLook = com.example.tippscores.ui.theme.CardHomeSettings.isColor
+    var showColorEdit by remember { mutableStateOf(false) }
+    if (showColorEdit) com.example.tippscores.ui.components.TabEditDialog(tab = "CTEAM", onDismiss = { showColorEdit = false })
 
     var leagueStats by remember(teamId, teamName, leagueIdHint) { mutableStateOf<LeagueStats?>(null) }
     val leagueId = profile?.leagueRecords?.firstOrNull()?.leagueId?.takeIf { it.isNotBlank() } ?: leagueIdHint
@@ -131,6 +135,16 @@ fun TeamProfileScreen(
     Scaffold(
         containerColor = colors.screenBackground,
         topBar = {
+            if (colorLook && com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.CT_HEAD)) {
+                com.example.tippscores.ui.components.ColorTeamHead(
+                    teamId = profile?.id ?: teamId,
+                    name = profile?.name ?: teamName,
+                    country = profile?.country,
+                    league = profile?.league,
+                    onBack = onBack,
+                    onEdit = { showColorEdit = true }
+                )
+            } else
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -216,7 +230,9 @@ fun TeamProfileScreen(
             } else {
                 val p = profile
                 if (p != null) {
-                    item {
+                    if (colorLook && com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.CT_TABS)) item {
+                        com.example.tippscores.ui.components.ColorTabs(listOf("Áttekintés", "Statisztikák", "Keret és igazolások"), selectedTab) { selectedTab = it }
+                    } else item {
                         Surface(
                             shape = RoundedCornerShape(14.dp),
                             color = colors.cardBackground,

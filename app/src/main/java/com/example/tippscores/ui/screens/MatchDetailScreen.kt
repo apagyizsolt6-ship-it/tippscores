@@ -326,6 +326,10 @@ fun MatchDetailScreen(
     var selectedPlayerTeam by remember { mutableStateOf("") }
 
     var showDetailColor by remember { mutableStateOf(false) }
+    // Színes kinézet: saját fejléc és kerek fülek, a ✎ ezek elemeit kapcsolja
+    val colorLook = com.example.tippscores.ui.theme.CardHomeSettings.isColor
+    var showColorEdit by remember { mutableStateOf(false) }
+    if (showColorEdit) com.example.tippscores.ui.components.TabEditDialog(tab = "CDETAIL", onDismiss = { showColorEdit = false })
     if (showDetailColor) {
         com.example.tippscores.ui.components.TabColorDialog(
             tabKey = "DETAIL",
@@ -365,7 +369,16 @@ fun MatchDetailScreen(
             }
         },
         topBar = {
-            if (cardStyle) {
+            if (colorLook && match != null && com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.CD_HEAD)) {
+                com.example.tippscores.ui.components.ColorMatchHead(
+                    match = match,
+                    finished = TipStore.isFinishedStatus(match.status),
+                    onBack = onBack,
+                    onToggleFavorite = onToggleFavorite,
+                    onEdit = { showColorEdit = true },
+                    onTeam = onTeamClick
+                )
+            } else if (cardStyle) {
                 com.example.tippscores.ui.components.CardDetailHeader(
                     match = match,
                     finished = match != null && TipStore.isFinishedStatus(match.status),
@@ -544,7 +557,11 @@ fun MatchDetailScreen(
                 val parent = if (selectedTab in UNDER_NOW) DetailTabRequest.NOW else if (under) DetailTabRequest.INTRO else selectedTab
                 val tone = com.example.tippscores.ui.components.PageTone.now()
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    com.example.tippscores.ui.components.SlantTabs(order.map { TAB_NAMES[it] }, order.indexOf(parent), tone) { selectedTab = order[it] }
+                    if (colorLook && com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.CD_TABS)) {
+                        com.example.tippscores.ui.components.ColorTabs(order.map { TAB_NAMES[it] }, order.indexOf(parent)) { selectedTab = order[it] }
+                    } else {
+                        com.example.tippscores.ui.components.SlantTabs(order.map { TAB_NAMES[it] }, order.indexOf(parent), tone) { selectedTab = order[it] }
+                    }
                     if (under) com.example.tippscores.ui.components.PageBack(TAB_NAMES[selectedTab], TAB_NAMES[parent]) { selectedTab = parent }
                 }
             } else {
