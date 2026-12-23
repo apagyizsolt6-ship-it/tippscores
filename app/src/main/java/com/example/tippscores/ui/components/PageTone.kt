@@ -79,6 +79,21 @@ internal fun PageTitle(text: String, note: String, tone: PageTone, first: Boolea
     }
 }
 
+/** Színes kinézetben (és ha a ✎-ben be van kapcsolva) a fejlécek lila–rózsaszín átmenetet kapnak az éjzöld helyett. */
+internal val colorHeads: Boolean
+    get() = com.example.tippscores.ui.theme.CardHomeSettings.isColor &&
+        com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.CS_HEADS)
+
+/** Fejléc-háttér: színesben átmenet, különben éjzöld. */
+internal fun Modifier.headBackground(): Modifier =
+    if (colorHeads) background(androidx.compose.ui.graphics.Brush.linearGradient(com.example.tippscores.ui.theme.ColorLook.HEAD)) else background(PageTone.NIGHT)
+
+/** A fejléc kiemelt szövege (Kész, Mégse): színesben fehér, különben arany. */
+internal val headLink: Color get() = if (colorHeads) Color.White else PageTone.GOLD
+
+/** Halvány szöveg a fejlécen. */
+internal val headSoft: Color get() = if (colorHeads) Color.White.copy(alpha = 0.85f) else PageTone.PALE
+
 /** Ferde fülek egyenlő szélességben. */
 @Composable
 internal fun SlantTabs(names: List<String>, selected: Int, tone: PageTone, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {

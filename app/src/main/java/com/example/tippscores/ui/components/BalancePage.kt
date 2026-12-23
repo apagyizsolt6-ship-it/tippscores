@@ -26,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -83,7 +84,13 @@ internal fun BalancePage(version: Int) {
             val days = remember(all, index, last) { Balance.days(all, year, month, last) }
             val total = days.lastOrNull()?.total ?: 0.0
 
-            Column(modifier = Modifier.fillMaxWidth().background(PageTone.NIGHT).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp)) {
+            // Színes kinézetben lekerekített, átmenetes kártya
+            val roundHero = colorHeads
+            Column(
+                modifier = Modifier.fillMaxWidth()
+                    .then(if (roundHero) Modifier.padding(start = 12.dp, end = 12.dp, top = 4.dp).clip(RoundedCornerShape(24.dp)) else Modifier)
+                    .headBackground().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp)
+            ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(MONTHS[month] + if (year == today.get(Calendar.YEAR)) "" else " $year", modifier = Modifier.weight(1f), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
                     Step("‹", "Előző hónap", index > first) { index-- }
@@ -91,21 +98,21 @@ internal fun BalancePage(version: Int) {
                 }
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(
-                        plus(total), modifier = Modifier.weight(1f), color = if (total < -0.5) Color(0xFFFF9AA2) else PageTone.GOLD, fontSize = 38.sp, lineHeight = 44.sp,
+                        plus(total), modifier = Modifier.weight(1f), color = if (total < -0.5) Color(0xFFFFD0D6) else if (roundHero) Color(0xFFB9FFD9) else PageTone.GOLD, fontSize = 38.sp, lineHeight = 44.sp,
                         fontWeight = FontWeight.Black, maxLines = 1
                     )
                     Text(
-                        "${closed.size} lezárt szelvény\n${closed.count { it.status == SlipStatus.WON }} nyert", modifier = Modifier.padding(bottom = 5.dp), color = PageTone.PALE,
+                        "${closed.size} lezárt szelvény\n${closed.count { it.status == SlipStatus.WON }} nyert", modifier = Modifier.padding(bottom = 5.dp), color = headSoft,
                         fontSize = 13.sp, lineHeight = 18.sp, textAlign = TextAlign.End
                     )
                 }
                 if (closed.isEmpty()) {
-                    Text("Ebben a hónapban még nincs lezárt szelvény.", modifier = Modifier.padding(vertical = 14.dp), color = PageTone.PALE, fontSize = 15.sp)
+                    Text("Ebben a hónapban még nincs lezárt szelvény.", modifier = Modifier.padding(vertical = 14.dp), color = headSoft, fontSize = 15.sp)
                 } else {
                     DayChart(days, index == nowIndex)
                     Row(modifier = Modifier.padding(top = 3.dp)) {
-                        Text("1.", modifier = Modifier.weight(1f), color = PageTone.PALE, fontSize = 12.sp)
-                        Text(if (index == nowIndex) "ma" else "$last.", color = PageTone.PALE, fontSize = 12.sp)
+                        Text("1.", modifier = Modifier.weight(1f), color = headSoft, fontSize = 12.sp)
+                        Text(if (index == nowIndex) "ma" else "$last.", color = headSoft, fontSize = 12.sp)
                     }
                     remember(all, index) { Balance.lucky(closed) }?.let { l ->
                         Text(
@@ -154,7 +161,7 @@ internal fun BalancePage(version: Int) {
 private fun Step(sign: String, what: String, enabled: Boolean, onClick: () -> Unit) {
     Text(
         sign, modifier = Modifier.clickable(enabled = enabled, onClick = onClick).padding(horizontal = 16.dp, vertical = 6.dp).semantics { contentDescription = what },
-        color = if (enabled) Color.White else Color(0xFF4A6157), fontSize = 26.sp, fontWeight = FontWeight.Bold
+        color = if (enabled) Color.White else Color.White.copy(alpha = 0.3f), fontSize = 26.sp, fontWeight = FontWeight.Bold
     )
 }
 

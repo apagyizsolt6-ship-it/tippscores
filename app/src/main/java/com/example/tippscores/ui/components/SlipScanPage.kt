@@ -161,7 +161,7 @@ internal fun SlipScanPage(uris: List<Uri>, text: String?, start: String?, onClos
     }
 
     val tone = PageTone.now()
-    Column(modifier = Modifier.fillMaxSize().background(PageTone.NIGHT).statusBarsPadding().background(tone.page).navigationBarsPadding()) {
+    Column(modifier = Modifier.fillMaxSize().headBackground().statusBarsPadding().background(tone.page).navigationBarsPadding()) {
         when (val s = stage) {
             is ScanStage.Pick -> PickView(null, auto, tone, onClose, onAuto = { auto = null }, onLive = { check = it; stage = ScanStage.Camera }) { begin(ScanInput.Pictures(it)) }
             is ScanStage.Failed -> PickView(s.text, null, tone, onClose, onAuto = {}, onLive = { check = it; stage = ScanStage.Camera }) { begin(ScanInput.Pictures(it)) }
@@ -185,12 +185,12 @@ internal fun SlipScanPage(uris: List<Uri>, text: String?, start: String?, onClos
 
 @Composable
 internal fun ScanHeader(title: String, note: String, onClose: () -> Unit) {
-    Row(modifier = Modifier.fillMaxWidth().background(PageTone.NIGHT).padding(start = 16.dp, end = 6.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier = Modifier.fillMaxWidth().headBackground().padding(start = 16.dp, end = 6.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(modifier = Modifier.weight(1f)) {
             Text(title, color = Color.White, fontSize = 22.sp, lineHeight = 26.sp, fontWeight = FontWeight.ExtraBold)
-            Text(note, color = PageTone.PALE, fontSize = 14.sp, lineHeight = 18.sp)
+            Text(note, color = headSoft, fontSize = 14.sp, lineHeight = 18.sp)
         }
-        Text("Mégse", modifier = Modifier.clickable(onClick = onClose).padding(horizontal = 12.dp, vertical = 14.dp), color = PageTone.GOLD, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        Text("Mégse", modifier = Modifier.clickable(onClick = onClose).padding(horizontal = 12.dp, vertical = 14.dp), color = headLink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
     }
 }
 

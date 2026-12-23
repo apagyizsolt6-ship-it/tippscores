@@ -212,7 +212,7 @@ fun SettingsPage(
 
 @Composable
 private fun Head(title: String, strip: Color?, onBack: () -> Unit, onClose: () -> Unit) {
-    Column(modifier = Modifier.background(PageTone.NIGHT)) {
+    Column(modifier = Modifier.headBackground()) {
         Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(48.dp).clickable(onClick = onBack).semantics { contentDescription = "Vissza" }, contentAlignment = Alignment.Center) {
                 Text("‹", color = Color.White, fontSize = 32.sp)
@@ -223,10 +223,10 @@ private fun Head(title: String, strip: Color?, onBack: () -> Unit, onClose: () -
             )
             Text(
                 "Kész", modifier = Modifier.clickable(onClick = onClose).padding(horizontal = 12.dp, vertical = 14.dp),
-                color = PageTone.GOLD, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold
+                color = headLink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold
             )
         }
-        Box(Modifier.fillMaxWidth().height(5.dp).background(strip ?: PageTone.GOLD))
+        if (strip != null || !colorHeads) Box(Modifier.fillMaxWidth().height(5.dp).background(strip ?: PageTone.GOLD))
     }
 }
 
