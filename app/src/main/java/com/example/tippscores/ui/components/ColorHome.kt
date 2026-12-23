@@ -126,10 +126,14 @@ internal fun isUpcoming(m: Match): Boolean =
 private fun kick(m: Match, offset: Int = 0): Long = KickoffClock.get(m.id) ?: run {
     val p = m.status.trim().split(":").mapNotNull { it.take(2).toIntOrNull() }
     if (p.size < 2) Long.MAX_VALUE
-    else Calendar.getInstance().apply {
-        add(Calendar.DAY_OF_YEAR, offset)
-        set(Calendar.HOUR_OF_DAY, p[0]); set(Calendar.MINUTE, p[1]); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-    }.timeInMillis
+    else {
+        val at = Calendar.getInstance().apply {
+            add(Calendar.DAY_OF_YEAR, offset)
+            set(Calendar.HOUR_OF_DAY, p[0]); set(Calendar.MINUTE, p[1]); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        // A mai listán egy éjfél utáni kezdés (pl. 00:30) a holnapi napra esik: 12 óránál régebbi időpontot holnapra teszünk
+        if (offset == 0 && at < System.currentTimeMillis() - 12 * 3_600_000L) at + 24 * 3_600_000L else at
+    }
 }
 
 private fun minuteOf(m: Match): String = m.status.trim().let { s -> if (s.firstOrNull()?.isDigit() == true && !s.contains(':')) s.removeSuffix("'") + "'" else s }
@@ -171,8 +175,11 @@ fun ColorMatchList(
         }
     }
     val minute = now / 60_000L
+    // Elmúlt napokon nincs hátralévő meccs: ott az eredmények látszanak
+    val past = offset < 0
     val upcoming = remember(matches, q, offset, minute) {
-        matches.filter { isUpcoming(it) && hit(it) && kick(it, offset) > now }.sortedWith(compareBy<Match> { kick(it, offset) }.thenBy { it.leagueName })
+        if (past) matches.filter { !it.isLive && it.homeScore != null && hit(it) }.sortedWith(compareBy<Match> { kick(it, offset) }.thenBy { it.leagueName })
+        else matches.filter { isUpcoming(it) && hit(it) && kick(it, offset) > now }.sortedWith(compareBy<Match> { kick(it, offset) }.thenBy { it.leagueName })
     }
     // A készülő szelvény tippjei: a kiválasztott szorzó kiemelve látszik
     var slipTick by remember { mutableIntStateOf(0) }
@@ -233,7 +240,7 @@ fun ColorMatchList(
             )
         }
         val showTabs = UiLayout.visible(UiLayout.COL_TABS)
-        if (showTabs) ColorPills(listOf("Hátralévő" to upcoming.size, "Élő" to live.size), tab, liveDot = if (live.isNotEmpty()) 1 else -1) { tab = it }
+        if (showTabs) ColorPills(listOf((if (past) "Eredmények" else "Hátralévő") to upcoming.size, "Élő" to live.size), tab, liveDot = if (live.isNotEmpty()) 1 else -1) { tab = it }
         val list = if (tab == 1 && showTabs) live else upcoming
         LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp, top = if (showTabs) 0.dp else 10.dp)) {
             item { top() }
@@ -243,6 +250,7 @@ fun ColorMatchList(
                         loading -> "Betöltés…"
                         error != null -> error
                         tab == 1 -> "Most nincs élő meccs."
+                        past -> "Erre a napra nincs lezárt meccs."
                         else -> "Erre a napra nincs több hátralévő meccs."
                     },
                     modifier = Modifier.fillMaxWidth().padding(24.dp), color = t.soft, fontSize = 15.sp, textAlign = TextAlign.Center
@@ -288,13 +296,14 @@ private fun ColorTile(m: Match, refresh: Int, onMatch: (String) -> Unit, pick: C
     val home = remember(m.homeTeamId, refresh) { ColorLook.home(m) }
     val away = remember(m.awayTeamId, refresh) { ColorLook.away(m) }
     val shape = RoundedCornerShape(22.dp)
+    val done = !m.isLive && m.homeScore != null
     Row(
         modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 6.dp).clip(shape).background(col.copy(alpha = if (dark) 0.16f else 0.09f))
             .border(1.dp, col.copy(alpha = if (dark) 0.35f else 0.22f), shape).clickable { onMatch(m.id) }.padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            if (m.isLive) minuteOf(m) else m.status.trim(), modifier = Modifier.width(52.dp).clip(RoundedCornerShape(50)).background(if (m.isLive) t.bad else col).padding(vertical = 6.dp),
+            if (m.isLive) minuteOf(m) else if (done) "Vége" else m.status.trim(), modifier = Modifier.width(52.dp).clip(RoundedCornerShape(50)).background(if (m.isLive) t.bad else if (done) t.soft else col).padding(vertical = 6.dp),
             color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center, maxLines = 1
         )
         Spacer(Modifier.width(10.dp))
@@ -310,7 +319,7 @@ private fun ColorTile(m: Match, refresh: Int, onMatch: (String) -> Unit, pick: C
             }
             if (UiLayout.visible(UiLayout.COL_LEAGUE)) Text(m.leagueName, color = col, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (m.isLive) {
+        if (m.isLive || done) {
             Text(
                 "${m.homeScore ?: 0} – ${m.awayScore ?: 0}", modifier = Modifier.clip(RoundedCornerShape(50)).background(t.ink).padding(horizontal = 12.dp, vertical = 4.dp),
                 color = t.bg, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold
