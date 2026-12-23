@@ -179,6 +179,9 @@ object UiLayout {
     const val COL_KIT = "col_kit"
     const val COL_FORYOU = "col_foryou"
     // Színes kinézet: meccsoldal és csapatoldal
+    const val CS_THEME = "cs_theme"
+    const val CS_PILLS = "cs_pills"
+    const val CS_ACCENT = "cs_accent"
     const val CD_HEAD = "cd_head"
     const val CD_TEAMCOLORS = "cd_teamcolors"
     const val CD_KITS = "cd_kits"
@@ -237,6 +240,11 @@ object UiLayout {
             UiItem(COL_KIT, "Mezkarikák a csapatnevek előtt"),
             UiItem(COL_LEAGUE, "Bajnokság neve a csempén"),
             UiItem(COL_ODDS, "Szorzók a csempén")
+        )),
+        UiGroup("🌈 Színes oldalak (Szelvény, Tippek, Fibonacci…)", listOf(
+            UiItem(CS_THEME, "Színes háttér és kártyák"),
+            UiItem(CS_ACCENT, "Lila kiemelőszín (gombok, jelölők)"),
+            UiItem(CS_PILLS, "Kerek fülek a ferdék helyett")
         )),
         UiGroup("🌈 Színes meccsoldal", listOf(
             UiItem(CD_HEAD, "Színes fejléc (kikapcsolva a régi)"),
@@ -352,6 +360,7 @@ object UiLayout {
         title.startsWith("🔢 Fibonacci") -> "FIB"
         title.startsWith("📈 Statisztika") -> "STATS,DASH"
         title.startsWith("🃏") -> "CARD"
+        title.startsWith("🌈 Színes oldalak") -> "COLOR,SLIP,FIB,TIPS,DASH,STATS,NAV"
         title.startsWith("🌈 Színes meccsoldal") -> "CDETAIL"
         title.startsWith("🌈 Színes csapatoldal") -> "CTEAM"
         title.startsWith("🌈") -> "COLOR"
