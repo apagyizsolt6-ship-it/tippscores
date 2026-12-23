@@ -219,6 +219,10 @@ fun MatchListScreen(
     val colorStyle = CardHomeSettings.isColor
     val colorHome = colorStyle && (selectedTab == BottomTab.ALL || selectedTab == BottomTab.LIVE)
     var colorMore by remember { mutableStateOf(false) }
+    // Indító animáció kipróbálása: a beállítások bezárulnak, hogy látszódjon
+    LaunchedEffect(com.example.tippscores.data.local.SplashChoice.preview) {
+        if (com.example.tippscores.data.local.SplashChoice.preview >= 0) showSettingsDialog = false
+    }
     androidx.activity.compose.BackHandler(enabled = colorStyle && colorMore) { colorMore = false }
     val cardHome = CardHomeSettings.isCard && !newStyle && !colorStyle && selectedTab == BottomTab.ALL
     var showTabColor by remember { mutableStateOf(false) }
