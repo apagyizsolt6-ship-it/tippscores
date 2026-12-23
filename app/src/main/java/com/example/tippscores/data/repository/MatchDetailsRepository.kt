@@ -95,6 +95,8 @@ class MatchDetailsRepository(
             awayTeamId = awayTeamId
         )
 
+        com.example.tippscores.domain.RefereeCache.put(matchId, parsed.referee)
+
         // Egymás elleni + forma: ugyanaz a StatPal head-to-head hívás adja (egyszer kérjük le).
         val h2h = async {
             cached("h2hbundle:$homeTeamId:$awayTeamId", SLOW_TTL_MS) {
@@ -119,7 +121,8 @@ class MatchDetailsRepository(
             highlight = null,
             prediction = prediction.await(),
             weather = weather.await(),
-            injuries = parsed.injuries
+            injuries = parsed.injuries,
+            referee = parsed.referee
         )
     }
 
@@ -327,6 +330,7 @@ class MatchDetailsRepository(
     /** A kezdőcsapat-figyelőnek: a két csapat összeállítása egyetlen lekéréssel (gyorsítótár nélkül); null, ha nincs adat. */
     suspend fun fetchLineupPair(matchId: String, homeTeam: String, awayTeam: String): Pair<MatchLineup, MatchLineup>? {
         val json = fetchLineups(matchId) ?: return null
+        com.example.tippscores.domain.RefereeCache.put(matchId, RefereeName.find(json))
         return MatchDetailsParser.parseLineup(json, homeTeam, true) to MatchDetailsParser.parseLineup(json, awayTeam, false)
     }
 
@@ -749,7 +753,8 @@ class MatchDetailsRepository(
                     playedOn = dayKey(date),
                     htHome = firstHalfGoals(o, "home"),
                     htAway = firstHalfGoals(o, "away"),
-                    facts = facts
+                    facts = facts,
+                    referee = RefereeName.find(o)
                 )
             }
             val sample = when {
@@ -1192,7 +1197,8 @@ private object MatchDetailsParser {
         events = parseEvents(eventsJson, homeTeam, awayTeam, homeTeamId, awayTeamId),
         homeLineup = parseLineup(rostersJson, homeTeam, true),
         awayLineup = parseLineup(rostersJson, awayTeam, false),
-        injuries = parseSidelined(rostersJson, homeTeam, awayTeam)
+        injuries = parseSidelined(rostersJson, homeTeam, awayTeam),
+        referee = RefereeName.find(statisticsJson) ?: RefereeName.find(eventsJson) ?: RefereeName.find(rostersJson)
     )
 
     /**
@@ -1713,4 +1719,36 @@ private object MatchDetailsParser {
     private fun minuteSortKey(value: String): Int = Regex("\\d{1,3}").find(value)?.value?.toIntOrNull() ?: 999
     private fun normalize(value: String): String = value.lowercase().replace("á","a").replace("é","e").replace("í","i").replace("ó","o").replace("ö","o").replace("ő","o").replace("ú","u").replace("ü","u").replace("ű","u").replace("_","").replace("-","").replace(" ","")
     private fun valueString(value: JsonElement?): String? = if (value?.isJsonPrimitive == true) value.asString else null
+}
+/**
+ * A játékvezető neve egy StatPal válaszból. A mező helye és alakja változó („referee” szövegként vagy objektumként, név
+ * mezővel, a meccs vagy a „matchinfo” alatt), ezért néhány szint mélyen keresi.
+ */
+internal object RefereeName {
+    fun find(root: com.google.gson.JsonElement?, depth: Int = 0): String? {
+        if (root == null || root.isJsonNull || depth > 4) return null
+        if (root.isJsonArray) {
+            for (e in root.asJsonArray) find(e, depth + 1)?.let { return it }
+            return null
+        }
+        if (!root.isJsonObject) return null
+        val o = root.asJsonObject
+        for ((k, v) in o.entrySet()) {
+            if (!k.equals("referee", true) && !k.equals("referees", true)) continue
+            val name = when {
+                v.isJsonPrimitive -> v.asString
+                v.isJsonObject -> v.asJsonObject.let { r -> listOf("name", "full_name", "fullname").firstNotNullOfOrNull { f -> r.get(f)?.takeIf { it.isJsonPrimitive }?.asString } }
+                v.isJsonArray -> v.asJsonArray.firstOrNull()?.let { e ->
+                    if (e.isJsonPrimitive) e.asString else if (e.isJsonObject) e.asJsonObject.get("name")?.takeIf { it.isJsonPrimitive }?.asString else null
+                }
+                else -> null
+            }?.trim()
+            if (!name.isNullOrBlank() && name.any { it.isLetter() } && name.length <= 60) return name
+        }
+        for ((k, v) in o.entrySet()) {
+            if (k.equals("lineups", true) || k.equals("lineup", true) || k.equals("playerstats", true)) continue
+            if (v.isJsonObject || v.isJsonArray) find(v, depth + 1)?.let { return it }
+        }
+        return null
+    }
 }

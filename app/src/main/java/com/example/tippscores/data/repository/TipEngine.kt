@@ -40,10 +40,64 @@ object TipEngine {
         val bankroll: Double,
         val matches: Map<String, Match>,
         /** Igaz, ha az érték-tippek keresése még nem futott (akkor csak darabszám és fogadáskészítő van). */
-        val noScan: Boolean
+        val noScan: Boolean,
+        /** A Fibonacci-sorozatok mai jelöltjei. */
+        val fib: List<FibBlock> = emptyList(),
+        /** Élő tempó-jelzések a követett meccseken. */
+        val live: List<com.example.tippscores.notifications.PaceSignal> = emptyList()
     ) {
         val combo: DailyPicks.Combo? get() = DailyPicks.combo(day.picks)
         val top: DailyPicks.Combo? get() = DailyPicks.top(day.picks)
+    }
+
+    /** Egy Fibonacci-sorozat a jelöltjeivel. */
+    class FibBlock(
+        val cfg: com.example.tippscores.domain.FibConfig, val level: Int, val cumLoss: Double, val stake: Long,
+        val outcome: String?, val candidates: List<com.example.tippscores.domain.FibCandidates.Candidate>
+    )
+
+    /** A sorozatok jelöltjei a mai (még el nem kezdődött) meccsekből, a szezon csapaterejével. */
+    fun fibBlocks(context: Context, matches: List<Match>): List<FibBlock> {
+        val app = context.applicationContext
+        val cfgs = try { com.example.tippscores.data.local.FibStore(app).all() } catch (_: Exception) { emptyList() }
+        if (cfgs.isEmpty()) return emptyList()
+        val slips = try { SlipStore(app).slips() } catch (_: Exception) { emptyList() }
+        val typed = ManualOddsStore(app)
+        val rated = matches.mapNotNull { m -> ValueScanService.ratings(app, m)?.let { m to it } }
+        return cfgs.map { cfg ->
+            val st = com.example.tippscores.domain.FibSeries.replay(slips, cfg)
+            val adv = com.example.tippscores.domain.FibSeries.advice(st, cfg, null)
+            val outcome = com.example.tippscores.domain.FibSeries.marketOutcome(cfg.market)
+            val inputs = if (outcome == null) emptyList() else rated.map { (m, r) ->
+                com.example.tippscores.domain.FibCandidates.Input(m.id, m.homeTeam, m.awayTeam, m.leagueName, kick(m), r.home, r.away, r.sample,
+                    typed.of(m.id)[oddKey(BetMarkets.BUILDER, outcome)])
+            }
+            FibBlock(cfg, st.level, st.cumLoss, adv.stake.toLong(), outcome, com.example.tippscores.domain.FibCandidates.find(cfg, adv.stake.toLong(), st.cumLoss, inputs))
+        }
+    }
+
+    /** Egy Fibonacci-jelölt a készülő szelvényre, és a sorozat aktív lesz (a tét és a címke a szelvénynél magától jön). */
+    fun addFib(context: Context, m: Match, b: FibBlock, c: com.example.tippscores.domain.FibCandidates.Candidate, odd: Double): Boolean {
+        val outcome = b.outcome ?: return false
+        val ok = SlipStore(context).addToDraft(
+            SlipLeg(
+                matchId = m.id, homeTeam = m.homeTeam, awayTeam = m.awayTeam, leagueName = m.leagueName, market = BetMarkets.BUILDER, outcome = outcome, odd = odd,
+                modelProb = c.prob, marketProb = (1.0 / odd).coerceIn(0.001, 0.999)
+            )
+        )
+        if (ok) com.example.tippscores.data.local.FibStore(context).setActive(b.cfg.label)
+        return ok
+    }
+
+    /** Az élő tempó-jelzések: a háttérből jöttek, és a most élő, követett meccsek (ha van friss élő számuk). */
+    fun liveSignals(context: Context, all: List<Match>): List<com.example.tippscores.notifications.PaceSignal> {
+        val live = all.filter { it.isLive }
+        for (m in live) {
+            val minute = com.example.tippscores.domain.CountTracks.minuteOf(m.status) ?: continue
+            if (com.example.tippscores.domain.LiveCountsCache.get(m.id) == null) continue
+            try { com.example.tippscores.notifications.LivePaceAlerts.signals(context, m.id, m.leagueId, m.homeTeam, m.awayTeam, minute) } catch (_: Exception) { }
+        }
+        return com.example.tippscores.notifications.LivePaceStore.recent()
     }
 
     /** A lezárt jóslatok a laborhoz: a motor és a piac esélye a végeredmény, gólszám és mindkét csapat lő piacon. */
@@ -123,7 +177,10 @@ object TipEngine {
             val idx = TeamStatPriors.get(m.leagueId) ?: continue
             val own = typed.of(m.id)
             for (kind in listOf(MoreMarkets.Kind.FOUL, MoreMarkets.Kind.OFFSIDE, MoreMarkets.Kind.CORNER, MoreMarkets.Kind.CARD)) {
-                val e = idx.expect(kind, m.homeTeam, m.awayTeam, m.homeTeamId, m.awayTeamId) ?: continue
+                val raw = idx.expect(kind, m.homeTeam, m.awayTeam, m.homeTeamId, m.awayTeamId) ?: continue
+                // Játékvezető-faktor (ha ismert a bíró): szabálytalanság és lap
+                val ref = com.example.tippscores.domain.RefereeCache.get(m.id)?.let { com.example.tippscores.domain.RefereeFactor.of(it, idx.league.records) }
+                val e = com.example.tippscores.domain.RefereeFactor.adjust(raw, kind, ref)
                 if (e.sample < 4) continue
                 val disp = CountEngine.dispersion(kind, CountEngine.totals(kind, idx.league.records))
                 val lines = CountEngine.lines(e.total).map { CountEngine.line(kind, e, it, true, disp) }
@@ -139,6 +196,10 @@ object TipEngine {
                     "Az esély ${line(l.line)} felett" to pct(l.prob)
                 )
                 val cons = ArrayList<Pair<String, String>>()
+                if (ref != null && (kind == MoreMarkets.Kind.FOUL || kind == MoreMarkets.Kind.CARD)) {
+                    val f = if (kind == MoreMarkets.Kind.FOUL) ref.foulFactor else ref.cardFactor
+                    if (f > 1.01) pros.add("Játékvezető: ${ref.name}" to "×${odd(f)}") else if (f < 0.99) cons.add("Játékvezető: ${ref.name}" to "×${odd(f)}")
+                }
                 if (l.dispersion > 1.4) cons += "Nagy a szórás ezen a piacon" to "óvatosabb"
                 if (e.sample < 8) cons += "Kevés meccs adata" to "${e.sample} meccs"
                 labLine(groups, g, pros, cons); edgeLine(edge, g, pros, cons)
@@ -177,7 +238,9 @@ object TipEngine {
             if (b.configured) BankrollStore.current(b.effectiveInitial, SlipStore(app).slips()) else 0.0
         } catch (_: Exception) { 0.0 }
         val day = DailyPicks.rank(cands, ::trust, edge, bank, matches.size)
-        return Result(day, groups, ModelLab.byLeague(rows, "Gólszám"), ModelLab.calibration(rows), edge, PlayerEdge.byBand(legs), bank, byId, tips == null)
+        val fib = try { fibBlocks(app, matches) } catch (_: Exception) { emptyList() }
+        val live = try { liveSignals(app, all) } catch (_: Exception) { emptyList() }
+        return Result(day, groups, ModelLab.byLeague(rows, "Gólszám"), ModelLab.calibration(rows), edge, PlayerEdge.byBand(legs), bank, all.associateBy { it.id }, tips == null, fib, live)
     }
 
     /** Egy tipp a készülő szelvényre, a motor esélyével (a labor ebből tanul). */
