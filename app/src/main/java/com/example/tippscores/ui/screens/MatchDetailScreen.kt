@@ -849,6 +849,13 @@ fun MatchDetailScreen(
                             }
                         }
 
+                        // Kezdőcsapat-korrekció és játékvezető (ha van megerősített kezdő, illetve bírónév)
+                        val extraMatch = match
+                        val extraDetails = details
+                        if (extraMatch != null && extraDetails != null) {
+                            if (hasStarters) item { com.example.tippscores.ui.components.LineupImpactCard(extraMatch, extraDetails, pitchStats) }
+                            if (extraDetails.referee != null) item { com.example.tippscores.ui.components.RefereeCard(extraMatch, extraDetails) }
+                        }
                         if (details?.hasLineups != true) {
                             item {
                                 EmptyDetailsCard("A kezdőcsapat és a cserepad ehhez a mérkőzéshez jelenleg nem érhető el.")
