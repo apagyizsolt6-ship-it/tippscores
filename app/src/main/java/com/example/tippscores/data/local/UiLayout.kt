@@ -178,6 +178,10 @@ object UiLayout {
     const val COL_LEAGUE = "col_league"
     const val COL_KIT = "col_kit"
     const val COL_FORYOU = "col_foryou"
+    const val COL_SLIPTAG = "col_sliptag"
+    const val COL_MOVE = "col_move"
+    const val COL_SRC = "col_src"
+    const val COL_FAV = "col_fav"
     // Színes kinézet: meccsoldal és csapatoldal
     const val CS_THEME = "cs_theme"
     const val CS_PILLS = "cs_pills"
@@ -240,7 +244,11 @@ object UiLayout {
             UiItem(COL_FORYOU, "„Ma neked” sáv a lista tetején"),
             UiItem(COL_KIT, "Mezkarikák a csapatnevek előtt"),
             UiItem(COL_LEAGUE, "Bajnokság neve a csempén"),
-            UiItem(COL_ODDS, "Szorzók a csempén")
+            UiItem(COL_ODDS, "Szorzók a csempén"),
+            UiItem(COL_SLIPTAG, "„Szelvényen: …” címke a saját tippjeidnél"),
+            UiItem(COL_MOVE, "Szorzómozgás nyilai (▲ ▼)"),
+            UiItem(COL_SRC, "Szorzó forrása (P = TippmixPRO, T = Tippmix)"),
+            UiItem(COL_FAV, "Az esélyes szorzója kiemelve")
         )),
         UiGroup("🌈 Színes oldalak (Szelvény, Tippek, Fibonacci…)", listOf(
             UiItem(CS_THEME, "Színes háttér és kártyák"),
