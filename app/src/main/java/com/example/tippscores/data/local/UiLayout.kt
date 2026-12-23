@@ -182,6 +182,7 @@ object UiLayout {
     const val CS_THEME = "cs_theme"
     const val CS_PILLS = "cs_pills"
     const val CS_ACCENT = "cs_accent"
+    const val CS_HEADS = "cs_heads"
     const val CD_HEAD = "cd_head"
     const val CD_TEAMCOLORS = "cd_teamcolors"
     const val CD_KITS = "cd_kits"
@@ -244,7 +245,8 @@ object UiLayout {
         UiGroup("🌈 Színes oldalak (Szelvény, Tippek, Fibonacci…)", listOf(
             UiItem(CS_THEME, "Színes háttér és kártyák"),
             UiItem(CS_ACCENT, "Lila kiemelőszín (gombok, jelölők)"),
-            UiItem(CS_PILLS, "Kerek fülek a ferdék helyett")
+            UiItem(CS_PILLS, "Kerek fülek a ferdék helyett"),
+            UiItem(CS_HEADS, "Színes fejléc: Egyenleg, Beállítások, Beolvasás")
         )),
         UiGroup("🌈 Színes meccsoldal", listOf(
             UiItem(CD_HEAD, "Színes fejléc (kikapcsolva a régi)"),
