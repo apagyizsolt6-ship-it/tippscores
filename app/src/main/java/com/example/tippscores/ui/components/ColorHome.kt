@@ -122,9 +122,14 @@ internal fun KitDot(color: Color, size: Int = 12) {
 internal fun isUpcoming(m: Match): Boolean =
     !m.isLive && m.homeScore == null && !TipStore.isFinishedStatus(m.status) && m.status != "Elhalasztva" && m.status != "Törölve" && m.status.contains(':')
 
-private fun kick(m: Match): Long = KickoffClock.get(m.id) ?: run {
+/** A kezdés időpontja (ezredmásodperc): a pontos letöltött kezdés, különben a nap + az „óó:pp” a listából. */
+private fun kick(m: Match, offset: Int = 0): Long = KickoffClock.get(m.id) ?: run {
     val p = m.status.trim().split(":").mapNotNull { it.take(2).toIntOrNull() }
-    if (p.size >= 2) (p[0] * 60 + p[1]).toLong() * 60_000L else Long.MAX_VALUE
+    if (p.size < 2) Long.MAX_VALUE
+    else Calendar.getInstance().apply {
+        add(Calendar.DAY_OF_YEAR, offset)
+        set(Calendar.HOUR_OF_DAY, p[0]); set(Calendar.MINUTE, p[1]); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+    }.timeInMillis
 }
 
 private fun minuteOf(m: Match): String = m.status.trim().let { s -> if (s.firstOrNull()?.isDigit() == true && !s.contains(':')) s.removeSuffix("'") + "'" else s }
@@ -142,6 +147,7 @@ fun ColorMatchList(
     onDay: (Int) -> Unit,
     onMatch: (String) -> Unit,
     onEdit: () -> Unit,
+    actions: RowActions = RowActions(),
     startLive: Boolean = false,
     top: @Composable () -> Unit = {}
 ) {
@@ -156,7 +162,37 @@ fun ColorMatchList(
     val q = query.trim().lowercase()
     fun hit(m: Match) = q.isEmpty() || m.homeTeam.lowercase().contains(q) || m.awayTeam.lowercase().contains(q) || m.leagueName.lowercase().contains(q) ||
         TeamNames.display(m.homeTeam).lowercase().contains(q) || TeamNames.display(m.awayTeam).lowercase().contains(q)
-    val upcoming = remember(matches, q) { matches.filter { isUpcoming(it) && hit(it) }.sortedWith(compareBy<Match> { kick(it) }.thenBy { it.leagueName }) }
+    // Percenként újranézzük az órát: ami már elkezdődött (és nem élő), az eltűnik a Hátralévőből
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(30_000L)
+            now = System.currentTimeMillis()
+        }
+    }
+    val minute = now / 60_000L
+    val upcoming = remember(matches, q, offset, minute) {
+        matches.filter { isUpcoming(it) && hit(it) && kick(it, offset) > now }.sortedWith(compareBy<Match> { kick(it, offset) }.thenBy { it.leagueName })
+    }
+    // A készülő szelvény tippjei: a kiválasztott szorzó kiemelve látszik
+    var slipTick by remember { mutableIntStateOf(0) }
+    val draft by androidx.compose.runtime.produceState(emptyMap<String, Pair<String, String>>(), slipTick, matches) {
+        value = try {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                com.example.tippscores.data.local.SlipStore(context).draft().associate { it.matchId to (it.market to it.outcome) }
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+    val pick = ColorPick(
+        picked = { draft[it] },
+        add = { m, o, v -> actions.onAddLeg(m, o, v); slipTick++ },
+        addManual = { m, o, v -> actions.onAddManualLeg(m, ROW_X12, o, v); slipTick++ },
+        drop = { m -> com.example.tippscores.data.local.SlipStore(context).removeFromDraft(m.id); slipTick++ }
+    )
     val live = remember(matches, q) { matches.filter { it.isLive && hit(it) } }
     // A mezszínek a címerekből jönnek: egyszer betöltjük őket
     LaunchedEffect(matches.size) {
@@ -212,7 +248,7 @@ fun ColorMatchList(
                     modifier = Modifier.fillMaxWidth().padding(24.dp), color = t.soft, fontSize = 15.sp, textAlign = TextAlign.Center
                 )
             }
-            items(list, key = { it.id }) { m -> ColorTile(m, tints + odds, onMatch) }
+            items(list, key = { it.id }) { m -> ColorTile(m, tints + odds + TypedOdds.version, onMatch, pick) }
         }
     }
 }
@@ -237,8 +273,16 @@ private fun DayRow(offset: Int, onDay: (Int) -> Unit) {
 
 /** Egy meccs kompakt, kerek csempéje: időkapszula a bajnokság színében, mezkarikák, szorzók vagy állás. */
 @Composable
-private fun ColorTile(m: Match, refresh: Int, onMatch: (String) -> Unit) {
+private fun ColorTile(m: Match, refresh: Int, onMatch: (String) -> Unit, pick: ColorPick) {
     val t = colorTone()
+    val context = LocalContext.current
+    var asking by remember(m.id) { mutableStateOf<String?>(null) }
+    asking?.let { o ->
+        TypeOddDialog(m, ROW_X12, o, when (o) { "Hazai" -> TeamNames.display(m.homeTeam) + " nyer"; "Vendég" -> TeamNames.display(m.awayTeam) + " nyer"; else -> "Döntetlen" }, onDismiss = { asking = null }) {
+            pick.addManual(m, o, it)
+            asking = null
+        }
+    }
     val dark = LocalAppColors.current.isDark
     val col = ColorLook.league(m.leagueName)
     val home = remember(m.homeTeamId, refresh) { ColorLook.home(m) }
@@ -273,17 +317,43 @@ private fun ColorTile(m: Match, refresh: Int, onMatch: (String) -> Unit) {
             )
         } else if (UiLayout.visible(UiLayout.COL_ODDS)) {
             val o = remember(m.id, refresh) { ListOddsService.get(m.id) }
-            if (o != null) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                listOf(o.home, o.draw, o.away).forEach { v ->
+            val typed = remember(m.id, refresh) { TypedOdds.of(context, m.id) }
+            val feed = if (o == null) listOf(null, null, null) else listOf(o.home, o.draw, o.away)
+            val chosen = pick.picked(m.id)
+            // Szorzó nélkül „+”: koppintásra kézzel beírható, és a tipp a szelvényre kerül
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                ROW_SIDES.forEachIndexed { i, side ->
+                    val hand = typed["$ROW_X12|$side"]
+                    val v = hand ?: feed[i]
+                    val on = chosen?.first == ROW_X12 && chosen.second == side
                     Text(
-                        String.format(Locale.US, "%.2f", v).replace('.', ','), modifier = Modifier.width(44.dp).clip(RoundedCornerShape(50)).background(t.box).padding(vertical = 6.dp),
-                        color = t.ink, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center
+                        v?.let { oddShort(it) } ?: "+",
+                        modifier = Modifier.width(44.dp).clip(RoundedCornerShape(50)).background(if (on) t.accent else t.box)
+                            .border(1.dp, if (v == null) t.line else Color.Transparent, RoundedCornerShape(50))
+                            .clickable {
+                                when {
+                                    on -> pick.drop(m)
+                                    v == null -> asking = side
+                                    hand != null -> pick.addManual(m, side, hand)
+                                    else -> pick.add(m, side, v)
+                                }
+                            }.padding(vertical = 6.dp),
+                        color = if (on) t.onAccent else if (v == null) t.soft else t.ink, fontSize = if (v == null) 16.sp else 13.sp,
+                        fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center, maxLines = 1
                     )
                 }
             }
         }
     }
 }
+
+/** A csempék szorzóinak műveletei: a szelvényen lévő tipp, hozzáadás listás vagy kézi szorzóval, levétel. */
+internal class ColorPick(
+    val picked: (String) -> Pair<String, String>?,
+    val add: (Match, String, Double) -> Unit,
+    val addManual: (Match, String, Double) -> Unit,
+    val drop: (Match) -> Unit
+)
 
 /** Az alsó sáv egy eleme a színes kinézetben. */
 internal class ColorNavItem(val icon: String, val label: String, val on: Boolean, val badge: Int, val go: () -> Unit)
