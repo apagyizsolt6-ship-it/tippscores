@@ -163,10 +163,14 @@ object CardHomeSettings {
     /** A színes kinézet. */
     val isColor: Boolean get() = style == STYLE_COLOR
 
+    /** A színes kinézet saját háttere és kártyái a többi oldalon is (kikapcsolható a ✎ Elrendezésben). */
+    val colorPages: Boolean get() = isColor && com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.CS_THEME)
+
     /** Az aktuális színkészlet (a sötét téma szerint); a számolt változat gyorsítótárban van. */
     val palette: CardPalette get() = paletteFor(dark)
 
     fun paletteFor(isDark: Boolean): CardPalette {
+        if (colorPages) return if (isDark) COLOR_DARK else COLOR_LIGHT
         if (isNew) return if (isDark) STUDIO_DARK else STUDIO_LIGHT
         val key = (if (colorIndex in PALETTES.indices) colorIndex
         else if (colorIndex == AUTO_INDEX) 2000 + autoHue.toInt()
@@ -216,6 +220,9 @@ object CardHomeSettings {
     private val SCORE_LIGHT = CardPalette("Eredményjelző", c(0xFF0A0A0F), c(0xFF24242F), c(0xFF3F6212), c(0xFFF0F0F2), c(0xFFF4F4F5), c(0xFFD4FF00), c(0xFF0A0A0F), Color.White, c(0xFF0A0A0F), c(0xFF71717A))
     private val SCORE_DARK = CardPalette("Eredményjelző", c(0xFF111118), c(0xFF24242F), c(0xFFD4FF00), c(0xFF24242F), c(0xFF0A0A0F), c(0xFFD4FF00), c(0xFF0A0A0F), c(0xFF17171F), c(0xFFF4F4F5), c(0xFF8B8B99))
 
+    // A színes kinézet készlete: lila fejléc, világosszürke-lila oldal, fehér kártyák (sötétben éjkék)
+    private val COLOR_LIGHT = CardPalette("Színes", c(0xFF5B3DF5), c(0xFF8B7BFF), c(0xFFFF5C8A), c(0xFFECEEF7), c(0xFFF4F5FB), c(0xFF5B3DF5), Color.White, Color.White, c(0xFF141B34), c(0xFF5F6782))
+    private val COLOR_DARK = CardPalette("Színes", c(0xFF2B2470), c(0xFF5B3DF5), c(0xFFFF7AA2), c(0xFF252950), c(0xFF10122B), c(0xFF8B7BFF), c(0xFF10122B), c(0xFF1A1D3D), c(0xFFF1F2FA), c(0xFF9AA0C3))
     private val STUDIO_LIGHT = CardPalette("Stúdió", c(0xFF0B2119), c(0xFF1B5A40), c(0xFF8A4B00), c(0xFFE4EDE8), c(0xFFEDF3F0), c(0xFFFFB020), c(0xFF0B1A14), Color.White, c(0xFF0B1A14), c(0xFF4A6157))
     private val STUDIO_DARK = CardPalette("Stúdió", c(0xFF0B2119), c(0xFF1B5A40), c(0xFFFFB020), c(0xFF1B3F31), c(0xFF06140F), c(0xFFFFB020), c(0xFF0B1A14), c(0xFF0F2A20), Color.White, c(0xFFB4C7BC))
 

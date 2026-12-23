@@ -137,6 +137,9 @@ object ThemeSettings {
             val t = activeTabColor
             if (t != null) return t
         }
+        if (CardHomeSettings.colorPages && com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.CS_ACCENT)) {
+            return ColorLook.tone(CardHomeSettings.dark).accent
+        }
         if (CardHomeSettings.sportOn) return CardHomeSettings.sportAccent()
         return ACCENTS.getOrElse(accentIndex) { ACCENTS[0] }.second
     }

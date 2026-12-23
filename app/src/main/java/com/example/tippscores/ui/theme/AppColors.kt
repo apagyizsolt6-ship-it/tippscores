@@ -5,6 +5,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 
 /**
  * A háttér-/szövegszínek, amik sötét módban megváltoznak. A státusz-
@@ -74,7 +75,7 @@ fun TippScoresTheme(
         if (darkMode) DarkAppColors else LightAppColors
 
     // Kártyás stílusban a kiválasztott szín az egész appot (alsó sáv, Szelvény, Tippek, Statisztika…) átszínezi
-    val colors = if (CardHomeSettings.isCard) {
+    val cardColors = if (CardHomeSettings.isCard) {
         val p = CardHomeSettings.paletteFor(darkMode)
         base.copy(
             screenBackground = p.page,
@@ -85,6 +86,14 @@ fun TippScoresTheme(
             divider = if (darkMode) p.mid.copy(alpha = 0.5f) else base.divider
         )
     } else base
+    // A színes kinézetben a szövegek és a vonalak is a színes készletből jönnek
+    val colors = if (CardHomeSettings.colorPages) {
+        val t = ColorLook.tone(darkMode)
+        cardColors.copy(
+            primaryText = t.ink, secondaryText = t.soft, divider = t.line,
+            cardBackgroundLive = t.bad.copy(alpha = if (darkMode) 0.16f else 0.07f).compositeOver(t.box)
+        )
+    } else cardColors
 
     CompositionLocalProvider(
         LocalAppColors provides colors
