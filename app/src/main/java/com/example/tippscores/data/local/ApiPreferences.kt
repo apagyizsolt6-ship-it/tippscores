@@ -337,6 +337,16 @@ class ApiPreferences(context: Context) {
         set(value) = prefs.edit().putBoolean("goal_show_minute", value).apply()
 
     /** Értesítés visszavont (VAR) gólról. */
+    /** Értesítés, ha a kezdőcsapat miatt egy nyitott tipp esélye legalább 3%-ot változik. */
+    var lineupImpactNotify: Boolean
+        get() = prefs.getBoolean("lineup_impact_notify", true)
+        set(value) = prefs.edit().putBoolean("lineup_impact_notify", value).apply()
+
+    /** Élő tempó-jelzés a követett meccseken (szabálytalanság, szöglet, les, lap). */
+    var livePaceNotify: Boolean
+        get() = prefs.getBoolean("live_pace_notify", true)
+        set(value) = prefs.edit().putBoolean("live_pace_notify", value).apply()
+
     /** Szöglet-/lapszám mérföldkövek a nyitott szelvényeken (bejött / elbukott / már csak 1 kell). */
     var notifyCountMilestones: Boolean
         get() = prefs.getBoolean("notify_count_milestones", true)
