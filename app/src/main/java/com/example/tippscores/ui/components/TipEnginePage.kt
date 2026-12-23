@@ -69,17 +69,19 @@ object TipEngineRequest {
     }
 }
 
-private val Ink = Color(0xFF0B1A14)
-private val Soft = Color(0xFF4A6157)
-private val Night = Color(0xFF0B2119)
+// Színes kinézetben a lila készlet, különben az éjzöld
+private val Ink: Color get() = if (colorHeads) Color(0xFF141B34) else Color(0xFF0B1A14)
+private val Soft: Color get() = if (colorHeads) Color(0xFF5F6782) else Color(0xFF4A6157)
+private val Night: Color get() = if (colorHeads) Color(0xFF5B3DF5) else Color(0xFF0B2119)
+private val HeadSub: Color get() = if (colorHeads) Color.White.copy(alpha = 0.85f) else Color(0xFFB4C7BC)
 private val Gold = Color(0xFFFFB020)
 private val Green = Color(0xFF1E9A63)
 private val Red = Color(0xFFB8242C)
-private val Line = Color(0xFFD8E4DE)
-private val Page = Color(0xFFEDF3F0)
+private val Line: Color get() = if (colorHeads) Color(0xFFE3E6F0) else Color(0xFFD8E4DE)
+private val Page: Color get() = if (colorHeads) Color(0xFFF4F5FB) else Color(0xFFEDF3F0)
 private val GoodBox = Color(0xFFD5EFE1)
 private val WarnBox = Color(0xFFFFEBC4)
-private val Box1 = Color(0xFFEEF3F0)
+private val Box1: Color get() = if (colorHeads) Color(0xFFECEEF7) else Color(0xFFEEF3F0)
 
 /** A tippmotor teljes képernyős oldala; a főképernyő legfelső rétegében. */
 @Composable
@@ -104,11 +106,11 @@ fun TipEngineHost() {
         }
     }
     Column(modifier = Modifier.fillMaxSize().background(Page).clickable(enabled = false) { }) {
-        Column(modifier = Modifier.fillMaxWidth().background(Night).statusBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Column(modifier = Modifier.fillMaxWidth().headBackground().statusBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Mai tippek", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
-                    Text("A tippmotor ajánlata", color = Color(0xFFB4C7BC), fontSize = 15.sp)
+                    Text("A tippmotor ajánlata", color = HeadSub, fontSize = 15.sp)
                 }
                 Text("✕", modifier = Modifier.clickable { TipEngineRequest.close() }.padding(8.dp), color = Color.White, fontSize = 22.sp)
             }
@@ -116,8 +118,8 @@ fun TipEngineHost() {
         Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             listOf("Tippek", "Kombó", "Fibonacci", "Élőben", "Labor", "Erősséged").forEachIndexed { i, t ->
                 Text(
-                    t, modifier = Modifier.clip(Skewed(6.dp)).background(if (tab == i) Gold else Line).clickable { tab = i }.padding(horizontal = 16.dp, vertical = 11.dp),
-                    color = Ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center, maxLines = 1
+                    t, modifier = Modifier.clip(Skewed(6.dp)).background(if (tab == i) (if (colorHeads) Night else Gold) else Line).clickable { tab = i }.padding(horizontal = 16.dp, vertical = 11.dp),
+                    color = if (tab == i && colorHeads) Color.White else Ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center, maxLines = 1
                 )
             }
         }
@@ -497,7 +499,7 @@ fun TipEngineEntry(matches: List<Match>) {
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text("🧠 Mai tippek", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
-            Text("A tippmotor ajánlata: érték, darabszám, fogadáskészítő, tét", color = Color(0xFFB4C7BC), fontSize = 14.sp)
+            Text("A tippmotor ajánlata: érték, darabszám, fogadáskészítő, tét", color = HeadSub, fontSize = 14.sp)
         }
         Text("Megnyit", modifier = Modifier.clip(Skewed(6.dp)).background(Gold).padding(horizontal = 14.dp, vertical = 9.dp), color = Ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
     }
@@ -543,12 +545,12 @@ private fun FibList(
         r.fib.forEach { b ->
             item(key = "fib" + b.cfg.label) {
                 Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Night).padding(12.dp)) {
-                    Text("#${b.cfg.label} · ${com.example.tippscores.domain.FibSeries.modeName(b.cfg)}", color = Color(0xFFB4C7BC), fontSize = 13.sp)
+                    Text("#${b.cfg.label} · ${com.example.tippscores.domain.FibSeries.modeName(b.cfg)}", color = HeadSub, fontSize = 13.sp)
                     Row(verticalAlignment = Alignment.Bottom) {
                         Text("${b.level}. szint", modifier = Modifier.weight(1f), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
                         Text("tét ${FibSeries.money(b.stake.toDouble())} · eddig −${FibSeries.money(b.cumLoss)}", color = Color.White, fontSize = 14.sp)
                     }
-                    Text(com.example.tippscores.domain.FibSeries.marketLabel(b.cfg.market), color = Color(0xFFB4C7BC), fontSize = 13.sp)
+                    Text(com.example.tippscores.domain.FibSeries.marketLabel(b.cfg.market), color = HeadSub, fontSize = 13.sp)
                 }
             }
             if (b.outcome == null) item(key = "fibnone" + b.cfg.label) {

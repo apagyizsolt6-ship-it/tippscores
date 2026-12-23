@@ -36,7 +36,7 @@ import androidx.compose.ui.unit.sp
 
 // A Beállítások oldal sorai: kapcsoló, választó, hivatkozás, állapot, gomb.
 
-internal val SettingOn = Color(0xFF1E9A63)
+internal val SettingOn: Color get() = if (colorHeads) Color(0xFF5B3DF5) else Color(0xFF1E9A63)
 
 @Composable
 internal fun SettingLine(tone: PageTone) = Box(Modifier.fillMaxWidth().height(1.dp).background(tone.line))
@@ -209,28 +209,31 @@ internal fun SettingColors(name: String, note: String, colors: List<Pair<String,
 @Composable
 internal fun ThemePicker(mode: Int, onPick: (Int) -> Unit) {
     val tone = PageTone.now()
-    val light = Color(0xFFEDF3F0)
-    val dark = Color(0xFF06140F)
+    // Színes kinézetben a minták is a lila készletet mutatják
+    val c = colorHeads
+    val light = if (c) Color(0xFFF4F5FB) else Color(0xFFEDF3F0)
+    val dark = if (c) Color(0xFF10122B) else Color(0xFF06140F)
+    val mark = if (c) Color(0xFF5B3DF5) else PageTone.GOLD
     // A ThemeSettings módjai: 0 a telefon szerint, 1 világos, 2 sötét
     Row(modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         listOf(Triple(1, "Világos", listOf(light)), Triple(2, "Sötét", listOf(dark)), Triple(0, "Telefon szerint", listOf(light, dark))).forEach { (m, label, back) ->
             val on = m == mode
             Column(modifier = Modifier.weight(1f).clickable { onPick(m) }, horizontalAlignment = Alignment.CenterHorizontally) {
                 Column(
-                    modifier = Modifier.fillMaxWidth().height(100.dp).clip(RoundedCornerShape(10.dp)).background(if (on) PageTone.GOLD else tone.line).padding(if (on) 4.dp else 1.dp)
+                    modifier = Modifier.fillMaxWidth().height(100.dp).clip(RoundedCornerShape(10.dp)).background(if (on) mark else tone.line).padding(if (on) 4.dp else 1.dp)
                         .clip(RoundedCornerShape(8.dp))
                 ) {
-                    Box(Modifier.fillMaxWidth().height(22.dp).background(PageTone.NIGHT))
+                    Box(Modifier.fillMaxWidth().height(22.dp).headBackground())
                     Row(Modifier.fillMaxWidth().height(18.dp)) {
-                        Box(Modifier.weight(1f).height(18.dp).background(Color(0xFFC02A35)))
-                        Box(Modifier.weight(1f).height(18.dp).background(Color(0xFF2DBF81)))
+                        Box(Modifier.weight(1f).height(18.dp).background(if (c) Color(0xFF1A73E8) else Color(0xFFC02A35)))
+                        Box(Modifier.weight(1f).height(18.dp).background(if (c) Color(0xFFF25C9A) else Color(0xFF2DBF81)))
                     }
                     Row(Modifier.fillMaxWidth().weight(1f)) {
                         back.forEach { b ->
                             Column(Modifier.weight(1f).height(60.dp).background(b).padding(8.dp)) {
-                                Box(Modifier.fillMaxWidth().height(9.dp).background(if (b == light) Color(0xFFB9CCC3) else Color(0xFF3A5F50)))
+                                Box(Modifier.fillMaxWidth().height(9.dp).clip(RoundedCornerShape(50)).background(if (b == light) (if (c) Color(0xFFE3E6F0) else Color(0xFFB9CCC3)) else (if (c) Color(0xFF2A2E55) else Color(0xFF3A5F50))))
                                 Spacer(Modifier.height(7.dp))
-                                Box(Modifier.fillMaxWidth(0.6f).height(9.dp).background(PageTone.GOLD))
+                                Box(Modifier.fillMaxWidth(0.6f).height(9.dp).clip(RoundedCornerShape(50)).background(mark))
                             }
                         }
                     }

@@ -37,7 +37,8 @@ internal class PageTone(
     val onPick = onPickColor ?: if (dark) NIGHT else Color.White
 
     companion object {
-        val NIGHT = Color(0xFF0B2119)
+        /** Éjzöld; színes kinézetben (színes fejléceknél) mélyindigó, hogy a régi sötét elemek is illeszkedjenek. */
+        val NIGHT: Color get() = if (colorHeads) Color(0xFF241A6B) else Color(0xFF0B2119)
         val GOLD = Color(0xFFFFB020)
         val PALE = Color(0xFFC9DAD1)
         private val LIGHT = PageTone(false, Color(0xFFEDF3F0), Color.White, Color(0xFF0B1A14), Color(0xFF4A6157), Color(0xFFD8E4DE), Color(0xFF8FA79B))

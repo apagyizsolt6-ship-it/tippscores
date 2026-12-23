@@ -226,7 +226,7 @@ private fun Head(title: String, strip: Color?, onBack: () -> Unit, onClose: () -
                 color = headLink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold
             )
         }
-        if (strip != null || !colorHeads) Box(Modifier.fillMaxWidth().height(5.dp).background(strip ?: PageTone.GOLD))
+        if (!colorHeads) Box(Modifier.fillMaxWidth().height(5.dp).background(strip ?: PageTone.GOLD))
     }
 }
 
@@ -707,7 +707,7 @@ private fun ViewPicker() {
         val on = UiLayout.isPreset(UiLayout.hidden, set)
         SettingLine(tone)
         Row(modifier = Modifier.fillMaxWidth().clickable { UiLayout.replace(context, set) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(20.dp).height(26.dp).clip(Skewed(6.dp)).background(if (on) PageTone.GOLD else tone.line))
+            Box(Modifier.width(20.dp).height(26.dp).clip(Skewed(6.dp)).background(if (on) (if (colorHeads) SettingOn else PageTone.GOLD) else tone.line))
             Text(
                 title, modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 10.dp), color = tone.ink, fontSize = 16.sp,
                 fontWeight = if (on) FontWeight.ExtraBold else FontWeight.Medium

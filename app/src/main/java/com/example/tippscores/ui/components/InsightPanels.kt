@@ -66,6 +66,13 @@ private val Night = Color(0xFF0B1A14)
 /** Ferde (tévés) lap: a bal és a jobb éle [slant] távolságnyit dől. */
 internal class Skewed(private val slant: Dp) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        // Színes kinézetben a ferde formák kerekek (a ✎ „Kerek fülek” kapcsolója szerint)
+        if (com.example.tippscores.ui.theme.CardHomeSettings.isColor &&
+            com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.CS_PILLS)
+        ) {
+            val r = (with(density) { slant.toPx() } * 2.6f).coerceAtMost(minOf(size.width, size.height) / 2f)
+            return Outline.Rounded(androidx.compose.ui.geometry.RoundRect(0f, 0f, size.width, size.height, androidx.compose.ui.geometry.CornerRadius(r, r)))
+        }
         val s = with(density) { slant.toPx() }.coerceAtMost(size.width / 2f)
         return Outline.Generic(
             Path().apply {
