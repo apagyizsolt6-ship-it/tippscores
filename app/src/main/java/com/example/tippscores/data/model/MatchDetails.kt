@@ -10,7 +10,9 @@ data class MatchDetails(
     val highlight: MatchHighlight? = null,
     val prediction: String? = null,
     val weather: String? = null,
-    val injuries: List<String> = emptyList()
+    val injuries: List<String> = emptyList(),
+    /** A játékvezető neve, ha az adat tartalmazza. */
+    val referee: String? = null
 ) {
     val hasStatistics: Boolean get() = statistics.isNotEmpty()
     val hasEvents: Boolean get() = events.isNotEmpty()
