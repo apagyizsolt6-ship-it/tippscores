@@ -169,6 +169,15 @@ object UiLayout {
     const val CARD_SUMMARY = "card_summary"
     const val CARD_QUICK = "card_quick"
     const val DASH_EDIT = "dash_edit"
+    // Színes kinézet: meccslista elemei
+    const val COL_TABS = "col_tabs"
+    const val COL_DAY = "col_day"
+    const val COL_SEARCH = "col_search"
+    const val COL_EDIT = "col_edit"
+    const val COL_ODDS = "col_odds"
+    const val COL_LEAGUE = "col_league"
+    const val COL_KIT = "col_kit"
+    const val COL_FORYOU = "col_foryou"
     const val DASH_FAB = "dash_fab"
 
     private fun card(prefix: String, vararg titles: String) =
@@ -205,6 +214,16 @@ object UiLayout {
             UiItem(SEARCH, "Keresősáv"),
             UiItem(SUMMARY_CARD, "Dátum / meccsszám kártya")
         ), scope = "list"),
+        UiGroup("🌈 Színes meccslista", listOf(
+            UiItem(COL_TABS, "Hátralévő / Élő kapcsoló"),
+            UiItem(COL_DAY, "„Ma ▾” napválasztó gomb"),
+            UiItem(COL_SEARCH, "Keresés gomb"),
+            UiItem(COL_EDIT, "✎ Elrendezés gomb"),
+            UiItem(COL_FORYOU, "„Ma neked” sáv a lista tetején"),
+            UiItem(COL_KIT, "Mezkarikák a csapatnevek előtt"),
+            UiItem(COL_LEAGUE, "Bajnokság neve a csempén"),
+            UiItem(COL_ODDS, "Szorzók a csempén")
+        )),
         UiGroup("⚽ Meccslista – meccssor", listOf(
             UiItem(ROW_FORECAST, "Meccssor: várható szöglet / lap")
         )),
@@ -302,6 +321,8 @@ object UiLayout {
         title.startsWith("🔢 Fibonacci") -> "FIB"
         title.startsWith("📈 Statisztika") -> "STATS,DASH"
         title.startsWith("🃏") -> "CARD"
+        title.startsWith("🌈") -> "COLOR"
+        title.startsWith("🔻") -> "NAV,COLOR"
         else -> ""
     }
 
