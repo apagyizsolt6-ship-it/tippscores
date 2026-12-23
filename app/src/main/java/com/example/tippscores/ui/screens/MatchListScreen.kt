@@ -1220,6 +1220,7 @@ fun MatchListScreen(
                     matches = matches, offset = selectedOffset, loading = isLoading, error = errorMessage,
                     onDay = onDateSelected, onMatch = onMatchClick, onEdit = { showTabEdit = true },
                     actions = rowActions,
+                    extras = { m -> rowExtrasFor(m, null) },
                     startLive = selectedTab == BottomTab.LIVE
                 ) {
                     if (selectedOffset == 0 && com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.COL_FORYOU)) {
