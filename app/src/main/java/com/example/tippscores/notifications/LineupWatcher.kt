@@ -44,13 +44,16 @@ object LineupWatcher {
 
         // A pending meccsek kezdési ideje a mai listából (egy kérés)
         val soon = HashMap<String, Int>()
+        val leagueOf = HashMap<String, String?>()
         try {
             val daily = NetworkModule.statpalApi.getDailyMatches(0, key)
-            daily.data?.leagues.orEmpty().flatMap { it.matches.orEmpty() }.forEach { m ->
-                val id = m.mainId?.takeIf { it.isNotBlank() } ?: return@forEach
-                if (id !in byMatch || state.getBoolean("done_$id", false)) return@forEach
-                val minutes = KickoffTime.minutesUntilUtc(m.status?.trim().orEmpty()) ?: return@forEach
-                if (minutes <= WINDOW_MIN) soon[id] = minutes
+            daily.data?.leagues.orEmpty().forEach { l ->
+                l.matches.orEmpty().forEach { m ->
+                    val id = m.mainId?.takeIf { it.isNotBlank() } ?: return@forEach
+                    if (id !in byMatch || state.getBoolean("done_$id", false)) return@forEach
+                    val minutes = KickoffTime.minutesUntilUtc(m.status?.trim().orEmpty()) ?: return@forEach
+                    if (minutes <= WINDOW_MIN) { soon[id] = minutes; leagueOf[id] = l.id }
+                }
             }
         } catch (e: CancellationException) {
             throw e
@@ -100,11 +103,40 @@ object LineupWatcher {
             if (confirmed) editor.putBoolean("done_$id", true)
             editor.apply()
 
-            if (confirmed) notify(app, id, sample, legs, missingText)
+            if (confirmed) {
+                // Kezdőcsapat-korrekció: a hiányzó kulcsemberek hatása a tippjeid esélyére
+                val changes = try {
+                    impact(app, prefs, leagueOf[id], sample, legs, pair)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    AppLog.warn("LineupWatcher", e)
+                    emptyList()
+                }
+                notify(app, id, sample, legs, missingText, changes)
+            }
         }
     }
 
-    private fun notify(context: Context, matchId: String, sample: SlipLeg, legs: List<SlipLeg>, missing: List<String>) {
+    /** A tippek esélyének változása a kezdők miatt; elmenti a szelvény címkéihez is. */
+    private suspend fun impact(
+        app: Context, prefs: ApiPreferences, leagueId: String?, sample: SlipLeg, legs: List<SlipLeg>,
+        pair: Pair<com.example.tippscores.data.model.MatchLineup, com.example.tippscores.data.model.MatchLineup>
+    ): List<String> {
+        val players = com.example.tippscores.data.repository.TeamProfileRepository { prefs.statpalApiKey }.fetchLeagueStats(leagueId)?.players.orEmpty()
+        val r = com.example.tippscores.data.local.LineupImpactStore.compute(app, leagueId, sample.homeTeam, sample.awayTeam, null, null, pair.first, pair.second, players) ?: return emptyList()
+        val changes = com.example.tippscores.data.local.LineupImpactStore.legChanges(legs, r)
+        com.example.tippscores.data.local.LineupImpactStore.save(app, sample.matchId, changes.map { (l, c) -> Triple(l.market, l.outcome, c.before to c.after) })
+        if (!prefs.lineupImpactNotify) return emptyList()
+        val who = (r.home.missing.map { it.name } + r.away.missing.map { it.name }).take(3)
+        return changes.filter { com.example.tippscores.domain.LineupImpact.notable(it.second) }.map { (l, c) ->
+            (if (who.isNotEmpty()) who.joinToString(", ") + " nem kezd. " else "") +
+                "A „${l.outcome}” tipped esélye ${Math.round(c.before * 100)}%-ról ${Math.round(c.after * 100)}%-ra " +
+                (if (c.delta < 0) "csökkent." else "nőtt.")
+        }
+    }
+
+    private fun notify(context: Context, matchId: String, sample: SlipLeg, legs: List<SlipLeg>, missing: List<String>, changes: List<String> = emptyList()) {
         val title = "📋 Kezdőcsapat: ${sample.homeTeam} – ${sample.awayTeam}"
         val text = buildString {
             append("Megerősített összeállítás. ")
@@ -114,6 +146,10 @@ object LineupWatcher {
                 append("Kimarad a várhatóból – ")
                 append(missing.joinToString("; "))
                 append(".")
+            }
+            if (changes.isNotEmpty()) {
+                append("\n📉 ")
+                append(changes.joinToString("\n"))
             }
             append("\n🎟 Szelvényeden: ")
             append(legs.distinctBy { it.outcome }.joinToString(", ") { MyMatches.legText(it) })

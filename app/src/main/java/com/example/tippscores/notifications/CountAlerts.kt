@@ -10,7 +10,7 @@ import com.example.tippscores.domain.BetMarkets
 import com.example.tippscores.domain.LiveCountsCache
 
 /** Egy élő meccs a gólkövető lekérdezésből (a szelvény lábának meccs-azonosítójával egyezik). */
-class LiveRef(val id: String, val leagueId: String?, val home: String, val away: String)
+class LiveRef(val id: String, val leagueId: String?, val home: String, val away: String, val minute: Int? = null)
 
 /**
  * Háttérben követi a nyitott szelvényeken lévő szögletre / lapra szóló tippeket, és értesít a mérföldköveknél:

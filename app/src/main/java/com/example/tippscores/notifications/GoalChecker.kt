@@ -51,14 +51,15 @@ object GoalChecker {
             )
 
             // Szögletre / lapra szóló nyitott tippek mérföldkövei (bejött / elbukott / már csak 1 kell)
-            CountAlerts.check(
-                appContext,
-                leagues.flatMap { l ->
-                    l.matches.orEmpty().map { m ->
-                        LiveRef(localMatchId(m), l.id, m.home?.name.orEmpty(), m.away?.name.orEmpty())
-                    }
+            val liveRefs = leagues.flatMap { l ->
+                l.matches.orEmpty().map { m ->
+                    LiveRef(localMatchId(m), l.id, m.home?.name.orEmpty(), m.away?.name.orEmpty(),
+                        com.example.tippscores.domain.CountTracks.minuteOf(m.status?.trim().orEmpty()))
                 }
-            )
+            }
+            CountAlerts.check(appContext, liveRefs)
+            // Élő tempó-jelzés a követett meccseken (szabálytalanság, szöglet, les, lap)
+            LivePaceAlerts.check(appContext, liveRefs)
 
             val favoriteMatchIds = prefs.favoriteMatchIds
             // A nyitott szelvényeken (és a készülő szelvényen) szereplő meccsekről is értesítünk
