@@ -1,5 +1,16 @@
 package com.example.tippscores.ui.components
 
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.key
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -153,6 +164,9 @@ fun ColorMatchList(
     onEdit: () -> Unit,
     actions: RowActions = RowActions(),
     extras: (Match) -> RowExtras = { RowExtras() },
+    onOpenSlip: () -> Unit = {},
+    onSwipe: () -> Unit = {},
+    onSlot: () -> Unit = {},
     startLive: Boolean = false,
     top: @Composable () -> Unit = {}
 ) {
@@ -184,17 +198,22 @@ fun ColorMatchList(
     }
     // A készülő szelvény tippjei: a kiválasztott szorzó kiemelve látszik
     var slipTick by remember { mutableIntStateOf(0) }
-    val draft by androidx.compose.runtime.produceState(emptyMap<String, Pair<String, String>>(), slipTick, matches) {
+    val draftLegs by androidx.compose.runtime.produceState(emptyList<com.example.tippscores.data.local.SlipLeg>(), slipTick, matches, SlipBarSignal.version) {
         value = try {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                com.example.tippscores.data.local.SlipStore(context).draft().associate { it.matchId to (it.market to it.outcome) }
+                com.example.tippscores.data.local.SlipStore(context).draft()
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (_: Exception) {
-            emptyMap()
+            emptyList()
         }
     }
+    val draft = remember(draftLegs) { draftLegs.associate { it.matchId to (it.market to it.outcome) } }
+    // Repülő tippek: a koppintott szorzó ívben a lenti szelvénysávba száll
+    val flights = remember { androidx.compose.runtime.mutableStateListOf<ColorFlight>() }
+    var rootAt by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    var rootSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
     // Saját tippek meccsenként: nyitott és lezárt szelvény (feltéve), készülő és mentett szelvény (tervezett)
     val mine by androidx.compose.runtime.produceState(emptyMap<String, List<ColorLeg>>(), slipTick, matches) {
         value = try {
@@ -220,6 +239,7 @@ fun ColorMatchList(
         }
     }
     val pick = ColorPick(
+        fly = { at, label -> if (UiLayout.visible(UiLayout.PR_FLY) && at != androidx.compose.ui.geometry.Offset.Zero) flights.add(ColorFlight(System.nanoTime(), at, label)) },
         picked = { draft[it] },
         add = { m, o, v -> actions.onAddLeg(m, o, v); slipTick++ },
         addManual = { m, o, v -> actions.onAddManualLeg(m, ROW_X12, o, v); slipTick++ },
@@ -249,6 +269,8 @@ fun ColorMatchList(
             "${days[c.get(Calendar.DAY_OF_WEEK) - 1].replaceFirstChar { it.uppercase() }}, ${months[c.get(Calendar.MONTH)]} ${c.get(Calendar.DAY_OF_MONTH)}."
         }
     }
+    val barOn = UiLayout.visible(UiLayout.PR_FLY) && draftLegs.isNotEmpty()
+    Box(modifier = Modifier.fillMaxSize().androidx_onPlaced { at, size -> rootAt = at; rootSize = size }) {
     Column(modifier = Modifier.fillMaxSize().background(t.bg)) {
         ColorHead("Meccsek", dateText) {
             if (UiLayout.visible(UiLayout.COL_SEARCH)) ColorHeadButton(if (searchOpen) "✕" else "🔍") { searchOpen = !searchOpen; if (!searchOpen) query = "" }
@@ -267,8 +289,17 @@ fun ColorMatchList(
         val showTabs = UiLayout.visible(UiLayout.COL_TABS)
         if (showTabs) ColorPills(listOf((if (past) "Eredmények" else "Hátralévő") to upcoming.size, "Élő" to live.size), tab, liveDot = if (live.isNotEmpty()) 1 else -1) { tab = it }
         val list = if (tab == 1 && showTabs) live else upcoming
-        LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp, top = if (showTabs) 0.dp else 10.dp)) {
+        LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = if (barOn) 96.dp else 16.dp, top = if (showTabs) 0.dp else 10.dp)) {
             item { top() }
+            // Húzogatós tippelés és tipp-automata
+            val swipeOn = UiLayout.visible(UiLayout.PR_SWIPE)
+            val slotOn = UiLayout.visible(UiLayout.PR_SLOT)
+            if (offset >= 0 && tab == 0 && (swipeOn || slotOn)) item {
+                Row(modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (swipeOn) ColorActionPill("🃏 Húzogatós", Modifier.weight(1f), onSwipe)
+                    if (slotOn) ColorActionPill("🎰 Meglepetés", Modifier.weight(1f), onSlot)
+                }
+            }
             if (list.isEmpty()) item {
                 Text(
                     when {
@@ -281,8 +312,83 @@ fun ColorMatchList(
                     modifier = Modifier.fillMaxWidth().padding(24.dp), color = t.soft, fontSize = 15.sp, textAlign = TextAlign.Center
                 )
             }
-            items(list, key = { it.id }) { m -> ColorTile(m, tints + odds + TypedOdds.version, onMatch, pick, extras(m), mine[m.id].orEmpty()) }
+            items(list, key = { it.id }) { m -> ColorTile(m, tints + odds + TypedOdds.version, onMatch, pick, extras(m), mine[m.id].orEmpty(), offset) }
         }
+    }
+    if (barOn) ColorSlipBar(draftLegs, Modifier.align(Alignment.BottomCenter), onOpenSlip)
+    // A repülő szorzók a sáv felé
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    flights.toList().forEach { f ->
+        key(f.id) {
+            val k = remember { androidx.compose.animation.core.Animatable(0f) }
+            LaunchedEffect(Unit) {
+                k.animateTo(1f, androidx.compose.animation.core.tween(650, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+                flights.remove(f)
+                SlipBarSignal.bump++
+            }
+            val from = f.from - rootAt
+            val to = with(density) { androidx.compose.ui.geometry.Offset(rootSize.width / 2f, rootSize.height - 48.dp.toPx()) }
+            val lift = with(density) { 160.dp.toPx() }
+            val x = from.x + (to.x - from.x) * k.value
+            val y = from.y + (to.y - from.y) * k.value - kotlin.math.sin(k.value * Math.PI).toFloat() * lift
+            Text(
+                f.label, modifier = Modifier.offset { androidx.compose.ui.unit.IntOffset((x - with(density) { 24.dp.toPx() }).toInt(), (y - with(density) { 15.dp.toPx() }).toInt()) }
+                    .graphicsLayer { scaleX = 1f - 0.35f * k.value; scaleY = 1f - 0.35f * k.value; alpha = 1f - 0.4f * k.value }
+                    .width(48.dp).clip(RoundedCornerShape(50)).background(t.accent).padding(vertical = 6.dp),
+                color = t.onAccent, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center
+            )
+        }
+    }
+    }
+}
+
+/** Egy szelvény felé repülő szorzó. */
+internal class ColorFlight(val id: Long, val from: androidx.compose.ui.geometry.Offset, val label: String)
+
+/** Ha máshonnan (húzogatós pakli, automata) kerül tipp a szelvényre, a sáv ebből tudja, hogy újra kell olvasni. */
+internal object SlipBarSignal {
+    var version by androidx.compose.runtime.mutableIntStateOf(0)
+    var bump by androidx.compose.runtime.mutableIntStateOf(0)
+}
+
+private fun Modifier.androidx_onPlaced(block: (androidx.compose.ui.geometry.Offset, androidx.compose.ui.unit.IntSize) -> Unit): Modifier =
+    onGloballyPositioned { block(it.positionInRoot(), it.size) }
+
+@Composable
+private fun ColorActionPill(text: String, modifier: Modifier, onClick: () -> Unit) {
+    val t = colorTone()
+    Text(
+        text, modifier = modifier.clip(RoundedCornerShape(50)).background(t.box).border(1.dp, t.line, RoundedCornerShape(50)).clickable(onClick = onClick).padding(vertical = 10.dp),
+        color = t.ink, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center
+    )
+}
+
+/** A lenti szelvénysáv: hány tipp, eredő szorzó (megugrik minden új tippnél) és a várható nyeremény. */
+@Composable
+private fun ColorSlipBar(legs: List<com.example.tippscores.data.local.SlipLeg>, modifier: Modifier, onOpen: () -> Unit) {
+    val t = colorTone()
+    val context = LocalContext.current
+    val odd = legs.fold(1.0) { a, l -> a * l.odd }
+    val stake = remember(legs.size) { com.example.tippscores.data.local.QuickStake.last(context) }
+    val bump = remember { androidx.compose.animation.core.Animatable(1f) }
+    LaunchedEffect(SlipBarSignal.bump, legs.size) {
+        bump.snapTo(1.25f)
+        bump.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.4f, stiffness = 500f))
+    }
+    Row(
+        modifier = modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp).fillMaxWidth().clip(RoundedCornerShape(50)).background(Color(0xFF141B34))
+            .clickable(onClick = onOpen).padding(horizontal = 18.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text("🎟 ${legs.size} tipp", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+        Text(
+            "→ " + String.format(Locale("hu", "HU"), "%,d Ft", Math.round(odd * stake)), modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+            color = Color(0xFFC9CEE6), fontSize = 13.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1
+        )
+        Text(
+            String.format(Locale("hu", "HU"), "%.2f×", odd), modifier = Modifier.graphicsLayer { scaleX = bump.value; scaleY = bump.value },
+            color = Color(0xFFB9FF66), fontSize = 21.sp, fontWeight = FontWeight.Black
+        )
     }
 }
 
@@ -306,7 +412,7 @@ private fun DayRow(offset: Int, onDay: (Int) -> Unit) {
 
 /** Egy meccs kompakt, kerek csempéje: időkapszula a bajnokság színében, mezkarikák, szorzók vagy állás. */
 @Composable
-private fun ColorTile(m: Match, refresh: Int, onMatch: (String) -> Unit, pick: ColorPick, ex: RowExtras, legs: List<ColorLeg>) {
+private fun ColorTile(m: Match, refresh: Int, onMatch: (String) -> Unit, pick: ColorPick, ex: RowExtras, legs: List<ColorLeg>, offset: Int = 0) {
     val t = colorTone()
     val context = LocalContext.current
     var asking by remember(m.id) { mutableStateOf<String?>(null) }
@@ -323,15 +429,62 @@ private fun ColorTile(m: Match, refresh: Int, onMatch: (String) -> Unit, pick: C
     val shape = RoundedCornerShape(22.dp)
     val done = !m.isLive && m.homeScore != null
     val tag = colorSlipTag(m, legs, done)
+    // Veszély-izzás: élő meccsen a szöglet- és lapütemből, gól után zöld villanás
+    val pressure = if (m.isLive && UiLayout.visible(UiLayout.PR_DANGER)) {
+        com.example.tippscores.domain.LiveCountsCache.version
+        com.example.tippscores.domain.LivePressure.level(m.id)
+    } else 0f
+    GoalPulseMemory.version.intValue
+    val goalAge = if (m.isLive && UiLayout.visible(UiLayout.PR_DANGER)) GoalPulseMemory.elapsedMs(m.id) else Long.MAX_VALUE
+    // Kezdésig-óra: a szelvényen lévő meccs az utolsó 15 percben
+    val clockOn = !m.isLive && !done && legs.isNotEmpty() && UiLayout.visible(UiLayout.PR_CLOCK)
+    var nowMs by remember(m.id) { mutableStateOf(System.currentTimeMillis()) }
+    val left = if (clockOn) kick(m, offset) - nowMs else Long.MAX_VALUE
+    val counting = left in 1..15 * 60_000L
+    if (clockOn && left in 1..(16 * 60_000L)) LaunchedEffect(m.id) {
+        while (true) { kotlinx.coroutines.delay(1000L); nowMs = System.currentTimeMillis() }
+    }
+    val glow = rememberInfiniteTransition(label = "glow")
+    val pulse by glow.animateFloat(0.35f, 1f, infiniteRepeatable(tween(if (pressure > 0.6f) 500 else 900), RepeatMode.Reverse), label = "pulse")
+    val glowColor = when {
+        goalAge < 25_000L -> t.good
+        pressure > 0.25f -> t.bad
+        counting -> t.accent
+        else -> Color.Transparent
+    }
+    val glowA = when {
+        goalAge < 25_000L -> (1f - goalAge / 25_000f) * pulse
+        pressure > 0.25f -> pressure * pulse
+        counting -> 0.5f + 0.5f * pulse
+        else -> 0f
+    }
     Column(
-        modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 6.dp).clip(shape).background(col.copy(alpha = if (dark) 0.16f else 0.09f))
+        modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 6.dp)
+            .then(if (glowA > 0f) Modifier.border(3.dp, glowColor.copy(alpha = glowA.coerceIn(0f, 1f)), shape) else Modifier)
+            .clip(shape).background(if (goalAge < 25_000L) t.good.copy(alpha = 0.18f * (1f - goalAge / 25_000f)) else col.copy(alpha = if (dark) 0.16f else 0.09f))
             .border(1.dp, col.copy(alpha = if (dark) 0.35f else 0.22f), shape).clickable { onMatch(m.id) }.padding(horizontal = 10.dp, vertical = 8.dp)
     ) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    if (pressure > 0.6f || counting) {
+        val mm = (left / 60_000L).toInt()
+        val ss = ((left / 1000L) % 60).toInt()
         Text(
-            if (m.isLive) minuteOf(m) else if (done) "Vége" else m.status.trim(), modifier = Modifier.width(52.dp).clip(RoundedCornerShape(50)).background(if (m.isLive) t.bad else if (done) t.soft else col).padding(vertical = 6.dp),
-            color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center, maxLines = 1
+            if (counting) String.format(Locale.ROOT, "⏱ kezdésig %02d:%02d", mm, ss) else "⚡ nagy nyomás",
+            modifier = Modifier.padding(start = 62.dp, bottom = 4.dp).clip(RoundedCornerShape(50)).background(if (counting) t.accent else t.bad).padding(horizontal = 10.dp, vertical = 3.dp),
+            color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold
         )
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(modifier = Modifier.width(52.dp), contentAlignment = Alignment.Center) {
+            Text(
+                if (m.isLive) minuteOf(m) else if (done) "Vége" else m.status.trim(), modifier = Modifier.width(52.dp).clip(RoundedCornerShape(50)).background(if (m.isLive) t.bad else if (done) t.soft else if (counting) t.accent else col).padding(vertical = 6.dp),
+                color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center, maxLines = 1
+            )
+            if (counting) androidx.compose.foundation.Canvas(modifier = Modifier.matchParentSize()) {
+                val frac = left / (15 * 60_000f)
+                drawRoundRect(Color.White.copy(alpha = 0.35f), size = androidx.compose.ui.geometry.Size(size.width * frac, 3.dp.toPx()),
+                    topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - 3.dp.toPx()), cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()))
+            }
+        }
         Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
             listOf(m.homeTeam to home, m.awayTeam to away).forEach { (name, c) ->
@@ -379,16 +532,18 @@ private fun ColorTile(m: Match, refresh: Int, onMatch: (String) -> Unit, pick: C
                             pop()
                         }
                     }
+                    var at by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
                     Text(
                         label,
-                        modifier = Modifier.width(if (dir != 0) 50.dp else 44.dp).clip(RoundedCornerShape(50)).background(if (on) t.accent else t.box)
+                        modifier = Modifier.width(if (dir != 0) 50.dp else 44.dp).onGloballyPositioned { at = it.boundsInRoot().center }
+                            .clip(RoundedCornerShape(50)).background(if (on) t.accent else t.box)
                             .border(1.dp, if (v == null) t.line else Color.Transparent, RoundedCornerShape(50))
                             .clickable {
                                 when {
                                     on -> pick.drop(m)
                                     v == null -> asking = side
-                                    hand != null -> pick.addManual(m, side, hand)
-                                    else -> pick.add(m, side, v)
+                                    hand != null -> { pick.fly(at, oddShort(hand)); pick.addManual(m, side, hand) }
+                                    else -> { pick.fly(at, oddShort(v)); pick.add(m, side, v) }
                                 }
                             }.padding(vertical = 6.dp),
                         color = if (on) t.onAccent else if (v == null) t.soft else if (fav && UiLayout.visible(UiLayout.COL_FAV)) t.accent else t.ink, fontSize = if (v == null) 16.sp else 13.sp,
@@ -451,6 +606,7 @@ private fun colorSlipTag(m: Match, legs: List<ColorLeg>, finished: Boolean): Pai
 
 /** A csempék szorzóinak műveletei: a szelvényen lévő tipp, hozzáadás listás vagy kézi szorzóval, levétel. */
 internal class ColorPick(
+    val fly: (androidx.compose.ui.geometry.Offset, String) -> Unit,
     val picked: (String) -> Pair<String, String>?,
     val add: (Match, String, Double) -> Unit,
     val addManual: (Match, String, Double) -> Unit,

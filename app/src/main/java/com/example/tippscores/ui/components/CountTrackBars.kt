@@ -21,6 +21,11 @@ import com.example.tippscores.ui.theme.AppColorScheme
 /** Élő számlálók egy szelvénylábhoz: a sáv a vonalig tart, a függőleges jel azt mutatja, hol kellene most állnia. */
 @Composable
 internal fun CountTrackBars(tracks: List<CountTrack>, colors: AppColorScheme) {
+    // Színes kinézetben gyűrűs darabszám-mérő
+    if (com.example.tippscores.ui.theme.CardHomeSettings.isColor && com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.PR_COUNT)) {
+        CountRings(tracks)
+        return
+    }
     tracks.forEach { t ->
         val color = when (t.state) {
             CountTrack.State.DONE, CountTrack.State.GOOD -> Color(0xFF1E9A63)

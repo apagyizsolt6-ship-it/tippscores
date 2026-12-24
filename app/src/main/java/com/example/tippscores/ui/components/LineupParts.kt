@@ -26,6 +26,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -130,6 +131,15 @@ internal fun TeamPitch(
         val step = 88.dp
         val h = 64.dp + step * rows.size.coerceAtLeast(4)
         Canvas(modifier = Modifier.fillMaxWidth().height(h)) { nightPitch() }
+        // Bevonulás: színes kinézetben a játékosok egyenként befutnak a helyükre (kapustól a csatárig)
+        val walk = com.example.tippscores.ui.theme.CardHomeSettings.isColor &&
+            com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.PR_WALK)
+        val total = rows.sumOf { it.size }.coerceAtLeast(1)
+        val walkIn = androidx.compose.runtime.remember(t.name, total) { androidx.compose.animation.core.Animatable(if (walk) 0f else 1f) }
+        androidx.compose.runtime.LaunchedEffect(t.name, total) {
+            if (walk) walkIn.animateTo(1f, androidx.compose.animation.core.tween(600 + total * 150, easing = androidx.compose.animation.core.LinearEasing))
+        }
+        var order = 0
         Box(modifier = Modifier.fillMaxWidth().height(h)) {
             rows.forEachIndexed { i, row ->
                 // 0: a kapus elöl, 1: a legtávolabbi sor
@@ -140,7 +150,13 @@ internal fun TeamPitch(
                 val slot = if (row.size == 1) w * 0.4f else span / row.size * (if (row.size == 2) 0.84f else 1f)
                 row.forEachIndexed { k, p ->
                     val x = w / 2 + slot * (k + 0.5f - row.size / 2f) - slot / 2
-                    PlayerTile(p, t.color, 48.dp * scale, slot, 14, Color.White, tags(p), p in t.side.off, Modifier.offset(x = x, y = y)) { onOpen(p) }
+                    val me = order++
+                    val span2 = (600f + total * 150f)
+                    val raw = ((walkIn.value * span2 - me * 150f) / 600f).coerceIn(0f, 1f)
+                    val e = 1f - (1f - raw) * (1f - raw) * (1f - raw)
+                    val px = (w / 2 - slot / 2) + (x - (w / 2 - slot / 2)) * e
+                    val py = h + (y - h) * e
+                    PlayerTile(p, t.color, 48.dp * scale, slot, 14, Color.White, tags(p), p in t.side.off, Modifier.offset(x = px, y = py).graphicsLayer { alpha = if (raw <= 0f) 0f else 1f }) { onOpen(p) }
                 }
             }
             Row(modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 10.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
