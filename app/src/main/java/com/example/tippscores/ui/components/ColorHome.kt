@@ -1,5 +1,6 @@
 package com.example.tippscores.ui.components
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.boundsInRoot
@@ -167,6 +168,8 @@ fun ColorMatchList(
     onOpenSlip: () -> Unit = {},
     onSwipe: () -> Unit = {},
     onSlot: () -> Unit = {},
+    onRecipe: () -> Unit = {},
+    onBomb: () -> Unit = {},
     startLive: Boolean = false,
     top: @Composable () -> Unit = {}
 ) {
@@ -292,12 +295,18 @@ fun ColorMatchList(
         LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = if (barOn) 96.dp else 16.dp, top = if (showTabs) 0.dp else 10.dp)) {
             item { top() }
             // Húzogatós tippelés és tipp-automata
-            val swipeOn = UiLayout.visible(UiLayout.PR_SWIPE)
-            val slotOn = UiLayout.visible(UiLayout.PR_SLOT)
-            if (offset >= 0 && tab == 0 && (swipeOn || slotOn)) item {
-                Row(modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (swipeOn) ColorActionPill("🃏 Húzogatós", Modifier.weight(1f), onSwipe)
-                    if (slotOn) ColorActionPill("🎰 Meglepetés", Modifier.weight(1f), onSlot)
+            val acts = listOfNotNull(
+                ("🃏 Húzogatós" to onSwipe).takeIf { UiLayout.visible(UiLayout.PR_SWIPE) },
+                ("🎰 Meglepetés" to onSlot).takeIf { UiLayout.visible(UiLayout.PR_SLOT) },
+                ("💣 Bomba" to onBomb).takeIf { UiLayout.visible(UiLayout.PR_BOMB) },
+                ("🧩 Recept" to onRecipe).takeIf { UiLayout.visible(UiLayout.PR_RECIPE) }
+            )
+            if (offset >= 0 && tab == 0 && acts.isNotEmpty()) item {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    acts.forEach { (label, go) -> ColorActionPill(label, Modifier.padding(horizontal = 0.dp), go) }
                 }
             }
             if (list.isEmpty()) item {
@@ -358,7 +367,7 @@ private fun Modifier.androidx_onPlaced(block: (androidx.compose.ui.geometry.Offs
 private fun ColorActionPill(text: String, modifier: Modifier, onClick: () -> Unit) {
     val t = colorTone()
     Text(
-        text, modifier = modifier.clip(RoundedCornerShape(50)).background(t.box).border(1.dp, t.line, RoundedCornerShape(50)).clickable(onClick = onClick).padding(vertical = 10.dp),
+        text, modifier = modifier.clip(RoundedCornerShape(50)).background(t.box).border(1.dp, t.line, RoundedCornerShape(50)).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
         color = t.ink, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center
     )
 }

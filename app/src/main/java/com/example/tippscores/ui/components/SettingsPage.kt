@@ -501,6 +501,9 @@ private fun settingsBook(
     }
     b.switch("Gólszerző neve", "Ki lőtte a gólt", { prefs.goalShowScorer }, goals && goalOn) { prefs.goalShowScorer = it }
     b.switch("Gól perce", "Hányadik percben esett", { prefs.goalShowMinute }, goals && goalOn) { prefs.goalShowMinute = it }
+    GoalVoice.load(context)
+    b.switch("🎙 Gólkommentátor", "Gólnál felolvassa az állást és a tipped helyzetét (nyitott appnál)", { GoalVoice.on }, words = "hang felolvasás beszéd tts") { GoalVoice.setOn(context, it) }
+    b.switch("Minden élő meccsnél", "Kikapcsolva csak a szelvényes és kedvenc meccseknél szól", { GoalVoice.all }, GoalVoice.on, words = "kommentátor") { GoalVoice.setAll(context, it) }
     b.switch("Visszavont gól", "Ha a VAR elveszi", { prefs.notifyGoalCancelled }, goals) { prefs.notifyGoalCancelled = it; if (it) ask() }
     b.switch("Piros lap", "A kiállított játékos nevével", { prefs.notifyRedCard }, goals) { prefs.notifyRedCard = it; if (it) ask() }
     b.switch("Gól utáni új esélyek", "Naponta legfeljebb 8, adatforgalmat használ", { prefs.goalRecalcNotify }, words = "újraszámolás 1X2") { prefs.goalRecalcNotify = it; if (it) ask() }
