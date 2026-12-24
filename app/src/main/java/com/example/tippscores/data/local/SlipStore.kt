@@ -1,5 +1,7 @@
 package com.example.tippscores.data.local
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import com.example.tippscores.domain.SystemBets
 import android.content.Context
 import com.example.tippscores.data.model.Match
@@ -183,6 +185,9 @@ class SlipStore(context: Context) {
         ) return false
         val list = draft().filterNot { it.matchId == leg.matchId } + leg
         prefs.edit().putString(KEY_DRAFT, gson.toJson(list)).apply()
+        DraftSignal.label = String.format(java.util.Locale.US, "%.2f", leg.odd).replace('.', ',')
+        DraftSignal.added++
+        DraftSignal.version++
         return true
     }
 
@@ -193,15 +198,18 @@ class SlipStore(context: Context) {
     /** A készülő szelvény teljes cseréje (mentett szelvény visszatöltése szerkesztésre). */
     fun setDraft(legs: List<SlipLeg>) {
         prefs.edit().putString(KEY_DRAFT, gson.toJson(legs.map { it.copy(won = null) })).apply()
+        DraftSignal.version++
     }
 
     fun removeFromDraft(matchId: String) {
         val list = draft().filterNot { it.matchId == matchId }
         prefs.edit().putString(KEY_DRAFT, gson.toJson(list)).apply()
+        DraftSignal.version++
     }
 
     fun clearDraft() {
         prefs.edit().remove(KEY_DRAFT).remove(KEY_DRAFT_NAME).apply()
+        DraftSignal.version++
     }
 
     /** A készülő szelvény neve (a rögzítéskor a leadott szelvény neve lesz). */
@@ -616,4 +624,13 @@ class SlipStore(context: Context) {
                 else -> com.example.tippscores.domain.BetMarkets.evaluate(market, outcome, home, away, rec)
             }
     }
+}
+
+
+/** A készülő szelvény változásának jelzése a felületnek (új tipp: [added] nő, [label] a szorzója). */
+object DraftSignal {
+    var version by androidx.compose.runtime.mutableIntStateOf(0)
+    var added by androidx.compose.runtime.mutableIntStateOf(0)
+    @Volatile
+    var label: String = ""
 }
