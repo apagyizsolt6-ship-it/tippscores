@@ -183,6 +183,15 @@ object UiLayout {
     const val COL_SRC = "col_src"
     const val COL_FAV = "col_fav"
     // Színes kinézet: meccsoldal és csapatoldal
+    // Prémium funkciók (színes kinézet)
+    const val PR_CELEB = "pr_celeb"
+    const val PR_SWIPE = "pr_swipe"
+    const val PR_FLY = "pr_fly"
+    const val PR_DANGER = "pr_danger"
+    const val PR_SLOT = "pr_slot"
+    const val PR_WALK = "pr_walk"
+    const val PR_COUNT = "pr_count"
+    const val PR_CLOCK = "pr_clock"
     const val CS_THEME = "cs_theme"
     const val CS_PILLS = "cs_pills"
     const val CS_ACCENT = "cs_accent"
@@ -249,6 +258,16 @@ object UiLayout {
             UiItem(COL_MOVE, "Szorzómozgás nyilai (▲ ▼)"),
             UiItem(COL_SRC, "Szorzó forrása (P = TippmixPRO, T = Tippmix)"),
             UiItem(COL_FAV, "Az esélyes szorzója kiemelve")
+        )),
+        UiGroup("✨ Prémium funkciók", listOf(
+            UiItem(PR_CELEB, "Nyertes szelvény-ceremónia"),
+            UiItem(PR_SWIPE, "🃏 Húzogatós tippelés gomb"),
+            UiItem(PR_SLOT, "🎰 Tipp-automata gomb"),
+            UiItem(PR_FLY, "Repülő tippek és szelvénysáv"),
+            UiItem(PR_DANGER, "Veszély-izzás az élő csempéken"),
+            UiItem(PR_CLOCK, "Kezdésig-óra a szelvényes meccseken"),
+            UiItem(PR_WALK, "Bevonulás az összeállításnál"),
+            UiItem(PR_COUNT, "Darabszám-mérő gyűrűkkel")
         )),
         UiGroup("🌈 Színes oldalak (Szelvény, Tippek, Fibonacci…)", listOf(
             UiItem(CS_THEME, "Színes háttér és kártyák"),
@@ -371,6 +390,7 @@ object UiLayout {
         title.startsWith("📈 Statisztika") -> "STATS,DASH"
         title.startsWith("🃏") -> "CARD"
         title.startsWith("🌈 Színes oldalak") -> "COLOR,SLIP,FIB,TIPS,DASH,STATS,NAV"
+        title.startsWith("✨") -> "COLOR,SLIP,CDETAIL,NAV"
         title.startsWith("🌈 Színes meccsoldal") -> "CDETAIL"
         title.startsWith("🌈 Színes csapatoldal") -> "CTEAM"
         title.startsWith("🌈") -> "COLOR"
