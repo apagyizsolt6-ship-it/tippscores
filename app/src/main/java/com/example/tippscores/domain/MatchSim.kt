@@ -176,6 +176,21 @@ object MatchSim {
         )
     }
 
+    /** Gyors végeredmény-sorsoló a szelvény-szimulációhoz: [home]/[away] a lefújáskori gólszám. */
+    class Sampler(private val input: Input) {
+        private val lh: Double
+        private val la: Double
+        init { val l = lambdas(input); lh = l.first; la = l.second }
+        var home = 0
+            private set
+        var away = 0
+            private set
+        fun next(rnd: Random) {
+            home = input.homeGoals + poisson(rnd, lh)
+            away = input.awayGoals + poisson(rnd, la)
+        }
+    }
+
     /** Egy lehetséges meccs eseményekkel (gólok és lapok) a visszajátszáshoz. */
     fun sample(input: Input, seed: Long = System.nanoTime()): Replay {
         val rnd = Random(seed)
