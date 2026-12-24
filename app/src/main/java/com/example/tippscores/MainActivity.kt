@@ -75,7 +75,7 @@ import com.example.tippscores.ui.theme.TippScoresTheme
 import com.example.tippscores.ui.viewmodel.MatchViewModel
 import java.util.concurrent.TimeUnit
 
-class MainActivity : ComponentActivity() {
+class MainActivity : androidx.fragment.app.FragmentActivity() {
 
     /** A widgetről érkezett kérés: melyik Tippek-fület nyissa meg (-1 = nincs). */
     private var widgetTab by androidx.compose.runtime.mutableStateOf(-1)
@@ -222,6 +222,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        // Belépési zár: a háttérből visszatérve (a beállított idő után) újra zár
+        com.example.tippscores.data.local.AppLock.cameBack()
         AppForeground.inForeground = true
         viewModel.setAppInForeground(true)
         // Családi szerver: a követett meccsek szinkronja (korlátozott gyakoriságú, háttérben fut)
@@ -229,6 +231,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        com.example.tippscores.data.local.AppLock.wentBackground()
         AppForeground.inForeground = false
         viewModel.setAppInForeground(false)
         // A használat közben módosított kedvencek / szelvények átadása a szervernek
@@ -244,6 +247,8 @@ class MainActivity : ComponentActivity() {
         savedInstanceState: Bundle?
     ) {
         super.onCreate(savedInstanceState)
+        com.example.tippscores.data.local.AppLock.load(this)
+        com.example.tippscores.data.local.AppLock.applySecure(this)
 
         com.example.tippscores.data.remote.NetworkModule.init(this)
         com.example.tippscores.ui.theme.ThemeSettings.init(this)
@@ -1141,6 +1146,8 @@ class MainActivity : ComponentActivity() {
                             onFinished = { splashDone = true }
                         )
                     }
+                    // Belépési zár: az indító animáció után, minden más fölött
+                    if (splashDone) com.example.tippscores.ui.components.AppLockOverlay()
                     // Nyertes szelvény-ceremónia (prémium, színes kinézet)
                     if (splashDone && com.example.tippscores.ui.theme.CardHomeSettings.isColor) {
                         com.example.tippscores.ui.components.WinCeremonyHost()
