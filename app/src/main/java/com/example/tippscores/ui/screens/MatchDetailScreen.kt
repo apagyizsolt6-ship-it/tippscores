@@ -177,12 +177,12 @@ private fun PinMatchButton(
 }
 
 // Azok a fülek, amelyek maguk töltik / jelzik az állapotukat (nem a meccs-részletek betöltését várják).
-private val SELF_LOADED_TABS = setOf(3, 4, 6, 7, 8, 9, DetailTabRequest.PITCH, DetailTabRequest.INTRO)
+private val SELF_LOADED_TABS = setOf(3, 4, 6, 7, 8, 9, DetailTabRequest.PITCH, DetailTabRequest.INTRO, DetailTabRequest.SIM)
 
 // Kártyás stílusban ezek a régi fülek a Felvezető, illetve a Meccs oldal alól nyílnak.
 private val UNDER_INTRO = listOf(8, 9, 4, 5, 7, 3)
 private val UNDER_NOW = listOf(0, 1)
-private val TAB_NAMES = listOf("Statisztika", "Események", "Kezdők", "Előzetes", "Előkészítő", "Forma és egymás ellen", "Szorzók", "Történetek", "Tabella", "Előrejelzés", "Pálya", "Felvezető", "Meccs")
+private val TAB_NAMES = listOf("Statisztika", "Események", "Kezdők", "Előzetes", "Előkészítő", "Forma és egymás ellen", "Szorzók", "Történetek", "Tabella", "Előrejelzés", "Pálya", "Felvezető", "Meccs", "🎲 Szimuláció")
 
 private fun detailsDiagnosticsText(): String {
     val t = com.example.tippscores.data.repository.DetailsDiagnostics.text()
@@ -551,7 +551,9 @@ fun MatchDetailScreen(
             val showPitch = previewRepository != null && (match.isLive || selectedTab == DetailTabRequest.PITCH)
             if (cardStyle) {
                 val upcomingNow = !match.isLive && !TipStore.isFinishedStatus(match.status)
-                val base = if (upcomingNow) listOf(DetailTabRequest.INTRO, 6, 2) else listOf(DetailTabRequest.NOW, 6, 2, DetailTabRequest.INTRO)
+                val simTab = !TipStore.isFinishedStatus(match.status) && com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.PR_SIM)
+                val base0 = if (upcomingNow) listOf(DetailTabRequest.INTRO, 6, 2) else listOf(DetailTabRequest.NOW, 6, 2, DetailTabRequest.INTRO)
+                val base = if (simTab || selectedTab == DetailTabRequest.SIM) base0.take(1) + DetailTabRequest.SIM + base0.drop(1) else base0
                 val order = if (showPitch) listOf(base.first(), DetailTabRequest.PITCH) + base.drop(1) else base
                 val under = selectedTab in UNDER_INTRO || selectedTab in UNDER_NOW
                 val parent = if (selectedTab in UNDER_NOW) DetailTabRequest.NOW else if (under) DetailTabRequest.INTRO else selectedTab
@@ -566,7 +568,8 @@ fun MatchDetailScreen(
                 }
             } else {
             val titles = listOf("Statisztika", "Események", "Összeállítás", "Előzetes", "Előkészítő", "Forma / H2H", "Szorzók", "Történetek", "Tabella", "Előrejelzés", "Pálya")
-            val tabs = (if (showPitch) listOf(DetailTabRequest.PITCH) else emptyList()) + (0..9)
+            val simTab = !TipStore.isFinishedStatus(match.status) && com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.PR_SIM)
+            val tabs = (if (showPitch) listOf(DetailTabRequest.PITCH) else emptyList()) + (if (simTab || selectedTab == DetailTabRequest.SIM) listOf(DetailTabRequest.SIM) else emptyList()) + (0..9)
             ScrollableTabRow(
                     selectedTabIndex = tabs.indexOf(selectedTab).coerceAtLeast(0),
                     containerColor = colors.cardBackground,
@@ -574,7 +577,7 @@ fun MatchDetailScreen(
                     edgePadding = 4.dp
                 ) {
                     tabs.forEach { index ->
-                        val title = titles[index]
+                        val title = if (index == DetailTabRequest.SIM) "🎲 Szimuláció" else titles[index]
                         Tab(
                             selected = selectedTab == index,
                             onClick = { selectedTab = index },
@@ -692,6 +695,12 @@ fun MatchDetailScreen(
                                     )
                                 )
                             }
+                        }
+                    }
+
+                    DetailTabRequest.SIM -> {
+                        item(key = "matchSim") {
+                            com.example.tippscores.ui.components.MatchSimPage(match = match, details = details, finished = TipStore.isFinishedStatus(match.status))
                         }
                     }
 

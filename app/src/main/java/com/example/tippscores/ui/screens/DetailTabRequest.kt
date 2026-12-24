@@ -21,5 +21,8 @@ object DetailTabRequest {
     /** Meccs: események és számok egy oldalon (kártyás stílus). */
     const val NOW = 12
 
+    /** Meccs-szimulátor: a modell sokszor lejátssza a meccset. */
+    const val SIM = 13
+
     var pending: Int? by mutableStateOf(null)
 }
