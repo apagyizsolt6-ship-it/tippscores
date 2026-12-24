@@ -121,6 +121,8 @@ fun SlipTab(
     var celebrateSlip by remember { mutableStateOf<Slip?>(null) }
     var editingSlip by remember { mutableStateOf<Slip?>(null) }
     var cashOutTarget by remember { mutableStateOf<Slip?>(null) }
+    var simSlip by remember { mutableStateOf<Slip?>(null) }
+    var simDraft by remember { mutableStateOf(false) }
     var voidTarget by remember { mutableStateOf<Pair<Slip, SlipLeg>?>(null) }
     var resultTarget by remember { mutableStateOf<Pair<Slip, SlipLeg>?>(null) }
     var placeBookmaker by remember { mutableStateOf(com.example.tippscores.data.local.BookmakerStore.last(context)) }
@@ -1215,6 +1217,7 @@ fun SlipTab(
                     },
                     onCopy = { loadLegs(slip.legs) },
                     onCashOut = { cashOutTarget = slip },
+                    onSimulate = { simSlip = slip },
                     onUndoCashOut = {
                         store.setCashOut(slip.id, null)
                         changed()
@@ -1524,6 +1527,7 @@ fun SlipTab(
                     },
                     onCopy = { loadLegs(slip.legs) },
                     onCashOut = { cashOutTarget = slip },
+                    onSimulate = { simSlip = slip },
                     onUndoCashOut = {
                         store.setCashOut(slip.id, null)
                         changed()
@@ -1577,6 +1581,9 @@ fun SlipTab(
                         legCount = draft.size,
                         stake = stake
                     )
+                    if (com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.PR_SLIPSIM)) {
+                        SlipPill("🎲 Szimuláld a szelvényt", Color(0xFF7C3AED), Modifier.fillMaxWidth()) { simDraft = true }
+                    }
                     if (draft.any { it.market == com.example.tippscores.domain.BetMarkets.BUILDER }) {
                         BuilderCheckCard(draft = draft, colors = colors, matches = matches, store = store, onChanged = { changed() })
                     }
@@ -1615,6 +1622,32 @@ fun SlipTab(
             },
             onDismiss = { editingSlip = null },
             bookmakers = com.example.tippscores.data.local.BookmakerStore.choices(slips)
+        )
+    }
+
+    // Szelvény-szimuláció
+    simSlip?.let { target ->
+        SlipSimDialog(
+            legs = target.legs,
+            stake = target.stake,
+            combinedOdd = target.combinedOdd,
+            matches = matches,
+            title = target.name ?: ("Szelvény · ${target.legs.size} láb"),
+            placed = true,
+            system = target.isSystem,
+            onDismiss = { simSlip = null }
+        )
+    }
+    if (simDraft && draft.isNotEmpty()) {
+        SlipSimDialog(
+            legs = draft,
+            stake = stake,
+            combinedOdd = combinedOdd,
+            matches = matches,
+            title = "Szelvényépítő · ${draft.size} láb",
+            placed = false,
+            system = sysCalc != null,
+            onDismiss = { simDraft = false }
         )
     }
 
@@ -1784,6 +1817,7 @@ private fun PlacedSlipCard(
     onCopy: () -> Unit,
     onCashOut: () -> Unit,
     onUndoCashOut: () -> Unit,
+    onSimulate: () -> Unit = {},
     onVoidLeg: (SlipLeg, Boolean) -> Unit,
     onManualResult: (SlipLeg, Boolean) -> Unit,
     onFixResult: (SlipLeg, Boolean) -> Unit = { _, _ -> },
@@ -2040,6 +2074,10 @@ private fun PlacedSlipCard(
                     },
                     onDelete = onDelete
                 )
+                if (status == SlipStatus.OPEN && com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.PR_SLIPSIM)) {
+                    Spacer(Modifier.height(6.dp))
+                    SlipPill("🎲 Szimuláld a szelvényt", Color(0xFF7C3AED), Modifier.fillMaxWidth(), onSimulate)
+                }
                 if (status == SlipStatus.OPEN) {
                     Spacer(Modifier.height(6.dp))
                     SlipPill("💰 Kiszálltam az irodánál", Color(0xFFD97706), Modifier.fillMaxWidth(), onCashOut)

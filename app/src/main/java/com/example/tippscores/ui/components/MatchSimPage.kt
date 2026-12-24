@@ -100,6 +100,13 @@ private fun setup(context: android.content.Context, match: Match, details: Match
     return SimSetup(MatchSim.Input(h.coerceIn(0.1, 5.0), a.coerceIn(0.1, 5.0), source, minute, hg, ag, hr, ar, pressure), conf)
 }
 
+/** A szimuláció bemenete egy meccshez (élőben az aktuális állásból), vagy null, ha nincs elég adat. */
+internal fun simInputFor(context: android.content.Context, match: Match, details: MatchDetails? = null): MatchSim.Input? =
+    runCatching {
+        val finished = com.example.tippscores.data.local.TipStore.isFinishedStatus(match.status)
+        setup(context, match, details, match.isLive && !finished)?.input
+    }.getOrNull()
+
 /** A meccsoldal „Szimuláció” füle: a modell sokszor lejátssza a meccset, és ebből mutatja az esélyeket. */
 @Composable
 fun MatchSimPage(match: Match, details: MatchDetails?, finished: Boolean) {
