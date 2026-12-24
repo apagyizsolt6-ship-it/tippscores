@@ -619,7 +619,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     val wide = LocalConfiguration.current.screenWidthDp >= 700
                     val twoPane = wide && (screenKey == "list" || screenKey == "match")
 
-                    Box(modifier = Modifier.fillMaxSize()) {
+                    Box(modifier = with(com.example.tippscores.ui.components.TurboFly) { Modifier.fillMaxSize().watchTaps() }) {
 
                     // A képernyők egymásra rétegezve élnek: ami alatta van, megőrzi az állapotát
                     // (görgetés, fül, keresés, betöltött adatok), amíg vissza nem lépsz hozzá.
@@ -1163,6 +1163,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     if (splashDone && com.example.tippscores.ui.theme.CardHomeSettings.isColor) {
                         com.example.tippscores.ui.components.WinCeremonyHost()
                     }
+                    // Turbó szelvényépítő: repülő tippek és a mentés-animáció
+                    if (splashDone) com.example.tippscores.ui.components.TurboLayer()
                     // A Beállításokból kipróbált animáció
                     val previewSplash = com.example.tippscores.data.local.SplashChoice.preview
                     if (splashDone && previewSplash >= 0) {
