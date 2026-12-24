@@ -179,6 +179,7 @@ object UiLayout {
     const val COL_KIT = "col_kit"
     const val COL_FORYOU = "col_foryou"
     const val COL_SLIPTAG = "col_sliptag"
+    const val COL_LIVE_RED = "col_live_red"
     const val COL_MOVE = "col_move"
     const val COL_SRC = "col_src"
     const val COL_FAV = "col_fav"
@@ -257,6 +258,7 @@ object UiLayout {
             UiItem(COL_LEAGUE, "Bajnokság neve a csempén"),
             UiItem(COL_ODDS, "Szorzók a csempén"),
             UiItem(COL_SLIPTAG, "„Szelvényen: …” címke a saját tippjeidnél"),
+            UiItem(COL_LIVE_RED, "Élő eredmény piros alapon (kikapcsolva: fehér alapon piros)"),
             UiItem(COL_MOVE, "Szorzómozgás nyilai (▲ ▼)"),
             UiItem(COL_SRC, "Szorzó forrása (P = TippmixPRO, T = Tippmix)"),
             UiItem(COL_FAV, "Az esélyes szorzója kiemelve")
