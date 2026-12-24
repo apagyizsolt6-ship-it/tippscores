@@ -162,6 +162,22 @@ object LivePressure {
         return if (lines.isEmpty()) null else lines.joinToString("\n")
     }
 
+    /**
+     * A nyomás erőssége 0 és 1 között az utolsó ~5–25 perc szöglet- és lapüteméből (a veszély-izzáshoz).
+     * 0, ha nincs elég minta (csak a követett meccseknél van).
+     */
+    fun level(matchId: String): Float {
+        val samples = LiveCountsCache.samples(matchId)
+        if (samples.size < 2) return 0f
+        val last = samples.last()
+        val base = samples.lastOrNull { last.at - it.at >= 5 * 60_000L } ?: return 0f
+        if (last.at - base.at > MAX_WINDOW_MS) return 0f
+        val corners = (delta(last.rec.homeCorners, base.rec.homeCorners) ?: 0) + (delta(last.rec.awayCorners, base.rec.awayCorners) ?: 0)
+        val cards = delta(last.rec.cards, base.rec.cards) ?: 0
+        val minutes = ((last.at - base.at) / 60_000f).coerceAtLeast(5f)
+        return ((corners * 1.0f + cards * 0.4f) / minutes * 3.2f).coerceIn(0f, 1f)
+    }
+
     private fun delta(now: Int?, before: Int?): Int? =
         if (now == null || before == null || now < before) null else now - before
 }
