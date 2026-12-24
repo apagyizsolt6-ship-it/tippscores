@@ -195,6 +195,7 @@ object UiLayout {
     const val PR_CLOCK = "pr_clock"
     const val PR_RECIPE = "pr_recipe"
     const val PR_BOMB = "pr_bomb"
+    const val PR_SIM = "pr_sim"
     const val CS_THEME = "cs_theme"
     const val CS_PILLS = "cs_pills"
     const val CS_ACCENT = "cs_accent"
@@ -269,6 +270,7 @@ object UiLayout {
             UiItem(PR_SLOT, "🎰 Tipp-automata gomb"),
             UiItem(PR_RECIPE, "🧩 Szelvény-recept gomb"),
             UiItem(PR_BOMB, "💣 Bombatipp-radar gomb"),
+            UiItem(PR_SIM, "🎲 Meccs-szimulátor fül a meccsoldalon"),
             UiItem(PR_FLY, "Repülő tippek és szelvénysáv"),
             UiItem(PR_DANGER, "Veszély-izzás az élő csempéken"),
             UiItem(PR_CLOCK, "Kezdésig-óra a szelvényes meccseken"),
