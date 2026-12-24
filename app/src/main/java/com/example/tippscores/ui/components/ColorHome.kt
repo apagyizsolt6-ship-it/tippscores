@@ -511,9 +511,13 @@ private fun ColorTile(m: Match, refresh: Int, onMatch: (String) -> Unit, pick: C
             else if (flags.isNotEmpty()) Text(flags.trim(), fontSize = 12.sp)
         }
         if (m.isLive || done) {
+            val redFill = m.isLive && UiLayout.visible(UiLayout.COL_LIVE_RED)
             Text(
-                "${m.homeScore ?: 0} – ${m.awayScore ?: 0}", modifier = Modifier.clip(RoundedCornerShape(50)).background(t.ink).padding(horizontal = 12.dp, vertical = 4.dp),
-                color = t.bg, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold
+                "${m.homeScore ?: 0} – ${m.awayScore ?: 0}",
+                // Élőben választható: piros alapon fehér vagy fehér alapon piros; a lezárt meccs marad a régi (sötét)
+                modifier = Modifier.clip(RoundedCornerShape(50)).background(if (!m.isLive) t.ink else if (redFill) t.bad else Color.White)
+                    .then(if (m.isLive) Modifier.border(1.5.dp, t.bad, RoundedCornerShape(50)) else Modifier).padding(horizontal = 12.dp, vertical = 4.dp),
+                color = if (!m.isLive) t.bg else if (redFill) Color.White else t.bad, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold
             )
         } else if (UiLayout.visible(UiLayout.COL_ODDS)) {
             val o = remember(m.id, refresh) { ListOddsService.get(m.id) }
