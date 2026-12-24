@@ -219,6 +219,9 @@ fun MatchListScreen(
     val colorStyle = CardHomeSettings.isColor
     val colorHome = colorStyle && (selectedTab == BottomTab.ALL || selectedTab == BottomTab.LIVE)
     var colorMore by remember { mutableStateOf(false) }
+    // Prémium: húzogatós tippelés és tipp-automata
+    var showSwipe by remember { mutableStateOf(false) }
+    var showSlot by remember { mutableStateOf(false) }
     // Indító animáció kipróbálása: a beállítások bezárulnak, hogy látszódjon
     LaunchedEffect(com.example.tippscores.data.local.SplashChoice.preview) {
         if (com.example.tippscores.data.local.SplashChoice.preview >= 0) showSettingsDialog = false
@@ -734,6 +737,14 @@ fun MatchListScreen(
         if (tabTint == null) colors.screenBackground
         else tabTint.copy(alpha = ThemeSettings.tintAlpha(colors.isDark)).compositeOver(colors.screenBackground)
 
+    if (showSwipe) com.example.tippscores.ui.components.SwipeDeckDialog(
+        matches = matches,
+        onDismiss = { showSwipe = false },
+        onAdd = { m, side, odd -> rowActions.onAddLeg(m, side, odd) },
+        onFavorite = onToggleFavorite
+    )
+    if (showSlot) com.example.tippscores.ui.components.TipSlotDialog(matches, onDismiss = { showSlot = false })
+
     Scaffold(
 
         modifier = if (CardHomeSettings.glassOn) Modifier.glassBackdrop(colors.isDark) else Modifier,
@@ -1192,6 +1203,8 @@ fun MatchListScreen(
                         com.example.tippscores.ui.components.ColorMoreItem("🔢", "Fibonacci", "sorozatok", Color(0xFFFF7A00)) { open(BottomTab.FIB) },
                         com.example.tippscores.ui.components.ColorMoreItem("💰", "Egyenleg", "mérleg, napló", Color(0xFF2A9D8F)) { open(BottomTab.DASH) },
                         com.example.tippscores.ui.components.ColorMoreItem("📈", "Statisztika", "találat, elemzések", Color(0xFF7B2CBF)) { open(BottomTab.STATS) },
+                        com.example.tippscores.ui.components.ColorMoreItem("🃏", "Húzogatós", "gyors szelvényépítés", Color(0xFF12B76A)) { colorMore = false; showSwipe = true },
+                        com.example.tippscores.ui.components.ColorMoreItem("🎰", "Meglepetés", "tipp-automata", Color(0xFFFF5C8A)) { colorMore = false; showSlot = true },
                         com.example.tippscores.ui.components.ColorMoreItem("🧠", "Mai tippek", "a tippmotor ajánlata", Color(0xFFB23CF0)) {
                             com.example.tippscores.ui.components.TipEngineRequest.open(matches)
                         },
@@ -1225,6 +1238,9 @@ fun MatchListScreen(
                     onDay = onDateSelected, onMatch = onMatchClick, onEdit = { showTabEdit = true },
                     actions = rowActions,
                     extras = { m -> rowExtrasFor(m, null) },
+                    onOpenSlip = { selectedTab = BottomTab.SLIP },
+                    onSwipe = { showSwipe = true },
+                    onSlot = { showSlot = true },
                     startLive = selectedTab == BottomTab.LIVE
                 ) {
                     if (selectedOffset == 0 && com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.COL_FORYOU)) {
