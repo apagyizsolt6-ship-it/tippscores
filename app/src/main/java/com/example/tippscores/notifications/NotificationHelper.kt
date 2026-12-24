@@ -248,6 +248,17 @@ object NotificationHelper {
         if (action != null) {
             builder.addAction(action)
         }
+        // Belépési zárnál kérhető: zárolt telefonon csak általános szöveg látszik
+        try {
+            com.example.tippscores.data.local.AppLock.load(context)
+            if (com.example.tippscores.data.local.AppLock.hideAmounts) {
+                builder.setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(
+                    NotificationCompat.Builder(context, channelId).setSmallIcon(android.R.drawable.ic_dialog_info)
+                        .setContentTitle("TippScores").setContentText("Új értesítés").build()
+                )
+            }
+        } catch (_: Exception) {
+        }
         if (vibrate) {
             builder.setVibrate(pattern)
         }
