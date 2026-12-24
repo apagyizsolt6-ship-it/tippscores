@@ -80,6 +80,10 @@ dependencies {
     // WorkManager (háttérben futó gólellenőrzés push értesítéshez)
     implementation("androidx.work:work-runtime-ktx:2.10.2")
 
+    // Belépési zár: ujjlenyomat, arc vagy a telefon PIN-kódja (BiometricPrompt)
+    implementation("androidx.biometric:biometric:1.1.0")
+    implementation("androidx.fragment:fragment-ktx:1.6.2")
+
     // Alap profil telepítése (gyorsabb indulás és görgetés release buildben)
     implementation("androidx.profileinstaller:profileinstaller:1.3.1")
 
