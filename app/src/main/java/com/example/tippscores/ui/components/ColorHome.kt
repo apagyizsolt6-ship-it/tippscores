@@ -201,7 +201,7 @@ fun ColorMatchList(
     }
     // A készülő szelvény tippjei: a kiválasztott szorzó kiemelve látszik
     var slipTick by remember { mutableIntStateOf(0) }
-    val draftLegs by androidx.compose.runtime.produceState(emptyList<com.example.tippscores.data.local.SlipLeg>(), slipTick, matches, SlipBarSignal.version) {
+    val draftLegs by androidx.compose.runtime.produceState(emptyList<com.example.tippscores.data.local.SlipLeg>(), slipTick, matches, SlipBarSignal.version, com.example.tippscores.data.local.DraftSignal.version) {
         value = try {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 com.example.tippscores.data.local.SlipStore(context).draft()
@@ -324,7 +324,8 @@ fun ColorMatchList(
             items(list, key = { it.id }) { m -> ColorTile(m, tints + odds + TypedOdds.version, onMatch, pick, extras(m), mine[m.id].orEmpty(), offset) }
         }
     }
-    if (barOn) ColorSlipBar(draftLegs, Modifier.align(Alignment.BottomCenter), onOpenSlip)
+    if (barOn && turboOn) TurboDock(draftLegs, remember(draftLegs.size) { com.example.tippscores.data.local.QuickStake.last(context) }, Modifier.align(Alignment.BottomCenter), onOpenSlip)
+    else if (barOn) ColorSlipBar(draftLegs, Modifier.align(Alignment.BottomCenter), onOpenSlip)
     // A repülő szorzók a sáv felé
     val density = androidx.compose.ui.platform.LocalDensity.current
     flights.toList().forEach { f ->

@@ -408,7 +408,13 @@ fun SlipTab(
                     } else {
                         Spacer(Modifier.height(8.dp))
 
-                        draft.forEachIndexed { index, leg ->
+                        if (turboOn) {
+                            TurboLegList(
+                                legs = draft, matches = matches,
+                                onRemove = { leg -> store.removeFromDraft(leg.matchId); changed() },
+                                onReorder = { list -> store.setDraft(list); changed() }
+                            ) { leg -> LegNoteLine(notes[leg.matchId], colors, onInfo = { infoTarget = leg }) { noteTarget = leg } }
+                        } else draft.forEachIndexed { index, leg ->
                             SlipBuilderLegRow(index = index + 1, leg = leg, matches = matches, colors = colors, onRemove = {
                                 store.removeFromDraft(leg.matchId)
                                 changed()
@@ -485,6 +491,10 @@ fun SlipTab(
                             Spacer(Modifier.height(8.dp))
                         }
 
+                        if (turboOn) {
+                            TurboWinCard(stake = stake, odd = combinedOdd, chance = blendedJoint)
+                            Spacer(Modifier.height(10.dp))
+                        }
                         // Gyors tét: egy koppintással beállítható összegek
                         if (com.example.tippscores.data.local.SlipCardStyle.style >= SlipSkins.FIRST) {
                             SlipSkinStakeChips(listOf(500, 1000, 2000, 5000, 10000), stake, colors) { stakeText = it.toString() }
@@ -823,6 +833,7 @@ fun SlipTab(
                                             }
                                         }
                                         selectedSystem = null
+                                        if (placed != null) TurboSave.show(placed.legs, placed.stake, placed.combinedOdd)
                                         if (placed != null) {
                                             infoMessage = "Szelvény rögzítve (#" + placed.id.takeLast(5).uppercase() +
                                                 "), lehetséges nyeremény: " + money(placed.stake * placed.combinedOdd) +
@@ -1558,7 +1569,8 @@ fun SlipTab(
         }
     }
     if (draft.isNotEmpty()) {
-        SlipDraftBar(
+        if (turboOn) TurboDock(draft, stake, Modifier.align(Alignment.BottomCenter)) { builderOpen = true }
+        else SlipDraftBar(
             legCount = draft.size,
             combinedOdd = combinedOdd,
             stake = stake,
@@ -1571,7 +1583,8 @@ fun SlipTab(
     }
     if (builderOpen && draft.isNotEmpty()) {
         SlipBuilderSheet(colors = colors, onDismiss = { builderOpen = false }) {
-                    SlipHeroCard(
+                    if (turboOn) TurboHeader(draft, combinedOdd, blendedJoint)
+                    else SlipHeroCard(
                         combinedOdd = combinedOdd,
                         blendedChance = blendedJoint,
                         modelChance = modelJoint,
