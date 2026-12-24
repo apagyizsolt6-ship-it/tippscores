@@ -2076,7 +2076,12 @@ private fun PlacedSlipCard(
                 )
                 if (status == SlipStatus.OPEN && com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.PR_SLIPSIM)) {
                     Spacer(Modifier.height(6.dp))
-                    SlipPill("🎲 Szimuláld a szelvényt", Color(0xFF7C3AED), Modifier.fillMaxWidth(), onSimulate)
+                    val simChance = if (!slip.isCashedOut) rememberSlipSimChance(slip, matches) else null
+                    SlipPill(
+                        if (simChance != null) "🎲 Szimulált esély: " + String.format(java.util.Locale.US, "%.1f", simChance * 100).replace('.', ',') + "% · részletek"
+                        else "🎲 Szimuláld a szelvényt",
+                        Color(0xFF7C3AED), Modifier.fillMaxWidth(), onSimulate
+                    )
                 }
                 if (status == SlipStatus.OPEN) {
                     Spacer(Modifier.height(6.dp))

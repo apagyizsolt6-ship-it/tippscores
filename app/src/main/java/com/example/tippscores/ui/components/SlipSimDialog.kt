@@ -82,27 +82,14 @@ fun SlipSimDialog(
     var result by remember { mutableStateOf<SlipSim.Result?>(null) }
     val byId = remember(matches) { matches.associateBy { it.id } }
 
-    LaunchedEffect(runs, round) {
+    val liveSig = slipLiveSig(legs, byId)
+    val anyLive = legs.any { byId[it.matchId]?.isLive == true }
+    val useRuns = if (placed && anyLive) minOf(runs, MatchSim.LIVE_MAX) else runs
+
+    LaunchedEffect(useRuns, round, if (placed) liveSig else "") {
         running = true
         done = 0
-        val r = withContext(Dispatchers.Default) {
-            val inputs = HashMap<String, MatchSim.Input>()
-            val simLegs = legs.map { leg ->
-                val m = byId[leg.matchId]
-                val finished = m != null && TipStore.isFinishedStatus(m.status)
-                if (m != null && !finished && leg.won == null && !leg.voided && !inputs.containsKey(m.id)) {
-                    simInputFor(context, m)?.let { inputs[m.id] = it }
-                }
-                SlipSim.Leg(
-                    matchId = leg.matchId, market = leg.market, outcome = leg.outcome,
-                    prob = leg.modelProb.takeIf { it in 0.0..1.0 } ?: (1.0 / leg.odd.coerceAtLeast(1.01)),
-                    decided = if (leg.voided) true else leg.won,
-                    finalHome = if (finished) m?.homeScore else null,
-                    finalAway = if (finished) m?.awayScore else null
-                )
-            }
-            SlipSim.run(simLegs, inputs, { mk, oc, h, a -> SlipStore.evaluate(mk, oc, h, a) }, runs, progress = { done = it })
-        }
+        val r = withContext(Dispatchers.Default) { simulateSlip(context, legs, byId, useRuns) { done = it } }
         result = r
         running = false
     }
@@ -117,6 +104,9 @@ fun SlipSimDialog(
         ) {
             Text("🎲 Szelvény-szimuláció", color = colors.primaryText, fontSize = 18.sp, fontWeight = FontWeight.Black)
             Text(title, color = colors.secondaryText, fontSize = 12.sp)
+            if (placed && anyLive) {
+                Text("🔴 Élő: minden gólnál és percváltásnál magától újraszámol (legfeljebb ${ssNum(MatchSim.LIVE_MAX.toLong())} lejátszással).", color = colors.secondaryText, fontSize = 11.sp)
+            }
 
             // Lejátszások száma (a meccs-szimulátorral közös beállítás)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -143,7 +133,7 @@ fun SlipSimDialog(
             ) {
                 Text(if (system) "Teljes találat esélye" else "A szelvény bejövésének esélye", color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
                 Text(
-                    if (running || r == null) "${ssNum(done.toLong())} / ${ssNum(runs.toLong())}" else ssPct(r.chance),
+                    if (running || r == null) "${ssNum(done.toLong())} / ${ssNum(useRuns.toLong())}" else ssPct(r.chance),
                     color = Color.White, fontSize = if (running) 22.sp else 40.sp, fontWeight = FontWeight.Black
                 )
                 if (!running && r != null && r.chance > 0.0) {
@@ -155,7 +145,7 @@ fun SlipSimDialog(
                 }
                 Spacer(Modifier.height(8.dp))
                 Box(Modifier.fillMaxWidth().height(6.dp).background(Color.White.copy(alpha = 0.2f), RoundedCornerShape(3.dp))) {
-                    val f = if (running) done.toFloat() / runs.coerceAtLeast(1) else (r?.chance ?: 0.0).toFloat()
+                    val f = if (running) done.toFloat() / useRuns.coerceAtLeast(1) else (r?.chance ?: 0.0).toFloat()
                     Box(Modifier.fillMaxWidth(f.coerceIn(0f, 1f)).fillMaxHeight().background(Color.White, RoundedCornerShape(3.dp)))
                 }
             }
@@ -279,4 +269,48 @@ fun SlipSimDialog(
             }
         }
     }
+}
+
+/** Az élő állapot ujjlenyomata: ha változik (perc, gól), újra kell számolni. */
+internal fun slipLiveSig(legs: List<SlipLeg>, byId: Map<String, Match>): String =
+    legs.joinToString("|") { leg -> byId[leg.matchId]?.let { "${it.status}${it.homeScore}${it.awayScore}" } ?: "-" }
+
+/** A szelvény lejátszása: élő meccsnél az aktuális állásból, lefújt meccsnél a végeredménnyel. */
+internal fun simulateSlip(
+    context: android.content.Context,
+    legs: List<SlipLeg>,
+    byId: Map<String, Match>,
+    runs: Int,
+    progress: (Int) -> Unit = {}
+): SlipSim.Result? {
+    val inputs = HashMap<String, MatchSim.Input>()
+    val simLegs = legs.map { leg ->
+        val m = byId[leg.matchId]
+        val finished = m != null && TipStore.isFinishedStatus(m.status)
+        if (m != null && !finished && leg.won == null && !leg.voided && !inputs.containsKey(m.id)) {
+            simInputFor(context, m)?.let { inputs[m.id] = it }
+        }
+        SlipSim.Leg(
+            matchId = leg.matchId, market = leg.market, outcome = leg.outcome,
+            prob = leg.modelProb.takeIf { it in 0.0..1.0 } ?: (1.0 / leg.odd.coerceAtLeast(1.01)),
+            decided = if (leg.voided) true else leg.won,
+            finalHome = if (finished) m?.homeScore else null,
+            finalAway = if (finished) m?.awayScore else null
+        )
+    }
+    return SlipSim.run(simLegs, inputs, { mk, oc, h, a -> SlipStore.evaluate(mk, oc, h, a) }, runs, progress = progress)
+}
+
+/** Nyitott szelvény szimulált esélye a kártyán: élőben magától frissül. null = még számol. */
+@Composable
+internal fun rememberSlipSimChance(slip: com.example.tippscores.data.local.Slip, matches: List<Match>): Double? {
+    val context = LocalContext.current
+    val byId = remember(matches) { matches.associateBy { it.id } }
+    val sig = slipLiveSig(slip.legs, byId)
+    var chance by remember(slip.id) { mutableStateOf<Double?>(null) }
+    LaunchedEffect(slip.id, slip.legs, sig) {
+        val r = withContext(Dispatchers.Default) { runCatching { simulateSlip(context, slip.legs, byId, MatchSim.LIVE_MAX) }.getOrNull() }
+        if (r != null) chance = r.chance
+    }
+    return chance
 }

@@ -50,6 +50,7 @@ import com.example.tippscores.ui.theme.ThemeSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.withLock
 import java.util.Locale
 
 private val SIM_GREEN = Color(0xFF16A34A)
@@ -476,4 +477,41 @@ private fun ReplayCard(input: MatchSim.Input, match: Match) {
             modifier = Modifier.background(ThemeSettings.accent, RoundedCornerShape(16.dp)).clickable { seed = System.nanoTime() }.padding(horizontal = 16.dp, vertical = 8.dp)
         )
     }
+}
+
+/** Kis 🎲 jelvény a meccslistára: a szimuláció szerinti legvalószínűbb kimenetel és esélye. */
+internal object SimBadge {
+    private val cache = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val lock = kotlinx.coroutines.sync.Mutex()
+    private const val RUNS = 3_000
+
+    private fun key(m: Match) = if (m.isLive) "${m.id}|${m.status}|${m.homeScore}|${m.awayScore}" else m.id
+
+    fun peek(m: Match): String? = cache[key(m)]
+
+    suspend fun compute(context: android.content.Context, m: Match): String? {
+        val k = key(m)
+        cache[k]?.let { return it }
+        return lock.withLock {
+            cache[k] ?: run {
+                val input = simInputFor(context, m) ?: return@run null
+                val r = MatchSim.run(input, RUNS) ?: return@run null
+                val best = listOf("1" to r.homeWin, "X" to r.draw, "2" to r.awayWin).maxBy { it.second }
+                val text = "🎲 ${best.first} · ${(best.second * 100).toInt()}%"
+                if (cache.size > 600) cache.clear()
+                cache[k] = text
+                text
+            }
+        }
+    }
+}
+
+@Composable
+internal fun rememberSimBadge(m: Match): String? {
+    val context = LocalContext.current
+    var text by remember(m.id) { mutableStateOf(SimBadge.peek(m)) }
+    LaunchedEffect(m.id, m.status, m.homeScore, m.awayScore) {
+        text = withContext(Dispatchers.Default) { runCatching { SimBadge.compute(context, m) }.getOrNull() }
+    }
+    return text
 }

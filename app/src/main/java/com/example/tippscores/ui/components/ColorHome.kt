@@ -509,6 +509,14 @@ private fun ColorTile(m: Match, refresh: Int, onMatch: (String) -> Unit, pick: C
             val flags = (if (ex.marks.valueTip) "💎 " else "") + (if (ex.marks.pinned) "📌 " else "")
             if (UiLayout.visible(UiLayout.COL_LEAGUE)) Text(flags + m.leagueName, color = col, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             else if (flags.isNotEmpty()) Text(flags.trim(), fontSize = 12.sp)
+            if (!done && UiLayout.visible(UiLayout.COL_SIM) && UiLayout.visible(UiLayout.PR_SIM)) {
+                rememberSimBadge(m)?.let { b ->
+                    Text(
+                        b, modifier = Modifier.padding(top = 3.dp).clip(RoundedCornerShape(50)).background(Color(0xFF7C3AED).copy(alpha = 0.14f)).padding(horizontal = 8.dp, vertical = 1.dp),
+                        color = Color(0xFF7C3AED), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1
+                    )
+                }
+            }
         }
         if (m.isLive || done) {
             val redFill = m.isLive && UiLayout.visible(UiLayout.COL_LIVE_RED)
