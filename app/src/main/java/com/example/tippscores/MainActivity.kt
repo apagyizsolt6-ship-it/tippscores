@@ -1141,6 +1141,10 @@ class MainActivity : ComponentActivity() {
                             onFinished = { splashDone = true }
                         )
                     }
+                    // Nyertes szelvény-ceremónia (prémium, színes kinézet)
+                    if (splashDone && com.example.tippscores.ui.theme.CardHomeSettings.isColor) {
+                        com.example.tippscores.ui.components.WinCeremonyHost()
+                    }
                     // A Beállításokból kipróbált animáció
                     val previewSplash = com.example.tippscores.data.local.SplashChoice.preview
                     if (splashDone && previewSplash >= 0) {
