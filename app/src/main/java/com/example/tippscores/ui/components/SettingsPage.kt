@@ -1,5 +1,6 @@
 package com.example.tippscores.ui.components
 
+import com.example.tippscores.data.local.AppLock
 import android.Manifest
 import android.app.AlarmManager
 import android.content.Context
@@ -110,6 +111,7 @@ private enum class SettingTopic(val title: String, val note: String, val color: 
     SLIP("Szelvény és Fibonacci", "Kártyastílus, alap tét, fék", Color(0xFF2F6FD0)),
     PAGES("Oldalak és alsó sáv", "Mi látszik és milyen sorrendben", Color(0xFF7A4FC0)),
     DATA("Adatok és szerver", "Frissítés, forgalom, kulcsok", Color(0xFF2A9DB0)),
+    SECURE("Biztonság", "Belépési zár ujjlenyomattal, rejtés", Color(0xFF5B3DF5)),
     SAVE("Mentés és hibák", "Biztonsági mentés, export, hibanapló", Color(0xFF7C8B84)),
     COLORS("Színek részletesen", "", Color.Gray, LOOK),
     CARD("Kártyás nézet", "", Color.Gray, LOOK),
@@ -701,6 +703,30 @@ private fun settingsBook(
     b.add("Export", "csv excel pdf táblázat") { ExportSection() }
     b.at(SettingTopic.SAVE, "Ha valami nem működik")
     b.add("Hibanapló", "összeomlás diagnosztika hiba megosztás") { DiagnosticsSection() }
+    // Biztonság: belépési zár
+    b.at(SettingTopic.SECURE, "Belépési zár")
+    AppLock.load(context)
+    b.switch("Belépési zár", "Induláskor és visszatéréskor ujjlenyomat, arc vagy a telefon PIN-kódja", { AppLock.on }, words = "ujjlenyomat zár biztonság pin arc") { want ->
+        if (!canLock(context)) {
+            android.widget.Toast.makeText(context, "Ehhez a telefonon be kell állítani képernyőzárat (PIN, minta vagy ujjlenyomat).", android.widget.Toast.LENGTH_LONG).show()
+        } else {
+            askIdentity(context, if (want) "Belépési zár bekapcsolása" else "Belépési zár kikapcsolása", onOk = {
+                AppLock.setOn(context, want)
+                applyLockSecure(context)
+                android.widget.Toast.makeText(context, if (want) "✓ Belépési zár bekapcsolva" else "Belépési zár kikapcsolva", android.widget.Toast.LENGTH_SHORT).show()
+            })
+        }
+    }
+    b.choice(
+        "Újrazárás a háttérből", "Mennyi idő után kérje újra", AppLock.RELOCK_OPTIONS.map { it.second },
+        { AppLock.RELOCK_OPTIONS.indexOfFirst { it.first == AppLock.relockMs }.coerceAtLeast(0) }, words = "zár perc"
+    ) { AppLock.setRelock(context, AppLock.RELOCK_OPTIONS[it].first) }
+    b.switch("Rejtés a legutóbbi appokban", "Az appváltóban üres kép, képernyőkép tiltva (bekapcsolt zárnál)", { AppLock.hideRecents }, AppLock.on, words = "képernyőkép appváltó") {
+        AppLock.setHideRecents(null, context, it)
+        applyLockSecure(context)
+    }
+    b.switch("Összegek rejtése az értesítésekben", "Zárolt telefonon csak általános szöveg látszik", { AppLock.hideAmounts }, words = "értesítés lezárt képernyő") { AppLock.setHideAmounts(context, it) }
+
     return b
 }
 
