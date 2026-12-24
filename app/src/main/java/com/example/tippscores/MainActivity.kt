@@ -327,8 +327,19 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
 
         setContent {
 
-            val matches by
+            val rawMatches by
                 viewModel.matches.collectAsState()
+
+            // Ráadás-óra: 90 után 90+1, 90+2… amíg le nem fújják (20 mp-enként frissül)
+            val stoppageTick by androidx.compose.runtime.produceState(0) {
+                while (true) {
+                    kotlinx.coroutines.delay(20_000L)
+                    if (com.example.tippscores.domain.StoppageClock.active) value++
+                }
+            }
+            val matches = androidx.compose.runtime.remember(rawMatches, stoppageTick) {
+                com.example.tippscores.domain.StoppageClock.apply(rawMatches)
+            }
 
             val isLoading by
                 viewModel.isLoading.collectAsState()
