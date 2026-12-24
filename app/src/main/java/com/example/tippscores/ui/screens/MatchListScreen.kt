@@ -755,6 +755,25 @@ fun MatchListScreen(
 
         modifier = if (CardHomeSettings.glassOn) Modifier.glassBackdrop(colors.isDark) else Modifier,
 
+        // Turbó szelvényépítő: a készülő szelvény lebegő sávja a meccslistán (a színes stílusnak saját sávja van)
+        floatingActionButton = {
+            if (!colorStyle && !selectedTab.isSection() && com.example.tippscores.ui.components.turboOn) {
+                val fabCtx = androidx.compose.ui.platform.LocalContext.current
+                val turboDraft by androidx.compose.runtime.produceState(emptyList<com.example.tippscores.data.local.SlipLeg>(), com.example.tippscores.data.local.DraftSignal.version) {
+                    value = try {
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.example.tippscores.data.local.SlipStore(fabCtx).draft() }
+                    } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() }
+                }
+                if (turboDraft.isNotEmpty()) {
+                    com.example.tippscores.ui.components.TurboDock(
+                        turboDraft, androidx.compose.runtime.remember(turboDraft.size) { com.example.tippscores.data.local.QuickStake.last(fabCtx) },
+                        Modifier.fillMaxWidth()
+                    ) { selectedTab = BottomTab.SLIP }
+                }
+            }
+        },
+        floatingActionButtonPosition = androidx.compose.material3.FabPosition.Center,
+
         containerColor =
             screenBg,
         // ====================================================
