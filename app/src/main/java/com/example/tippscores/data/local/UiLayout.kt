@@ -214,6 +214,15 @@ object UiLayout {
     const val FX_NAV = "fx_nav"
     const val FX_STATS = "fx_stats"
     const val FX_SLIPS = "fx_slips"
+    const val FX_STICKY = "fx_sticky"
+    const val FX_SWIPE = "fx_swipe"
+    const val FX_TILT = "fx_tilt"
+    const val FX_CHANCE = "fx_chance"
+    const val FX_STRIP = "fx_strip"
+    const val FX_NOTE = "fx_note"
+    const val FX_DETAIL = "fx_detail"
+    const val FX_FOLLOW = "fx_follow"
+    const val FX_STYLES = "fx_styles"
     const val CS_THEME = "cs_theme"
     const val CS_PILLS = "cs_pills"
     const val CS_ACCENT = "cs_accent"
@@ -312,7 +321,16 @@ object UiLayout {
             UiItem(FX_MOVE, "Átrendeződő lista (a gólos meccs felcsúszik)"),
             UiItem(FX_NAV, "Ugró ikonok az alsó sávban"),
             UiItem(FX_STATS, "Feltöltődő statisztika és rajzolódó esélygörbe"),
-            UiItem(FX_SLIPS, "Felpörgő egyenleg")
+            UiItem(FX_SLIPS, "Felpörgő egyenleg, kirajzolódó pipák, csúszó szűrő"),
+            UiItem(FX_STICKY, "Lebegő bajnokság-címke görgetéskor"),
+            UiItem(FX_SWIPE, "Elhúzós gyorsgombok a kártyán (kitűzés, esélyes tipp)"),
+            UiItem(FX_TILT, "Megdőlő kártyák gyors görgetésnél"),
+            UiItem(FX_CHANCE, "1/X/2 esélycsík a kártyán"),
+            UiItem(FX_STRIP, "Élő szelvénysáv: hány láb nyerő"),
+            UiItem(FX_NOTE, "Lepottyanó gól-értesítés az appban"),
+            UiItem(FX_DETAIL, "Meccsoldal: kinyíló oldal, csúszó fülek, lépcsős eseménysor"),
+            UiItem(FX_FOLLOW, "Követett meccsek: szöglet-számláló, piros lap, nyomás-hullám"),
+            UiItem(FX_STYLES, "Animációk az Új, Kártyás és Klasszikus stílusban")
         )),
         UiGroup("🌈 Színes oldalak (Szelvény, Tippek, Fibonacci…)", listOf(
             UiItem(CS_THEME, "Színes háttér és kártyák"),
