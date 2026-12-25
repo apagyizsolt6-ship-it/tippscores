@@ -107,6 +107,7 @@ fun SlipTab(
     // A tervezőben összerakott (egyéni, bankáros vagy kombinált) rendszer
     var customPlan by remember { mutableStateOf<SystemBets.Plan?>(null) }
     var showPlanner by remember { mutableStateOf(false) }
+    var showVariants by remember { mutableStateOf(false) }
     var historyFilter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
     var expandedRaw by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     // Alapból minden szelvény zárt (csak a színes fej látszik); a fejlécre koppintva nyílik
@@ -489,6 +490,10 @@ fun SlipTab(
                             }
                         }
 
+                        if (draft.isNotEmpty() && com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.PR_VARIANTS)) {
+                            SlipPill("🔀 Testvérek készítése", Color(0xFFFF5C8A), Modifier.fillMaxWidth()) { showVariants = true }
+                            Spacer(Modifier.height(8.dp))
+                        }
                         if (draft.size >= SystemBets.MIN_LEGS && draft.size <= SystemBets.MAX_LEGS) {
                             SlipPill("🧮 Rendszer tervezése" + (planOk?.let { " · " + it.name } ?: ""), Color(0xFF5B3DF5), Modifier.fillMaxWidth()) { showPlanner = true }
                             Spacer(Modifier.height(8.dp))
@@ -1650,6 +1655,34 @@ fun SlipTab(
             },
             onDismiss = { editingSlip = null },
             bookmakers = com.example.tippscores.data.local.BookmakerStore.choices(slips)
+        )
+    }
+
+    // Szelvény-testvérek
+    if (showVariants && draft.isNotEmpty()) {
+        SlipVariantsDialog(
+            draft = draft,
+            matches = matches,
+            stake = stake,
+            onDismiss = { showVariants = false },
+            onApply = { v ->
+                store.setDraft(v.legs)
+                customPlan = null
+                selectedSystem = null
+                showVariants = false
+                infoMessage = "${v.emoji} A(z) „${v.title}” testvér került a szelvényre."
+                changed()
+            },
+            onSaveAll = { list ->
+                var n = 0
+                list.forEach { v ->
+                    if (savedStore.save("${v.emoji} ${v.title} · " + SimpleDateFormat("MM.dd. HH:mm", Locale.getDefault()).format(Date()), stake, null, v.legs) != null) n++
+                    Thread.sleep(3)
+                }
+                savedVersion++
+                showVariants = false
+                infoMessage = "$n testvér elmentve a „Mentett szelvények” közé (nincs feladva)."
+            }
         )
     }
 
