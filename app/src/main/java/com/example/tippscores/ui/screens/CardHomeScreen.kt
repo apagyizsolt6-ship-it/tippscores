@@ -1175,9 +1175,31 @@ private fun slipTag(m: Match, legs: List<MyLeg>, finished: Boolean): Pair<String
 // Egy meccssor
 // ============================================================
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CardMatchRow(
+    m: Match,
+    dayOffset: Int,
+    selectedOffset: Int,
+    kickoff: String?,
+    legs: List<MyLeg>,
+    draftLeg: SlipLeg?,
+    extras: RowExtras,
+    actions: RowActions,
+    onToggleFavorite: (String) -> Unit,
+    alerts: Set<String>,
+    onAlert: (Int) -> Unit,
+    onQuickPick: (ListOdds, Int) -> Unit,
+    onMarketPick: (ListMarketDef, Int, Double) -> Unit,
+    onClick: () -> Unit
+) {
+    com.example.tippscores.ui.components.StyleFx(m, "card$selectedOffset") {
+        CardMatchRowBody(m, dayOffset, selectedOffset, kickoff, legs, draftLeg, extras, actions, onToggleFavorite, alerts, onAlert, onQuickPick, onMarketPick, onClick)
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun CardMatchRowBody(
     m: Match,
     dayOffset: Int,
     selectedOffset: Int,

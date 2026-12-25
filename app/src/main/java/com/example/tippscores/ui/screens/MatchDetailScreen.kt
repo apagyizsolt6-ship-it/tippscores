@@ -235,6 +235,8 @@ fun MatchDetailScreen(
     }
 
     // A részletoldalról a visszagomb előbb az összefoglaló oldalra lép
+    // Fülváltás: a tartalom becsúszik, a sorok lépcsőzetesen jönnek
+    val tabFx = com.example.tippscores.ui.components.rememberTabFx(selectedTab)
     androidx.activity.compose.BackHandler(enabled = cardStyle && (selectedTab in UNDER_INTRO || selectedTab in UNDER_NOW)) {
         selectedTab = if (selectedTab in UNDER_NOW) DetailTabRequest.NOW else DetailTabRequest.INTRO
     }
@@ -671,7 +673,7 @@ fun MatchDetailScreen(
                     item(key = "addedTime") { com.example.tippscores.ui.components.AddedTimeBanner(match, details) }
                 }
 
-                when (selectedTab) {
+                with(com.example.tippscores.ui.components.TabSlideScope(this, tabFx)) { when (selectedTab) {
                     DetailTabRequest.INTRO -> {
                         item(key = "matchIntro") {
                             com.example.tippscores.ui.components.MatchIntroPage(
@@ -1210,6 +1212,7 @@ fun MatchDetailScreen(
                     }
 
                 }
+                Unit }
             }
         }
     }
