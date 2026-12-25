@@ -180,7 +180,7 @@ class MatchRepository(
                 }
 
                 val present = finalList.map { it.id }.toHashSet()
-                finalList.addAll(retainMissingLive(previousById, present))
+                finalList.addAll(retainMissingLive(previousById, present, finalList.map { pairKey(it) }.toHashSet()))
             }
 
             matchDao.replaceAll(finalList)
@@ -338,7 +338,8 @@ class MatchRepository(
 
             val keep = retainMissingLive(
                 previousById,
-                entities.map { it.id }.toHashSet()
+                entities.map { it.id }.toHashSet(),
+                entities.map { pairKey(it) }.toHashSet()
             )
             matchDao.replaceAll(entities + keep)
 
@@ -689,7 +690,8 @@ class MatchRepository(
 
     private fun retainMissingLive(
         previousById: Map<String, MatchEntity>,
-        presentIds: Set<String>
+        presentIds: Set<String>,
+        presentPairs: Set<String> = emptySet()
     ): List<MatchEntity> {
         val now = System.currentTimeMillis()
         val last = lastRetainCheckAt
@@ -713,6 +715,8 @@ class MatchRepository(
             val keep = ArrayList<MatchEntity>()
             for (m in previousById.values) {
                 if (!m.isLive || m.id in presentIds || TipStore.isFinishedStatus(m.status)) continue
+                // Ugyanaz a meccs más azonosítóval jött vissza (azonosító-ütközés után): nem esett ki
+                if (pairKey(m) in presentPairs) { missingLiveSince.remove(m.id); continue }
                 val isNew = !missingLiveSince.containsKey(m.id)
                 val since = missingLiveSince.getOrPut(m.id) { now }
                 if (isNew) {
@@ -1153,8 +1157,19 @@ class MatchRepository(
             previousById[id]?.let { MatchIds.Row(id, it.homeTeam, it.awayTeam) }
         }.forEach { AppLog.warn("AzonosítóÜtközés", LiveDropout("$it ugyanazt az azonosítót kapta")) }
         val seen = HashSet<String>()
-        return list.map { it.copy(id = MatchIds.idFor(it.id, it.homeTeam, it.awayTeam)) }.filter { seen.add(it.id) }
+        return list.map { e ->
+            val mapped = MatchIds.idFor(e.id, e.homeTeam, e.awayTeam)
+            val unique = uniqueIdFor(e)
+            // Korábban már egyedi azonosítót kapott (pl. az app újraindulása előtt): azt tartja meg,
+            // különben a meccs „kiesne", és új sorként jönne vissza
+            val id = if (mapped != unique && previousById[unique]?.let { sameMatch(it, e) } == true) unique else mapped
+            e.copy(id = id)
+        }.filter { seen.add(it.id) }
     }
+
+    private fun pairKey(e: MatchEntity): String = e.homeTeam.trim() + "|" + e.awayTeam.trim()
+
+    private fun sameMatch(a: MatchEntity, b: MatchEntity): Boolean = pairKey(a) == pairKey(b)
 
     private fun uniqueIdFor(e: MatchEntity): String =
         e.id + "~" + Integer.toHexString((e.homeTeam + "|" + e.awayTeam).hashCode())
