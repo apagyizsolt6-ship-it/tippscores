@@ -41,7 +41,8 @@ object SlipNow {
                 odds = slip.legs.map { it.odd },
                 won = win,
                 sizes = slip.systemSizes,
-                unitStake = slip.unitStake
+                unitStake = slip.unitStake,
+                banker = slip.bankerMask
             )
         } else {
             if (win.isNotEmpty() && win.all { it }) slip.stake * slip.legs.fold(1.0) { acc, l -> acc * l.odd } else 0.0

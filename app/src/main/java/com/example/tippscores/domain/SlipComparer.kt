@@ -51,7 +51,7 @@ object SlipComparer {
         val weakest = slip.legs.filter { it.won == null }.minByOrNull { it.blendedProb }
 
         return if (slip.isSystem) {
-            val calc = SystemBets.calc(legs, slip.systemSizes, slip.stake.toDouble())
+            val calc = SystemBets.calc(legs, slip.systemSizes, slip.stake.toDouble(), slip.bankerMask)
             SlipSide(
                 title = title(slip),
                 kind = "${slip.system} (${slip.betCount} fogadás)",

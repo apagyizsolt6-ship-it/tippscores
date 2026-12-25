@@ -30,7 +30,11 @@ data class SystemCalc(
     /** A legkevesebb nyerő láb, amely mellett a legrosszabb esetben is jár vissza legalább a tét; null, ha nincs ilyen. */
     val breakEvenWins: Int?,
     /** Nyerő lábak száma szerint a legrosszabb esetben járó kifizetés (0..n). */
-    val worstReturnByWins: List<Double>
+    val worstReturnByWins: List<Double>,
+    /** Nyerő lábak száma szerint a legjobb esetben járó kifizetés (0..n). */
+    val bestReturnByWins: List<Double> = emptyList(),
+    /** Annak esélye, hogy pontosan ennyi láb nyer (0..n). */
+    val probByWins: List<Double> = emptyList()
 ) {
     val expectedProfitPercent: Double
         get() = if (totalStake > 0) (expectedReturn / totalStake - 1.0) * 100.0 else 0.0
@@ -44,7 +48,7 @@ data class SystemCalc(
 object SystemBets {
 
     const val MIN_LEGS = 3
-    const val MAX_LEGS = 8
+    const val MAX_LEGS = 10
 
     private val SIZE_NAMES = mapOf(
         1 to "egyes", 2 to "kettes", 3 to "hármas", 4 to "négyes",
@@ -60,7 +64,13 @@ object SystemBets {
         return result.toInt()
     }
 
-    fun countBets(n: Int, sizes: List<Int>): Int = sizes.sumOf { comb(n, it) }
+    fun countBets(n: Int, sizes: List<Int>, banker: Int = 0): Int {
+        val free = n - Integer.bitCount(banker)
+        return sizes.sumOf { comb(free, it) }
+    }
+
+    /** A lábak indexeiből bankár-maszk. */
+    fun bankerMask(indexes: List<Int>): Int = indexes.fold(0) { m, i -> if (i in 0..30) m or (1 shl i) else m }
 
     private fun describe(n: Int, sizes: List<Int>): String {
         val parts = sizes.joinToString(" + ") { "${comb(n, it)} ${SIZE_NAMES[it] ?: "$it-es"}" }
@@ -104,9 +114,12 @@ object SystemBets {
         return NAMED.filter { it.legs == n } + partial
     }
 
-    /** A fogadások: bitmaszkok a lábak indexeivel. */
-    fun bets(n: Int, sizes: List<Int>): List<Int> =
-        (0 until (1 shl n)).filter { Integer.bitCount(it) in sizes }
+    /**
+     * A fogadások: bitmaszkok a lábak indexeivel. Bankárral a bankár-lábak minden fogadásban benne vannak,
+     * és a [sizes] a többi (szabad) lábból választott darabszámot jelenti.
+     */
+    fun bets(n: Int, sizes: List<Int>, banker: Int = 0): List<Int> =
+        (0 until (1 shl n)).filter { (it and banker) == banker && Integer.bitCount(it and banker.inv()) in sizes }
 
     private fun product(mask: Int, odds: List<Double>): Double {
         var p = 1.0
@@ -115,24 +128,24 @@ object SystemBets {
     }
 
     /** A szelvény kifizetése a lábak eredménye alapján (a nyertes fogadások összege). */
-    fun payout(odds: List<Double>, won: List<Boolean>, sizes: List<Int>, unitStake: Double): Double {
+    fun payout(odds: List<Double>, won: List<Boolean>, sizes: List<Int>, unitStake: Double, banker: Int = 0): Double {
         val n = odds.size
         var wonMask = 0
         won.forEachIndexed { i, w -> if (w) wonMask = wonMask or (1 shl i) }
-        return bets(n, sizes).filter { (it and wonMask) == it }.sumOf { unitStake * product(it, odds) }
+        return bets(n, sizes, banker).filter { (it and wonMask) == it }.sumOf { unitStake * product(it, odds) }
     }
 
     /** Hány fogadás még életben van, azaz egyik lába sem bukott el véglegesen. */
-    fun aliveBets(lost: List<Boolean>, sizes: List<Int>): Int {
+    fun aliveBets(lost: List<Boolean>, sizes: List<Int>, banker: Int = 0): Int {
         val n = lost.size
         var lostMask = 0
         lost.forEachIndexed { i, l -> if (l) lostMask = lostMask or (1 shl i) }
-        return bets(n, sizes).count { (it and lostMask) == 0 }
+        return bets(n, sizes, banker).count { (it and lostMask) == 0 }
     }
 
-    fun calc(legs: List<SlipLeg>, sizes: List<Int>, totalStake: Double): SystemCalc {
+    fun calc(legs: List<SlipLeg>, sizes: List<Int>, totalStake: Double, banker: Int = 0): SystemCalc {
         val n = legs.size
-        val bets = bets(n, sizes)
+        val bets = bets(n, sizes, banker)
         if (n == 0 || bets.isEmpty()) {
             return SystemCalc(0, 0.0, totalStake, 0.0, 0.0, 0.0, 0.0, null, emptyList())
         }
@@ -146,6 +159,8 @@ object SystemBets {
         var anyWin = 0.0
         var maxReturn = 0.0
         val worst = DoubleArray(n + 1) { Double.MAX_VALUE }
+        val best = DoubleArray(n + 1)
+        val byWins = DoubleArray(n + 1)
         val all = (1 shl n) - 1
 
         for (mask in 0..all) {
@@ -159,6 +174,8 @@ object SystemBets {
             if (pay > 0) anyWin += prob
             val wins = Integer.bitCount(mask)
             if (pay < worst[wins]) worst[wins] = pay
+            if (pay > best[wins]) best[wins] = pay
+            byWins[wins] += prob
             if (mask == all) maxReturn = pay
         }
 
@@ -175,7 +192,49 @@ object SystemBets {
             profitChance = profitChance,
             anyWinChance = anyWin,
             breakEvenWins = breakEven,
-            worstReturnByWins = worst.map { if (it == Double.MAX_VALUE) 0.0 else it }
+            worstReturnByWins = worst.map { if (it == Double.MAX_VALUE) 0.0 else it },
+            bestReturnByWins = best.toList(),
+            probByWins = byWins.toList()
         )
+    }
+
+    /** Egy tervezett rendszer: méretek és bankárok, emberi névvel. */
+    data class Plan(val name: String, val sizes: List<Int>, val bankers: List<Int> = emptyList())
+
+    /** A szokásos jelölés: pl. „C + 2/4” vagy „2/5 + 3/5”. */
+    fun label(n: Int, sizes: List<Int>, bankers: List<Int>): String {
+        val free = n - bankers.size
+        val core = sizes.sorted().joinToString(" + ") { if (it == free && free > 1 && sizes.size == 1) "Kötés ($it/$free)" else "$it/$free" }
+        return if (bankers.isEmpty()) core else bankers.sorted().joinToString("+") { ('A' + it).toString() } + " + " + core
+    }
+
+    /** A szóba jöhető rendszerek a tippszámhoz (kötés, k/n, kombinált, névvel ellátott, egy bankárral). */
+    fun candidates(legs: List<SlipLeg>): List<Plan> {
+        val n = legs.size
+        if (n < MIN_LEGS || n > MAX_LEGS) return emptyList()
+        val out = ArrayList<Plan>()
+        out += Plan("Kötés", listOf(n))
+        for (k in 2 until n) out += Plan("$k/$n", listOf(k))
+        for (from in 2 until n) out += Plan((from..n).joinToString(" + ") { "$it/$n" }, (from..n).toList())
+        NAMED.filter { it.legs == n }.forEach { out += Plan(it.name, it.sizes) }
+        val bankerIdx = legs.indices.maxByOrNull { legs[it].blendedProb } ?: 0
+        val free = n - 1
+        if (free >= 3) for (k in 2 until free) out += Plan(label(n, listOf(k), listOf(bankerIdx)), listOf(k), listOf(bankerIdx))
+        return out.distinctBy { it.sizes.sorted().toString() + it.bankers.sorted() }
+    }
+
+    /** Három ajánlás: legbiztosabb, legjobb arányú, nagy nyeremény. */
+    fun recommend(legs: List<SlipLeg>, unitStake: Double): List<Pair<String, Plan>> {
+        val scored = candidates(legs).map { p ->
+            val bets = countBets(legs.size, p.sizes, bankerMask(p.bankers))
+            p to calc(legs, p.sizes, unitStake * bets, bankerMask(p.bankers))
+        }.filter { it.second.bets in 1..300 }
+        if (scored.isEmpty()) return emptyList()
+        val safe = scored.maxByOrNull { it.second.profitChance }!!
+        val ratio = scored.maxByOrNull { it.second.expectedReturn / it.second.totalStake.coerceAtLeast(1.0) }!!
+        val big = scored.filter { it.second.profitChance >= 0.08 }.maxByOrNull { it.second.maxReturn / it.second.totalStake.coerceAtLeast(1.0) } ?: scored.maxByOrNull { it.second.maxReturn }!!
+        val picks = listOf("🛡 Legbiztosabb" to safe.first, "⚖️ Legjobb arányú" to ratio.first, "🚀 Nagy nyeremény" to big.first)
+        // ugyanaz a rendszer több címmel: egy kártyán, összevont címmel
+        return picks.groupBy { it.second }.map { (plan, list) -> list.joinToString(" · ") { it.first } to plan }
     }
 }

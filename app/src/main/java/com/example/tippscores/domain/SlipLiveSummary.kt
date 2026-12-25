@@ -105,7 +105,7 @@ object SlipLiveSummary {
         val head = StringBuilder(parts.joinToString(" • "))
         val title = "🧾 " + (slip.system ?: "Kombi") + " #" + slip.id.takeLast(5).uppercase()
         if (slip.isSystem) {
-            val alive = SystemBets.aliveBets(lostFlags, slip.systemSizes)
+            val alive = SystemBets.aliveBets(lostFlags, slip.systemSizes, slip.bankerMask)
             head.append(" — életben: $alive/${slip.betCount} fogadás")
         } else if (lost == 0 && losing == 0 && slip.legs.isNotEmpty()) {
             head.append(" — mind nyerésre áll")
