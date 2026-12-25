@@ -1,5 +1,6 @@
 package com.example.tippscores.ui.components
 
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -340,6 +341,10 @@ private fun LiveStatRow(
         label = "statRatio"
     )
 
+    // Első megjelenéskor a sáv középről kifelé töltődik
+    val grow = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(if (ListFx.on(com.example.tippscores.data.local.UiLayout.FX_STATS)) 0f else 1f) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { if (grow.value < 1f) grow.animateTo(1f, tween(durationMillis = 750)) }
+
     Column {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -390,6 +395,7 @@ private fun LiveStatRow(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .graphicsLayer { scaleX = grow.value }
                     .height(6.dp)
                     .clip(RoundedCornerShape(3.dp))
             ) {

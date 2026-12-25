@@ -17,6 +17,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -154,6 +155,7 @@ private fun minuteOf(m: Match): String = m.status.trim().let { s -> if (s.firstO
  * A színes meccslista: felül Hátralévő / Élő, alatta kompakt, kerek, a bajnokság színével színezett csempék, időrendben.
  * A „Ma ▾” gombbal másik napra lehet ugrani. Minden eleme ki-be kapcsolható a fül testreszabásában.
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun ColorMatchList(
     matches: List<Match>,
@@ -320,8 +322,13 @@ fun ColorMatchList(
                     },
                     modifier = Modifier.fillMaxWidth().padding(24.dp), color = t.soft, fontSize = 15.sp, textAlign = TextAlign.Center
                 )
+                if (!loading && error == null && ListFx.on(UiLayout.FX_ENTER)) RollingBall(Modifier.padding(horizontal = 24.dp))
             }
-            items(list, key = { it.id }) { m -> ColorTile(m, tints + odds + TypedOdds.version, onMatch, pick, extras(m), mine[m.id].orEmpty(), offset) }
+            items(list, key = { it.id }) { m ->
+                Box(if (ListFx.on(UiLayout.FX_MOVE)) Modifier.animateItemPlacement() else Modifier) {
+                    ColorTile(m, tints + odds + TypedOdds.version, onMatch, pick, extras(m), mine[m.id].orEmpty(), offset)
+                }
+            }
         }
     }
     if (barOn && turboOn) TurboDock(draftLegs, remember(draftLegs.size) { com.example.tippscores.data.local.QuickStake.last(context) }, Modifier.align(Alignment.BottomCenter), onOpenSlip)
@@ -439,6 +446,21 @@ private fun ColorTile(m: Match, refresh: Int, onMatch: (String) -> Unit, pick: C
     val shape = RoundedCornerShape(22.dp)
     val done = !m.isLive && m.homeScore != null
     val tag = colorSlipTag(m, legs, done)
+    // Animációk: esemény (gól, kezdés, lefújás, tipp bejött), beúszás, besüppedés
+    remember { ListFx.reduceMotion(context) }
+    val fxEvRaw = if (ListFx.on(UiLayout.FX_GOAL) || ListFx.on(UiLayout.FX_KICK) || ListFx.on(UiLayout.FX_TIP)) ListFx.observe(m, tag?.second) else null
+    val fxEv = fxEvRaw?.takeIf { e ->
+        when (e.kind) {
+            ListFx.Kind.GOAL, ListFx.Kind.FLIP, ListFx.Kind.EQUAL -> ListFx.on(UiLayout.FX_GOAL)
+            ListFx.Kind.TIPWIN -> ListFx.on(UiLayout.FX_TIP)
+            else -> ListFx.on(UiLayout.FX_KICK)
+        }
+    }
+    val fxK = rememberFxProgress(fxEv?.at, 3200)
+    val fxEnter = rememberEnter("$offset|${m.id}", ListFx.on(UiLayout.FX_ENTER))
+    val (fxPress, fxPressS) = rememberPress(ListFx.on(UiLayout.FX_PRESS))
+    val fxBump = if (fxEv != null && fxK < 1f && fxEv.kind in setOf(ListFx.Kind.GOAL, ListFx.Kind.FLIP, ListFx.Kind.EQUAL, ListFx.Kind.TIPWIN))
+        1f + 0.05f * kotlin.math.sin((fxK * 3f).coerceAtMost(1f) * Math.PI.toFloat()) else 1f
     // Veszély-izzás: élő meccsen a szöglet- és lapütemből, gól után zöld villanás
     val pressure = if (m.isLive && UiLayout.visible(UiLayout.PR_DANGER)) {
         com.example.tippscores.domain.LiveCountsCache.version
@@ -468,11 +490,16 @@ private fun ColorTile(m: Match, refresh: Int, onMatch: (String) -> Unit, pick: C
         counting -> 0.5f + 0.5f * pulse
         else -> 0f
     }
+    Box(modifier = Modifier.graphicsLayer {
+        alpha = fxEnter; translationY = (1f - fxEnter) * 48f
+        val sc = fxPressS * fxBump; scaleX = sc; scaleY = sc
+    }) {
     Column(
         modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 6.dp)
             .then(if (glowA > 0f) Modifier.border(3.dp, glowColor.copy(alpha = glowA.coerceIn(0f, 1f)), shape) else Modifier)
             .clip(shape).background(if (goalAge < 25_000L) t.good.copy(alpha = 0.18f * (1f - goalAge / 25_000f)) else col.copy(alpha = if (dark) 0.16f else 0.09f))
-            .border(1.dp, col.copy(alpha = if (dark) 0.35f else 0.22f), shape).clickable { onMatch(m.id) }.padding(horizontal = 10.dp, vertical = 8.dp)
+            .border(1.dp, col.copy(alpha = if (dark) 0.35f else 0.22f), shape)
+            .clickable(interactionSource = fxPress, indication = androidx.compose.foundation.LocalIndication.current) { onMatch(m.id) }.padding(horizontal = 10.dp, vertical = 8.dp)
     ) {
     if (pressure > 0.6f || counting) {
         val mm = (left / 60_000L).toInt()
@@ -486,6 +513,7 @@ private fun ColorTile(m: Match, refresh: Int, onMatch: (String) -> Unit, pick: C
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(modifier = Modifier.width(52.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(modifier = Modifier.width(52.dp), contentAlignment = Alignment.Center) {
+            if (m.isLive && ListFx.on(UiLayout.FX_LIVE)) LiveRing(t.bad, Modifier.matchParentSize())
             Text(
                 if (m.isLive) minuteOf(m) else if (done) "Vége" else m.status.trim(), modifier = Modifier.width(52.dp).clip(RoundedCornerShape(50)).background(if (m.isLive) t.bad else if (done) t.soft else if (counting) t.accent else col).padding(vertical = 6.dp),
                 color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center, maxLines = 1
@@ -496,6 +524,8 @@ private fun ColorTile(m: Match, refresh: Int, onMatch: (String) -> Unit, pick: C
                     topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - 3.dp.toPx()), cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()))
             }
         }
+        // Szünetben átforduló homokóra
+        if (m.isLive && ListFx.on(UiLayout.FX_KICK) && m.status.trim().lowercase().let { it.contains("szünet") || it == "ht" || it.contains("félidő") }) HourGlass(Modifier.padding(top = 2.dp))
         // Kiírt hosszabbítás (ha az élő adatfolyam közölte)
         if (m.isLive) {
             com.example.tippscores.domain.AddedTime.get(m.id, com.example.tippscores.domain.LiveModel.parseMinute(m.status))?.let { a ->
@@ -529,13 +559,22 @@ private fun ColorTile(m: Match, refresh: Int, onMatch: (String) -> Unit, pick: C
         }
         if (m.isLive || done) {
             val redFill = m.isLive && UiLayout.visible(UiLayout.COL_LIVE_RED)
+            androidx.compose.animation.AnimatedContent(
+                targetState = "${m.homeScore ?: 0} – ${m.awayScore ?: 0}",
+                transitionSpec = {
+                    if (ListFx.on(UiLayout.FX_GOAL)) (androidx.compose.animation.slideInVertically { it } + androidx.compose.animation.fadeIn()) togetherWith (androidx.compose.animation.slideOutVertically { -it } + androidx.compose.animation.fadeOut())
+                    else androidx.compose.animation.fadeIn(tween(0)) togetherWith androidx.compose.animation.fadeOut(tween(0))
+                },
+                label = "score"
+            ) { sc ->
             Text(
-                "${m.homeScore ?: 0} – ${m.awayScore ?: 0}",
+                sc,
                 // Élőben választható: piros alapon fehér vagy fehér alapon piros; a lezárt meccs marad a régi (sötét)
                 modifier = Modifier.clip(RoundedCornerShape(50)).background(if (!m.isLive) t.ink else if (redFill) t.bad else Color.White)
                     .then(if (m.isLive) Modifier.border(1.5.dp, t.bad, RoundedCornerShape(50)) else Modifier).padding(horizontal = 12.dp, vertical = 4.dp),
                 color = if (!m.isLive) t.bg else if (redFill) Color.White else t.bad, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold
             )
+            }
         } else if (UiLayout.visible(UiLayout.COL_ODDS)) {
             val o = remember(m.id, refresh) { ListOddsService.get(m.id) }
             val typed = remember(m.id, refresh) { TypedOdds.of(context, m.id) }
@@ -562,11 +601,14 @@ private fun ColorTile(m: Match, refresh: Int, onMatch: (String) -> Unit, pick: C
                             pop()
                         }
                     }
+                    val oddMv = if (hand == null && ListFx.on(UiLayout.FX_ODDS)) ListFx.odd("${m.id}|$i", feed[i]) else null
+                    val oddK = rememberFxProgress(oddMv?.second, 2500)
+                    val oddFlash = if (oddMv != null && oddK < 1f) (if (oddMv.first > 0) t.good else t.bad).copy(alpha = 0.5f * (1f - oddK)) else Color.Transparent
                     var at by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
                     Text(
                         label,
                         modifier = Modifier.width(if (dir != 0) 50.dp else 44.dp).onGloballyPositioned { at = it.boundsInRoot().center }
-                            .clip(RoundedCornerShape(50)).background(if (on) t.accent else t.box)
+                            .clip(RoundedCornerShape(50)).background(if (on) t.accent else t.box).background(oddFlash)
                             .border(1.dp, if (v == null) t.line else Color.Transparent, RoundedCornerShape(50))
                             .clickable {
                                 when {
@@ -583,6 +625,9 @@ private fun ColorTile(m: Match, refresh: Int, onMatch: (String) -> Unit, pick: C
             }
         }
     }
+    if (m.isLive && ListFx.on(UiLayout.FX_LIVE)) {
+        LiveProgressBar(com.example.tippscores.domain.LiveModel.parseMinute(m.status), t.bad, t.line, Modifier.padding(start = 62.dp, top = 6.dp, end = 6.dp))
+    }
     if (tag != null && UiLayout.visible(UiLayout.COL_SLIPTAG)) {
         val (txt, tone) = tag
         Text(
@@ -591,6 +636,13 @@ private fun ColorTile(m: Match, refresh: Int, onMatch: (String) -> Unit, pick: C
                 .padding(horizontal = 10.dp, vertical = 4.dp),
             color = when (tone) { 1 -> t.good; 2 -> t.bad; else -> t.ink }, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis
         )
+    }
+    }
+    // Átfutó szalag vagy pecsét az eseménynél
+    if (fxEv != null && fxK < 1f) FxRibbon(fxEv, fxK, Modifier.matchParentSize().padding(start = 12.dp, end = 12.dp, bottom = 6.dp).clip(shape))
+    // Tipp-jelvény: ha tipped van a meccsen
+    if (legs.isNotEmpty() && !done && ListFx.on(UiLayout.FX_TIP)) {
+        TicketBadge(if (m.isLive) tag?.second ?: 0 else 0, Modifier.align(Alignment.TopEnd).padding(end = 6.dp))
     }
     }
 }
@@ -655,10 +707,16 @@ internal fun ColorNavBar(items: List<ColorNavItem>) {
                 modifier = Modifier.weight(1f).clickable(onClick = e.go).padding(top = 8.dp, bottom = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                val navOn = ListFx.on(UiLayout.FX_NAV)
+                val jump by androidx.compose.animation.core.animateFloatAsState(
+                    if (e.on && navOn) 1.2f else 1f, androidx.compose.animation.core.spring(dampingRatio = 0.35f, stiffness = 500f), label = "nav"
+                )
+                val badgeInf = rememberInfiniteTransition(label = "badge")
+                val badgePulse by badgeInf.animateFloat(1f, if (navOn) 1.18f else 1f, infiniteRepeatable(tween(650), RepeatMode.Reverse), label = "bp")
                 Box {
-                    Text(e.icon, fontSize = 19.sp, color = if (e.on) t.accent else t.soft)
+                    Text(e.icon, fontSize = 19.sp, color = if (e.on) t.accent else t.soft, modifier = Modifier.graphicsLayer { scaleX = jump; scaleY = jump; translationY = -(jump - 1f) * 30f })
                     if (e.badge > 0) Text(
-                        "${e.badge}", modifier = Modifier.align(Alignment.TopEnd).padding(start = 18.dp).clip(RoundedCornerShape(50)).background(t.bad).padding(horizontal = 5.dp),
+                        "${e.badge}", modifier = Modifier.align(Alignment.TopEnd).padding(start = 18.dp).graphicsLayer { scaleX = badgePulse; scaleY = badgePulse }.clip(RoundedCornerShape(50)).background(t.bad).padding(horizontal = 5.dp),
                         color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold
                     )
                 }

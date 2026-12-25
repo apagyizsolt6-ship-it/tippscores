@@ -126,6 +126,9 @@ fun WinProbCard(
             val maxMinute = max(90, curve.endMinute)
             val goalMarks = curve.impacts
 
+            // Első megjelenéskor balról jobbra „rajzolódik”
+            val reveal = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(if (ListFx.on(com.example.tippscores.data.local.UiLayout.FX_STATS)) 0f else 1f) }
+            androidx.compose.runtime.LaunchedEffect(Unit) { if (reveal.value < 1f) reveal.animateTo(1f, androidx.compose.animation.core.tween(1200)) }
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -138,8 +141,10 @@ fun WinProbCard(
                 val barW = max(1.5f, step + 0.6f)
 
                 // Halmozott sávok: alul hazai (kék), középen döntetlen (szürke), felül vendég (piros)
+                val revealX = w * reveal.value
                 curve.points.forEach { p ->
                     val x = p.minute * step
+                    if (x > revealX) return@forEach
                     val homeH = (p.home * h).toFloat()
                     val drawH = (p.draw * h).toFloat()
                     val awayH = h - homeH - drawH
@@ -155,6 +160,7 @@ fun WinProbCard(
                 // Gólok és piros lapok jelölése
                 goalMarks.forEach { imp ->
                     val x = (imp.minute.coerceAtMost(maxMinute.toFloat())) * step
+                    if (x > revealX) return@forEach
                     val color = if (imp.kind == CurveKind.GOAL) WpGoal else WpRed
                     drawLine(color, Offset(x, 0f), Offset(x, h), strokeWidth = 2.5f)
                     drawCircle(color, radius = 5f, center = Offset(x, if (imp.home) h - 6f else 6f))

@@ -97,8 +97,11 @@ internal fun BalancePage(version: Int) {
                     Step("›", "Következő hónap", index < nowIndex) { index++ }
                 }
                 Row(verticalAlignment = Alignment.Bottom) {
+                    // Felpörgő szám: hónapváltáskor és megnyitáskor nulláról fut fel
+                    val spin = androidx.compose.runtime.remember(index) { androidx.compose.animation.core.Animatable(if (ListFx.on(com.example.tippscores.data.local.UiLayout.FX_SLIPS)) 0f else 1f) }
+                    androidx.compose.runtime.LaunchedEffect(index) { if (spin.value < 1f) spin.animateTo(1f, androidx.compose.animation.core.tween(900)) }
                     Text(
-                        plus(total), modifier = Modifier.weight(1f), color = if (total < -0.5) Color(0xFFFFD0D6) else if (roundHero) Color(0xFFB9FFD9) else PageTone.GOLD, fontSize = 38.sp, lineHeight = 44.sp,
+                        plus(total * spin.value), modifier = Modifier.weight(1f), color = if (total < -0.5) Color(0xFFFFD0D6) else if (roundHero) Color(0xFFB9FFD9) else PageTone.GOLD, fontSize = 38.sp, lineHeight = 44.sp,
                         fontWeight = FontWeight.Black, maxLines = 1
                     )
                     Text(
