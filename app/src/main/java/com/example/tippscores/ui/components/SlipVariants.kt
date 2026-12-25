@@ -254,16 +254,13 @@ fun SlipVariantsDialog(
             ) {
                 if (d == null) {
                     Text("Testvérek készítése… (a meccseket le is játssza a szimulátorral)", color = colors.secondaryText, fontSize = 13.sp)
-                    return@Column
-                }
-                val (orig, vars) = d
-                if (vars.isEmpty()) {
+                } else if (d.second.isEmpty()) {
                     Text(
                         "Ehhez a szelvényhez most nem találtam testvért: a meccsekhez nincs elég letöltött szorzó (gólszám, mindkét csapat lő). Nyisd meg a meccslistát, hogy betöltődjenek, és próbáld újra.",
                         color = colors.secondaryText, fontSize = 13.sp
                     )
-                    return@Column
-                }
+                } else {
+                val (orig, vars) = d
                 (listOf(orig) + vars).forEach { v ->
                     val isSel = selected == v.key
                     Column(
@@ -294,8 +291,8 @@ fun SlipVariantsDialog(
                         if (open == v.key && v.key != "orig") {
                             Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 14.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 v.legs.forEachIndexed { i, leg ->
-                                    val old = v.changes.getOrNull(i) ?: return@forEachIndexed
-                                    Column {
+                                    val old = v.changes.getOrNull(i)
+                                    if (old != null) Column {
                                         Text(TeamNames.display(leg.homeTeam) + " – " + TeamNames.display(leg.awayTeam), color = colors.primaryText, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Text(old, color = colors.secondaryText, fontSize = 11.sp, textDecoration = TextDecoration.LineThrough, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
@@ -350,6 +347,7 @@ fun SlipVariantsDialog(
                 }
                 Text("Jobbra: nagyobb esély · fel: nagyobb nyeremény. A szaggatott vonal az eredeti várható értéke: ami fölötte van, az jobb üzlet.", color = colors.secondaryText, fontSize = 11.sp)
                 Text("Az esélyek a szimulátor becslései. A kétesélyes szorzót az 1X2 szorzókból becsüli.", color = colors.tertiaryText, fontSize = 10.sp)
+                }
             }
             val d2 = data
             if (d2 != null && d2.second.isNotEmpty()) {
