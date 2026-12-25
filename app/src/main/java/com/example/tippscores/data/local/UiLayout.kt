@@ -202,6 +202,18 @@ object UiLayout {
     const val PR_VARIANTS = "pr_variants"
     const val PR_HOMEDECK = "pr_homedeck"
     const val PR_PATTERNS = "pr_patterns"
+    // Animációk
+    const val FX_ENTER = "fx_enter"
+    const val FX_GOAL = "fx_goal"
+    const val FX_LIVE = "fx_live"
+    const val FX_ODDS = "fx_odds"
+    const val FX_KICK = "fx_kick"
+    const val FX_TIP = "fx_tip"
+    const val FX_PRESS = "fx_press"
+    const val FX_MOVE = "fx_move"
+    const val FX_NAV = "fx_nav"
+    const val FX_STATS = "fx_stats"
+    const val FX_SLIPS = "fx_slips"
     const val CS_THEME = "cs_theme"
     const val CS_PILLS = "cs_pills"
     const val CS_ACCENT = "cs_accent"
@@ -288,6 +300,19 @@ object UiLayout {
             UiItem(PR_CLOCK, "Kezdésig-óra a szelvényes meccseken"),
             UiItem(PR_WALK, "Bevonulás az összeállításnál"),
             UiItem(PR_COUNT, "Darabszám-mérő gyűrűkkel")
+        )),
+        UiGroup("🎬 Animációk", listOf(
+            UiItem(FX_ENTER, "Beúszó meccskártyák"),
+            UiItem(FX_GOAL, "Gól, fordítás, egyenlítés: szalag és villanás"),
+            UiItem(FX_LIVE, "Élő pulzus és meccs-idő csík"),
+            UiItem(FX_ODDS, "Szorzó-mozgás felvillanása"),
+            UiItem(FX_KICK, "Kezdés, szünet és lefújás jelzése"),
+            UiItem(FX_TIP, "Tipp-jelvény és „Most nyerő” csillogás"),
+            UiItem(FX_PRESS, "Besüppedő kártya koppintáskor"),
+            UiItem(FX_MOVE, "Átrendeződő lista (a gólos meccs felcsúszik)"),
+            UiItem(FX_NAV, "Ugró ikonok az alsó sávban"),
+            UiItem(FX_STATS, "Feltöltődő statisztika és rajzolódó esélygörbe"),
+            UiItem(FX_SLIPS, "Felpörgő egyenleg")
         )),
         UiGroup("🌈 Színes oldalak (Szelvény, Tippek, Fibonacci…)", listOf(
             UiItem(CS_THEME, "Színes háttér és kártyák"),
