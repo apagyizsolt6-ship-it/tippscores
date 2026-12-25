@@ -68,7 +68,7 @@ private val V_VALUE = Color(0xFF7B2CBF)
 private val V_ORIG = Color(0xFF141B34)
 
 /** Egy megjátszható tipp egy meccsen: piac, kimenetel, szorzó és a szimuláció szerinti esély. */
-private class VCand(val market: String, val outcome: String, val odd: Double, val prob: Double, val family: Int, val estimated: Boolean)
+internal class VCand(val market: String, val outcome: String, val odd: Double, val prob: Double, val family: Int, val estimated: Boolean)
 
 /** Egy testvér-szelvény. [changes]: tippenként a régi tipp felirata, ha az cserélődött (null = változatlan). */
 class SlipVariant(
@@ -91,7 +91,7 @@ private const val M1X2 = "Mérkőzés kimenetele (1X2)"
 private const val MBTTS = "Mindkét csapat szerez gólt"
 
 /** A meccs megjátszható tippjei a letöltött szorzókból. */
-private fun candidates(m: Match, grid: Array<DoubleArray>?): List<VCand> {
+internal fun candidates(m: Match, grid: Array<DoubleArray>?): List<VCand> {
     val out = ArrayList<VCand>()
     fun prob(market: String, outcome: String): Double? {
         val g = grid ?: return null
@@ -134,7 +134,7 @@ private fun familyOf(market: String): Int = when {
     else -> 2
 }
 
-private fun shortLabel(market: String, outcome: String): String = when {
+internal fun shortLabel(market: String, outcome: String): String = when {
     market.contains("1X2") -> outcome
     market == BetMarkets.BUILDER -> outcome.replace(BetMarkets.PART_SEP, " és ").replace("Igen", "Mindkét csapat lő")
     market.contains("Mindkét") -> if (outcome == "Igen") "Mindkét csapat lő" else "Nem lő mindkét csapat"

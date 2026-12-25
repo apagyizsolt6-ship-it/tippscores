@@ -8,6 +8,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -108,6 +109,7 @@ fun SlipTab(
     var customPlan by remember { mutableStateOf<SystemBets.Plan?>(null) }
     var showPlanner by remember { mutableStateOf(false) }
     var showVariants by remember { mutableStateOf(false) }
+    var showPatterns by remember { mutableStateOf(0) } // 0 zárva, 1 mintatár, 2 mentés mintának
     var historyFilter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
     var expandedRaw by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     // Alapból minden szelvény zárt (csak a színes fej látszik); a fejlécre koppintva nyílik
@@ -490,6 +492,13 @@ fun SlipTab(
                             }
                         }
 
+                        if (draft.isNotEmpty() && com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.PR_PATTERNS)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Box(Modifier.weight(1f)) { SlipPill("🧱 Mintának mentem", Color(0xFFDB2777), Modifier.fillMaxWidth()) { showPatterns = 2 } }
+                                Box(Modifier.weight(1f)) { SlipPill("🧱 Mintáim", Color(0xFFDB2777), Modifier.fillMaxWidth()) { showPatterns = 1 } }
+                            }
+                            Spacer(Modifier.height(8.dp))
+                        }
                         if (draft.isNotEmpty() && com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.PR_VARIANTS)) {
                             SlipPill("🔀 Testvérek készítése", Color(0xFFFF5C8A), Modifier.fillMaxWidth()) { showVariants = true }
                             Spacer(Modifier.height(8.dp))
@@ -1655,6 +1664,23 @@ fun SlipTab(
             },
             onDismiss = { editingSlip = null },
             bookmakers = com.example.tippscores.data.local.BookmakerStore.choices(slips)
+        )
+    }
+
+    // Szelvény-építőkockák
+    if (showPatterns > 0) {
+        SlipPatternsDialog(
+            matches = matches,
+            fromDraft = draft,
+            startSave = showPatterns == 2,
+            onDismiss = { showPatterns = 0 },
+            onLoaded = { name ->
+                showPatterns = 0
+                customPlan = null
+                selectedSystem = null
+                infoMessage = "🧱 A(z) „$name” minta szelvénye a szelvényépítőbe került."
+                changed()
+            }
         )
     }
 

@@ -67,6 +67,12 @@ internal class ForYou(val live: Pair<Slip, Match>?, val next: Pair<Match, Int>?,
 /** A Meccslista tetején: az élő szelvényed, a nap meccse és a heti mérleg, alatta Beolvasás és Új szelvény. Ha nincs mit mutatni, nem látszik. */
 @Composable
 fun ForYouStrip(matches: List<Match>, onOpenSlip: () -> Unit, onMatch: (String) -> Unit, modifier: Modifier = Modifier) {
+    // Saját kezdőlap: ha be van kapcsolva, a „Ma neked” sáv helyett ez látszik (benne „Ma neked” kártyával)
+    if (homeDeckOn) HomeDeck(matches, onOpenSlip, onMatch) else ForYouStripInner(matches, onOpenSlip, onMatch, modifier)
+}
+
+@Composable
+private fun ForYouStripInner(matches: List<Match>, onOpenSlip: () -> Unit, onMatch: (String) -> Unit, modifier: Modifier = Modifier) {
     if (!LookPrefs.forYou) return
     val context = LocalContext.current
     val saved = ScanSignal.saved
