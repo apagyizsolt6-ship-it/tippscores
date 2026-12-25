@@ -484,6 +484,7 @@ private fun ColorTile(m: Match, refresh: Int, onMatch: (String) -> Unit, pick: C
         )
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(modifier = Modifier.width(52.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(modifier = Modifier.width(52.dp), contentAlignment = Alignment.Center) {
             Text(
                 if (m.isLive) minuteOf(m) else if (done) "Vége" else m.status.trim(), modifier = Modifier.width(52.dp).clip(RoundedCornerShape(50)).background(if (m.isLive) t.bad else if (done) t.soft else if (counting) t.accent else col).padding(vertical = 6.dp),
@@ -494,6 +495,13 @@ private fun ColorTile(m: Match, refresh: Int, onMatch: (String) -> Unit, pick: C
                 drawRoundRect(Color.White.copy(alpha = 0.35f), size = androidx.compose.ui.geometry.Size(size.width * frac, 3.dp.toPx()),
                     topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - 3.dp.toPx()), cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()))
             }
+        }
+        // Kiírt hosszabbítás (ha az élő adatfolyam közölte)
+        if (m.isLive) {
+            com.example.tippscores.domain.AddedTime.get(m.id, com.example.tippscores.domain.LiveModel.parseMinute(m.status))?.let { a ->
+                Text("⏱ +${a.minutes}'", modifier = Modifier.padding(top = 3.dp), color = Color(0xFFF59E0B), fontSize = 11.sp, fontWeight = FontWeight.Black, maxLines = 1)
+            }
+        }
         }
         Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
