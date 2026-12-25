@@ -282,30 +282,7 @@ class SlipStore(context: Context) {
      */
     fun slips(): List<Slip> {
         val raw: List<Slip?> = readSlips()
-        return raw.filterNotNull().map { s ->
-            @Suppress("USELESS_ELVIS", "SENSELESS_COMPARISON")
-            val sizes: List<Int> = (s.systemSizes as List<Int>?) ?: emptyList()
-            @Suppress("USELESS_ELVIS", "SENSELESS_COMPARISON")
-            val legs: List<SlipLeg> = (s.legs as List<SlipLeg>?) ?: emptyList()
-            @Suppress("USELESS_ELVIS", "SENSELESS_COMPARISON")
-            val tags: List<String> = (s.tags as List<String>?) ?: emptyList()
-            @Suppress("USELESS_ELVIS", "SENSELESS_COMPARISON")
-            val bankers: List<Int> = (s.systemBankers as List<Int>?) ?: emptyList()
-            Slip(
-                id = s.id,
-                createdAt = s.createdAt,
-                stake = s.stake,
-                legs = legs,
-                system = if (sizes.isEmpty()) null else s.system,
-                systemSizes = sizes,
-                name = s.name,
-                tags = tags,
-                bookmaker = s.bookmaker,
-                cashOut = s.cashOut,
-                headerColor = s.headerColor,
-                systemBankers = if (sizes.isEmpty()) emptyList() else bankers
-            )
-        }
+        return raw.filterNotNull().map { normalizeSlip(it) }
     }
 
     fun delete(id: String) {
@@ -647,3 +624,31 @@ object DraftSignal {
     @Volatile
     var label: String = ""
 }
+
+/** Régi (Gsonnal beolvasott) szelvény: a hiányzó listák null helyett üresek, hogy a copy() ne szálljon el. */
+internal fun normalizeSlip(s: Slip): Slip {
+    return run {
+            @Suppress("USELESS_ELVIS", "SENSELESS_COMPARISON")
+            val sizes: List<Int> = (s.systemSizes as List<Int>?) ?: emptyList()
+            @Suppress("USELESS_ELVIS", "SENSELESS_COMPARISON")
+            val legs: List<SlipLeg> = (s.legs as List<SlipLeg>?) ?: emptyList()
+            @Suppress("USELESS_ELVIS", "SENSELESS_COMPARISON")
+            val tags: List<String> = (s.tags as List<String>?) ?: emptyList()
+            @Suppress("USELESS_ELVIS", "SENSELESS_COMPARISON")
+            val bankers: List<Int> = (s.systemBankers as List<Int>?) ?: emptyList()
+            Slip(
+                id = s.id,
+                createdAt = s.createdAt,
+                stake = s.stake,
+                legs = legs,
+                system = if (sizes.isEmpty()) null else s.system,
+                systemSizes = sizes,
+                name = s.name,
+                tags = tags,
+                bookmaker = s.bookmaker,
+                cashOut = s.cashOut,
+                headerColor = s.headerColor,
+                systemBankers = if (sizes.isEmpty()) emptyList() else bankers
+            )
+        }
+    }

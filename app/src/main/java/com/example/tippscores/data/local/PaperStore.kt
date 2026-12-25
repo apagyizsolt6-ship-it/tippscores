@@ -31,7 +31,7 @@ class PaperStore(context: Context) {
         val raw = prefs.getString(KEY, null) ?: return emptyList()
         return try {
             val type = object : TypeToken<List<Slip?>>() {}.type
-            gson.fromJson<List<Slip?>>(raw, type).orEmpty().filterNotNull()
+            gson.fromJson<List<Slip?>>(raw, type).orEmpty().filterNotNull().map { normalizeSlip(it) }
         } catch (_: Exception) {
             emptyList()
         }

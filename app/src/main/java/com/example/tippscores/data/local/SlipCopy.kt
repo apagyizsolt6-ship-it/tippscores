@@ -56,7 +56,7 @@ internal object SlipCopy {
     fun each(json: String?): List<Slip> = try {
         if (json == null) emptyList() else JsonParser().parse(json).asJsonArray.mapNotNull { e ->
             try {
-                gson.fromJson(e, Slip::class.java)?.takeIf { it.id != null && it.legs != null }
+                gson.fromJson(e, Slip::class.java)?.takeIf { it.id != null && it.legs != null }?.let { normalizeSlip(it) }
             } catch (_: Exception) {
                 null
             }
