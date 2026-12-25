@@ -111,6 +111,8 @@ object LivePitch {
         }
 
         val minute = JsonX.toInt(JsonX.text(info, "minute"))
+        // Kiírt hosszabbítás, ha az adatfolyam közli
+        runCatching { AddedTime.report(matchId, minute, { k -> JsonX.text(info, k) ?: JsonX.text(status, k) }, raw) }
         val record = record(table, minute, matchId)
         val stats = ArrayList<PitchStat>()
         record?.let { r ->
