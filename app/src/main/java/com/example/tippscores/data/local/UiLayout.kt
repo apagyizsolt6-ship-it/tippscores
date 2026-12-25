@@ -199,6 +199,7 @@ object UiLayout {
     const val PR_SLIPSIM = "pr_slipsim"
     const val COL_SIM = "col_sim"
     const val PR_TURBO = "pr_turbo"
+    const val PR_VARIANTS = "pr_variants"
     const val CS_THEME = "cs_theme"
     const val CS_PILLS = "cs_pills"
     const val CS_ACCENT = "cs_accent"
@@ -277,6 +278,7 @@ object UiLayout {
             UiItem(PR_SLIPSIM, "🎲 Szelvény-szimuláció gomb"),
             UiItem(COL_SIM, "🎲 Szimulációs esély-jelvény a színes meccslistán"),
             UiItem(PR_TURBO, "🧾 Turbó szelvényépítő (minden stílusban)"),
+            UiItem(PR_VARIANTS, "🔀 Szelvény-testvérek gomb"),
             UiItem(PR_FLY, "Repülő tippek és szelvénysáv"),
             UiItem(PR_DANGER, "Veszély-izzás az élő csempéken"),
             UiItem(PR_CLOCK, "Kezdésig-óra a szelvényes meccseken"),
