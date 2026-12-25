@@ -908,9 +908,11 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
 
                     if (currentMatchId != null) {
 
+                        // Kinyíló meccsoldal: a kártya helyéről nő fel
+                        val openK = com.example.tippscores.ui.components.rememberOpenFx(currentMatchId)
                         Box(
-                            modifier = if (twoPane) Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.6f)
-                            else Modifier.fillMaxSize()
+                            modifier = (if (twoPane) Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.6f)
+                            else Modifier.fillMaxSize()).then(com.example.tippscores.ui.components.openFxModifier(openK))
                         ) {
                         MatchDetailScreen(
 
@@ -1165,6 +1167,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     }
                     // Turbó szelvényépítő: repülő tippek és a mentés-animáció
                     if (splashDone) com.example.tippscores.ui.components.TurboLayer()
+                    // Lepottyanó gól-értesítés (követett / szelvényes meccsek)
+                    if (splashDone) com.example.tippscores.ui.components.InAppNoteHost()
                     // A Beállításokból kipróbált animáció
                     val previewSplash = com.example.tippscores.data.local.SplashChoice.preview
                     if (splashDone && previewSplash >= 0) {
