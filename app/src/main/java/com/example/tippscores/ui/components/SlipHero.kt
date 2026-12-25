@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -21,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -548,7 +550,9 @@ fun SlipHistoryFilterRow(
     onSelect: (Int) -> Unit
 ) {
     val labels = listOf("Mind", "Nyert", "Vesztes")
-    Row(modifier = Modifier.fillMaxWidth()) {
+    if (ListFx.on(com.example.tippscores.data.local.UiLayout.FX_SLIPS)) {
+        SlidingFilterRow(labels, selected, counts, colors, onSelect)
+    } else Row(modifier = Modifier.fillMaxWidth()) {
         labels.forEachIndexed { index, label ->
             val chosen = selected == index
             Surface(
@@ -569,6 +573,35 @@ fun SlipHistoryFilterRow(
                     fontSize = 12.sp,
                     textAlign = TextAlign.Center,
                     maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+
+/** Csúszó kijelölő a szűrő-gombok alatt: a kiemelés átúszik az új szűrőre. */
+@Composable
+private fun SlidingFilterRow(labels: List<String>, selected: Int, counts: List<Int>, colors: AppColorScheme, onSelect: (Int) -> Unit) {
+    androidx.compose.foundation.layout.BoxWithConstraints(
+        Modifier.fillMaxWidth().background(colors.cardBackground, RoundedCornerShape(12.dp)).padding(3.dp)
+    ) {
+        val seg = maxWidth / labels.size
+        val x by androidx.compose.animation.core.animateDpAsState(
+            seg * selected.coerceIn(0, labels.lastIndex),
+            androidx.compose.animation.core.spring(dampingRatio = 0.7f, stiffness = 420f), label = "filterX"
+        )
+        androidx.compose.foundation.layout.Box(
+            Modifier.offset(x = x).width(seg).height(34.dp).background(ThemeSettings.accent, RoundedCornerShape(10.dp))
+        )
+        Row(Modifier.fillMaxWidth().height(34.dp), verticalAlignment = Alignment.CenterVertically) {
+            labels.forEachIndexed { index, label ->
+                val chosen = selected == index
+                val tint by androidx.compose.animation.animateColorAsState(if (chosen) Color.White else colors.primaryText, label = "filterTint")
+                Text(
+                    "$label ${counts.getOrElse(index) { 0 }}",
+                    modifier = Modifier.weight(1f).clickable { onSelect(index) },
+                    color = tint, fontWeight = FontWeight.Bold, fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 1
                 )
             }
         }

@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -294,8 +295,13 @@ fun ColorMatchList(
         val showTabs = UiLayout.visible(UiLayout.COL_TABS)
         if (showTabs) ColorPills(listOf((if (past) "Eredmények" else "Hátralévő") to upcoming.size, "Élő" to live.size), tab, liveDot = if (live.isNotEmpty()) 1 else -1) { tab = it }
         val list = if (tab == 1 && showTabs) live else upcoming
-        LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = if (barOn) 96.dp else 16.dp, top = if (showTabs) 0.dp else 10.dp)) {
+        val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+        val tiltConn = rememberTiltConnection(listState)
+        val byIdList = remember(list) { list.associateBy { it.id } }
+        Box(Modifier.fillMaxSize()) {
+        LazyColumn(state = listState, modifier = Modifier.fillMaxSize().then(if (ListFx.on(UiLayout.FX_TILT)) Modifier.nestedScroll(tiltConn) else Modifier), contentPadding = PaddingValues(bottom = if (barOn) 96.dp else 16.dp, top = if (showTabs) 0.dp else 10.dp)) {
             item { top() }
+            if (ListFx.on(UiLayout.FX_STRIP)) item(key = "liveSlipStrip") { LiveSlipStrip(matches, slipTick, onOpenSlip) }
             // Húzogatós tippelés és tipp-automata
             val acts = listOfNotNull(
                 ("🃏 Húzogatós" to onSwipe).takeIf { UiLayout.visible(UiLayout.PR_SWIPE) },
@@ -326,9 +332,23 @@ fun ColorMatchList(
             }
             items(list, key = { it.id }) { m ->
                 Box(if (ListFx.on(UiLayout.FX_MOVE)) Modifier.animateItemPlacement() else Modifier) {
-                    ColorTile(m, tints + odds + TypedOdds.version, onMatch, pick, extras(m), mine[m.id].orEmpty(), offset)
+                    SwipeActions(
+                        ListFx.on(UiLayout.FX_SWIPE),
+                        listOfNotNull(
+                            SwipeButton("📌", if (extras(m).marks.pinned) "Levesz" else "Kitűz", Color(0xFFFFE8A3)) { actions.onTogglePin(m) },
+                            ListOddsService.get(m.id)?.takeIf { !m.isLive && m.homeScore == null }?.let { o ->
+                                val side = ROW_SIDES[o.favourite]
+                                val v = listOf(o.home, o.draw, o.away)[o.favourite]
+                                SwipeButton("🎫", "Esélyes ${oddShort(v)}", Color(0xFFD9D2FF)) { pick.add(m, side, v) }
+                            }
+                        )
+                    ) {
+                        ColorTile(m, tints + odds + TypedOdds.version, onMatch, pick, extras(m), mine[m.id].orEmpty(), offset)
+                    }
                 }
             }
+        }
+        if (ListFx.on(UiLayout.FX_STICKY)) StickyLeagueChip(listState, byIdList, Modifier.align(Alignment.TopCenter))
         }
     }
     if (barOn && turboOn) TurboDock(draftLegs, remember(draftLegs.size) { com.example.tippscores.data.local.QuickStake.last(context) }, Modifier.align(Alignment.BottomCenter), onOpenSlip)
@@ -493,6 +513,7 @@ private fun ColorTile(m: Match, refresh: Int, onMatch: (String) -> Unit, pick: C
     Box(modifier = Modifier.graphicsLayer {
         alpha = fxEnter; translationY = (1f - fxEnter) * 48f
         val sc = fxPressS * fxBump; scaleX = sc; scaleY = sc
+        rotationX = ListTilt.deg
     }) {
     Column(
         modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 6.dp)
@@ -628,6 +649,8 @@ private fun ColorTile(m: Match, refresh: Int, onMatch: (String) -> Unit, pick: C
     if (m.isLive && ListFx.on(UiLayout.FX_LIVE)) {
         LiveProgressBar(com.example.tippscores.domain.LiveModel.parseMinute(m.status), t.bad, t.line, Modifier.padding(start = 62.dp, top = 6.dp, end = 6.dp))
     }
+    if (m.isLive && ListFx.on(UiLayout.FX_FOLLOW)) FollowFx(m, Modifier.padding(start = 62.dp, top = 4.dp, end = 6.dp))
+    if (!m.isLive && m.homeScore == null && ListFx.on(UiLayout.FX_CHANCE) && UiLayout.visible(UiLayout.COL_ODDS)) ChanceBar(m, refresh, Modifier.padding(start = 62.dp, top = 6.dp, end = 6.dp))
     if (tag != null && UiLayout.visible(UiLayout.COL_SLIPTAG)) {
         val (txt, tone) = tag
         Text(

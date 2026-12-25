@@ -56,7 +56,6 @@ import com.example.tippscores.data.model.Match
 import com.example.tippscores.ui.theme.LocalAppColors
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MatchRow(
     match: Match,
@@ -65,6 +64,19 @@ fun MatchRow(
     onToggleFollowTeam: (String) -> Unit,
     extras: RowExtras = RowExtras(),
     actions: RowActions = RowActions()
+) {
+    StyleFx(match, "classic") { MatchRowBody(match, onMatchClick, onToggleFavorite, onToggleFollowTeam, extras, actions) }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun MatchRowBody(
+    match: Match,
+    onMatchClick: (String) -> Unit,
+    onToggleFavorite: (String) -> Unit,
+    onToggleFollowTeam: (String) -> Unit,
+    extras: RowExtras,
+    actions: RowActions
 ) {
 
     val colors = LocalAppColors.current

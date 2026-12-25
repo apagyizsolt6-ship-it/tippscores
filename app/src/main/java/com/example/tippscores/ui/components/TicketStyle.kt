@@ -209,6 +209,10 @@ fun TicketLegRow(
     ) {
         Row(verticalAlignment = Alignment.Top) {
             // Sorszám-jelvény: az eredmény színével, lefutott lábnál pipával / kereszttel
+            val legWon = leg.won
+            if (legWon != null && ListFx.on(com.example.tippscores.data.local.UiLayout.FX_SLIPS)) {
+                AnimatedCheck(legWon, "${leg.matchId}|${leg.market}|${leg.outcome}|$legWon", sizeDp = 24)
+            } else {
             Box(
                 modifier = Modifier
                     .size(24.dp)
@@ -225,6 +229,7 @@ fun TicketLegRow(
                     fontWeight = FontWeight.ExtraBold,
                     fontSize = 12.sp
                 )
+            }
             }
             Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {

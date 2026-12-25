@@ -28,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -207,6 +208,7 @@ fun EventTimeline(
             }
 
             var lastPeriod = 1
+            var staggerIndex = 0
 
             (if (newestFirst) visible.asReversed() else visible).forEach { item ->
                 val period = periodOf(item.event.minute)
@@ -217,11 +219,16 @@ fun EventTimeline(
 
                 val fresh = freshAt[item.key]?.let { now - it < FRESH_VISIBLE_MS } == true
 
-                TimelineRow(
-                    item = item,
-                    fresh = fresh,
-                    colors = colors
-                )
+                androidx.compose.runtime.key(item.key) {
+                    val rowK = rememberStagger("${matchId}|${item.key}", staggerIndex++)
+                    Box(Modifier.graphicsLayer { alpha = rowK; translationX = (1f - rowK) * -60f }) {
+                        TimelineRow(
+                            item = item,
+                            fresh = fresh,
+                            colors = colors
+                        )
+                    }
+                }
                 impact[item.key]?.forEach { (text, good) ->
                     Text(
                         text,

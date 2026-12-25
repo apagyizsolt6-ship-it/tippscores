@@ -196,6 +196,23 @@ fun GoalWatcher(matches: List<Match>) {
             }
             if (side == 0) continue
             GoalPulseMemory.mark(m.id, side)
+            if (ListFx.on(com.example.tippscores.data.local.UiLayout.FX_NOTE)) {
+                val mine = withContext(Dispatchers.IO) {
+                    com.example.tippscores.domain.LiveCountsCache.get(m.id) != null || runCatching {
+                        com.example.tippscores.data.local.SlipStore(context).slips().any { s ->
+                            s.status == com.example.tippscores.data.local.SlipStatus.OPEN && s.legs.any { it.matchId == m.id }
+                        }
+                    }.getOrDefault(false)
+                }
+                if (mine) {
+                    val scorer = com.example.tippscores.data.localization.TeamNames.display(if (side == 1) m.homeTeam else m.awayTeam)
+                    InAppNote.show(
+                        "⚽ GÓL! $scorer",
+                        "${com.example.tippscores.data.localization.TeamNames.display(m.homeTeam)} $h–$a ${com.example.tippscores.data.localization.TeamNames.display(m.awayTeam)} · ${m.status}",
+                        if (side == 1) 0xFF5B3DF5 else 0xFFF79009
+                    )
+                }
+            }
             if (GoalVoice.on) {
                 val text = withContext(Dispatchers.IO) { GoalVoice.sentence(context, m, side) }
                 if (text != null) GoalVoice.speak(context, text)

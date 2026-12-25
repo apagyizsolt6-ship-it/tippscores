@@ -167,7 +167,9 @@ private fun Note(text: String, tone: PageTone) {
 
 @Composable
 private fun AnyRow(m: Match, tools: RowTools, tone: PageTone) {
-    if (!m.isLive && ListFilter.isUpcoming(m)) SwipeToSlip(m, null) { NextRow(m, tools, tone) } else ScoreRow(m, tools, tone)
+    StyleFx(m, "new") {
+        if (!m.isLive && ListFilter.isUpcoming(m)) SwipeToSlip(m, null) { NextRow(m, tools, tone) } else ScoreRow(m, tools, tone)
+    }
 }
 
 /** Percenként lép, hogy az elkezdődött meccs frissítés nélkül is kikerüljön a hátralévők közül. */
@@ -195,7 +197,7 @@ private fun TodayPage(data: NewHomeData, go: NewHomeActions, tools: RowTools, to
     val plan = TodayPlan.day(data.matches, { isMineMatch(it, data.extras(it).marks) }, { data.leagueOrder(it) < 200 }, rememberClock(data))
     val slips = remember(open, data.matches) { TodayPlan.slips(open, data.matches) }
     LazyColumn(modifier = modifier, contentPadding = PaddingValues(bottom = 84.dp)) {
-        items(plan.live, key = { "l" + it.id }) { LiveBand(it, tools) }
+        items(plan.live, key = { "l" + it.id }) { StyleFx(it, "newl") { LiveBand(it, tools) } }
         if (plan.liveTotal > plan.live.size) item(key = "live-all") { MoreLine("Mind a ${plan.liveTotal} élő meccs", tone) { NewListTab.tab = 2; go.onAll() } }
         if (slips != null) item(key = "slips") {
             Row(
@@ -271,14 +273,14 @@ private fun AllPage(data: NewHomeData, go: NewHomeActions, tools: RowTools, tone
                             flipped = (if (l.key in changed) changed - l.key else changed + l.key).joinToString("\u0001")
                         }
                     }
-                    if (shown) items(l.matches, key = { it.id }) { Box(Modifier.padding(start = 16.dp, end = 12.dp)) { ScoreRow(it, tools, tone) } }
+                    if (shown) items(l.matches, key = { it.id }) { Box(Modifier.padding(start = 16.dp, end = 12.dp)) { StyleFx(it, "news") { ScoreRow(it, tools, tone) } } }
                 }
             }
         } else if (list.isEmpty()) {
             Note(if (NewListTab.tab == 1) "Ezen a napon már nincs hátralévő meccs." else if (NewListTab.tab == 2) "Most nincs élő meccs." else "Még nincs kedvenc meccsed ezen a napon. Nyomj hosszan egy meccsre, és jelöld kedvencnek.", tone)
         } else LazyColumn(modifier = Modifier.weight(1f), contentPadding = PaddingValues(bottom = 84.dp)) {
             if (NewListTab.tab == 2) {
-                items(list, key = { it.id }) { LiveBand(it, tools) }
+                items(list, key = { it.id }) { StyleFx(it, "newl") { LiveBand(it, tools) } }
                 item(key = "live-tab") { MoreLine("Élő szorzók és szelvényeim élőben", tone, go.onLive) }
             } else items(list, key = { it.id }) { Box(Modifier.padding(start = 16.dp, end = 12.dp)) { AnyRow(it, tools, tone) } }
         }
