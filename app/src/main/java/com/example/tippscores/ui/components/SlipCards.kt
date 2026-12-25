@@ -122,7 +122,7 @@ fun SlipSummaryBlock(
         }
 
         if (slip.isSystem) {
-            val alive = SystemBets.aliveBets(slip.legs.map { it.won == false }, slip.systemSizes)
+            val alive = SystemBets.aliveBets(slip.legs.map { it.won == false }, slip.systemSizes, slip.bankerMask)
             Text(
                 "Életben lévő fogadások: $alive / ${slip.betCount}",
                 modifier = Modifier.padding(top = 2.dp),

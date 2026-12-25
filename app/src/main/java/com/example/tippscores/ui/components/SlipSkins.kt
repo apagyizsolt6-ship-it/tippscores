@@ -1497,7 +1497,7 @@ fun SkinSummaryBlock(slip: Slip, matches: List<Match>, now: SlipNowResult, next:
     next.endText?.let { SkText("🏁 $it", muted, 11, mono = mono, modifier = Modifier.padding(top = 2.dp)) }
     next.overdueText?.let { SkText("⏳ $it", muted, 11, mono = mono, modifier = Modifier.padding(top = 2.dp)) }
     if (slip.isSystem) {
-        val alive = com.example.tippscores.domain.SystemBets.aliveBets(slip.legs.map { it.won == false }, slip.systemSizes)
+        val alive = com.example.tippscores.domain.SystemBets.aliveBets(slip.legs.map { it.won == false }, slip.systemSizes, slip.bankerMask)
         SkText(
             "Életben lévő fogadások: $alive / ${slip.betCount}", if (alive > 0) SkGood else SkBad, 11,
             FontWeight.SemiBold, mono, modifier = Modifier.padding(top = 2.dp)

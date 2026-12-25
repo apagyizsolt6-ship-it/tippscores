@@ -104,6 +104,9 @@ fun SlipTab(
     }
     var confirmPlace by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var selectedSystem by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    // A tervezőben összerakott (egyéni, bankáros vagy kombinált) rendszer
+    var customPlan by remember { mutableStateOf<SystemBets.Plan?>(null) }
+    var showPlanner by remember { mutableStateOf(false) }
     var historyFilter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
     var expandedRaw by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     // Alapból minden szelvény zárt (csak a színes fej látszik); a fejlécre koppintva nyílik
@@ -250,8 +253,14 @@ fun SlipTab(
     val stake = stakeText.filter { it.isDigit() }.toIntOrNull() ?: 0
 
     // A kiválasztott rendszerszelvény (ha a tippszámhoz még érvényes) és a számítása
-    val activeSystem = SystemBets.available(draft.size).firstOrNull { it.name == selectedSystem }
-    val sysCalc = activeSystem?.let { SystemBets.calc(draft, it.sizes, stake.toDouble()) }
+    val planOk = customPlan?.takeIf { p ->
+        p.name == selectedSystem && draft.size in SystemBets.MIN_LEGS..SystemBets.MAX_LEGS &&
+            p.bankers.all { it < draft.size } && p.sizes.all { it in 1..(draft.size - p.bankers.size) }
+    }
+    val activeSystem = planOk?.let { com.example.tippscores.domain.SystemType(it.name, draft.size, it.sizes, "") }
+        ?: SystemBets.available(draft.size).firstOrNull { it.name == selectedSystem }
+    val activeBankers = planOk?.bankers.orEmpty()
+    val sysCalc = activeSystem?.let { SystemBets.calc(draft, it.sizes, stake.toDouble(), SystemBets.bankerMask(activeBankers)) }
 
     // A készülő szelvény fő számai (a hero kártya, a javasolt tét és a rendszerek is ezt használják)
     val combinedOdd = draft.fold(1.0) { acc, leg -> acc * leg.odd }
@@ -480,13 +489,17 @@ fun SlipTab(
                             }
                         }
 
+                        if (draft.size >= SystemBets.MIN_LEGS && draft.size <= SystemBets.MAX_LEGS) {
+                            SlipPill("🧮 Rendszer tervezése" + (planOk?.let { " · " + it.name } ?: ""), Color(0xFF5B3DF5), Modifier.fillMaxWidth()) { showPlanner = true }
+                            Spacer(Modifier.height(8.dp))
+                        }
                         if (draft.size >= SystemBets.MIN_LEGS) {
                             SystemBetsCard(
                                 legs = draft,
                                 totalStake = stake,
                                 selected = activeSystem?.name,
                                 colors = colors,
-                                onSelect = { selectedSystem = it }
+                                onSelect = { selectedSystem = it; customPlan = null }
                             )
                             Spacer(Modifier.height(8.dp))
                         }
@@ -811,7 +824,8 @@ fun SlipTab(
                                             activeSystem?.sizes.orEmpty(),
                                             placeBookmaker,
                                             tags = listOfNotNull(fibCfg?.label),
-                                            nameOverride = fibCfg?.let { "($stake) ${it.label}" }
+                                            nameOverride = fibCfg?.let { "($stake) ${it.label}" },
+                                            systemBankers = activeBankers
                                         )
                                         if (fibCfg != null) {
                                             fibVersion++
@@ -1326,7 +1340,8 @@ fun SlipTab(
                                 stake = stake,
                                 legs = draft,
                                 system = activeSystem?.name,
-                                systemSizes = activeSystem?.sizes.orEmpty()
+                                systemSizes = activeSystem?.sizes.orEmpty(),
+                                systemBankers = activeBankers
                             )
                         } else null,
                         colors = colors
@@ -1635,6 +1650,23 @@ fun SlipTab(
             },
             onDismiss = { editingSlip = null },
             bookmakers = com.example.tippscores.data.local.BookmakerStore.choices(slips)
+        )
+    }
+
+    // Rendszerszelvény-tervező
+    if (showPlanner && draft.size >= SystemBets.MIN_LEGS) {
+        val startUnit = if (activeSystem != null && stake > 0) (stake / SystemBets.countBets(draft.size, activeSystem.sizes, SystemBets.bankerMask(activeBankers)).coerceAtLeast(1)) else 200
+        SystemPlannerDialog(
+            legs = draft,
+            initial = planOk ?: activeSystem?.let { SystemBets.Plan(it.name, it.sizes) },
+            initialUnit = startUnit,
+            onDismiss = { showPlanner = false },
+            onApply = { plan, unit ->
+                customPlan = plan
+                selectedSystem = plan.name
+                stakeText = (unit * SystemBets.countBets(draft.size, plan.sizes, SystemBets.bankerMask(plan.bankers))).toString()
+                showPlanner = false
+            }
         )
     }
 
