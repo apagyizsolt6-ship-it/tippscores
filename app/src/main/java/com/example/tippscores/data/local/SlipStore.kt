@@ -86,14 +86,21 @@ data class Slip(
     /** Ha az irodánál idő előtt kiszálltál (cash-out), az ott kapott összeg; null = nem szálltál ki. */
     val cashOut: Double? = null,
     /** A kártya fejlécének saját színe (ARGB); null = a globális beállítás, SlipHeaderColor.SLIP_AUTO = állapotszín. */
-    val headerColor: Int? = null
+    val headerColor: Int? = null,
+    /** Rendszerszelvény bankár (fix) lábainak indexei: ezek minden kombinációban benne vannak. */
+    val systemBankers: List<Int> = emptyList()
 ) {
     val isCashedOut: Boolean get() = cashOut != null
+
+    /** A bankár-lábak bitmaszkja (régi mentéseknél a Gson null-t hagyhat, ezért óvatosan). */
+    val bankerMask: Int
+        @Suppress("USELESS_ELVIS", "SENSELESS_COMPARISON")
+        get() = SystemBets.bankerMask((systemBankers as List<Int>?) ?: emptyList())
 
     val isSystem: Boolean get() = system != null && systemSizes.isNotEmpty()
 
     /** Hány fogadásból áll (hagyományos szelvénynél 1). */
-    val betCount: Int get() = if (isSystem) SystemBets.countBets(legs.size, systemSizes) else 1
+    val betCount: Int get() = if (isSystem) SystemBets.countBets(legs.size, systemSizes, bankerMask) else 1
 
     /** Egy fogadás tétje rendszerszelvénynél. */
     val unitStake: Double get() = stake.toDouble() / betCount
@@ -102,7 +109,8 @@ data class Slip(
         odds = legs.map { it.odd },
         won = legs.map { allWin || it.won == true },
         sizes = systemSizes,
-        unitStake = unitStake
+        unitStake = unitStake,
+        banker = bankerMask
     )
 
     /** Hagyományosnál a szorzatszorzó; rendszernél a legnagyobb kifizetés / tét (eredő szorzó). */
@@ -226,7 +234,8 @@ class SlipStore(context: Context) {
         systemSizes: List<Int> = emptyList(),
         bookmaker: String? = null,
         tags: List<String> = emptyList(),
-        nameOverride: String? = null
+        nameOverride: String? = null,
+        systemBankers: List<Int> = emptyList()
     ): Slip? {
         val legs = draft()
         if (legs.isEmpty() || stake <= 0) return null
@@ -240,7 +249,8 @@ class SlipStore(context: Context) {
             legs = legs,
             system = systemName?.takeIf { systemSizes.isNotEmpty() },
             systemSizes = if (systemName != null) systemSizes else emptyList(),
-            bookmaker = bookmaker?.trim()?.takeIf { it.isNotEmpty() }
+            bookmaker = bookmaker?.trim()?.takeIf { it.isNotEmpty() },
+            systemBankers = if (systemName != null && systemSizes.isNotEmpty()) systemBankers else emptyList()
         )
         synchronized(LOCK) { writeSlips(listOf(slip) + slips()) }
         clearDraft()
@@ -261,7 +271,7 @@ class SlipStore(context: Context) {
             if (o?.won == null || n.won != null) n
             else n.copy(won = o.won, score = o.score, voided = o.voided, manualResult = o.manualResult, originalOdd = if (o.originalOdd != null) n.odd else null, odd = if (o.originalOdd != null) o.odd else n.odd)
         }
-        old.copy(stake = fresh.stake, legs = legs, system = fresh.system, systemSizes = fresh.systemSizes, bookmaker = old.bookmaker ?: fresh.bookmaker)
+        old.copy(stake = fresh.stake, legs = legs, system = fresh.system, systemSizes = fresh.systemSizes, systemBankers = fresh.systemBankers, bookmaker = old.bookmaker ?: fresh.bookmaker)
     }) }
 
     // ---- Leadott szelvények ----
@@ -279,6 +289,8 @@ class SlipStore(context: Context) {
             val legs: List<SlipLeg> = (s.legs as List<SlipLeg>?) ?: emptyList()
             @Suppress("USELESS_ELVIS", "SENSELESS_COMPARISON")
             val tags: List<String> = (s.tags as List<String>?) ?: emptyList()
+            @Suppress("USELESS_ELVIS", "SENSELESS_COMPARISON")
+            val bankers: List<Int> = (s.systemBankers as List<Int>?) ?: emptyList()
             Slip(
                 id = s.id,
                 createdAt = s.createdAt,
@@ -290,7 +302,8 @@ class SlipStore(context: Context) {
                 tags = tags,
                 bookmaker = s.bookmaker,
                 cashOut = s.cashOut,
-                headerColor = s.headerColor
+                headerColor = s.headerColor,
+                systemBankers = if (sizes.isEmpty()) emptyList() else bankers
             )
         }
     }
