@@ -666,6 +666,11 @@ fun MatchDetailScreen(
                     }
                 }
 
+                // Hosszabbítás: kiírt percek vagy becslés a félidő végén
+                if (match.isLive && com.example.tippscores.ui.components.addedTimeRelevant(match)) {
+                    item(key = "addedTime") { com.example.tippscores.ui.components.AddedTimeBanner(match, details) }
+                }
+
                 when (selectedTab) {
                     DetailTabRequest.INTRO -> {
                         item(key = "matchIntro") {
