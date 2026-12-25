@@ -300,6 +300,15 @@ fun rememberTabFx(tab: Int): TabFx {
     return remember(tab) { TabFx(p, dir) }
 }
 
+private fun tabSlideLayer(fx: TabFx, i: Int): Modifier = Modifier.graphicsLayer {
+    val t = fx.p.value * 900f - i.coerceAtMost(10) * 60f
+    val k = (t / 300f).coerceIn(0f, 1f)
+    if (k < 1f) {
+        alpha = k
+        translationX = (1f - k) * 70f * fx.dir
+    }
+}
+
 /**
  * A meccsoldal listájának egy része, amelynek minden eleme fülváltáskor becsúszik
  * (sorrendben, kicsit késleltetve). A többi elemhez nem nyúl.
@@ -308,17 +317,8 @@ fun rememberTabFx(tab: Int): TabFx {
 class TabSlideScope(private val base: androidx.compose.foundation.lazy.LazyListScope, private val fx: TabFx) : androidx.compose.foundation.lazy.LazyListScope {
     private var n = 0
 
-    private fun layer(i: Int): Modifier = Modifier.graphicsLayer {
-        val t = fx.p.value * 900f - i.coerceAtMost(10) * 60f
-        val k = (t / 300f).coerceIn(0f, 1f)
-        if (k < 1f) {
-            alpha = k
-            translationX = (1f - k) * 70f * fx.dir
-        }
-    }
-
     override fun item(key: Any?, contentType: Any?, content: @Composable androidx.compose.foundation.lazy.LazyItemScope.() -> Unit) {
-        val mod = layer(n++)
+        val mod = tabSlideLayer(fx, n++)
         base.item(key, contentType) {
             val scope = this
             Box(mod) { scope.content() }
@@ -328,9 +328,10 @@ class TabSlideScope(private val base: androidx.compose.foundation.lazy.LazyListS
     override fun items(count: Int, key: ((index: Int) -> Any)?, contentType: (index: Int) -> Any?, itemContent: @Composable androidx.compose.foundation.lazy.LazyItemScope.(index: Int) -> Unit) {
         val start = n
         n += count
+        val f = fx
         base.items(count, key, contentType) { index ->
             val scope = this
-            Box(layer(start + index)) { scope.itemContent(index) }
+            Box(tabSlideLayer(f, start + index)) { scope.itemContent(index) }
         }
     }
 
