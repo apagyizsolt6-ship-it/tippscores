@@ -176,14 +176,23 @@ internal fun OddsBoardView(state: OddsBoardState, odds: OddsInfo?, loading: Bool
     var tm by remember(match.id) { mutableStateOf(TippmixOddsService.cached(match.id)) }
     var asking by remember(match.id) { mutableStateOf(false) }
     var reload by remember(match.id) { mutableStateOf(0) }
+    // Lekérdeztük már a Tippmixet? Ha nem adja a meccset (null), akkor sem várunk tovább: a tábla „+” jelekkel jön
+    var tried by remember(match.id) { mutableStateOf(tm != null) }
     LaunchedEffect(match.id, reload) {
         if (available && (tm == null || reload > 0)) {
             asking = true
-            tm = withContext(Dispatchers.IO) { TippmixOddsService.get(context, match, force = reload > 0) }
+            tm = try {
+                withContext(Dispatchers.IO) { TippmixOddsService.get(context, match, force = reload > 0) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
             asking = false
         }
+        tried = true
     }
-    val wait = available && tm == null
+    val wait = available && tm == null && !tried
     // Amíg a Tippmix tölt, a StatPal szorzói nem villannak fel
     val board = remember(tm, odds, wait) { if (wait) null else OddsBoard.of(tm, odds) }
     LaunchedEffect(board) {
@@ -357,17 +366,19 @@ private fun MainTab(state: OddsBoardState, board: OddsBoard, tone: Tone) {
         Title("Kétesélyes", "", tone)
         Cells(state, board.double, 3, tone)
     }
+    // A pontos végeredmény táblázat itt is látszik (szorzó nélkül „+” jellel, kézzel beírható)
+    ScoreTab(state, board, tone, first = false)
 }
 
 /** A pontos végeredmények táblázata: oldalt a hazai, felül a vendég góljai. Szorzó nélkül kézzel írható be. */
 @Composable
-private fun ScoreTab(state: OddsBoardState, board: OddsBoard, tone: Tone) {
+private fun ScoreTab(state: OddsBoardState, board: OddsBoard, tone: Tone, first: Boolean = true) {
     val match = state.match
     val (h, a) = teamColors(match)
     val source = board.scoreSource(state.book)
     val home = TeamNames.display(match.homeTeam)
     val away = TeamNames.display(match.awayTeam)
-    Title("Pontos végeredmény", source?.let { it.name + " szorzókkal" } ?: "kézi szorzóval", tone, first = true)
+    Title("Pontos végeredmény", source?.let { it.name + " szorzókkal" } ?: "kézi szorzóval", tone, first = first)
     Text(
         if (source == null) "Most egyik iroda sem adja ezt a piacot. Koppints egy eredményre, és írd be a szorzóját! Minél erősebb a szín, annál esélyesebb."
         else "Oldalt $home, felül $away góljai. A „+” helyekre kézzel írhatsz szorzót." + if (source.statpal) " A StatPal szorzója a Tippmixen eltérhet." else "",
