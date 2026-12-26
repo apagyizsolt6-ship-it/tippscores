@@ -196,7 +196,8 @@ internal fun CorrectScoreBody(match: Match, odds: OddsInfo?, tm: TippmixOdds?, l
 internal fun CorrectScoreCard(match: Match, odds: OddsInfo?, loading: Boolean) {
     val context = LocalContext.current
     val colors = LocalAppColors.current
-    var open by remember { mutableStateOf(false) }
+    // Alapból nyitva, hogy a táblázat (és a „+” mezők) azonnal látsszanak
+    var open by remember(match.id) { mutableStateOf(true) }
     var version by remember { mutableStateOf(0) }
     var tm by remember(match.id) { mutableStateOf(TippmixOddsService.cached(match.id)) }
     var asking by remember(match.id) { mutableStateOf(false) }
