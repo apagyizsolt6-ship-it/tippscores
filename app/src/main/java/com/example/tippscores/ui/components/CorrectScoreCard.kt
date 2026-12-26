@@ -92,10 +92,15 @@ internal fun CorrectScoreBody(match: Match, odds: OddsInfo?, tm: TippmixOdds?, l
         onChanged()
     }
 
+    // Kézzel beírt szorzók (ahol az iroda nem ad): „+” jelre koppintva írhatók be
+    val typedVersion = TypedOdds.version
+    val typed = remember(match.id, typedVersion) { TypedOdds.of(context, match.id) }
+    var asking by remember(match.id) { mutableStateOf<Pair<Int, Int>?>(null) }
+
     Column(modifier = Modifier.fillMaxWidth()) {
         if (source == null) {
             Text(
-                if (loading) "Szorzók betöltése…" else "Ehhez a meccshez sem a Tippmix, sem a StatPal nem ad pontos végeredmény szorzót.",
+                if (loading) "Szorzók betöltése…" else "Ehhez a meccshez egyik iroda sem ad pontos végeredmény szorzót. Koppints egy „+” jelre, és írd be, amit az irodádnál látsz.",
                 color = colors.secondaryText, fontSize = 13.sp
             )
         } else {
@@ -119,8 +124,10 @@ internal fun CorrectScoreBody(match: Match, odds: OddsInfo?, tm: TippmixOdds?, l
                     color = colors.secondaryText, fontSize = 12.sp
                 )
             }
+        }
+        if (source != null || !loading) {
             // A legkisebb szorzó a legesélyesebb eredmény
-            val best = source.odds.minByOrNull { it.value }?.key
+            val best = source?.odds?.minByOrNull { it.value }?.key
             CorrectScore.GROUPS.forEach { g ->
                 Text(
                     g.title, modifier = Modifier.padding(top = 14.dp), color = colors.primaryText, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold
@@ -136,12 +143,26 @@ internal fun CorrectScoreBody(match: Match, odds: OddsInfo?, tm: TippmixOdds?, l
                     row.scores.chunked(wide).forEach { line ->
                         Row(modifier = Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             line.forEach { score ->
-                                val odd = source.odds[score]
-                                val on = BetMarkets.scorePart(score.first, score.second) in picked
-                                val ink = if (on) pal.onSelected else if (score == best) pal.accent else colors.primaryText
+                                val part = BetMarkets.scorePart(score.first, score.second)
+                                val feedOdd = source?.odds?.get(score)
+                                val hand = if (feedOdd == null) typed["${BetMarkets.PART_SINGLE}|$part"] else null
+                                val odd = feedOdd ?: hand
+                                val on = part in picked
+                                val ink = if (on) pal.onSelected else if (score == best) pal.accent else if (odd == null) colors.secondaryText else colors.primaryText
                                 Column(
                                     modifier = Modifier.weight(1f).clip(RoundedCornerShape(9.dp)).background(if (on) pal.selected else colors.chipBackground)
-                                        .then(if (odd != null) Modifier.clickable { tap(score, odd, source) } else Modifier)
+                                        .clickable {
+                                            when {
+                                                on -> {
+                                                    store.removeFromDraft(match.id)
+                                                    Toast.makeText(context, "Levéve a szelvényről", Toast.LENGTH_SHORT).show()
+                                                    onChanged()
+                                                }
+                                                feedOdd != null && source != null -> tap(score, feedOdd, source)
+                                                // Iroda nélkül: beírás (a már beírt érték javítható is)
+                                                else -> asking = score
+                                            }
+                                        }
                                         .padding(vertical = 6.dp)
                                         .semantics(mergeDescendants = true) { contentDescription = "${score.first}-${score.second}, szorzó ${odd?.let { oddText(it) } ?: "nincs"}" },
                                     horizontalAlignment = Alignment.CenterHorizontally
@@ -150,7 +171,7 @@ internal fun CorrectScoreBody(match: Match, odds: OddsInfo?, tm: TippmixOdds?, l
                                         "${score.first}-${score.second}", color = if (on) pal.onSelected else colors.secondaryText,
                                         fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1
                                     )
-                                    Text(odd?.let { oddText(it) } ?: "–", color = ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                                    Text(odd?.let { oddText(it) + if (hand != null) "✎" else "" } ?: "+", color = ink, fontSize = if (odd == null) 17.sp else 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
                                 }
                             }
                             repeat(wide - line.size) { Spacer(Modifier.weight(1f)) }
@@ -158,6 +179,14 @@ internal fun CorrectScoreBody(match: Match, odds: OddsInfo?, tm: TippmixOdds?, l
                     }
                 }
             }
+        }
+    }
+    asking?.let { sc ->
+        val part = BetMarkets.scorePart(sc.first, sc.second)
+        TypeOddDialog(match, BetMarkets.PART_SINGLE, part, "Pontos végeredmény: ${sc.first}-${sc.second}", onDismiss = { asking = null }) { v ->
+            val done = addTippmixLeg(context, match, BetMarkets.PART_SINGLE, part, v)
+            Toast.makeText(context, if (done) "Szelvényre került: ${sc.first}-${sc.second}, ${oddText(v)}" else "Nem fér a szelvényre", Toast.LENGTH_SHORT).show()
+            onChanged()
         }
     }
 }
