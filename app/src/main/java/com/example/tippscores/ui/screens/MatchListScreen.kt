@@ -280,6 +280,21 @@ fun MatchListScreen(
             }
         }
     }
+    // Az elbukott tippes meccsek (pl. 1:1-re tettél, de már 2-0) kimaradnak a listából – minden stílusban
+    val deadIds by androidx.compose.runtime.produceState(
+        initialValue = emptySet<String>(), matches, marksVersion,
+        com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.HIDE_DEAD)
+    ) {
+        value = if (!com.example.tippscores.data.local.UiLayout.visible(com.example.tippscores.data.local.UiLayout.HIDE_DEAD)) emptySet()
+        else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            try {
+                com.example.tippscores.domain.DeadLeg.hiddenIds(matches, com.example.tippscores.data.local.SlipStore(badgeContext).slips())
+            } catch (_: Exception) {
+                emptySet()
+            }
+        }
+    }
+    val listMatches = remember(matches, deadIds) { if (deadIds.isEmpty()) matches else matches.filter { it.id !in deadIds } }
     val marks by androidx.compose.runtime.produceState(
         initialValue = emptyMap<String, com.example.tippscores.domain.RowMarks>(), matches, openSlipsForList, marksVersion
     ) {
@@ -450,9 +465,9 @@ fun MatchListScreen(
     // SZŰRÉS: KERESÉS -> FÜL -> BAJNOKSÁG
     // ========================================================
 
-    val searched = remember(matches, searchQuery) {
+    val searched = remember(listMatches, searchQuery) {
         smartSearchMatches(
-            matches = matches,
+            matches = listMatches,
             query = searchQuery
         )
     }
@@ -1261,7 +1276,7 @@ fun MatchListScreen(
         } else if (colorHome) {
             Box(modifier = Modifier.fillMaxSize().padding(paddingValues)) {
                 com.example.tippscores.ui.components.ColorMatchList(
-                    matches = matches, offset = selectedOffset, loading = isLoading, error = errorMessage,
+                    matches = listMatches, offset = selectedOffset, loading = isLoading, error = errorMessage,
                     onDay = onDateSelected, onMatch = onMatchClick, onEdit = { showTabEdit = true },
                     actions = rowActions,
                     extras = { m -> rowExtrasFor(m, null) },
@@ -1286,7 +1301,7 @@ fun MatchListScreen(
                 com.example.tippscores.ui.components.NewHomeScreen(
                     all = selectedTab == BottomTab.LEAGUES,
                     data = com.example.tippscores.ui.components.NewHomeData(
-                        matches = matches, offset = selectedOffset, lastUpdated = lastUpdated, loading = isLoading, error = errorMessage,
+                        matches = listMatches, offset = selectedOffset, lastUpdated = lastUpdated, loading = isLoading, error = errorMessage,
                         extras = { m -> rowExtrasFor(m, null) }, actions = rowActions, leagueKey = { groupKey(it) },
                         leagueOrder = { featuredSortBucket(groupKey(it), it.presetOrder) }
                     ),
@@ -1313,7 +1328,7 @@ fun MatchListScreen(
                     .weight(1f)
             ) {
                 com.example.tippscores.ui.screens.CardHomeScreen(
-                    matches = matches,
+                    matches = listMatches,
                     selectedOffset = selectedOffset,
                     lastUpdated = lastUpdated,
                     isLoading = isLoading,
