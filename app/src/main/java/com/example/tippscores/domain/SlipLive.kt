@@ -32,6 +32,8 @@ object SlipLive {
         if (BetMarkets.isCountMarket(market) &&
             BetMarkets.anyImpossible(BetMarkets.countMarketPart(market, outcome), home, away, rec)
         ) return LegLive.LOST
+        // Bármely gólpiac: ha semmilyen további góllal sem teljesülhet (pl. pontos eredmény 1:1, de már 2-0), elbukott
+        if (!finished && DeadLeg.dead(market, outcome, home, away)) return LegLive.LOST
         val current = SlipStore.evaluateWithStats(market, outcome, home, away, rec) ?: return null
         if (finished) return if (current) LegLive.WON else LegLive.LOST
 
