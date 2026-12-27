@@ -198,6 +198,7 @@ object UiLayout {
     const val PR_SIM = "pr_sim"
     const val PR_SLIPSIM = "pr_slipsim"
     const val COL_SIM = "col_sim"
+    const val HIDE_DEAD = "hide_dead"
     const val PR_TURBO = "pr_turbo"
     const val PR_VARIANTS = "pr_variants"
     const val PR_HOMEDECK = "pr_homedeck"
@@ -300,6 +301,7 @@ object UiLayout {
             UiItem(PR_SIM, "🎲 Meccs-szimulátor fül a meccsoldalon"),
             UiItem(PR_SLIPSIM, "🎲 Szelvény-szimuláció gomb"),
             UiItem(COL_SIM, "🎲 Szimulációs esély-jelvény a színes meccslistán"),
+            UiItem(HIDE_DEAD, "Elrejti a meccset, ha a rá tett tipped már biztosan nem jöhet be (minden stílusban)"),
             UiItem(PR_TURBO, "🧾 Turbó szelvényépítő (minden stílusban)"),
             UiItem(PR_VARIANTS, "🔀 Szelvény-testvérek gomb"),
             UiItem(PR_HOMEDECK, "🎨 Saját kezdőlap a Meccslista tetején"),
