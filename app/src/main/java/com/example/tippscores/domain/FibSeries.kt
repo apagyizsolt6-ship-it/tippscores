@@ -220,6 +220,22 @@ object FibSeries {
         return FibState(level, loss, pending, wins, losses, lastOdd)
     }
 
+    /** Melyik szinten ment az egyes szelvények (szelvény-azonosító → szint), a [replay] lépéseivel. */
+    fun levelsOf(all: List<Slip>, cfg: FibConfig): Map<String, Int> {
+        var level = if (cfg.overrideLevel >= 1) cfg.overrideLevel.coerceAtMost(lastLevel(cfg)) else 1
+        val out = HashMap<String, Int>()
+        for (s in seriesSlips(all, cfg)) {
+            out[s.id] = level
+            when {
+                s.status == SlipStatus.OPEN -> Unit
+                isVoid(s) -> Unit
+                s.status == SlipStatus.WON -> level = 1
+                else -> level++
+            }
+        }
+        return out
+    }
+
     /** Pénzügyi javaslat a következő szelvényre. */
     data class Advice(
         val stake: Int,
