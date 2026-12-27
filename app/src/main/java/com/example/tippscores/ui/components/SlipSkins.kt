@@ -376,6 +376,7 @@ private fun SkReceipt(d: SkData, detail: @Composable (Modifier) -> Unit) {
                 ) {
                     SkText("TIPPSCORES", if (onBand) Color.White else c.primaryText, 12, FontWeight.Bold, true, letter = 4f)
                     SkText(skSlipLabel(d), if (onBand) Color.White.copy(alpha = 0.85f) else c.secondaryText, 11, mono = true, modifier = Modifier.padding(top = 3.dp))
+                    FibLevelChip(d.slip.id, if (onBand) Color.White else c.primaryText, Modifier.padding(top = 6.dp))
                     Box(modifier = Modifier.padding(top = 10.dp).border(2.dp, if (onBand) Color.White else d.mood).padding(horizontal = 18.dp, vertical = 5.dp)) {
                         SkText(d.stateLabel, if (onBand) Color.White else d.mood, 14, FontWeight.Bold, true, letter = 4f)
                     }
@@ -449,8 +450,10 @@ private fun SkLotto(d: SkData, detail: @Composable (Modifier) -> Unit) {
             ) {
                 SkText(
                     skSlipLabel(d) + (d.slip.tags.firstOrNull()?.let { " · #$it" } ?: ""),
-                    Color.White, 12, FontWeight.Bold, letter = 1f, modifier = Modifier.weight(1f), maxLines = 1
+                    Color.White, 12, FontWeight.Bold, letter = 1f, modifier = Modifier.weight(1f, fill = false), maxLines = 1
                 )
+                FibLevelChip(d.slip.id, Color.White, Modifier.padding(start = 10.dp))
+                Spacer(Modifier.weight(1f))
                 Box(modifier = Modifier.background(if (hc != null) Color.White.copy(alpha = 0.22f) else d.mood, RoundedCornerShape(8.dp)).padding(horizontal = 9.dp, vertical = 3.dp)) {
                     SkText(d.stateLabel, Color.White, 11, FontWeight.ExtraBold, letter = 1f, maxLines = 1)
                 }
@@ -859,8 +862,10 @@ private fun SkSport(d: SkData, detail: @Composable (Modifier) -> Unit) {
             ) {
                 SkText(
                     skSlipLabel(d) + (d.slip.tags.firstOrNull()?.let { " · #$it" } ?: ""),
-                    Color.White, 12, FontWeight.ExtraBold, letter = 1f, modifier = Modifier.weight(1f), maxLines = 1, italic = true
+                    Color.White, 12, FontWeight.ExtraBold, letter = 1f, modifier = Modifier.weight(1f, fill = false), maxLines = 1, italic = true
                 )
+                FibLevelChip(d.slip.id, Color.White, Modifier.padding(start = 10.dp))
+                Spacer(Modifier.weight(1f))
                 Box(
                     modifier = Modifier
                         .background(if (hc != null) Color.White.copy(alpha = 0.22f) else d.mood, SportStyle.slant)

@@ -319,6 +319,7 @@ private fun ChipCard(
                                     color = colors.primaryText, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1
                                 )
                             }
+                            FibLevelChip(slip.id, colors.primaryText, Modifier.padding(start = 6.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(
                                 title, color = colors.primaryText, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold,
@@ -382,9 +383,11 @@ private fun TicketCard(
                     Spacer(Modifier.width(8.dp))
                     Text(
                         (slip.name ?: shortId) + (slip.tags.firstOrNull()?.let { " · #$it" } ?: ""),
-                        color = colors.secondaryText, fontSize = 12.sp, modifier = Modifier.weight(1f),
+                        color = colors.secondaryText, fontSize = 12.sp, modifier = Modifier.weight(1f, fill = false),
                         maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
+                    FibLevelChip(slip.id, colors.primaryText, Modifier.padding(start = 8.dp))
+                    Spacer(Modifier.weight(1f))
                     Text("▴", color = colors.secondaryText, fontSize = 12.sp)
                 }
                 OpenBody(slip, matches, colors, now, legStates, chance, open, detail, ruled = true)
@@ -420,6 +423,7 @@ private fun HeaderCard(
                         color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
                 }
+                FibLevelChip(slip.id, Color.White, Modifier.padding(horizontal = 8.dp))
                 Column(horizontalAlignment = Alignment.End) {
                     Text(mny(slip.stake.toDouble()), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
                     Text(if (folded) "▾" else "▴", color = Color.White.copy(alpha = 0.9f), fontSize = 12.sp)

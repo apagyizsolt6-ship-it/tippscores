@@ -199,6 +199,12 @@ fun SlipTab(
     // Az Előzmény nézet megnyitásakor a lezárt szelvények listája automatikusan nyitva van
     LaunchedEffect(viewMode) { if (viewMode == 2) historyOpen = true }
     val fibConfigs = remember(fibVersion, slipVersion, localVersion) { fibStore.all() }
+    // Szelvényenkénti Fibonacci-szint a kártyák fejlécéhez („1. szint”, „2. szint”…)
+    androidx.compose.runtime.LaunchedEffect(fibConfigs, slipsAll) {
+        val m = HashMap<String, Int>()
+        fibConfigs.forEach { cfg -> m.putAll(com.example.tippscores.domain.FibSeries.levelsOf(slipsAll, cfg)) }
+        FibSlipLevels.map = m
+    }
     val isFibSlip = { sl: Slip -> fibConfigs.any { c -> com.example.tippscores.domain.FibSeries.matches(sl, c.label) } }
     val fibSlipCount = remember(slipsAll, fibConfigs) { slipsAll.count(isFibSlip) }
     val slips = remember(slipsAll, fibConfigs, fibMode) {
