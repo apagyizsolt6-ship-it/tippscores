@@ -62,17 +62,9 @@ object GoalChecker {
             LivePaceAlerts.check(appContext, liveRefs)
 
             val favoriteMatchIds = prefs.favoriteMatchIds
-            // A nyitott szelvényeken (és a készülő szelvényen) szereplő meccsekről is értesítünk
-            val slipMatchIds: Set<String> = try {
-                val store = com.example.tippscores.data.local.SlipStore(appContext)
-                val ids = HashSet<String>()
-                store.slips().filter { it.status == com.example.tippscores.data.local.SlipStatus.OPEN }
-                    .forEach { sl -> sl.legs.forEach { if (it.matchId.isNotBlank()) ids.add(it.matchId) } }
-                store.draft().forEach { if (it.matchId.isNotBlank()) ids.add(it.matchId) }
-                ids
-            } catch (_: Exception) {
-                emptySet()
-            }
+            // Kedvenc, nyitott szelvényen / készülő szelvényen lévő meccsek – azonosító ÉS csapatnév alapján,
+            // mert a StatPal ugyanazt az azonosítót más meccsnek is kiadhatja
+            val scope = NotifyScope.load(appContext, favorites = true, pinned = false, slips = true)
             val favoriteTeamNames = prefs.favoriteTeamNames
             val previousScores = prefs.lastKnownScores
 
@@ -145,7 +137,7 @@ object GoalChecker {
 
                     val isRelevant =
                         (!league.id.isNullOrBlank() && league.id in alertLeagues) ||
-                            (mainId != null && mainId.isNotBlank() && (favoriteMatchIds.contains(mainId) || slipMatchIds.contains(mainId))) ||
+                            scope.watches(mainId, localId, homeName, awayName) ||
                             favoriteTeamNames.contains(homeName) ||
                             favoriteTeamNames.contains(awayName)
 

@@ -137,6 +137,9 @@ object SlipOddsWatcher {
         val leagueOf = HashMap<String, String>()
         // matchId -> hány perc van a kezdésig (csak ha a státusz kezdési időpont, pl. "18:30")
         val minutesLeft = HashMap<String, Int>()
+        // A lábak a StatPal-azonosító szerint; a csapatnévnek is egyeznie kell (az azonosító néha több meccsé is)
+        val legsByFeed = slips.flatMap { it.legs }.filter { it.won == null }
+            .groupBy { com.example.tippscores.domain.MatchIds.feedId(it.matchId) }
         leagues.forEach { league ->
             val leagueId = league.id?.takeIf { it.isNotBlank() } ?: return@forEach
             league.matches.orEmpty().forEach { m ->
@@ -144,8 +147,13 @@ object SlipOddsWatcher {
                 val status = m.status?.trim().orEmpty()
                 val notStarted = status.isEmpty() || TIME.matches(status) || status.equals("NS", true)
                 if (notStarted) {
-                    leagueOf[id] = leagueId
-                    com.example.tippscores.domain.KickoffTime.minutesUntilUtc(status)?.let { minutesLeft[id] = it }
+                    val mins = com.example.tippscores.domain.KickoffTime.minutesUntilUtc(status)
+                    legsByFeed[id].orEmpty()
+                        .filter { NotifyScope.sameTeams(it.homeTeam, it.awayTeam, m.home?.name.orEmpty(), m.away?.name.orEmpty()) }
+                        .forEach { leg ->
+                            leagueOf[leg.matchId] = leagueId
+                            if (mins != null) minutesLeft[leg.matchId] = mins
+                        }
                 }
             }
         }

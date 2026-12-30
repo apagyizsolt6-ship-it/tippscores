@@ -31,8 +31,12 @@ object CountAlerts {
             val legs = slips.flatMap { it.legs }.filter { it.won == null && BetMarkets.needsStats(it.market, it.outcome) }
             if (legs.isEmpty()) return
 
-            val byId = live.associateBy { it.id }
-            val targets = legs.mapNotNull { byId[it.matchId] }.distinctBy { it.id }.map { it.id to it.leagueId }
+            // A láb meccse a hírfolyamban: azonosító + csapatnév (a StatPal azonosítója néha több meccsé is)
+            val byFeed = live.groupBy { com.example.tippscores.domain.MatchIds.feedId(it.id) }
+            fun refOf(leg: com.example.tippscores.data.local.SlipLeg): LiveRef? =
+                byFeed[com.example.tippscores.domain.MatchIds.feedId(leg.matchId)].orEmpty()
+                    .firstOrNull { NotifyScope.sameTeams(leg.homeTeam, leg.awayTeam, it.home, it.away) }
+            val targets = legs.mapNotNull { refOf(it) }.distinctBy { it.id }.map { it.id to it.leagueId }
             if (targets.isEmpty()) return
             LiveCountsService.refreshIds(app, targets)
 
@@ -42,8 +46,8 @@ object CountAlerts {
             var changed = false
 
             for (leg in legs.distinctBy { it.matchId + "|" + it.market + "|" + it.outcome }) {
-                val ref = byId[leg.matchId] ?: continue
-                val rec = LiveCountsCache.get(leg.matchId) ?: continue
+                val ref = refOf(leg) ?: continue
+                val rec = LiveCountsCache.get(ref.id) ?: LiveCountsCache.get(leg.matchId) ?: continue
                 val partList = when {
                     BetMarkets.isCountMarket(leg.market) -> listOf(BetMarkets.countMarketPart(leg.market, leg.outcome))
                     else -> BetMarkets.parts(leg.outcome)

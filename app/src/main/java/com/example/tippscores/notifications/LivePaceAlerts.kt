@@ -81,11 +81,10 @@ object LivePaceAlerts {
             val app = context.applicationContext
             val prefs = ApiPreferences(app)
             if (!prefs.livePaceNotify || live.isEmpty()) return
-            val watched = HashSet<String>()
-            try { PinnedMatchStore(app).all().forEach { watched.add(it.id) } } catch (_: Exception) { }
-            watched.addAll(prefs.favoriteMatchIds)
-            SlipStore(app).slips().filter { it.status == SlipStatus.OPEN }.forEach { s -> s.legs.forEach { watched.add(it.matchId) } }
-            val targets = live.filter { it.id in watched && (it.minute ?: 0) >= LiveChance.MIN_MINUTE }.take(6)
+            val scope = NotifyScope.load(app)
+            val targets = live.filter {
+                scope.watches(com.example.tippscores.domain.MatchIds.feedId(it.id), it.id, it.home, it.away) && (it.minute ?: 0) >= LiveChance.MIN_MINUTE
+            }.take(6)
             if (targets.isEmpty()) return
             LiveCountsService.refreshIds(app, targets.map { it.id to it.leagueId })
 

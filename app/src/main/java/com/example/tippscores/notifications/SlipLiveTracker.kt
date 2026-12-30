@@ -47,20 +47,33 @@ object SlipLiveTracker {
         val names = HashMap<String, Pair<String, String>>()
         val postponed = HashSet<String>()
 
+        // StatPal-azonosító → a rá hivatkozó lábak (saját azonosító, csapatok). Ugyanazt az azonosítót a hírfolyam
+        // más meccsnek is kiadhatja, ezért a csapatneveknek is egyezniük kell.
+        val byFeed = open.flatMap { slip -> slip.legs.filter { it.won == null } }
+            .groupBy { com.example.tippscores.domain.MatchIds.feedId(it.matchId) }
+
         fun absorb(items: List<StatpalMatchItem>) {
             items.forEach { m ->
-                val id = m.mainId?.takeIf { it.isNotBlank() } ?: return@forEach
-                if (id !in wanted) return@forEach
-                if (SlipStore.isCalledOff(m.status)) {
-                    postponed += id
-                    names[id] = (m.home?.name.orEmpty()) to (m.away?.name.orEmpty())
-                    return@forEach
+                val feed = m.mainId?.takeIf { it.isNotBlank() } ?: return@forEach
+                val hn = m.home?.name.orEmpty()
+                val an = m.away?.name.orEmpty()
+                val ids = byFeed[feed].orEmpty()
+                    .filter { NotifyScope.sameTeams(it.homeTeam, it.awayTeam, hn, an) }
+                    .map { it.matchId }.distinct()
+                ids.forEach { id ->
+                    if (SlipStore.isCalledOff(m.status)) {
+                        postponed += id
+                        names[id] = hn to an
+                    } else {
+                        val h = m.home?.goals?.toIntOrNull()
+                        val a = m.away?.goals?.toIntOrNull()
+                        if (h != null && a != null) {
+                            val status = m.status?.trim()?.uppercase().orEmpty()
+                            scores[id] = Score(h, a, status in FINISHED, status)
+                            names[id] = hn to an
+                        }
+                    }
                 }
-                val h = m.home?.goals?.toIntOrNull() ?: return@forEach
-                val a = m.away?.goals?.toIntOrNull() ?: return@forEach
-                val status = m.status?.trim()?.uppercase().orEmpty()
-                scores[id] = Score(h, a, status in FINISHED, status)
-                names[id] = (m.home?.name.orEmpty()) to (m.away?.name.orEmpty())
             }
         }
 

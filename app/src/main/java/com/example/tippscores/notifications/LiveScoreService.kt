@@ -103,22 +103,27 @@ class LiveScoreService : Service() {
 
             try {
                 val key = ApiPreferences(applicationContext).statpalApiKey.trim()
-                val byId = HashMap<String, StatpalMatchItem>()
+                val byFeed = HashMap<String, MutableList<StatpalMatchItem>>()
 
                 if (key.isNotEmpty()) {
                     val response = NetworkModule.statpalApi.getLiveMatches(key)
                     response.data?.leagues.orEmpty().forEach { league ->
                         league.matches.orEmpty().forEach { match ->
-                            match.mainId?.takeIf { it.isNotBlank() }?.let { byId[it] = match }
+                            match.mainId?.takeIf { it.isNotBlank() }?.let { byFeed.getOrPut(it) { ArrayList() }.add(match) }
                         }
                     }
+                }
+                // Ugyanazt az azonosítót több meccs is kaphatja: a csapatnév dönti el, melyik a miénk
+                fun find(id: String, home: String, away: String): StatpalMatchItem? {
+                    val list = byFeed[com.example.tippscores.domain.MatchIds.feedId(id)].orEmpty()
+                    return list.firstOrNull { NotifyScope.sameTeams(home, away, it.home?.name.orEmpty(), it.away?.name.orEmpty()) }
                 }
 
                 val now = System.currentTimeMillis()
                 val lines = mutableListOf<Line>()
 
                 pinned.forEach { pin ->
-                    val match = byId[pin.id]
+                    val match = find(pin.id, pin.homeTeam, pin.awayTeam)
                     val line = if (match == null) {
                         Line(
                             headline = "${pin.homeTeam} – ${pin.awayTeam}",
@@ -144,7 +149,7 @@ class LiveScoreService : Service() {
                 val scores = HashMap<String, LiveScore>()
                 openSlips.forEach { slip ->
                     slip.legs.forEach { leg ->
-                        val m = byId[leg.matchId] ?: return@forEach
+                        val m = find(leg.matchId, leg.homeTeam, leg.awayTeam) ?: return@forEach
                         val h = m.home?.goals?.toIntOrNull() ?: return@forEach
                         val a = m.away?.goals?.toIntOrNull() ?: return@forEach
                         val status = (m.status ?: "").trim().uppercase()

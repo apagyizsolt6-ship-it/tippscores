@@ -54,12 +54,9 @@ object LiveValueNotifier {
         val sent = HashSet(state.getStringSet("sent", emptySet()).orEmpty())
 
         // Kiket figyelünk: kitűzött meccsek + a nyitott szelvények még nyitott lábai
-        val watched = HashSet<String>()
-        PinnedMatchStore(app).all().forEach { watched.add(it.id) }
-        SlipStore(app).slips().filter { it.status == SlipStatus.OPEN }
-            .forEach { slip -> slip.legs.filter { it.won == null }.forEach { watched.add(it.matchId) } }
+        val scope = NotifyScope.load(app, favorites = false, pinned = true, slips = true)
         val leagues = ValueScanConfig(app).selectedLeagueIds
-        if (watched.isEmpty() && leagues.isEmpty()) return
+        if (scope.isEmpty && leagues.isEmpty()) return
 
         val live = NetworkModule.statpalApi.getLiveMatches(key)
         val candidates = live.data?.leagues.orEmpty().flatMap { league ->
@@ -67,7 +64,7 @@ object LiveValueNotifier {
         }.filter { (league, match) ->
             val id = match.mainId.orEmpty()
             id.isNotBlank() && !com.example.tippscores.data.local.LeagueBlocklist.isBlocked(app, league.id) &&
-                (id in watched || league.id.orEmpty() in leagues)
+                (scope.watches(id, null, match.home?.name.orEmpty(), match.away?.name.orEmpty()) || league.id.orEmpty() in leagues)
         }.take(MAX_MATCHES_PER_RUN)
         if (candidates.isEmpty()) return
 

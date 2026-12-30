@@ -39,7 +39,7 @@ object LineupWatcher {
             .flatMap { slip -> slip.legs.filter { it.won == null } }
         if (openLegs.isEmpty()) return
 
-        val byMatch = openLegs.groupBy { it.matchId }
+        val byMatch = openLegs.groupBy { com.example.tippscores.domain.MatchIds.feedId(it.matchId) }
         val state = app.getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE)
 
         // A pending meccsek kezdési ideje a mai listából (egy kérés)
@@ -51,6 +51,8 @@ object LineupWatcher {
                 l.matches.orEmpty().forEach { m ->
                     val id = m.mainId?.takeIf { it.isNotBlank() } ?: return@forEach
                     if (id !in byMatch || state.getBoolean("done_$id", false)) return@forEach
+                    // a StatPal azonosítója néha több meccsé is: csak a mi meccsünk kezdési ideje számít
+                    if (byMatch[id].orEmpty().none { NotifyScope.sameTeams(it.homeTeam, it.awayTeam, m.home?.name.orEmpty(), m.away?.name.orEmpty()) }) return@forEach
                     val minutes = KickoffTime.minutesUntilUtc(m.status?.trim().orEmpty()) ?: return@forEach
                     if (minutes <= WINDOW_MIN) { soon[id] = minutes; leagueOf[id] = l.id }
                 }
