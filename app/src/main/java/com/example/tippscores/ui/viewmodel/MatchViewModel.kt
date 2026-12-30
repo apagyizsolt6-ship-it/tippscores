@@ -44,7 +44,8 @@ class MatchViewModel(
         _favoriteIds
 
     fun toggleFavorite(matchId: String) {
-        _favoriteIds.value = apiPreferences.toggleFavoriteMatch(matchId)
+        val m = try { matches.value.firstOrNull { it.id == matchId } } catch (_: Exception) { null }
+        _favoriteIds.value = apiPreferences.toggleFavoriteMatch(matchId, m?.homeTeam.orEmpty(), m?.awayTeam.orEmpty())
     }
 
     // ========================================================
