@@ -36,14 +36,30 @@ class ApiPreferences(context: Context) {
         set(value) = prefs.edit().putStringSet("favorite_matches", value).apply()
 
     /** Be- vagy kikapcsolja egy meccs kedvenc állapotát, és visszaadja az új listát. */
-    fun toggleFavoriteMatch(matchId: String): Set<String> {
+    fun toggleFavoriteMatch(matchId: String, home: String = "", away: String = ""): Set<String> {
         val updated = favoriteMatchIds.toMutableSet()
+        val pairs = favoriteMatchPairs.toMutableMap()
         if (!updated.add(matchId)) {
             updated.remove(matchId)
+            pairs.remove(matchId)
+        } else if (home.isNotBlank() || away.isNotBlank()) {
+            pairs[matchId] = "$home|$away"
         }
         favoriteMatchIds = updated
+        favoriteMatchPairs = pairs
         return updated
     }
+
+    /**
+     * A kedvenc meccsek csapatai (azonosító → „hazai|vendég”). A StatPal néha ugyanazt az azonosítót
+     * más meccsnek is kiadja; a csapatnevekből látszik, hogy tényleg a kedvencről szól-e az esemény.
+     */
+    var favoriteMatchPairs: Map<String, String>
+        get() = (prefs.getStringSet("favorite_match_pairs", emptySet()) ?: emptySet()).mapNotNull { row ->
+            val i = row.indexOf('\u0001')
+            if (i <= 0) null else row.substring(0, i) to row.substring(i + 1)
+        }.toMap()
+        set(value) = prefs.edit().putStringSet("favorite_match_pairs", value.map { (k, v) -> k + "\u0001" + v }.toSet()).apply()
 
     // ========================================================
     // KEDVENC CSAPATOK
