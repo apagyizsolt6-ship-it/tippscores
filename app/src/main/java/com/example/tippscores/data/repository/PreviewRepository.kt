@@ -739,10 +739,15 @@ class PreviewRepository(
         }
 
         val matchObjects = JsonX.objects(league.get("match"))
-        val target = matchObjects.firstOrNull { match ->
+        // A saját, ütközés miatti végződés („~…”) nélkül keresünk; ha a StatPal azonosító több meccsé is,
+        // a csapatnév dönt
+        val feed = com.example.tippscores.domain.MatchIds.feedId(matchId)
+        val byId = matchObjects.filter { match ->
             listOf("main_id", "fallback_id_1", "fallback_id_2", "fallback_id_3")
-                .any { JsonX.text(match, it) == matchId }
-        } ?: findByTeams(matchObjects, homeTeam, awayTeam)
+                .any { JsonX.text(match, it) == feed }
+        }
+        val target = (if (byId.size > 1 || (matchId != feed && byId.isNotEmpty())) findByTeams(byId, homeTeam, awayTeam) else byId.firstOrNull())
+            ?: findByTeams(matchObjects, homeTeam, awayTeam)
         if (target == null) {
             com.example.tippscores.data.remote.OddsFeedStatus.matchNotInFeed(matchId)
             return null
