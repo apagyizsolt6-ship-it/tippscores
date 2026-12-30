@@ -40,6 +40,10 @@ object MatchIds {
     @Synchronized
     fun idFor(id: String, home: String, away: String): String = known[id]?.get(pair(home, away)) ?: id
 
+    /** Igaz, ha ezt az azonosítót a hírfolyam több meccsnek is kiadta. */
+    @Synchronized
+    fun isShared(id: String): Boolean = known.containsKey(feedId(id))
+
     /** Az azonosító, ahogy a StatPal ismeri (a saját megkülönböztető végződés nélkül). */
     fun feedId(id: String): String = id.substringBefore("~")
 
