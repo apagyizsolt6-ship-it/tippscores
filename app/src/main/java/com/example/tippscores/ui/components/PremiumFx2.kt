@@ -197,11 +197,13 @@ fun GoalWatcher(matches: List<Match>) {
             if (side == 0) continue
             GoalPulseMemory.mark(m.id, side)
             if (ListFx.on(com.example.tippscores.data.local.UiLayout.FX_NOTE)) {
-                val mine = withContext(Dispatchers.IO) {
-                    com.example.tippscores.domain.LiveCountsCache.get(m.id) != null || runCatching {
-                        com.example.tippscores.data.local.SlipStore(context).slips().any { s ->
-                            s.status == com.example.tippscores.data.local.SlipStatus.OPEN && s.legs.any { it.matchId == m.id }
-                        }
+                // Csak a TE meccseid: kedvenc, kitűzött, vagy nyitott / készülő szelvényen még élő tipp.
+                // (Azonosító ÉS csapatnév alapján; a korábbi „élő számláló van hozzá” feltétel bármelyik
+                // megnézett meccsre igaz volt, ezért jöttek idegen meccsek gól-értesítései.)
+                val mine = m.isFavorite || withContext(Dispatchers.IO) {
+                    runCatching {
+                        com.example.tippscores.notifications.NotifyScope.load(context)
+                            .watches(com.example.tippscores.domain.MatchIds.feedId(m.id), m.id, m.homeTeam, m.awayTeam)
                     }.getOrDefault(false)
                 }
                 if (mine) {
