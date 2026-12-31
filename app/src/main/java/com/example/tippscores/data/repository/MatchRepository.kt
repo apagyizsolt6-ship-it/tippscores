@@ -680,6 +680,7 @@ class MatchRepository(
      * de most egyik forrásban sincs, azt legfeljebb 40 percig megtartjuk (amíg vissza nem kerül).
      */
     private val missingLiveSince = HashMap<String, Long>()
+    private val SCORE_DROP_CONFIRM_MS = 6 * 60_000L
 
     /**
      * Az utolsó frissítés ideje ebben a futásban. Ha az app újraindult, vagy régen frissült, az adatbázisban
@@ -1164,8 +1165,48 @@ class MatchRepository(
             // különben a meccs „kiesne", és új sorként jönne vissza
             val id = if (mapped != unique && previousById[unique]?.let { sameMatch(it, e) } == true) unique else mapped
             e.copy(id = id)
-        }.filter { seen.add(it.id) }
+        }.filter { seen.add(it.id) }.map { stabilizeScore(it, previousById) }
     }
+
+    /** Élő meccsnél a csökkenő állás kezdete (azonosító → (új állás, mikor láttuk először)). */
+    private val scoreDropSince = HashMap<String, Pair<String, Long>>()
+
+    /**
+     * A StatPal élő állása néha visszaugrik (pl. 0-1 → 0-0 → 0-1), vagy a napi lista késik az élőhöz képest.
+     * Ha egy élő meccs állása csökkenne, a korábbit tartjuk meg, amíg a kisebb állás folyamatosan,
+     * legalább [SCORE_DROP_CONFIRM_MS] ideig látszik (valódi VAR-visszavonásnál ez megtörténik).
+     * Ha közben a magasabb állás visszajön, az időzítő újraindul.
+     */
+    @Synchronized
+    private fun stabilizeScore(e: MatchEntity, previousById: Map<String, MatchEntity>): MatchEntity {
+        val p = previousById[e.id]
+        val ph = p?.homeScore
+        val pa = p?.awayScore
+        val h = e.homeScore
+        val a = e.awayScore
+        val dropped = p != null && ph != null && pa != null && h != null && a != null && (h < ph || a < pa) &&
+            (e.isLive || p.isLive) && homeAwayStable(p, e)
+        if (!dropped) {
+            scoreDropSince.remove(e.id)
+            return e
+        }
+        val key = "$h-$a"
+        val now = System.currentTimeMillis()
+        val seen = scoreDropSince[e.id]
+        if (seen == null || seen.first != key) {
+            scoreDropSince[e.id] = key to now
+            return e.copy(homeScore = ph, awayScore = pa)
+        }
+        return if (now - seen.second >= SCORE_DROP_CONFIRM_MS) {
+            scoreDropSince.remove(e.id)
+            e
+        } else {
+            e.copy(homeScore = ph, awayScore = pa)
+        }
+    }
+
+    /** Ugyanaz a párosítás (az azonosító-ütközésnél ne vigyük át egy másik meccs állását). */
+    private fun homeAwayStable(a: MatchEntity, b: MatchEntity): Boolean = sameMatch(a, b)
 
     private fun pairKey(e: MatchEntity): String = e.homeTeam.trim() + "|" + e.awayTeam.trim()
 
