@@ -278,11 +278,16 @@ object GoalChecker {
                         if (nowMs - since < ScoreGuard.GLITCH_HOLD_MS) newScores[localId] = "$prevHome-$prevAway"
                     } else if (homeCancelled || awayCancelled) {
                         val nowText = "${homeScore ?: -1}-${awayScore ?: -1}"
-                        val confirmed = statusBefore != null && state.getString(pendingKey, null) == nowText
+                        // „állás@mióta”: a csökkent állásnak két ellenőrzésen át ÉS legalább 6 percig kell látszania,
+                        // mert a StatPal élő állása néha visszaugrik (0-1 → 0-0 → 0-1)
+                        val pend = state.getString(pendingKey, null).orEmpty()
+                        val pendText = pend.substringBefore("@")
+                        val pendSince = pend.substringAfter("@", "").toLongOrNull() ?: nowMs
+                        val confirmed = statusBefore != null && pendText == nowText && nowMs - pendSince >= 6 * 60_000L
                         if (confirmed) {
                             stateEditor.remove(pendingKey)
                         } else {
-                            stateEditor.putString(pendingKey, nowText)
+                            stateEditor.putString(pendingKey, if (pendText == nowText) "$nowText@$pendSince" else "$nowText@$nowMs")
                             homeCancelled = false
                             awayCancelled = false
                             // A régi állás marad az alap, így a következő ellenőrzés újra összeveti
