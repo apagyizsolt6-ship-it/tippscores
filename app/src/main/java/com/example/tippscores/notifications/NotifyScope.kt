@@ -31,6 +31,17 @@ class NotifyScope private constructor(private val entries: List<Entry>) {
         }
     }
 
+    /** Igaz, ha a szövegben (pl. egy szerver-értesítés címe és szövege) egy figyelt meccs mindkét csapata szerepel. */
+    fun mentions(text: String): Boolean {
+        val t = squash(text)
+        fun has(name: String): Boolean = squash(name) in t ||
+            squash(com.example.tippscores.data.localization.TeamNames.display(name)) in t
+        return entries.any { e -> e.home.isNotBlank() && e.away.isNotBlank() && has(e.home) && has(e.away) }
+    }
+
+    private fun squash(s: String): String =
+        Normalizer.normalize(s.lowercase(Locale.ROOT), Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").replace(Regex("[^a-z0-9]"), "")
+
     /** A figyelt meccsek azonosítói (csak ott használd, ahol utána a csapatnevet is ellenőrzöd). */
     val ids: Set<String> get() = entries.map { it.id }.toHashSet()
 
