@@ -200,7 +200,7 @@ fun GoalWatcher(matches: List<Match>) {
                 // Csak a TE meccseid: kedvenc, kitűzött, vagy nyitott / készülő szelvényen még élő tipp.
                 // (Azonosító ÉS csapatnév alapján; a korábbi „élő számláló van hozzá” feltétel bármelyik
                 // megnézett meccsre igaz volt, ezért jöttek idegen meccsek gól-értesítései.)
-                val mine = m.isFavorite || withContext(Dispatchers.IO) {
+                val mine = withContext(Dispatchers.IO) {
                     runCatching {
                         com.example.tippscores.notifications.NotifyScope.load(context)
                             .watches(com.example.tippscores.domain.MatchIds.feedId(m.id), m.id, m.homeTeam, m.awayTeam)
