@@ -289,6 +289,11 @@ class SlipStore(context: Context) {
         synchronized(LOCK) { writeSlips(slips().filterNot { it.id == id }) }
     }
 
+    /** Egy meglévő szelvény cseréje (pl. a típus utólagos átállítása: kötés ↔ rendszer). */
+    fun replace(slip: Slip) = synchronized(LOCK) {
+        writeSlips(slips().map { if (it.id == slip.id) slip else it })
+    }
+
     /** Törölt szelvény visszaállítása (a „Visszavonás” gombhoz); az eredeti sorrendbe kerül vissza. */
     fun restore(slip: Slip) = synchronized(LOCK) {
         val current = slips()
