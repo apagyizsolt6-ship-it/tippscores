@@ -106,7 +106,7 @@ fun SlipStyledCard(
     val title = if (single && firstLeg != null) {
         "${TeamNames.display(firstLeg.homeTeam)} – ${TeamNames.display(firstLeg.awayTeam)}"
     } else {
-        "Kombi · ${slip.legs.size} tipp · @${odd2(slip.combinedOdd)}"
+        "${slip.legs.size} tipp · @${odd2(slip.combinedOdd)}"
     }
     val tag = slip.name?.takeIf { it.isNotBlank() } ?: slip.tags.firstOrNull()?.let { "#$it" } ?: shortId
     val sub = if (single && firstLeg != null) {
@@ -321,7 +321,7 @@ private fun ChipCard(
                             }
                             FibLevelChip(slip.id, colors.primaryText, Modifier.padding(start = 6.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(
+                            if (slip.legs.size > 1) SlipTypeTitle(slip, title, colors.primaryText) else Text(
                                 title, color = colors.primaryText, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis
                             )
@@ -367,7 +367,7 @@ private fun TicketCard(
                     StatePill(stateLabel, mood)
                     Spacer(Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(title, color = colors.primaryText, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (slip.legs.size > 1) SlipTypeTitle(slip, title, colors.primaryText) else Text(title, color = colors.primaryText, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(sub, color = colors.secondaryText, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Spacer(Modifier.width(8.dp))
@@ -433,7 +433,7 @@ private fun HeaderCard(
                 if (folded) {
                     Row(modifier = Modifier.fillMaxWidth().clickable { onFold() }, verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(title, color = colors.primaryText, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (slip.legs.size > 1) SlipTypeTitle(slip, title, colors.primaryText) else Text(title, color = colors.primaryText, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(sub, color = colors.secondaryText, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Spacer(Modifier.width(8.dp))

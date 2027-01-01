@@ -216,6 +216,14 @@ private fun SkText(
     )
 }
 
+/** A szelvény címe: több tippnél elöl a színes típus-jelvény (KÖTÉS 8/8, RENDSZER 3/8, TRIXIE…). */
+@Composable
+private fun SkTitle(d: SkData, ink: Color, sp: Int, upper: Boolean = false, modifier: Modifier = Modifier) {
+    val t = if (upper) d.title.uppercase() else d.title
+    if (d.slip.legs.size > 1) SlipTypeTitle(d.slip, t, ink, sp, modifier)
+    else SkText(t, ink, sp, FontWeight.ExtraBold, maxLines = 1, modifier = modifier)
+}
+
 private fun Modifier.skDashed(color: Color): Modifier = drawBehind {
     drawLine(
         color, Offset(0f, size.height), Offset(size.width, size.height),
@@ -276,7 +284,7 @@ private fun SkCompactRow(d: SkData, ink: Color, muted: Color, mono: Boolean, lea
         lead()
         Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
-            SkText(d.title, ink, 13, FontWeight.ExtraBold, mono, maxLines = 1)
+            SkTitle(d, ink, 13)
             SkText(d.sub, muted, 11, FontWeight.Normal, mono, maxLines = 1)
         }
         Spacer(Modifier.width(8.dp))
@@ -465,7 +473,7 @@ private fun SkLotto(d: SkData, detail: @Composable (Modifier) -> Unit) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        SkText(d.title, c.primaryText, 13, FontWeight.ExtraBold, maxLines = 1)
+                        SkTitle(d, c.primaryText, 13)
                         SkText(d.sub, c.secondaryText, 11, maxLines = 1)
                     }
                     Spacer(Modifier.width(8.dp))
@@ -549,7 +557,7 @@ private fun SkPremium(d: SkData, detail: @Composable (Modifier) -> Unit) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
                             SkText("TIPPSCORES · ${d.shortId}", Color.White.copy(alpha = 0.85f), 10, FontWeight.Bold, letter = 2f, maxLines = 1)
-                            SkText(d.title, Color.White, 14, FontWeight.ExtraBold, maxLines = 1)
+                            SkTitle(d, Color.White, 14)
                         }
                         Spacer(Modifier.width(8.dp))
                         Column(horizontalAlignment = Alignment.End) {
@@ -633,7 +641,7 @@ private fun SkLed(d: SkData, detail: @Composable (Modifier) -> Unit) {
                 if (d.folded) {
                     Row(modifier = Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
-                            SkText(d.title, Color(0xFFE5E7EB), 13, FontWeight.Bold, true, maxLines = 1)
+                            SkTitle(d, Color(0xFFE5E7EB), 13)
                             SkText(d.sub, SkLedMuted, 11, mono = true, maxLines = 1)
                         }
                         Spacer(Modifier.width(8.dp))
@@ -786,7 +794,7 @@ private fun SkTimeline(d: SkData, detail: @Composable (Modifier) -> Unit) {
             Row(modifier = Modifier.fillMaxWidth().clickable { d.onFold() }, verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
                     SkText("TIPPSCORES · ${d.shortId}", tl, 11, FontWeight.Bold, letter = 2f, maxLines = 1)
-                    if (d.folded) SkText(d.title, c.primaryText, 13, FontWeight.ExtraBold, maxLines = 1)
+                    if (d.folded) SkTitle(d, c.primaryText, 13)
                     SkText(d.sub, c.secondaryText, 11, maxLines = 1)
                 }
                 Spacer(Modifier.width(8.dp))
@@ -882,7 +890,7 @@ private fun SkSport(d: SkData, detail: @Composable (Modifier) -> Unit) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        SkText(d.title, c.primaryText, 13, FontWeight.ExtraBold, maxLines = 1)
+                        SkTitle(d, c.primaryText, 13)
                         SkText(d.sub, c.secondaryText, 11, maxLines = 1)
                     }
                     Spacer(Modifier.width(8.dp))
@@ -1609,8 +1617,12 @@ private fun SkFootballCard(d: SkData, detail: @Composable (Modifier) -> Unit) {
             ) {
                 Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        SkText(d.title.uppercase(), Color.White, 13, FontWeight.ExtraBold, maxLines = 1, modifier = Modifier.weight(1f))
+                        SkTitle(d, Color.White, 13, upper = true, modifier = Modifier.weight(1f))
                         SkText(d.shortId, Color.White.copy(alpha = 0.85f), 12, FontWeight.Bold, maxLines = 1)
+                    }
+                    if (d.slip.legs.size > 1) {
+                        SkText(slipTypeSub(d.slip), Color.White.copy(alpha = 0.9f), 12, FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(top = 5.dp))
+                        SystemComboGrid(d.slip, Color.White, Modifier.padding(top = 4.dp))
                     }
                     if (!d.folded) {
                         SkText("eredő szorzó", Color.White.copy(alpha = 0.9f), 14, FontWeight.SemiBold, align = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 10.dp))

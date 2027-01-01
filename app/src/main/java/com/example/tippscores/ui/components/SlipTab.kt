@@ -626,16 +626,70 @@ fun SlipTab(
                             )
                         }
 
-                        OutlinedTextField(
-                            value = stakeText,
-                            onValueChange = { stakeText = it.filter { c -> c.isDigit() }.take(7) },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            shape = slipSkinFieldShape(),
-                            colors = slipSkinFieldColors(colors),
-                            label = { Text("Tét (Ft)", fontSize = 12.sp) },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-                        )
+                        // Rendszerszelvénynél alapból az egy kombi tétjét adod meg (mint a tippsegédben)
+                        val sysBets = activeSystem?.let { SystemBets.countBets(draft.size, it.sizes, SystemBets.bankerMask(activeBankers)) } ?: 0
+                        var unitMode by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
+                        var unitText by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("20") }
+                        val useUnit = sysBets > 1 && unitMode
+                        LaunchedEffect(useUnit, sysBets) {
+                            if (useUnit) unitText.toIntOrNull()?.let { stakeText = (it * sysBets).toString() }
+                        }
+                        if (sysBets > 1) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(bottom = 6.dp).clip(RoundedCornerShape(12.dp)).background(colors.chipBackground).padding(3.dp)
+                            ) {
+                                listOf(true to "Egységtét / kombi", false to "Teljes tét").forEach { (mode, label) ->
+                                    val on = unitMode == mode
+                                    Text(
+                                        label,
+                                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
+                                            .background(if (on) Accent else Color.Transparent)
+                                            .clickable { unitMode = mode }
+                                            .padding(vertical = 8.dp),
+                                        color = if (on) Color.White else colors.secondaryText,
+                                        fontSize = 12.sp, fontWeight = FontWeight.ExtraBold,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                    )
+                                }
+                            }
+                            if (useUnit) {
+                                UnitStakeChips(unitText.toIntOrNull() ?: 0, { v ->
+                                    unitText = v.toString()
+                                    stakeText = (v * sysBets).toString()
+                                }, colors.primaryText, Modifier.padding(bottom = 6.dp))
+                            }
+                        }
+                        if (useUnit) {
+                            OutlinedTextField(
+                                value = unitText,
+                                onValueChange = { t ->
+                                    unitText = t.filter { c -> c.isDigit() }.take(6)
+                                    stakeText = ((unitText.toIntOrNull() ?: 0) * sysBets).toString()
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                                shape = slipSkinFieldShape(),
+                                colors = slipSkinFieldColors(colors),
+                                label = { Text("Tét kombinációnként (Ft)", fontSize = 12.sp) },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                            )
+                            Text(
+                                "$sysBets kombi × ${unitText.ifBlank { "0" }} Ft = ${money(stake.toDouble())} feladás",
+                                modifier = Modifier.padding(top = 4.dp),
+                                color = colors.primaryText, fontSize = 13.sp, fontWeight = FontWeight.Bold
+                            )
+                        } else {
+                            OutlinedTextField(
+                                value = stakeText,
+                                onValueChange = { stakeText = it.filter { c -> c.isDigit() }.take(7) },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                                shape = slipSkinFieldShape(),
+                                colors = slipSkinFieldColors(colors),
+                                label = { Text("Tét (Ft)", fontSize = 12.sp) },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                            )
+                        }
 
                         if (stake > 0) {
                             Text(
@@ -1731,6 +1785,32 @@ fun SlipTab(
                 selectedSystem = plan.name
                 stakeText = (unit * SystemBets.countBets(draft.size, plan.sizes, SystemBets.bankerMask(plan.bankers))).toString()
                 showPlanner = false
+            }
+        )
+    }
+
+    // Mentett szelvény típusának átállítása (fejléc jelvényére koppintva): kötés ↔ rendszer, egységtéttel
+    SlipTypeEdit.target?.let { target ->
+        val tn = target.legs.size
+        @Suppress("USELESS_ELVIS", "SENSELESS_COMPARISON")
+        val tBankers: List<Int> = (target.systemBankers as List<Int>?) ?: emptyList()
+        SystemPlannerDialog(
+            legs = target.legs,
+            initial = if (target.isSystem) SystemBets.Plan(target.system.orEmpty(), target.systemSizes, tBankers) else SystemBets.Plan("Kötés", listOf(tn)),
+            initialUnit = if (target.isSystem) target.unitStake.toInt().coerceAtLeast(1) else target.stake.coerceAtLeast(1),
+            onDismiss = { SlipTypeEdit.target = null },
+            onApply = { plan, unit ->
+                val plainKotes = plan.bankers.isEmpty() && plan.sizes == listOf(tn)
+                val bets = SystemBets.countBets(tn, plan.sizes, SystemBets.bankerMask(plan.bankers)).coerceAtLeast(1)
+                val updated = if (plainKotes) {
+                    target.copy(system = null, systemSizes = emptyList(), systemBankers = emptyList(), stake = unit)
+                } else {
+                    target.copy(system = plan.name, systemSizes = plan.sizes, systemBankers = plan.bankers, stake = unit * bets)
+                }
+                store.replace(updated)
+                SlipTypeEdit.target = null
+                localVersion++
+                android.widget.Toast.makeText(context, "Átállítva: ${slipTypeTag(updated)} · ${slipTypeSub(updated)}", android.widget.Toast.LENGTH_LONG).show()
             }
         )
     }

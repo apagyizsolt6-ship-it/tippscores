@@ -89,7 +89,7 @@ fun SystemPlannerDialog(
     var bankers by remember { mutableStateOf(initial?.bankers?.toSet() ?: emptySet()) }
     var lost by remember { mutableStateOf(emptySet<Int>()) }
     var whatIf by remember { mutableStateOf(false) }
-    var unit by remember { mutableIntStateOf(initialUnit.coerceAtLeast(10)) }
+    var unit by remember { mutableIntStateOf(initialUnit.coerceAtLeast(1)) }
     val free = n - bankers.size
     // érvénytelen méretek eldobása, ha a bankárok miatt kevesebb a szabad láb
     val validSizes = sizes.filter { it in 1..free }.sorted()
@@ -206,8 +206,21 @@ fun SystemPlannerDialog(
                 // Tét
                 PlanTitle("Tét kombinációnként", null)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(50, 100, 200, 500, 1000).forEach { v -> PlanChip("$v Ft", unit == v) { unit = v } }
+                    listOf(10, 20, 30, 50, 100, 200, 500).forEach { v -> PlanChip("$v Ft", unit == v) { unit = v } }
                 }
+                // Saját egységtét: bármilyen összeg kombinációnként (pl. 25 Ft)
+                var unitText by remember(unit) { mutableStateOf(unit.toString()) }
+                androidx.compose.material3.OutlinedTextField(
+                    value = unitText,
+                    onValueChange = { t ->
+                        unitText = t.filter { it.isDigit() }.take(6)
+                        unitText.toIntOrNull()?.takeIf { it >= 1 }?.let { unit = it }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Saját tét kombinációnként (Ft)", fontSize = 12.sp) },
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number)
+                )
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(colors.cardBackground).padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically
