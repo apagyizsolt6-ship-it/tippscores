@@ -26,7 +26,8 @@ class NotifyScope private constructor(private val entries: List<Entry>) {
         val raw = feedId?.takeIf { it.isNotBlank() }
         return entries.any { e ->
             val idHit = (raw != null && MatchIds.feedId(e.id) == raw) || (localId != null && e.id == localId)
-            idHit && (if (e.home.isBlank() && e.away.isBlank()) localId != null && e.id == localId && raw != null && !MatchIds.isShared(raw) else sameTeams(e.home, e.away, home, away))
+            // név nélküli (régi) bejegyzés nem elég: az azonosítót a StatPal más meccsnek is kiadhatja
+            idHit && e.home.isNotBlank() && sameTeams(e.home, e.away, home, away)
         }
     }
 
@@ -43,22 +44,29 @@ class NotifyScope private constructor(private val entries: List<Entry>) {
          */
         suspend fun load(context: Context, favorites: Boolean = true, pinned: Boolean = true, slips: Boolean = true): NotifyScope {
             val app = context.applicationContext
+            val fromDb: Map<String, String> = if (!favorites) emptyMap() else try {
+                val prefs = ApiPreferences(app)
+                val missing = prefs.favoriteMatchIds.filter { it !in prefs.favoriteMatchPairs }
+                if (missing.isEmpty()) emptyMap() else AppDatabase.getDatabase(app).matchDao().getAllMatchesSnapshot()
+                    .filter { it.id in missing }.associate { it.id to (it.homeTeam + "|" + it.awayTeam) }
+            } catch (_: Exception) { emptyMap() }
+            return build(app, favorites, pinned, slips, fromDb)
+        }
+
+        /**
+         * Ugyanaz, mint [load], adatbázis nélkül (azonnal, a fő szálon is hívható). A névvel még nem mentett régi
+         * kedvenceket a [known] térkép (azonosító → „hazai|vendég”) pótolhatja; ami így sem ismert, kimarad.
+         */
+        fun build(context: Context, favorites: Boolean = true, pinned: Boolean = true, slips: Boolean = true, known: Map<String, String> = emptyMap()): NotifyScope {
+            val app = context.applicationContext
             val out = ArrayList<Entry>()
             if (favorites) {
                 try {
                     val prefs = ApiPreferences(app)
-                    val ids = prefs.favoriteMatchIds
-                    if (ids.isNotEmpty()) {
-                        val pairs = prefs.favoriteMatchPairs
-                        val missing = ids.filter { it !in pairs }
-                        val fromDb = if (missing.isEmpty()) emptyMap() else try {
-                            AppDatabase.getDatabase(app).matchDao().getAllMatchesSnapshot()
-                                .filter { it.id in missing }.associate { it.id to (it.homeTeam + "|" + it.awayTeam) }
-                        } catch (_: Exception) { emptyMap() }
-                        ids.forEach { id ->
-                            val p = pairs[id] ?: fromDb[id] ?: "|"
-                            out += Entry(id, p.substringBefore("|"), p.substringAfter("|"))
-                        }
+                    val pairs = prefs.favoriteMatchPairs
+                    prefs.favoriteMatchIds.forEach { id ->
+                        val p = pairs[id] ?: known[id] ?: "|"
+                        out += Entry(id, p.substringBefore("|"), p.substringAfter("|"))
                     }
                 } catch (_: Exception) { }
             }
@@ -92,7 +100,27 @@ class NotifyScope private constructor(private val entries: List<Entry>) {
             return short.length >= 4 && long.contains(short)
         }
 
-        /** Ugyanaz a párosítás: legalább az egyik csapat egyezik (a nevek írásmódja kicsit eltérhet). */
-        fun sameTeams(h1: String, a1: String, h2: String, a2: String): Boolean = near(h1, h2) || near(a1, a2)
+        /**
+         * Ugyanaz a párosítás: MINDKÉT csapatnév egyezik (kis írásmódbeli eltérés megengedett, pl. „Man Utd” /
+         * „Manchester Utd”). Csak az egyik csapat egyezése kevés: „Ghaz Al Shamal” ≠ „Al Shamal – …”.
+         */
+        fun sameTeams(h1: String, a1: String, h2: String, a2: String): Boolean =
+            (near(h1, h2) && loose(a1, a2)) || (loose(h1, h2) && near(a1, a2))
+
+        private val GENERIC = setOf(
+            "fc", "cf", "sc", "ac", "afc", "club", "city", "united", "utd", "town", "real", "sporting", "athletic",
+            "atletico", "deportivo", "al", "el", "de", "la", "the", "fk", "sk", "nk", "bk", "if", "cd", "ud", "sd",
+            "women", "ladies", "reserves", "u19", "u20", "u21", "u23", "ii", "b"
+        )
+
+        private fun tokens(s: String): Set<String> =
+            Normalizer.normalize(s.lowercase(Locale.ROOT), Normalizer.Form.NFD)
+                .replace(Regex("\\p{M}+"), "")
+                .split(Regex("[^a-z0-9]+"))
+                .filter { it.length >= 4 && it !in GENERIC }
+                .toSet()
+
+        /** Lazább egyezés a másik csapatra: hasonló név, vagy közös jellegzetes szó (pl. „Man Utd” / „Manchester United”: nem; „Bayern München” / „Bayern”: igen). */
+        private fun loose(a: String, b: String): Boolean = near(a, b) || tokens(a).intersect(tokens(b)).isNotEmpty()
     }
 }
