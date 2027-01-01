@@ -26,6 +26,19 @@ object PushReceiver {
         // Nyitott appnál a gólsáv és a rezgés jelez (mint a helyi ellenőrzésnél)
         if (AppForeground.inForeground && !force) return
 
+        // A szerver csak azonosító alapján küld; a StatPal azonosítója viszont más meccsé is lehet. Ezért itt is
+        // ellenőrizzük: a te meccsed-e (kedvenc / kitűzött / szelvényen élő tipp, mindkét csapat neve a szövegben),
+        // vagy a kedvenc csapatodé. Ha egyik sem, nem jelenik meg.
+        if (!force) {
+            val ok = try {
+                com.example.tippscores.notifications.NotifyScope.build(app).mentions("$title $body") || mentionsFavoriteTeam(app, "$title $body")
+            } catch (e: Exception) {
+                AppLog.warn("PushReceiver", e)
+                true
+            }
+            if (!ok) return
+        }
+
         if (type == "test") {
             body += "  " + SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
         }
@@ -49,6 +62,14 @@ object PushReceiver {
             text = if (mine != null) "$body\n$mine" else body,
             kind = kind
         )
+    }
+
+    private fun mentionsFavoriteTeam(context: Context, text: String): Boolean {
+        val low = text.lowercase()
+        return ApiPreferences(context).favoriteTeamNames.any { t ->
+            t.isNotBlank() && (low.contains(t.lowercase()) ||
+                low.contains(com.example.tippscores.data.localization.TeamNames.display(t).lowercase()))
+        }
     }
 
     /** Kedvenc csapat gólja, visszavont gólja, piros lapja vagy a meccs vége: saját hang/rezgés. */
