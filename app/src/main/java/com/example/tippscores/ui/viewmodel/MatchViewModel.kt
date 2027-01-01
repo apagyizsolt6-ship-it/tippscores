@@ -146,9 +146,14 @@ class MatchViewModel(
             _favoriteIds,
             _favoriteTeamNames
         ) { list, favIds, favTeams ->
+            // A kedvenc azonosítóját a StatPal később más meccsnek is kiadhatja: ha tudjuk a kedvenc csapatait,
+            // csak az a meccs kedvenc, amelyiknek a csapatai is egyeznek
+            val favPairs = try { apiPreferences.favoriteMatchPairs } catch (_: Exception) { emptyMap() }
             list.map {
+                val pair = favPairs[it.id]
                 it.copy(
-                    isFavorite = favIds.contains(it.id),
+                    isFavorite = favIds.contains(it.id) && (pair == null ||
+                        com.example.tippscores.notifications.NotifyScope.sameTeams(pair.substringBefore("|"), pair.substringAfter("|"), it.homeTeam, it.awayTeam)),
                     isHomeTeamFollowed = favTeams.contains(it.homeTeam),
                     isAwayTeamFollowed = favTeams.contains(it.awayTeam)
                 )
@@ -473,8 +478,11 @@ class MatchViewModel(
 
         val hold = HashMap<String, Pair<Int, Int>>()
         if (liveScoresPrimed && _goalNotificationsEnabled.value && appInForeground) {
-            val favIds = _favoriteIds.value
             val favTeams = _favoriteTeamNames.value
+            val scope by lazy {
+                val ctx = com.example.tippscores.data.remote.NetworkModule.appContext
+                if (ctx == null) null else com.example.tippscores.notifications.NotifyScope.build(ctx)
+            }
 
             list.forEach { m ->
                 val prev = lastLiveScores[m.id] ?: return@forEach
@@ -522,12 +530,14 @@ class MatchViewModel(
                     )
                 }
 
+                // Csak a TE meccseid (kedvenc, kitűzött, nyitott/készülő szelvényen még élő tipp) – azonosító ÉS
+                // csapatnév alapján. A StatPal az azonosítót más (akár másnapi) meccsnek is kiadja, ezért egy régi
+                // szelvény vagy kedvenc azonosítója magában nem elég.
                 val relevant =
-                    favIds.contains(m.id) ||
-                        favTeams.contains(m.homeTeam) ||
+                    favTeams.contains(m.homeTeam) ||
                         favTeams.contains(m.awayTeam) ||
                         openedMatchId == m.id ||
-                        slipMatchIds().contains(m.id)
+                        scope?.watches(com.example.tippscores.domain.MatchIds.feedId(m.id), m.id, m.homeTeam, m.awayTeam) == true
 
                 if (relevant) {
                     _goalEvents.tryEmit(
